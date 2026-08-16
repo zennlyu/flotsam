@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Parcels, plasticparcels, OpenDrift, PyGNOME, CMEMS/HYCOM/ERA5 data
   sources, and visualization libraries; defined integration priorities
   and license red lines (GPL/AGPL isolation rules).
+- **Parcels cross-validation** (`web_demo/verify_against_parcels.py`):
+  independent oracle verifying the NumPy kernel against Parcels RK4 —
+  uniform flow (0.01 km diff), circular flow radius conservation
+  (1.7% drift), and real ECCO 5-day trajectory (0.6 km diff). Run via
+  `pip install -e ".[verify]"` then `python web_demo/verify_against_parcels.py`.
 
 ### Changed
 
