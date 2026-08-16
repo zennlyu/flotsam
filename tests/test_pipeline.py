@@ -875,3 +875,118 @@ class TestRegions:
         assert "yangtze" in fp.list_regions()
         assert fp.get_region("yangtze").key == "yangtze"
         assert "yangtze" in fp.REGIONS
+
+
+class TestBoustrophedon:
+    """boustrophedon 覆盖路径 (割草机往返测绘线)"""
+
+    def test_lines_pass_through_cell_centers(self):
+        """覆盖线纬度 = 目标格纬度 (穿过格中心, 保证探测)."""
+        from flotsam_pipeline.mission_planner import boustrophedon_lines
+
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=1, swath_width_m=500.0)
+        # 手工簇: 两个纬度带
+        cluster = [(15, 15, 0.5), (15, 16, 0.2), (16, 15, 0.3)]
+        lines = boustrophedon_lines(cluster, pf, spec)
+        assert len(lines) == 2  # 两个纬度带 → 两条线
+        line_lats = sorted(w[1] for w, _ in lines)
+        assert line_lats == [float(pf.lat[15]), float(pf.lat[16])]
+
+    def test_lines_alternate_direction_in_route(self):
+        """plan_sortie 航点中相邻线方向交替 (割草机往返)."""
+        from flotsam_pipeline.mission_planner import plan_sortie
+
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=1, range_km=500.0, swath_width_m=500.0,
+                         base_lon=121.5, base_lat=30.5)
+        cluster = [(15, 15, 0.5), (15, 16, 0.2), (16, 15, 0.3), (16, 16, 0.1)]
+        sortie = plan_sortie(0, cluster, pf, spec, START_S, path_mode="boustrophedon")
+        assert sortie is not None
+        # 去掉首尾基地点, 中间是覆盖线端点
+        inner = sortie.waypoints[1:-1]
+        assert len(inner) == 4  # 2 条线 × 2 端点
+        # 第一条线西→东, 第二条线东→西 (交替)
+        assert inner[0].lon < inner[1].lon
+        assert inner[2].lon > inner[3].lon
+
+    def test_single_cell_row_gets_nonzero_line(self):
+        """单格行不退化为点 (最小线长保护)."""
+        from flotsam_pipeline.mission_planner import boustrophedon_lines
+
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=1, swath_width_m=500.0)
+        cluster = [(15, 15, 0.5)]  # 单格
+        lines = boustrophedon_lines(cluster, pf, spec)
+        assert len(lines) == 1
+        w, e = lines[0]
+        assert e[0] > w[0]  # 非零长度
+
+    def test_range_constraint_with_boustrophedon(self):
+        """boustrophedon 模式下航程约束仍被遵守."""
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=3, range_km=80.0, base_lon=121.5, base_lat=30.5)
+        plan = plan_mission(pf, spec, t_start=START_S, top_k=15,
+                            path_mode="boustrophedon")
+        assert plan.n_sorties > 0
+        for s in plan.sorties:
+            assert s.distance_km <= spec.range_km + 1e-6
+
+    def test_path_mode_in_plan_meta(self):
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=2)
+        plan = plan_mission(pf, spec, t_start=START_S, path_mode="nearest")
+        assert plan.meta["path_mode"] == "nearest"
+
+    def test_unknown_path_mode_raises(self):
+        from flotsam_pipeline.mission_planner import plan_sortie
+
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=1)
+        with pytest.raises(ValueError, match="path_mode"):
+            plan_sortie(0, [(15, 15, 0.5)], pf, spec, START_S, path_mode="spiral")
+
+
+class TestReproducibility:
+    """跨进程可复现性 — 概率场不得依赖 PYTHONHASHSEED"""
+
+    def test_probability_field_hash_seed_invariant(self):
+        """同一输入在不同 PYTHONHASHSEED 下概率场逐字节一致.
+
+        回归: 曾用内置 hash(src.label) 做 RNG 种子, 受 PYTHONHASHSEED
+        影响导致跨运行不可复现 (已改用 hashlib).
+        """
+        import hashlib
+        import os
+        import subprocess
+
+        code = (
+            "import sys; sys.path.insert(0,'web_demo')\n"
+            "import numpy as np, pandas as pd, xarray as xr\n"
+            "from numpy_advector import CurrentField2D\n"
+            "from flotsam_pipeline.models import ReleaseSource\n"
+            "from flotsam_pipeline.probability_field import build_probability_field\n"
+            "lon=np.linspace(120,125,51); lat=np.linspace(29,34,51)\n"
+            "U=np.full((51,51),0.3); V=np.full_like(U,0.1)\n"
+            "times=pd.date_range('2000-01-01',periods=5,freq='D').values\n"
+            "ds=xr.Dataset({'U':(['lat','lon','time'],np.repeat(U[:,:,None],5,axis=2)),"
+            "'V':(['lat','lon','time'],np.repeat(V[:,:,None],5,axis=2))},"
+            "coords={'lon':lon,'lat':lat,'time':times})\n"
+            "field=CurrentField2D(ds)\n"
+            "src=ReleaseSource(lon=122.0,lat=31.0,n_particles=400,label='src')\n"
+            "pf=build_probability_field(field,[src],duration_h=24.0,"
+            "grid_res_deg=0.2,bbox=(121.0,124.5,30.0,33.5))\n"
+            "import hashlib\n"
+            "print(hashlib.md5(pf.prob.tobytes()).hexdigest())\n"
+        )
+        repo_root = Path(__file__).parent.parent
+        digests = set()
+        for seed in ("0", "18", "29"):
+            env = dict(os.environ, PYTHONHASHSEED=seed)
+            out = subprocess.run(
+                [sys.executable, "-c", code],
+                cwd=repo_root, env=env, capture_output=True, text=True, timeout=120,
+            )
+            assert out.returncode == 0, out.stderr
+            digests.add(out.stdout.strip())
+        assert len(digests) == 1, f"概率场随 PYTHONHASHSEED 变化: {digests}"

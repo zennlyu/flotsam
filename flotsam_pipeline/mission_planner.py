@@ -2,11 +2,16 @@
 ② mission_planner — 概率场 + 无人机约束 + 风窗口 → 巡航计划
 ============================================================
 
-v0.2 贪心规划算法 (可替换, 见架构文档 §2.②):
+贪心规划算法 (可替换, 见架构文档 §2.②):
 1. 概率场按"期望发现量"排序取 top-K 目标格
 2. 目标格按距离聚类, 每簇分配一架无人机
-3. 每机: 基地 → 簇内航点 (最近邻排序) → 基地, 受航程约束裁剪
+3. 每机: 基地 → 簇内覆盖路径 → 基地, 受航程约束裁剪
 4. 时间调度: 所有出击落在风窗口内
+
+覆盖路径 (v0.3):
+    boustrophedon — 往返"割草机"测绘线: 簇包围盒内按幅宽间距铺设平行线,
+    逐线交替方向. 这是真实无人机测绘的标准覆盖模式, 保证条带连续无缝.
+    nearest — v0.2 最近邻跳跃路径 (保留, 供对比/回退).
 
 设计参考: docs/agentic_pipeline_architecture.md §2.②
 """
@@ -100,47 +105,157 @@ def cluster_targets(
     return clusters
 
 
+def boustrophedon_lines(
+    cluster: list[tuple[int, int, float]],
+    pf: ProbabilityField,
+    spec: DroneSpec,
+    max_lines: int = 24,
+) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    """为簇生成 boustrophedon (往返割草机) 覆盖线.
+
+    关键: 探测幅宽 (swath) 远小于格距, 所以覆盖线必须**穿过目标格中心**
+    才能真正检测到塑料. 做法: 把簇内格按纬度分行 (同一纬度带的格归一行),
+    每行铺一条东西向线, 线的纬度 = 该行格的纬度, 经度跨该行格中心的
+    min..max. 逐行交替方向即成割草机往返.
+
+    相比"包围盒均匀铺线", 这种方式: (1) 线穿过格中心 → 与最近邻同等覆盖;
+    (2) 只跨有格的经度 → 不飞空格; (3) 按纬度系统化扫描 → 真实测绘模式.
+    不做半格外延 — 线已穿过格中心, 外延只会浪费航程 (触发航程裁剪).
+
+    Returns:
+        [(west_end, east_end)] 每条线两端 (lon, lat), 自南向北排列.
+    """
+    res = float(pf.meta.get("grid_res_deg", 0.0))
+    if res <= 0 and len(pf.lat) > 1:
+        res = float(abs(pf.lat[1] - pf.lat[0]))
+    if res <= 0:
+        res = 0.1
+
+    # 按纬度分行: 用格纬度索引分组 (同 yi = 同一纬度带)
+    rows: dict[int, list[tuple[int, int, float]]] = {}
+    for yi, xi, v in cluster:
+        rows.setdefault(yi, []).append((yi, xi, v))
+
+    # 最小线长: 单格行 (min==max) 会退化为点, 无法定义航向;
+    # 对称外扩到至少 min_span, 保证线有非零长度且仍穿过格中心.
+    min_span = res / 2
+
+    lines = []
+    for yi in sorted(rows.keys()):
+        cells = rows[yi]
+        lons = [float(pf.lon[xi]) for _, xi, _ in cells]
+        la = float(pf.lat[yi])
+        lo_min, lo_max = min(lons), max(lons)
+        if lo_max - lo_min < min_span:
+            mid = (lo_min + lo_max) / 2
+            lo_min, lo_max = mid - min_span / 2, mid + min_span / 2
+        lines.append(((lo_min, la), (lo_max, la)))
+
+    # 线数上限 (超大簇时取价值最高的行)
+    if len(lines) > max_lines:
+        row_value = {yi: sum(v for _, _, v in rows[yi]) for yi in rows}
+        keep = set(
+            sorted(rows.keys(), key=lambda yi: row_value[yi], reverse=True)[:max_lines]
+        )
+        lines = [
+            ln for yi, ln in zip(sorted(rows.keys()), lines) if yi in keep
+        ]
+    return lines
+
+
+def _cells_under_lines(
+    lines: list[tuple[tuple[float, float], tuple[float, float]]],
+    cluster: list[tuple[int, int, float]],
+    pf: ProbabilityField,
+    spec: DroneSpec,
+) -> list[tuple[int, int]]:
+    """返回被覆盖线条带扫过的簇内格 (用于 Sortie.target_cells)."""
+    swath_deg = (spec.swath_width_m / 1000.0) / 111.32
+    res = float(pf.meta.get("grid_res_deg", 0.0))
+    if res <= 0 and len(pf.lat) > 1:
+        res = float(abs(pf.lat[1] - pf.lat[0]))
+    tol = max(swath_deg, res) / 2 + 1e-9
+    covered = []
+    for yi, xi, _ in cluster:
+        la, lo = float(pf.lat[yi]), float(pf.lon[xi])
+        for (w, e) in lines:
+            if w[1] - tol <= la <= e[1] + tol and w[0] - tol <= lo <= e[0] + tol:
+                covered.append((yi, xi))
+                break
+    return covered
+
+
 def plan_sortie(
     drone_id: int,
     cluster: list[tuple[int, int, float]],
     pf: ProbabilityField,
     spec: DroneSpec,
     t_start: float,
+    path_mode: str = "boustrophedon",
 ) -> Sortie | None:
-    """为单簇规划一条航线: 基地 → 最近邻遍历簇内格 → 基地, 航程约束裁剪."""
+    """为单簇规划一条航线: 基地 → 簇内覆盖路径 → 基地, 航程约束裁剪.
+
+    path_mode:
+        boustrophedon — 往返测绘线 (默认, 真实无人机测绘标准模式)
+        nearest — v0.2 最近邻跳跃路径
+    """
     if not cluster:
         return None
 
-    # 簇内航点 (最近邻排序, 从基地出发)
-    points = [(pf.lon[xi], pf.lat[yi]) for yi, xi, _ in cluster]
-    route = [(spec.base_lon, spec.base_lat)]
-    unvisited = list(points)
-    cur = route[0]
-    while unvisited:
-        nxt = min(unvisited, key=lambda p: haversine_km(cur[1], cur[0], p[1], p[0]))
-        route.append(nxt)
-        unvisited.remove(nxt)
-        cur = nxt
-    route.append((spec.base_lon, spec.base_lat))  # 返航
+    if path_mode == "boustrophedon":
+        lines = boustrophedon_lines(cluster, pf, spec)
+        # 交替方向: 奇数线西→东, 偶数线东→西 (割草机往返)
+        segs = []
+        for i, (w, e) in enumerate(lines):
+            segs.append([w, e] if i % 2 == 0 else [e, w])
+    elif path_mode == "nearest":
+        points = [(pf.lon[xi], pf.lat[yi]) for yi, xi, _ in cluster]
+        unvisited = list(points)
+        segs = []
+        cur = (spec.base_lon, spec.base_lat)
+        while unvisited:
+            nxt = min(
+                unvisited, key=lambda p: haversine_km(cur[1], cur[0], p[1], p[0])
+            )
+            segs.append([nxt])
+            unvisited.remove(nxt)
+            cur = nxt
+        target_cells = [(yi, xi) for yi, xi, _ in cluster]
+    else:
+        raise ValueError(f"未知 path_mode: {path_mode!r}")
 
     # 航程约束裁剪: 必须为返航预留油量.
-    # 规则: 累计 outbound 距离 + 当前点到基地的直线返航距离 <= max_range
+    # 按段推进: 累计距离 + 段末到基地直线返航距离 <= max_range 才纳入该段
     max_range = spec.range_km
-    trimmed = [route[0]]
+    route = [(spec.base_lon, spec.base_lat)]
+    included: list[list[tuple[float, float]]] = []
     dist = 0.0
-    for i in range(1, len(route) - 1):  # 不含最后的返航点
-        leg = haversine_km(route[i - 1][1], route[i - 1][0], route[i][1], route[i][0])
-        back = haversine_km(route[i][1], route[i][0], spec.base_lat, spec.base_lon)
-        if dist + leg + back > max_range:
+    for seg in segs:
+        tentative = dist
+        cur = route[-1]
+        for pt in seg:
+            tentative += haversine_km(cur[1], cur[0], pt[1], pt[0])
+            cur = pt
+        back = haversine_km(cur[1], cur[0], spec.base_lat, spec.base_lon)
+        if tentative + back > max_range:
             break  # 再往前就回不来了, 停止扩展
-        trimmed.append(route[i])
-        dist += leg
+        route.extend(seg)
+        included.append(seg)
+        dist = tentative
     # 加上返航段
     back_leg = haversine_km(
-        trimmed[-1][1], trimmed[-1][0], spec.base_lat, spec.base_lon
+        route[-1][1], route[-1][0], spec.base_lat, spec.base_lon
     )
-    trimmed.append((spec.base_lon, spec.base_lat))
+    route.append((spec.base_lon, spec.base_lat))
     dist += back_leg
+
+    if path_mode == "boustrophedon":
+        # 只保留被实际飞过的线扫到的格
+        flown_lines = []
+        for i, seg in enumerate(included):
+            w, e = lines[i]
+            flown_lines.append((w, e))
+        target_cells = _cells_under_lines(flown_lines, cluster, pf, spec)
 
     # 时间推算
     speed_kmh = spec.cruise_speed_ms * 3.6
@@ -151,10 +266,10 @@ def plan_sortie(
 
     waypoints = []
     t = t_start
-    for i, (lo, la) in enumerate(trimmed):
+    for i, (lo, la) in enumerate(route):
         waypoints.append(Waypoint(lon=lo, lat=la, t_arrive=t))
-        if i + 1 < len(trimmed):
-            leg = haversine_km(la, lo, trimmed[i + 1][1], trimmed[i + 1][0])
+        if i + 1 < len(route):
+            leg = haversine_km(la, lo, route[i + 1][1], route[i + 1][0])
             t += leg / speed_kmh * 3600
 
     return Sortie(
@@ -162,7 +277,7 @@ def plan_sortie(
         waypoints=waypoints,
         t_start=t_start,
         t_end=t_end,
-        target_cells=[(yi, xi) for yi, xi, _ in cluster],
+        target_cells=target_cells,
         distance_km=dist,
     )
 
@@ -214,6 +329,7 @@ def plan_mission(
     top_k: int = 20,
     cluster_radius_km: float = 30.0,
     wind_uv_fn=None,
+    path_mode: str = "boustrophedon",
 ) -> MissionPlan:
     """端到端任务规划: 概率场 → 目标格 → 聚类 → 分机 → 风窗口调度.
 
@@ -223,6 +339,7 @@ def plan_mission(
         t_start: 规划起始时刻 (unix seconds)
         planning_horizon_h: 规划时长 (小时)
         wind_uv_fn: 风场函数 (用于风窗口判定); None = 无风约束
+        path_mode: 覆盖路径模式 (boustrophedon | nearest)
     """
     t_end = t_start + planning_horizon_h * 3600
 
@@ -246,7 +363,7 @@ def plan_mission(
             s_t = windows[0].t_start
         else:
             s_t = t_start  # 无窗口 = 无风约束
-        sortie = plan_sortie(i, cluster, pf, spec, s_t)
+        sortie = plan_sortie(i, cluster, pf, spec, s_t, path_mode=path_mode)
         if sortie:
             sorties.append(sortie)
 
@@ -258,5 +375,6 @@ def plan_mission(
             "top_k": top_k,
             "n_clusters": len(clusters),
             "n_targets": len(targets),
+            "path_mode": path_mode,
         },
     )

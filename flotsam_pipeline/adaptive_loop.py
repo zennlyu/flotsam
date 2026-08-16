@@ -113,6 +113,7 @@ def run_adaptive_loop(
     wind_uv_fn=None,
     plateau_patience: int = 2,
     plateau_min_gain: float = 0.005,
+    path_mode: str = "boustrophedon",
 ) -> AdaptiveSurveyResult:
     """多轮自适应巡航: 规划→巡航→同化→评估→(重规划), 直到收敛.
 
@@ -131,6 +132,7 @@ def run_adaptive_loop(
         wind_uv_fn: 风场函数 (风窗口判定); None = 无风约束
         plateau_patience: 连续多少轮无实质进展即提前停止 (避免空转)
         plateau_min_gain: 单轮已确认质量增益低于此值视为"无进展"
+        path_mode: 覆盖路径模式 (boustrophedon | nearest)
 
     Returns:
         AdaptiveSurveyResult: 最终分布场 + 各轮计划/观测/统计
@@ -154,11 +156,18 @@ def run_adaptive_loop(
                 top_k=top_k,
                 cluster_radius_km=cluster_radius_km,
                 wind_uv_fn=wind_uv_fn,
+                path_mode=path_mode,
             )
         else:
             targets = high_value_cells(dist, top_k=top_k)
             plan = _plan_from_targets(
-                targets, dist, spec, t_round, cluster_radius_km, wind_uv_fn
+                targets,
+                dist,
+                spec,
+                t_round,
+                cluster_radius_km,
+                wind_uv_fn,
+                path_mode=path_mode,
             )
         # 跨轮全局唯一 drone_id (观测继承此 id, 报告按 id 统计)
         for s in plan.sorties:
@@ -213,6 +222,7 @@ def _plan_from_targets(
     t_start: float,
     cluster_radius_km: float,
     wind_uv_fn,
+    path_mode: str = "boustrophedon",
 ) -> MissionPlan:
     """用后验目标格构造 MissionPlan (复用首轮规划器的聚类/航线/风窗口逻辑).
 
@@ -245,7 +255,7 @@ def _plan_from_targets(
     s_t = windows[0].t_start if windows else t_start
     sorties = []
     for i, cluster in enumerate(clusters[: spec.n_drones]):
-        sortie = plan_sortie(i, cluster, pseudo, spec, s_t)
+        sortie = plan_sortie(i, cluster, pseudo, spec, s_t, path_mode=path_mode)
         if sortie:
             sorties.append(sortie)
 

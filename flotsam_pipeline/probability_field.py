@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import sys
 from pathlib import Path
 
@@ -76,7 +77,12 @@ def build_probability_field(
 
     for src in sources:
         # 释放粒子 (源位置周围小幅散布, 模拟河口宽度)
-        rng = np.random.default_rng(seed + hash(src.label) % 10000)
+        # 注意: 用 hashlib 而非内置 hash() — 后者受 PYTHONHASHSEED 影响,
+        # 每个进程随机, 会导致同一输入跨运行不可复现.
+        label_hash = int.from_bytes(
+            hashlib.sha256(src.label.encode("utf-8")).digest()[:4], "big"
+        )
+        rng = np.random.default_rng(seed + label_hash % 10000)
         spread = grid_res_deg / 2
         lats = src.lat + rng.uniform(-spread, spread, src.n_particles)
         lons = src.lon + rng.uniform(-spread, spread, src.n_particles)

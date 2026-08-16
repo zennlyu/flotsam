@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Boustrophedon coverage paths** (`mission_planner.py`): the planner now
+  flies lawnmower-style survey lines by default — cluster cells are grouped
+  into latitude rows, each row becomes an east-west line through the cell
+  centers, and lines alternate direction. This is the standard real-drone
+  mapping pattern and guarantees detection when swath width ≪ cell size
+  (nearest-neighbor hopping only samples points). `path_mode="nearest"`
+  keeps the v0.2 behavior. Threaded through `plan_mission`,
+  `run_adaptive_loop`, and `_plan_from_targets`.
 - **Multi-region generalization** (`flotsam_pipeline/regions.py`): estuary
   source registry decoupled from pipeline code. 9 global estuaries
   pre-registered (Yangtze, Pearl River, Yellow River, Mekong, Ganges,
@@ -51,9 +59,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `python -m flotsam_pipeline.external_validation [--source synthetic|erddap]`.
 - **Pipeline tests** for Stokes (physics, compass→uv, grid interpolation),
   river forcing (runoff recession, batched release window/distribution,
-  strength bounds, probability-field integration), the benchmark, and
-  external validation (scoring, twin generation, report rendering) —
-  suite now 45 tests.
+  strength bounds, probability-field integration), the benchmark,
+  external validation (scoring, twin generation, report rendering),
+  the region registry, boustrophedon coverage paths, and cross-process
+  reproducibility — suite now 58 tests.
 
 ### Changed
 
@@ -61,6 +70,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--river-dynamic/--no-river-dynamic` flags (both default on); the demo now
   runs HYCOM currents + ERA5 wind + Stokes drift + precipitation-driven
   river input end-to-end.
+
+### Fixed
+
+- **Cross-run reproducibility**: `build_probability_field` seeded its
+  release-spread RNG with the builtin `hash(src.label)`, which is randomized
+  per process by `PYTHONHASHSEED` — the same input produced a different
+  probability field on every run. Now uses `hashlib.sha256` (deterministic),
+  with a subprocess-based regression test pinning byte-identical output
+  across hash seeds.
 
 ## [0.3.0] - 2026-08-16
 
