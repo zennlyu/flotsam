@@ -148,17 +148,17 @@ flotsam_pipeline/
 ├── report.py            # ⑤ 后验 → markdown + NetCDF + 地图
 ├── adaptive_loop.py     # ⑥ 多轮闭环: 同化 → 瞄准低置信高密度区 → 重规划
 ├── wind.py              # 风场接入: ERA5 优先, 气候态回退 (供 ①②③)
-├── hycom_currents.py    # 流场接入: HYCOM 1/12° 近实时优先, ECCO 回退
+├── hycom_currents.py    # 流场接入: HYCOM 1/12° 近实时优先, ECCO 回退; GLBy0.08 历史存档 (浮标验证)
 ├── stokes_drift.py      # Stokes 漂移: Open-Meteo Marine 波浪 → 表层输运速度
 ├── river_forcing.py     # 河流动态输入: 降水 → 径流 → 分批释放 + 时变源强
 ├── benchmark.py         # 预测验证基准: 6 个解析解标准案例 + 评分报告
-├── external_validation.py # 外部验证: 浮标轨迹 vs 预测 (分离距离 + 技巧评分)
+├── external_validation.py # 外部验证: 真实 GDP 浮标 vs 预测 (分离距离 + 技巧评分)
 ├── regions.py           # 河口区域注册表: bbox + 释放源 + 基地 (--region 参数化)
 ├── preflight.py         # 区域预检: 定义校验 + 数据源可用性探测 (--check)
 ├── plan_io.py           # MissionPlan JSON 导出/回读 (schema v1)
 └── run_pipeline.py      # 端到端编排 (任意注册区域, 默认长江口)
 tests/
-└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (63 tests)
+└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (69 tests)
 ```
 
 ## 6. 与 ROADMAP 的对应

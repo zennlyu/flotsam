@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Real-drifter validation now works end-to-end**
+  (`python -m flotsam_pipeline.external_validation --source erddap`):
+  historical GDP drifters (NOAA/AOML ERDDAP) matched against
+  time-coincident HYCOM GLBy0.08 1/12° historical analysis currents.
+  First real-world result: 4 Kuroshio drifters, 24 h forecasts, mean
+  separation 14.5 km, **mean skill 0.552, 100% beat the no-motion
+  baseline** — the prediction stack's first validation against real
+  ground truth (previously only synthetic-twin).
+- **Historical HYCOM currents** (`fetch_hycom_historical`): GLBy0.08
+  GOFS 3.1 global 1/12° analysis archive (2018-12 to 2024-09, 3-hourly)
+  via OPeNDAP, with the same region/time subsetting and NetCDF caching as
+  the near-real-time fetcher. Required for validating against historical
+  drifters.
 - **Region pre-flight check** (`flotsam_pipeline/preflight.py`):
   `run_pipeline --region <key> --check` validates the region definition
   (bbox/source/base geometry) and probes every data source (HYCOM, ECCO,
@@ -71,8 +84,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   river forcing (runoff recession, batched release window/distribution,
   strength bounds, probability-field integration), the benchmark,
   external validation (scoring, twin generation, report rendering),
-  the region registry, boustrophedon coverage paths, and cross-process
-  reproducibility — suite now 58 tests.
+  the region registry, boustrophedon coverage paths, cross-process
+  reproducibility, GDP drifter fetch, and historical HYCOM currents —
+  suite now 69 tests.
 
 ### Changed
 
@@ -83,6 +97,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **GDP drifter fetch was broken by three query bugs** (previously reported
+  as "endpoint unreachable"): ERDDAP constraint operators must be
+  URL-encoded (raw `<>` gets blocked by the WAF), constraints use
+  `variable>=value` without parentheses, and the time constraint is in
+  seconds since 1970 (not days). Response times are ISO-8601 strings.
+  All fixed; HTTP 404 (no matching drifters) now returns an empty list
+  instead of raising.
 - **Cross-run reproducibility**: `build_probability_field` seeded its
   release-spread RNG with the builtin `hash(src.label)`, which is randomized
   per process by `PYTHONHASHSEED` — the same input produced a different

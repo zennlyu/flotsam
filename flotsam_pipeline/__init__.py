@@ -47,7 +47,11 @@ from .external_validation import (
     score_prediction,
     validate_against_drifters,
 )
-from .hycom_currents import fetch_hycom_currents, load_current_field
+from .hycom_currents import (
+    fetch_hycom_currents,
+    fetch_hycom_historical,
+    load_current_field,
+)
 from .plan_io import (
     SCHEMA,
     plan_from_dict,
@@ -87,6 +91,7 @@ __all__ = [
     "dynamic_release_times",
     "fetch_gdp_drifters",
     "fetch_hycom_currents",
+    "fetch_hycom_historical",
     "fetch_precipitation",
     "fetch_stokes_drift",
     "get_region",

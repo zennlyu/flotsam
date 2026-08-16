@@ -260,31 +260,47 @@ def fetch_gdp_drifters(
     start_unix: float,
     end_unix: float,
     min_track_points: int = 20,
-    timeout_s: float = 60.0,
+    timeout_s: float = 90.0,
     url: str = AOML_ERDDAP,
 ) -> list[DrifterTrack]:
     """从 AOML GDP ERDDAP 拉取区域 + 时间窗内的浮标轨迹.
 
-    time 为 days since 1970-01-01 (GDP 约定). 按浮标 ID 分组为轨迹.
+    ERDDAP 查询要点 (踩坑记录):
+    - 约束操作符必须 URL 编码 (>= → %3E%3D), 原始 <> 字符会被 WAF 拦截
+    - 约束格式为 variable>=value (无括号; 括号会被解析为 NaN 测试)
+    - time 约束单位为 seconds since 1970-01-01
+    - 响应中 time 为 ISO-8601 字符串 (如 2025-05-08T18:00:00Z)
+    - 数据集覆盖 1979-02 至近实时; 无匹配时返回 HTTP 404 (非错误)
 
     Raises:
-        RuntimeError: 网络不可用 (部分网络环境 WAF 拦截 ERDDAP 查询)
+        RuntimeError: 网络不可用或查询失败
     """
     import json
+    import urllib.error
+    import urllib.parse
     import urllib.request
 
-    d0 = start_unix / 86400.0
-    d1 = end_unix / 86400.0
-    q = (
-        "ID,time,latitude,longitude"
-        f"&latitude>=({lat_min})&latitude<=({lat_max})"
-        f"&longitude>=({lon_min})&longitude<=({lon_max})"
-        f"&time>=({d0:.1f})&time<=({d1:.1f})"
-    )
+    q = "ID,time,latitude,longitude"
+    for var, op, val in [
+        ("latitude", ">=", lat_min),
+        ("latitude", "<=", lat_max),
+        ("longitude", ">=", lon_min),
+        ("longitude", "<=", lon_max),
+        ("time", ">=", start_unix),
+        ("time", "<=", end_unix),
+    ]:
+        q += f"&{var}{urllib.parse.quote(op, safe='')}{val:.0f}"
     full_url = f"{url}?{q}"
     try:
-        with urllib.request.urlopen(full_url, timeout=timeout_s) as resp:
+        req = urllib.request.Request(
+            full_url, headers={"User-Agent": "flotsam-validation/0.3"}
+        )
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return []  # 查询合法但无匹配 (该窗口/区域无浮标)
+        raise RuntimeError(f"GDP ERDDAP 查询失败 (HTTP {e.code})") from e
     except Exception as e:  # noqa: BLE001
         raise RuntimeError(f"GDP ERDDAP 查询失败: {e}") from e
 
@@ -300,10 +316,19 @@ def fetch_gdp_drifters(
     tracks = []
     for did, pts in by_id.items():
         pts.sort(key=lambda r: r[1])
-        t = np.array([p[1] * 86400.0 for p in pts])  # days → unix
+        # time 为 ISO-8601 字符串 (如 2025-05-08T18:00:00Z) → unix seconds.
+        # 去掉尾部 Z 避免 np.datetime64 的时区感知弃用警告 (GDP 全为 UTC).
+        t = np.array(
+            [
+                np.datetime64(str(p[1]).rstrip("Z"), "s")
+                .astype("datetime64[s]")
+                .astype(np.float64)
+                for p in pts
+            ]
+        )
         lat = np.array([p[2] for p in pts], dtype=np.float64)
         lon = np.array([p[3] for p in pts], dtype=np.float64)
-        ok = np.isfinite(lat) & np.isfinite(lon)
+        ok = np.isfinite(lat) & np.isfinite(lon) & np.isfinite(t)
         t, lat, lon = t[ok], lat[ok], lon[ok]
         if len(t) >= min_track_points:
             tracks.append(
@@ -403,44 +428,96 @@ def main():
         help="浮标数据源: synthetic=合成孪生(离线), erddap=真实GDP浮标(需网络)",
     )
     parser.add_argument("--forecast-h", type=float, default=24.0)
+    # erddap 源专用: 历史窗口 (GDP 数据集截止 2025-06, 须配 GLBy0.08 历史流场)
+    parser.add_argument(
+        "--start",
+        default="2024-06-01",
+        help="erddap: 浮标窗口起始日期 YYYY-MM-DD (须在 GLBy0.08 存档 2018-12~2024-09 内)",
+    )
+    parser.add_argument(
+        "--days", type=int, default=14, help="erddap: 浮标窗口天数 (默认 14)"
+    )
+    parser.add_argument(
+        "--bbox",
+        type=float,
+        nargs=4,
+        default=[128.0, 140.0, 28.0, 36.0],
+        metavar=("LON_MIN", "LON_MAX", "LAT_MIN", "LAT_MAX"),
+        help="erddap: 浮标搜索区域 (默认黑潮延续体 128-140E, 28-36N)",
+    )
     args = parser.parse_args()
 
-    from .hycom_currents import load_current_field
+    from .hycom_currents import fetch_hycom_historical, load_current_field
+
+    cache_dir = Path(__file__).parent.parent / "simulation_output" / "hycom_cache"
 
     print("=" * 60)
     print("Flotsam 漂移预测外部验证")
     print("=" * 60)
 
-    bbox = (121.0, 125.0, 29.5, 33.0)
-    field, current_source = load_current_field(
-        source="hycom",
-        bbox=bbox,
-        duration_h=96.0,
-        cache_dir=Path(__file__).parent.parent / "simulation_output" / "hycom_cache",
-        verbose=True,
-    )
-    start_unix = float(field.time[0])
-    print(f"[0] 流场 ({current_source}): 起始 {np.datetime64(int(start_unix), 's')}")
-
     if args.source == "synthetic":
+        # 离线孪生: 用近实时流场生成合成浮标
+        bbox = (121.0, 125.0, 29.5, 33.0)
+        field, current_source = load_current_field(
+            source="hycom", bbox=bbox, duration_h=96.0, cache_dir=cache_dir,
+            verbose=True,
+        )
+        print(f"[0] 流场 ({current_source}): 起始 {np.datetime64(int(float(field.time[0])), 's')}")
         tracks = make_synthetic_drifters(field, n_drifters=12, duration_h=48.0)
         source_name = "合成孪生实验 (同内核+独立种子+扩散)"
+        region_name = "长江口—杭州湾"
     else:
+        # 真实浮标: 历史窗口浮标 + GLBy0.08 历史流场 (时刻匹配)
+        lon_min, lon_max, lat_min, lat_max = args.bbox
+        t_start = pd.Timestamp(args.start, tz="UTC").timestamp()
+        t_end = t_start + args.days * 86400
+        print(
+            f"[0] 浮标窗口 {args.start} +{args.days}d, "
+            f"区域 [{lon_min},{lon_max}]×[{lat_min},{lat_max}]"
+        )
         try:
             tracks = fetch_gdp_drifters(
-                *bbox, start_unix - 3 * 86400, start_unix + 3 * 86400
+                lon_min, lon_max, lat_min, lat_max, t_start, t_end,
+                min_track_points=10,
             )
-            source_name = "NOAA/AOML GDP 真实浮标"
         except RuntimeError as e:
-            print(f"[warn] GDP 浮标不可用 ({e}), 降级合成孪生")
-            tracks = make_synthetic_drifters(field, n_drifters=12, duration_h=48.0)
-            source_name = "合成孪生实验 (GDP 不可用降级)"
-    print(f"[1] 浮标轨迹: {len(tracks)} 条 ({source_name})")
+            print(f"[error] GDP 浮标不可用: {e}")
+            return
+        if not tracks:
+            print("[error] 该窗口/区域无浮标轨迹 (GDP 近岸稀疏, 试开阔洋面)")
+            return
+        source_name = "NOAA/AOML GDP 真实浮标 (6 小时 QC)"
+        region_name = f"[{lon_min:.0f}-{lon_max:.0f}E, {lat_min:.0f}-{lat_max:.0f}N]"
+
+        # 流场须覆盖所有浮标起点 + forecast_h, 按轨迹包围盒 + 边距
+        all_lon = np.concatenate([t.lon for t in tracks])
+        all_lat = np.concatenate([t.lat for t in tracks])
+        margin = 1.5
+        f_lon_min, f_lon_max = float(all_lon.min()) - margin, float(all_lon.max()) + margin
+        f_lat_min, f_lat_max = float(all_lat.min()) - margin, float(all_lat.max()) + margin
+        f_t0 = min(t.t_start for t in tracks)
+        f_t1 = max(t.t_start for t in tracks) + (args.forecast_h + 6) * 3600
+        print(
+            f"[1] 拉取 GLBy0.08 历史流场: "
+            f"[{f_lon_min:.1f},{f_lon_max:.1f}]×[{f_lat_min:.1f},{f_lat_max:.1f}], "
+            f"{(f_t1 - f_t0) / 3600:.0f}h"
+        )
+        try:
+            ds = fetch_hycom_historical(
+                f_lon_min, f_lon_max, f_lat_min, f_lat_max,
+                f_t0, (f_t1 - f_t0) / 3600, cache_dir=cache_dir, verbose=True,
+            )
+        except RuntimeError as e:
+            print(f"[error] GLBy0.08 历史流场不可用: {e}")
+            return
+        field = CurrentField2D(ds)
+
+    print(f"[2] 浮标轨迹: {len(tracks)} 条 ({source_name})")
 
     results = validate_against_drifters(
         field, tracks, forecast_h=args.forecast_h
     )
-    print(f"[2] 有效验证: {len(results)} 条")
+    print(f"[3] 有效验证: {len(results)} 条")
     for r in results:
         print(
             f"    {r.drifter_id}: 分离 {r.separation_km:.1f} km, "
@@ -451,14 +528,15 @@ def main():
         seps = np.array([r.separation_km for r in results])
         skills = np.array([r.skill for r in results])
         print(
-            f"[3] 平均分离 {seps.mean():.1f} km, 平均技巧 {skills.mean():.3f}"
+            f"[4] 平均分离 {seps.mean():.1f} km, 平均技巧 {skills.mean():.3f}, "
+            f"技巧>0 比例 {(skills > 0).mean() * 100:.0f}%"
         )
 
     out_dir = Path(__file__).parent.parent / "pipeline_output"
     out_dir.mkdir(parents=True, exist_ok=True)
-    md = render_validation_report(results, source_name, "长江口—杭州湾")
+    md = render_validation_report(results, source_name, region_name)
     (out_dir / "validation_report.md").write_text(md, encoding="utf-8")
-    print(f"[4] 报告: {out_dir / 'validation_report.md'}")
+    print(f"[5] 报告: {out_dir / 'validation_report.md'}")
     print("=" * 60)
 
 

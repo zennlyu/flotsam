@@ -85,10 +85,15 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
 - [x] **External validation framework** (`external_validation.py`): validates
       the full prediction stack against drifter trajectories using
       separation distance + skill score (1 − separation/actual-drift).
-      Pluggable sources: NOAA/AOML GDP real drifters via ERDDAP (when the
-      endpoint is reachable) and a synthetic twin experiment (offline,
-      reproducible) that bounds the predictable skill.
-      (`python -m flotsam_pipeline.external_validation`)
+      Pluggable sources: NOAA/AOML GDP real drifters via ERDDAP and a
+      synthetic twin experiment (offline, reproducible) that bounds the
+      predictable skill. (`python -m flotsam_pipeline.external_validation`)
+- [x] **First real-world validation**: 4 Kuroshio GDP drifters vs 24 h
+      forecasts on time-coincident HYCOM GLBy0.08 historical currents —
+      mean separation 14.5 km, mean skill 0.552, 100% beat the no-motion
+      baseline. (ERDDAP fetch fixed: URL-encoded operators, no-paren
+      constraints, seconds-since-1970 time; historical currents via new
+      `fetch_hycom_historical`.)
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

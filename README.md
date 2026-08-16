@@ -103,6 +103,23 @@ archive/forecast/marine); each degrades gracefully offline. Adding your own
 estuary = one `RegionSpec` entry in `flotsam_pipeline/regions.py`.
 Architecture: `docs/agentic_pipeline_architecture.md`.
 
+### Validating the prediction against real drifters
+
+The prediction stack is validated against real NOAA/AOML Global Drifter
+Program trajectories, using time-coincident HYCOM GLBy0.08 historical
+currents:
+
+```bash
+# Real drifters (Kuroshio, Jun 2024 by default) — needs network
+python -m flotsam_pipeline.external_validation --source erddap
+
+# Offline synthetic-twin (no network)
+python -m flotsam_pipeline.external_validation --source synthetic
+```
+
+Current real-world result: 4 drifters, 24 h forecasts, mean separation
+14.5 km, mean skill 0.552 (100% beat the no-motion baseline).
+
 ## Repository structure
 
 ```

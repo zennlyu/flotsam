@@ -41,6 +41,9 @@ ESPC_BEST_URL = (
     "https://tds.hycom.org/thredds/dodsC/"
     "FMRC_ESPC-D-V02_uv3z/FMRC_ESPC-D-V02_uv3z_best.ncd"
 )
+# GLBy0.08/expt_93.0 — GOFS 3.1 全球 1/12° 历史分析 (NRL), 2018-12 至 2024-09,
+# 3 小时. 用于对历史浮标轨迹做预测验证 (需与浮标时刻匹配的流场).
+GLBY008_URL = "https://tds.hycom.org/thredds/dodsC/GLBy0.08/expt_93.0"
 DEFAULT_TIMEOUT_S = 60.0
 
 
@@ -207,6 +210,138 @@ def fetch_hycom_currents(
             out.to_netcdf(cache_path)
             if verbose:
                 print(f"[hycom] 已缓存 → {cache_path.name}")
+        return out
+
+    finally:
+        ds.close()
+
+
+def fetch_hycom_historical(
+    lon_min: float,
+    lon_max: float,
+    lat_min: float,
+    lat_max: float,
+    start_unix: float,
+    duration_h: float,
+    cache_dir: str | Path | None = None,
+    use_cache: bool = True,
+    url: str = GLBY008_URL,
+    verbose: bool = False,
+) -> xr.Dataset:
+    """拉取 GLBy0.08 历史分析流场 (2018-12 至 2024-09), 用于浮标验证.
+
+    与 fetch_hycom_currents 的区别: 这是历史存档 (非近实时), start_unix
+    必须显式给定且落在存档窗口内; water_u/water_v 共用 'time' 维
+    (无 ESPC 的 time/time1 分裂问题).
+
+    Args:
+        lon_min, lon_max, lat_min, lat_max: 区域边界 (度, lon ∈ [-180,180))
+        start_unix: 起始时刻 (unix seconds, 必须在存档窗口内)
+        duration_h: 向后时长 (小时)
+        cache_dir, use_cache: 本地 NetCDF 缓存
+        url: OpenDAP 数据地址
+        verbose: 打印进度
+
+    Returns:
+        xr.Dataset: 变量 U, V (time, lat, lon), 与 fetch_hycom_currents 同格式
+
+    Raises:
+        RuntimeError: 网络/数据不可用, 或时刻超出存档窗口
+    """
+    import time as _time
+
+    # ---- 缓存键 ----
+    cache_path = None
+    if cache_dir is not None:
+        cache_dir = Path(cache_dir)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        key = (
+            f"glby_{lon_min:.2f}_{lon_max:.2f}_{lat_min:.2f}_{lat_max:.2f}"
+            f"_{int(start_unix)}_{int(duration_h)}h.nc"
+        )
+        cache_path = cache_dir / key
+        if use_cache and cache_path.exists():
+            if verbose:
+                print(f"[hycom-hist] 使用缓存 {cache_path.name}")
+            return xr.open_dataset(cache_path)
+
+    try:
+        ds = xr.open_dataset(url, decode_times=False)
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"GLBy0.08 OpenDAP 打开失败: {e}") from e
+
+    try:
+        time_unix = _decode_hycom_time(ds["time"])
+        t0_data, t1_data = time_unix[0], time_unix[-1]
+        if not (t0_data <= start_unix <= t1_data):
+            raise RuntimeError(
+                f"start_unix {start_unix:.0f} 超出 GLBy0.08 存档窗口 "
+                f"[{t0_data:.0f}, {t1_data:.0f}]"
+            )
+
+        i0 = int(np.argmin(np.abs(time_unix - start_unix)))
+        start_unix = float(time_unix[i0])
+        i1 = int(np.searchsorted(time_unix, start_unix + duration_h * 3600))
+        i1 = min(max(i1, i0 + 2), len(time_unix))
+
+        # 空间子集: 归一到 [0,360)
+        hlon_min = (lon_min + 360.0) % 360.0
+        hlon_max = (lon_max + 360.0) % 360.0
+        if hlon_max < hlon_min:
+            raise RuntimeError("请求区域跨越经度 0/360 边界, 当前版本不支持")
+
+        spat = dict(lat=slice(lat_min, lat_max), lon=slice(hlon_min, hlon_max))
+        u_da = ds["water_u"].sel(**spat).isel(depth=0, time=slice(i0, i1))
+        v_da = ds["water_v"].sel(**spat).isel(depth=0, time=slice(i0, i1))
+
+        if u_da.sizes.get("lat", 0) < 2 or u_da.sizes.get("lon", 0) < 2:
+            raise RuntimeError(
+                f"GLBy0.08 子集过小 (lat={u_da.sizes.get('lat')}, "
+                f"lon={u_da.sizes.get('lon')}); 检查区域边界"
+            )
+
+        if verbose:
+            print(
+                f"[hycom-hist] 拉取子集: {u_da.sizes['time']} 时刻 × "
+                f"{u_da.sizes['lat']} lat × {u_da.sizes['lon']} lon ..."
+            )
+        t0 = _time.time()
+        u = u_da.load().astype(np.float32)
+        v = v_da.load().astype(np.float32)
+        if verbose:
+            print(f"[hycom-hist] 下载完成, 耗时 {_time.time() - t0:.1f}s")
+
+        lon_out = _norm_lon_180(u_da["lon"].values)
+        lat_out = u_da["lat"].values.astype(np.float64)
+        time_out = (
+            pd.to_datetime(time_unix[i0:i1], unit="s")
+            .tz_localize(None)
+            .to_numpy()
+            .astype("datetime64[s]")
+        )
+
+        order = np.argsort(lon_out)
+        lon_out = lon_out[order]
+        u = u[:, :, order]
+        v = v[:, :, order]
+
+        out = xr.Dataset(
+            {
+                "U": (["time", "lat", "lon"], u.values.astype(np.float64)),
+                "V": (["time", "lat", "lon"], v.values.astype(np.float64)),
+            },
+            coords={"lon": lon_out, "lat": lat_out, "time": time_out},
+            attrs={
+                "source": "HYCOM GLBy0.08/expt_93.0 GOFS 3.1 (1/12 deg, 3-hourly, "
+                "historical analysis 2018-12 to 2024-09)",
+                "fetch_time": pd.Timestamp.now(tz="UTC").isoformat(),
+            },
+        )
+
+        if cache_path is not None:
+            out.to_netcdf(cache_path)
+            if verbose:
+                print(f"[hycom-hist] 已缓存 → {cache_path.name}")
         return out
 
     finally:

@@ -1052,3 +1052,149 @@ class TestPreflight:
                          base_lon=120.5, base_lat=30.5)
         errors = validate_region(bad)
         assert any("经度" in e for e in errors)
+
+
+class TestGdpDrifterFetch:
+    """fetch_gdp_drifters — ERDDAP 查询格式与解析 (离线, monkeypatch 网络)"""
+
+    def _mock_urlopen(self, monkeypatch, payload, captured):
+        import urllib.request
+
+        class FakeResp:
+            def __init__(self, data):
+                self._data = data
+
+            def read(self):
+                return self._data
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def fake_urlopen(req, timeout=None):
+            captured["url"] = req.full_url
+            import json
+
+            return FakeResp(json.dumps(payload).encode("utf-8"))
+
+        monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+
+    def test_query_url_encodes_operators_no_parens(self, monkeypatch):
+        """操作符 URL 编码 (%3E%3D), 无括号, time 为秒."""
+        from flotsam_pipeline.external_validation import fetch_gdp_drifters
+
+        captured = {}
+        self._mock_urlopen(monkeypatch, {"table": {"rows": []}}, captured)
+        fetch_gdp_drifters(120.0, 126.0, 29.0, 33.5, 1.7e9, 1.7e9 + 86400)
+        url = captured["url"]
+        assert "%3E%3D" in url and "%3C%3D" in url  # >= <= 已编码
+        assert ">=" not in url and "<=" not in url  # 无原始操作符
+        assert "(" not in url.split("?")[1]  # 约束无括号
+        assert "time%3E%3D1700000000" in url  # 秒, 非天
+
+    def test_parses_iso_time_and_groups_tracks(self, monkeypatch):
+        """ISO-8601 时间解析 + 按 ID 分组为轨迹."""
+        from flotsam_pipeline.external_validation import fetch_gdp_drifters
+
+        rows = []
+        for i in range(25):  # 一条浮标 25 个点 (>= min_track_points=20)
+            rows.append(
+                ["123", f"2024-06-01T{i % 24:02d}:00:00Z", 30.0 + i * 0.01, 122.0]
+            )
+        captured = {}
+        self._mock_urlopen(monkeypatch, {"table": {"rows": rows}}, captured)
+        tracks = fetch_gdp_drifters(120.0, 126.0, 29.0, 33.5, 0.0, 2e9)
+        assert len(tracks) == 1
+        t = tracks[0]
+        assert t.drifter_id == "123"
+        assert len(t.time) == 25
+        # ISO 2024-06-01T00:00:00Z = 1717200000
+        assert abs(t.time.min() - 1717200000.0) < 1.0
+        assert np.all(np.diff(t.time) >= 0)  # 按时间排序
+
+    def test_short_tracks_filtered(self, monkeypatch):
+        from flotsam_pipeline.external_validation import fetch_gdp_drifters
+
+        rows = [["9", "2024-06-01T00:00:00Z", 30.0, 122.0]] * 5  # 仅 5 点
+        captured = {}
+        self._mock_urlopen(monkeypatch, {"table": {"rows": rows}}, captured)
+        tracks = fetch_gdp_drifters(120.0, 126.0, 29.0, 33.5, 0.0, 2e9)
+        assert tracks == []
+
+    def test_http_404_returns_empty(self, monkeypatch):
+        """ERDDAP 无匹配返回 404 → 空列表 (非异常)."""
+        import urllib.error
+        import urllib.request
+
+        from flotsam_pipeline.external_validation import fetch_gdp_drifters
+
+        def fake_urlopen(req, timeout=None):
+            raise urllib.error.HTTPError(req.full_url, 404, "no match", {}, None)
+
+        monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+        assert fetch_gdp_drifters(120.0, 126.0, 29.0, 33.5, 0.0, 2e9) == []
+
+
+class TestHycomHistorical:
+    """fetch_hycom_historical — GLBy0.08 历史存档 (离线, monkeypatch)"""
+
+    def _fake_dataset(self):
+        import xarray as xr
+
+        time = xr.DataArray(
+            np.array([0.0, 3.0, 6.0]),
+            dims="time",
+            attrs={"units": "hours since 2024-06-01 00:00:00"},
+        )
+        u = np.zeros((3, 2, 2, 2))
+        ds = xr.Dataset(
+            {
+                "water_u": (["time", "depth", "lat", "lon"], u),
+                "water_v": (["time", "depth", "lat", "lon"], u.copy()),
+            },
+            coords={
+                "time": time,
+                "depth": [0.0, 2.0],
+                "lat": [30.0, 31.0],
+                "lon": [122.0, 123.0],
+            },
+        )
+        return ds
+
+    def test_out_of_window_raises(self, monkeypatch):
+        """start_unix 超出存档窗口 → RuntimeError."""
+        import flotsam_pipeline.hycom_currents as hc
+
+        monkeypatch.setattr(hc.xr, "open_dataset", lambda *a, **k: self._fake_dataset())
+        with pytest.raises(RuntimeError, match="超出 GLBy0.08 存档窗口"):
+            hc.fetch_hycom_historical(122.0, 123.0, 30.0, 31.0, 0.0, 6.0)
+
+    def test_cache_hit_skips_network(self, monkeypatch, tmp_path):
+        """缓存命中时不打开远端数据集."""
+        import flotsam_pipeline.hycom_currents as hc
+
+        # 预写缓存文件
+        out = xr.Dataset(
+            {"U": (["time", "lat", "lon"], np.zeros((2, 2, 2))),
+             "V": (["time", "lat", "lon"], np.zeros((2, 2, 2)))},
+            coords={"lon": [122.0, 123.0], "lat": [30.0, 31.0],
+                    "time": pd.date_range("2024-06-01", periods=2, freq="3h").values},
+        )
+        cache = tmp_path / "glby_122.00_123.00_30.00_31.00_1717200000_6h.nc"
+        out.to_netcdf(cache)
+
+        real_open = hc.xr.open_dataset
+
+        def guarded_open(path, **kwargs):
+            if "dodsC" in str(path):
+                raise AssertionError("缓存命中时不应访问网络")
+            return real_open(path, **kwargs)
+
+        monkeypatch.setattr(hc.xr, "open_dataset", guarded_open)
+        result = hc.fetch_hycom_historical(
+            122.0, 123.0, 30.0, 31.0, 1717200000.0, 6.0,
+            cache_dir=tmp_path, use_cache=True,
+        )
+        assert "U" in result
