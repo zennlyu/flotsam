@@ -3,10 +3,6 @@ The purpose of this test is to ensure that the second-order taylor kernel advect
 It should also show that the Eulerian kernel fails to do this.
 We will use a small latitude/longitude scale in order to approximate cartesian behavior.
 """
-import sys
-from pathlib import Path
-
-sys.path.append(str(Path(__file__).parent.parent.parent / "src"))
 
 import numpy as np
 import xarray as xr
