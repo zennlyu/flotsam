@@ -46,9 +46,10 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
 - [x] ④ Assimilation: observations → posterior distribution field with
       per-cell confidence
 - [x] ⑤ Report: markdown summary + CF-conventions NetCDF distribution field
+- [x] ⑥ Multi-round adaptive loop: assimilate round N → re-plan round N+1
+      targeting high-density × low-confidence cells, converge on confirmed
+      density mass (`adaptive_loop.py`)
 - [x] End-to-end Yangtze Estuary scenario (2 sorties, 0.2 s runtime)
-- [ ] **Multi-round adaptive loop**: assimilate round N → re-plan round N+1
-      targeting high-uncertainty cells (RFC 0003 candidate)
 - [ ] Real ERA5 wind windows in the planner (currently unlimited window)
 - [ ] CMEMS GLORYS12 currents (1/12°) replacing ECCO for operational regions
 - [ ] `MissionPlan` JSON export for human crews / external flight planners

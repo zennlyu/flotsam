@@ -85,6 +85,17 @@ v0.2 采用轻量核密度同化：
 - `pollution_report.md` — 人类可读汇报（总量估计、热点 top-N、覆盖率、建议）
 - `distribution_field.nc` — 机器可读 NetCDF（CF 约定，可供 GIS/后续建模）
 
+### ⑥ adaptive_loop — 多轮自适应闭环
+
+把 ②③④ 闭合成真正的 agentic 循环：`[规划 → 巡航 → 同化] × N 轮`。
+
+- **重规划策略**：第 N+1 轮目标格按 `density × (1 - confidence)` 排序
+  （信息增益贪心）— 高密度低置信格优先确认，已确认格不重复飞
+- **收敛判据**：`mass_covered` = 后验密度质量中落在高置信格
+  （confidence ≥ conf_target）的比例；达到 mass_target 即停止
+- **兜底停止**：本轮零观测（继续飞无增益）或达到 max_rounds
+- 跨轮 drone_id 全局唯一（观测继承，报告按 id 统计）
+
 ## 3. 数据契约（模块间唯一耦合点）
 
 ```python
@@ -105,6 +116,7 @@ DistributionField: lon, lat, density (nlat, nlon), confidence, meta
 | ③ 巡航 | 仿真器 + SurveyExecutor 协议 | 实飞部署、飞控对接实现 |
 | ④ 同化 | 核密度同化基础版 | 高级数据同化（EnKF 等） |
 | ⑤ 报告 | markdown + NetCDF 生成 | 客户控制台、ESG 核算 |
+| ⑥ 自适应循环 | 信息增益贪心 + 质量收敛判据 | 生产级多轮调度（跨天任务、充电/维护约束） |
 
 ## 5. 目录结构
 
@@ -117,6 +129,7 @@ flotsam_pipeline/
 ├── drone_simulator.py   # ③ 计划 + ground truth → 观测
 ├── assimilation.py      # ④ 先验 + 观测 → 后验分布场
 ├── report.py            # ⑤ 后验 → markdown + NetCDF
+├── adaptive_loop.py     # ⑥ 多轮闭环: 同化 → 瞄准低置信高密度区 → 重规划
 └── run_pipeline.py      # 端到端编排 (长江口 demo 场景)
 tests/
 └── test_pipeline.py     # 各层单测 + 端到端冒烟测试
@@ -127,4 +140,4 @@ tests/
 - 本管线 = ROADMAP Phase 2 的"河流输入"（多源释放）+ Phase 4 的
   "无人机任务规划"前哨 + Wow Demo 第 1/3 条（72h 概率图 + 5 机风窗口调度）
 - 下一步（v0.3）：ERA5 风窗口用真实风、CMEMS Stokes、规划器升级
-  （覆盖路径规划 boustrophedon）、多轮自适应巡航（观测→重规划循环）
+  （覆盖路径规划 boustrophedon）

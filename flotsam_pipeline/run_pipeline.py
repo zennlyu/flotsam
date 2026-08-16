@@ -2,9 +2,9 @@
 端到端 agentic 管线编排 — 长江口 demo 场景
 ==========================================
 
-跑通完整闭环:
-    预测 (72h 概率场) → 规划 (5 机蜂群) → 巡航 (仿真观测)
-    → 同化 (后验分布场) → 报告 (markdown + NetCDF)
+跑通完整闭环 (多轮自适应):
+    预测 (72h 概率场) → [规划 → 巡航 → 同化] × N 轮 → 报告
+    每轮同化后瞄准"高密度 × 低置信"格重规划, 直到置信质量收敛.
 
 运行:
     cd <repo root>
@@ -28,10 +28,9 @@ sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 
 from numpy_advector import CurrentField2D  # noqa: E402
 
-from .assimilation import assimilate  # noqa: E402
+from .adaptive_loop import run_adaptive_loop  # noqa: E402
 from .drone_simulator import DroneSimulator, GroundTruthField  # noqa: E402
-from .mission_planner import plan_mission  # noqa: E402
-from .models import DroneSpec, ReleaseSource  # noqa: E402
+from .models import DroneSpec, MissionPlan, ReleaseSource  # noqa: E402
 from .probability_field import build_probability_field  # noqa: E402
 from .report import generate_report  # noqa: E402
 
@@ -75,7 +74,7 @@ def main():
         f"峰值概率 {pf.prob.max():.4f}, 非零格 {(pf.prob > 0).sum()}"
     )
 
-    # ---- 2. 规划: 5 机蜂群 + 风窗口 ----
+    # ---- 2-4. 多轮自适应闭环: 规划 → 巡航 → 同化 → 重规划 ----
     spec = DroneSpec(
         n_drones=5,
         range_km=120.0,
@@ -87,32 +86,42 @@ def main():
         base_lon=121.9,  # 崇明岛基地
         base_lat=31.6,
     )
-    plan = plan_mission(
-        pf,
-        spec,
-        t_start=start_unix,
-        planning_horizon_h=12.0,
-        top_k=25,
-        cluster_radius_km=40.0,
-    )
-    print(
-        f"[2] 任务计划: {plan.n_sorties} 架次, 总航程 {plan.total_distance_km:.1f} km, "
-        f"{len(plan.wind_windows)} 个风窗口"
-    )
-
-    # ---- 3. 巡航: 仿真观测 ----
     # ground truth 从概率场采样 (仿真闭环; 真实场景替换为 SurveyExecutor 硬件实现)
     gt = GroundTruthField.from_probability_field(pf, n_particles=6000, seed=7)
     sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
-    observations = sim.execute_plan(plan)
-    total_detected = sum(o.count for o in observations)
-    print(f"[3] 巡航仿真: {len(observations)} 次观测, 累计检出 {total_detected} 处聚集")
 
-    # ---- 4. 同化: 后验分布场 ----
-    dist = assimilate(pf, observations, alpha=2.0, swath_width_m=spec.swath_width_m)
+    result = run_adaptive_loop(
+        pf,
+        spec,
+        executor=sim,
+        t_start=start_unix,
+        max_rounds=3,
+        conf_target=0.7,
+        mass_target=0.8,
+        top_k=25,
+        cluster_radius_km=40.0,
+        round_interval_h=3.0,
+    )
+    dist = result.dist
+    for r in result.rounds:
+        print(
+            f"[轮 {r.round}] {r.n_sorties} 架次 / {r.distance_km:.1f} km, "
+            f"{r.n_observations} 次观测 (检出 {r.n_detected}), "
+            f"已确认质量 {r.mass_covered * 100:.1f}%"
+            f"{' → 收敛' if r.converged else ''}"
+        )
+    # 汇总计划供报告使用 (drone_id 已在循环内全局唯一)
+    plan = MissionPlan(
+        sorties=[s for p in result.plans for s in p.sorties],
+        wind_windows=result.plans[0].wind_windows if result.plans else [],
+        meta={"n_rounds": result.n_rounds},
+    )
+    observations = result.observations
+    total_detected = sum(o.count for o in observations)
     print(
-        f"[4] 同化完成: 后验峰值 {dist.density.max():.4f}, "
-        f"高置信格 {(dist.confidence > 0.5).sum()}"
+        f"[2-4] 自适应闭环: {result.n_rounds} 轮, {plan.n_sorties} 架次, "
+        f"总航程 {result.total_distance_km:.1f} km, "
+        f"{len(observations)} 次观测, 累计检出 {total_detected} 处聚集"
     )
 
     # ---- 5. 报告 ----

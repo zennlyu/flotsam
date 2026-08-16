@@ -17,6 +17,11 @@ sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 from numpy_advector import CurrentField2D  # noqa: E402
 
 from flotsam_pipeline.assimilation import assimilate  # noqa: E402
+from flotsam_pipeline.adaptive_loop import (  # noqa: E402
+    high_value_cells,
+    mass_covered,
+    run_adaptive_loop,
+)
 from flotsam_pipeline.drone_simulator import (  # noqa: E402
     DroneSimulator,
     GroundTruthField,
@@ -257,3 +262,108 @@ class TestReportAndE2E:
         ds = xr.open_dataset(tmp_path / "distribution_field.nc")
         assert "plastic_density" in ds
         assert ds.plastic_density.shape == dist.density.shape
+
+
+# ============================================================
+# ⑥ 多轮自适应循环
+# ============================================================
+class TestAdaptiveLoop:
+    def test_high_value_cells_prefer_low_confidence(self):
+        """同密度下, 低置信格得分应高于已确认格 (信息增益优先)."""
+        from flotsam_pipeline.models import DistributionField
+
+        lon = np.linspace(121, 124, 31)
+        lat = np.linspace(30, 33, 31)
+        density = np.zeros((31, 31))
+        confidence = np.zeros((31, 31))
+        # 两个等密度格: A 已确认 (conf 0.8), B 未确认 (conf 0.1)
+        density[15, 15] = 0.5
+        confidence[15, 15] = 0.8
+        density[5, 25] = 0.5
+        confidence[5, 25] = 0.1
+        dist = DistributionField(
+            lon=lon, lat=lat, density=density, confidence=confidence
+        )
+
+        targets = high_value_cells(dist, top_k=5)
+        assert targets, "应有候选目标"
+        # B (低置信) 应排在 A (已确认) 之前
+        order = [(t[0], t[1]) for t in targets]
+        assert order.index((5, 25)) < order.index((15, 15)), f"低置信格应优先: {order}"
+
+    def test_mass_covered_monotonic(self):
+        """观测越多, 已确认质量占比不应下降."""
+        field = make_current_field()
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="src")
+        pf = build_probability_field(
+            field,
+            [src],
+            duration_h=48.0,
+            grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+        )
+        spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        gt = GroundTruthField.from_probability_field(pf, n_particles=2000, seed=7)
+        sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
+        result = run_adaptive_loop(
+            pf,
+            spec,
+            executor=sim,
+            t_start=START_S,
+            max_rounds=3,
+            mass_target=0.99,  # 高门槛, 逼出多轮
+        )
+        masses = [r.mass_covered for r in result.rounds]
+        for a, b in zip(masses, masses[1:]):
+            assert b >= a - 1e-9, f"已确认质量不应下降: {masses}"
+
+    def test_multi_round_unique_drone_ids(self):
+        """跨轮 drone_id 全局唯一 (报告按 id 统计的前提)."""
+        field = make_current_field()
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="src")
+        pf = build_probability_field(
+            field,
+            [src],
+            duration_h=48.0,
+            grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+        )
+        spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        gt = GroundTruthField.from_probability_field(pf, n_particles=2000, seed=7)
+        sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
+        result = run_adaptive_loop(
+            pf,
+            spec,
+            executor=sim,
+            t_start=START_S,
+            max_rounds=3,
+            mass_target=0.99,
+        )
+        ids = [s.drone_id for p in result.plans for s in p.sorties]
+        assert len(ids) == len(set(ids)), f"drone_id 重复: {ids}"
+
+    def test_convergence_stops_early(self):
+        """达到 mass_target 后不再飞下一轮."""
+        field = make_current_field()
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="src")
+        pf = build_probability_field(
+            field,
+            [src],
+            duration_h=48.0,
+            grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+        )
+        spec = DroneSpec(n_drones=3, range_km=200.0, base_lon=121.8, base_lat=31.3)
+        gt = GroundTruthField.from_probability_field(pf, n_particles=2000, seed=7)
+        sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
+        result = run_adaptive_loop(
+            pf,
+            spec,
+            executor=sim,
+            t_start=START_S,
+            max_rounds=5,
+            mass_target=0.5,  # 低门槛, 应提前收敛
+        )
+        assert result.n_rounds < 5
+        assert result.rounds[-1].converged
+        assert mass_covered(result.dist) >= 0.5

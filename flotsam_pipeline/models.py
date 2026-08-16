@@ -185,6 +185,14 @@ class DistributionField:
     confidence: np.ndarray  # (nlat, nlon)
     meta: dict = field(default_factory=dict)
 
+    @property
+    def nlon(self) -> int:
+        return len(self.lon)
+
+    @property
+    def nlat(self) -> int:
+        return len(self.lat)
+
 
 # ============================================================
 # ⑤ 报告

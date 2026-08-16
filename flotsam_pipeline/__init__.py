@@ -12,11 +12,19 @@ Flotsam Agentic Pipeline
     ③ drone_simulator    飞行计划 + ground truth → 观测 (可替换为真实硬件)
     ④ assimilation       先验 + 观测 → 后验分布场
     ⑤ report             后验 → markdown + NetCDF 报告
+    ⑥ adaptive_loop      多轮闭环: 同化 → 瞄准低置信高密度区 → 重规划
 
 架构设计: docs/agentic_pipeline_architecture.md
 端到端示例: python -m flotsam_pipeline.run_pipeline
 """
 
+from .adaptive_loop import (
+    AdaptiveSurveyResult,
+    RoundStats,
+    high_value_cells,
+    mass_covered,
+    run_adaptive_loop,
+)
 from .models import (
     DistributionField,
     DroneSpec,
@@ -31,16 +39,21 @@ from .models import (
 )
 
 __all__ = [
+    "AdaptiveSurveyResult",
     "DistributionField",
     "DroneSpec",
     "MissionPlan",
     "Observation",
     "ProbabilityField",
     "ReleaseSource",
+    "RoundStats",
     "Sortie",
     "SurveyReport",
     "Waypoint",
     "WindWindow",
+    "high_value_cells",
+    "mass_covered",
+    "run_adaptive_loop",
 ]
 
 __version__ = "0.2.0"

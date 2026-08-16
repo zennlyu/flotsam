@@ -110,8 +110,9 @@ rounds) without changing the executor interface.
 
 ## Future work (not in this RFC)
 
-- Multi-round adaptive loop: assimilate round-N observations → rebuild
+- ~~Multi-round adaptive loop: assimilate round-N observations → rebuild
   uncertainty → re-plan round N+1 targeting low-confidence, high-density
-  cells (RFC 0003 candidate).
+  cells~~ — **implemented** in `adaptive_loop.py` (information-gain greedy
+  re-planning with a confirmed-density-mass convergence criterion).
 - Airspace / NOTAM constraints as planner inputs.
 - `MissionPlan` JSON schema for external consumers.

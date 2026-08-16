@@ -23,10 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     posterior distribution field with per-cell confidence.
   - `report.py` — markdown pollution report + CF-conventions NetCDF
     distribution field.
+  - `adaptive_loop.py` — multi-round adaptive survey: assimilate round N →
+    re-plan round N+1 targeting high-density × low-confidence cells
+    (information-gain greedy), stop when confirmed density mass reaches
+    the target.
   - `run_pipeline.py` — one-command Yangtze Estuary end-to-end demo
     (`python -m flotsam_pipeline.run_pipeline`, ~0.2 s).
-- **Pipeline test suite** (`tests/test_pipeline.py`): 11 tests covering all
-  five layers plus an end-to-end smoke test on synthetic currents.
+- **Pipeline test suite** (`tests/test_pipeline.py`): 15 tests covering all
+  six layers plus an end-to-end smoke test on synthetic currents.
 - **RFCs**: `docs/rfcs/0001-weather-data-api.md` (wind provider contract)
   and `docs/rfcs/0002-drone-task-planner-api.md` (planner/executor
   boundary and invariants).

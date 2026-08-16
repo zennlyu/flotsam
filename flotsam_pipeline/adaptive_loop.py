@@ -1,0 +1,239 @@
+"""
+⑥ adaptive_loop — 多轮自适应巡航循环
+====================================
+
+把五层管线闭合成真正的 agentic 循环:
+
+    预测 → [规划 → 巡航 → 同化] × N 轮 → 报告
+
+每轮同化后评估"高密度区的置信质量": 已确认的质量占比达标则收敛停止;
+否则下一轮规划器瞄准"高密度 × 低置信"格 — 信息增益贪心策略.
+
+收敛判据 (v0.2):
+    mass_covered = Σ density[confidence >= conf_target]
+    (后验密度质量中被高置信观测覆盖的比例; 对单格主导的尖锐分布更稳健)
+
+设计参考: docs/agentic_pipeline_architecture.md, RFC 0002 "Future work"
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .assimilation import assimilate
+from .mission_planner import plan_mission
+from .models import (
+    DistributionField,
+    DroneSpec,
+    MissionPlan,
+    Observation,
+    ProbabilityField,
+)
+
+
+@dataclass
+class RoundStats:
+    """单轮巡航统计."""
+
+    round: int
+    n_sorties: int
+    distance_km: float
+    n_observations: int
+    n_detected: int
+    mass_covered: float  # 高置信格承载的后验密度质量比例 (0-1)
+    converged: bool
+
+
+@dataclass
+class AdaptiveSurveyResult:
+    """多轮自适应巡航的完整结果."""
+
+    dist: DistributionField
+    plans: list[MissionPlan]
+    observations: list[Observation]
+    rounds: list[RoundStats] = field(default_factory=list)
+
+    @property
+    def n_rounds(self) -> int:
+        return len(self.rounds)
+
+    @property
+    def total_distance_km(self) -> float:
+        return sum(r.distance_km for r in self.rounds)
+
+
+def high_value_cells(
+    dist: DistributionField,
+    top_k: int = 20,
+    conf_penalty: float = 1.0,
+) -> list[tuple[int, int, float]]:
+    """下一轮目标格: 按 density × (1 - conf)^penalty 排序取 top-K.
+
+    高密度低置信格得分最高 — 去确认它信息增益最大;
+    已高置信确认的格得分趋零 — 不重复巡航.
+
+    Returns:
+        [(lat_idx, lon_idx, score)] 降序
+    """
+    score = dist.density * (1.0 - dist.confidence) ** conf_penalty
+    flat = score.ravel()
+    order = np.argsort(flat)[::-1]
+    targets = []
+    for idx in order:
+        if len(targets) >= top_k or flat[idx] <= 0:
+            break
+        yi, xi = divmod(int(idx), dist.nlon)
+        targets.append((yi, xi, float(flat[idx])))
+    return targets
+
+
+def mass_covered(dist: DistributionField, conf_target: float = 0.7) -> float:
+    """后验密度质量中被高置信格覆盖的比例 (0-1)."""
+    total = dist.density.sum()
+    if total <= 0:
+        return 0.0
+    return float(dist.density[dist.confidence >= conf_target].sum() / total)
+
+
+def run_adaptive_loop(
+    pf: ProbabilityField,
+    spec: DroneSpec,
+    executor,
+    t_start: float,
+    max_rounds: int = 3,
+    conf_target: float = 0.7,
+    mass_target: float = 0.8,
+    top_k: int = 20,
+    cluster_radius_km: float = 30.0,
+    round_interval_h: float = 2.0,
+    alpha: float = 2.0,
+    wind_uv_fn=None,
+) -> AdaptiveSurveyResult:
+    """多轮自适应巡航: 规划→巡航→同化→评估→(重规划), 直到收敛.
+
+    Args:
+        pf: 先验漂移概率场
+        spec: 无人机队规格
+        executor: SurveyExecutor 实现 (DroneSimulator 或真实硬件适配器)
+        t_start: 首轮起始时刻 (unix seconds)
+        max_rounds: 最大轮数
+        conf_target: 单格"已确认"置信阈值
+        mass_target: 收敛判据 — 已确认质量占比达到即停止
+        top_k: 每轮目标格数量
+        cluster_radius_km: 目标聚类半径
+        round_interval_h: 轮间隔 (小时, 用于下一轮 t_start)
+        alpha: 同化证据放大系数
+        wind_uv_fn: 风场函数 (风窗口判定); None = 无风约束
+
+    Returns:
+        AdaptiveSurveyResult: 最终分布场 + 各轮计划/观测/统计
+    """
+    observations: list[Observation] = []
+    plans: list[MissionPlan] = []
+    rounds: list[RoundStats] = []
+    dist = assimilate(pf, [], alpha=alpha, swath_width_m=spec.swath_width_m)
+
+    for r in range(1, max_rounds + 1):
+        t_round = t_start + (r - 1) * round_interval_h * 3600
+
+        # 规划: 首轮用先验概率场, 后续轮用后验信息增益
+        if r == 1:
+            plan = plan_mission(
+                pf,
+                spec,
+                t_round,
+                top_k=top_k,
+                cluster_radius_km=cluster_radius_km,
+                wind_uv_fn=wind_uv_fn,
+            )
+        else:
+            targets = high_value_cells(dist, top_k=top_k)
+            plan = _plan_from_targets(
+                targets, dist, spec, t_round, cluster_radius_km, wind_uv_fn
+            )
+        # 跨轮全局唯一 drone_id (观测继承此 id, 报告按 id 统计)
+        for s in plan.sorties:
+            s.drone_id += (r - 1) * spec.n_drones
+        plans.append(plan)
+
+        # 巡航
+        new_obs = executor.execute_plan(plan)
+        observations.extend(new_obs)
+
+        # 同化 (累积全部观测)
+        dist = assimilate(
+            pf, observations, alpha=alpha, swath_width_m=spec.swath_width_m
+        )
+
+        # 收敛评估
+        mc = mass_covered(dist, conf_target)
+        converged = mc >= mass_target
+        rounds.append(
+            RoundStats(
+                round=r,
+                n_sorties=plan.n_sorties,
+                distance_km=plan.total_distance_km,
+                n_observations=len(new_obs),
+                n_detected=sum(o.count for o in new_obs),
+                mass_covered=mc,
+                converged=converged,
+            )
+        )
+        if converged or not new_obs:
+            break  # 收敛, 或本轮零观测 (继续飞也无增益)
+
+    return AdaptiveSurveyResult(
+        dist=dist, plans=plans, observations=observations, rounds=rounds
+    )
+
+
+def _plan_from_targets(
+    targets: list[tuple[int, int, float]],
+    dist: DistributionField,
+    spec: DroneSpec,
+    t_start: float,
+    cluster_radius_km: float,
+    wind_uv_fn,
+) -> MissionPlan:
+    """用后验目标格构造 MissionPlan (复用首轮规划器的聚类/航线/风窗口逻辑).
+
+    把 DistributionField 的目标格包装成 ProbabilityField 传入 plan_mission:
+    prob=density 保持排序语义一致, uncertainty=(1-confidence) 不影响
+    select_target_cells (它只按 prob×面积 排序).
+    """
+    from .mission_planner import cluster_targets, find_wind_windows, plan_sortie
+
+    if not targets:
+        return MissionPlan(sorties=[], wind_windows=[], meta={"round": "adaptive"})
+
+    pseudo = ProbabilityField(
+        lon=dist.lon,
+        lat=dist.lat,
+        prob=dist.density,
+        uncertainty=1.0 - dist.confidence,
+    )
+    windows = find_wind_windows(
+        t_start,
+        t_start + 24 * 3600,
+        wind_uv_fn,
+        float(dist.lat.mean()),
+        float(dist.lon.mean()),
+        spec.max_wind_ms,
+    )
+    clusters = cluster_targets(targets, pseudo, cluster_radius_km)
+    clusters.sort(key=lambda c: sum(t[2] for t in c), reverse=True)
+
+    s_t = windows[0].t_start if windows else t_start
+    sorties = []
+    for i, cluster in enumerate(clusters[: spec.n_drones]):
+        sortie = plan_sortie(i, cluster, pseudo, spec, s_t)
+        if sortie:
+            sorties.append(sortie)
+
+    return MissionPlan(
+        sorties=sorties,
+        wind_windows=windows,
+        meta={"round": "adaptive", "n_targets": len(targets)},
+    )
