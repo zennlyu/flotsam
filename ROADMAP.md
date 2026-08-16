@@ -82,6 +82,13 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       cases (uniform flow, circular flow, pure diffusion, windage, Stokes,
       batched release) with a PASS/FAIL scorecard — community-verifiable
       (`python -m flotsam_pipeline.benchmark`)
+- [x] **External validation framework** (`external_validation.py`): validates
+      the full prediction stack against drifter trajectories using
+      separation distance + skill score (1 − separation/actual-drift).
+      Pluggable sources: NOAA/AOML GDP real drifters via ERDDAP (when the
+      endpoint is reachable) and a synthetic twin experiment (offline,
+      reproducible) that bounds the predictable skill.
+      (`python -m flotsam_pipeline.external_validation`)
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

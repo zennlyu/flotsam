@@ -146,10 +146,11 @@ flotsam_pipeline/
 ├── stokes_drift.py      # Stokes 漂移: Open-Meteo Marine 波浪 → 表层输运速度
 ├── river_forcing.py     # 河流动态输入: 降水 → 径流 → 分批释放 + 时变源强
 ├── benchmark.py         # 预测验证基准: 6 个解析解标准案例 + 评分报告
+├── external_validation.py # 外部验证: 浮标轨迹 vs 预测 (分离距离 + 技巧评分)
 ├── plan_io.py           # MissionPlan JSON 导出/回读 (schema v1)
 └── run_pipeline.py      # 端到端编排 (长江口 demo 场景)
 tests/
-└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (38 tests)
+└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (45 tests)
 ```
 
 ## 6. 与 ROADMAP 的对应
@@ -161,7 +162,8 @@ tests/
   真正生效）、中文地图渲染、**HYCOM 1/12° 近实时流场**（替代 ECCO 1°，
   分析 + 8 天预报）、ERA5 近期时间窗自动走 Forecast API、自适应循环平台期检测、
   **Stokes 漂移**（Open-Meteo Marine）、**河流动态输入**（降水→径流→分批释放）、
-  **预测验证基准**（6 个解析解案例，6/6 通过）
+  **预测验证基准**（6 个解析解案例，6/6 通过）、**外部验证框架**
+  （浮标轨迹 vs 预测，分离距离 + 技巧评分，可插拔数据源）
 - 下一步（v0.4）：CMEMS GLORYS12 高分辨率流场（备选源，需 Copernicus 账号）、
   规划器升级（覆盖路径规划 boustrophedon）、真实 SurveyExecutor 适配器
-  （无人机硬件接入点已预留）、历史漂流浮标数据的外部验证
+  （无人机硬件接入点已预留）、多区域泛化（--region 参数化 + 河口源注册表）

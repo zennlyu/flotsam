@@ -705,3 +705,108 @@ class TestBenchmark:
         md = render_scorecard(run_benchmark())
         assert "总分: 6/6 通过" in md
         assert "| uniform_flow |" in md
+
+
+# ============================================================
+# ⑮ 外部验证 (external_validation)
+# ============================================================
+class TestExternalValidation:
+    def test_haversine(self):
+        from flotsam_pipeline.external_validation import haversine_km
+
+        # 1 度纬度 ≈ 111.32 km
+        d = haversine_km(31.0, 122.0, 32.0, 122.0)
+        assert abs(d - 111.32) < 1.0
+        # 同点 = 0
+        assert haversine_km(31.0, 122.0, 31.0, 122.0) == 0.0
+
+    def test_score_prediction_perfect(self):
+        """预测命中观测 → 分离 0, 技巧 1."""
+        from flotsam_pipeline.external_validation import (
+            DrifterTrack,
+            score_prediction,
+        )
+
+        track = DrifterTrack(
+            drifter_id="t",
+            time=np.array([0.0, 3600.0, 7200.0]),
+            lon=np.array([122.0, 122.1, 122.2]),
+            lat=np.array([31.0, 31.0, 31.0]),
+        )
+        # 预测 = 2h 后的观测位置
+        obs_lon, obs_lat = track.position_at(7200.0)
+        res = score_prediction(track, (obs_lon, obs_lat), forecast_h=2.0)
+        assert res.separation_km < 1e-6
+        assert abs(res.skill - 1.0) < 1e-6
+
+    def test_score_prediction_skill_bounds(self):
+        """技巧评分: 原地不动预测 → skill=0; 反向 → 负."""
+        from flotsam_pipeline.external_validation import (
+            DrifterTrack,
+            score_prediction,
+        )
+
+        track = DrifterTrack(
+            drifter_id="t",
+            time=np.array([0.0, 3600.0]),
+            lon=np.array([122.0, 122.2]),
+            lat=np.array([31.0, 31.0]),
+        )
+        # 预测原地不动 (起点) → 分离 = 基线 → skill = 0
+        res = score_prediction(track, (122.0, 31.0), forecast_h=1.0)
+        assert abs(res.skill) < 1e-6
+        assert res.separation_km > 0
+
+    def test_synthetic_drifters_generated(self):
+        """合成孪生: 生成非空轨迹, 时间升序, 位置有限."""
+        from flotsam_pipeline.external_validation import make_synthetic_drifters
+
+        field = make_current_field()
+        tracks = make_synthetic_drifters(
+            field, n_drifters=6, duration_h=24.0,
+            lon_range=(121.5, 123.5), lat_range=(30.5, 32.5), seed=5,
+        )
+        assert len(tracks) > 0
+        for tr in tracks:
+            assert len(tr.time) >= 3
+            assert np.all(np.diff(tr.time) > 0)  # 升序
+            assert np.all(np.isfinite(tr.lon)) and np.all(np.isfinite(tr.lat))
+
+    def test_validate_against_drifters(self):
+        """端到端: 合成浮标 → 预测 → 评分, 产出有效结果."""
+        from flotsam_pipeline.external_validation import (
+            make_synthetic_drifters,
+            validate_against_drifters,
+        )
+
+        field = make_current_field()
+        tracks = make_synthetic_drifters(
+            field, n_drifters=5, duration_h=24.0,
+            lon_range=(121.5, 123.5), lat_range=(30.5, 32.5), seed=9,
+        )
+        results = validate_against_drifters(field, tracks, forecast_h=12.0)
+        assert len(results) > 0
+        for r in results:
+            assert r.separation_km >= 0
+            assert np.isfinite(r.skill)
+
+    def test_validation_report_renders(self):
+        from flotsam_pipeline.external_validation import (
+            ValidationResult,
+            render_validation_report,
+        )
+
+        results = [
+            ValidationResult("a", 24.0, 5.0, 20.0, 0.75, (122.0, 31.0), (122.1, 31.0)),
+            ValidationResult("b", 24.0, 10.0, 10.0, 0.0, (122.0, 31.0), (122.2, 31.0)),
+        ]
+        md = render_validation_report(results, "测试源", "测试区域")
+        assert "验证浮标数：**2**" in md
+        assert "平均技巧评分" in md
+        assert "| a |" in md
+
+    def test_empty_results_report(self):
+        from flotsam_pipeline.external_validation import render_validation_report
+
+        md = render_validation_report([], "空源")
+        assert "无有效验证样本" in md

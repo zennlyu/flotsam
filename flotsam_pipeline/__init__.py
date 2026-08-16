@@ -37,6 +37,15 @@ from .models import (
     Waypoint,
     WindWindow,
 )
+from .external_validation import (
+    DrifterTrack,
+    ValidationResult,
+    fetch_gdp_drifters,
+    make_synthetic_drifters,
+    predict_endpoint,
+    score_prediction,
+    validate_against_drifters,
+)
 from .hycom_currents import fetch_hycom_currents, load_current_field
 from .plan_io import (
     SCHEMA,
@@ -57,6 +66,7 @@ from .wind import get_wind_uv_fn
 __all__ = [
     "AdaptiveSurveyResult",
     "DistributionField",
+    "DrifterTrack",
     "DroneSpec",
     "MissionPlan",
     "Observation",
@@ -66,9 +76,11 @@ __all__ = [
     "SCHEMA",
     "Sortie",
     "SurveyReport",
+    "ValidationResult",
     "Waypoint",
     "WindWindow",
     "dynamic_release_times",
+    "fetch_gdp_drifters",
     "fetch_hycom_currents",
     "fetch_precipitation",
     "fetch_stokes_drift",
@@ -76,15 +88,19 @@ __all__ = [
     "high_value_cells",
     "load_current_field",
     "make_stokes_uv_fn",
+    "make_synthetic_drifters",
     "mass_covered",
     "plan_from_dict",
     "plan_from_json",
     "plan_to_dict",
     "plan_to_json",
+    "predict_endpoint",
     "run_adaptive_loop",
     "runoff_from_precipitation",
+    "score_prediction",
     "stokes_speed_ms",
     "strength_multiplier",
+    "validate_against_drifters",
 ]
 
 __version__ = "0.2.0"

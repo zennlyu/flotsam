@@ -31,10 +31,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   markdown scorecard. Run via `python -m flotsam_pipeline.benchmark`.
   Current result: 6/6 (advection error < 40 m over 24 h, radius drift 0.3%,
   diffusion σ error 0.2%).
+- **External validation framework** (`flotsam_pipeline/external_validation.py`):
+  validates the full prediction stack against drifter trajectories —
+  deterministic single-particle forecast from the release point, scored by
+  separation distance and skill (1 − separation/actual-drift, the standard
+  drift-forecast metric). Pluggable `DrifterTrack` sources:
+  `fetch_gdp_drifters` (NOAA/AOML Global Drifter Program 6-hourly QC data
+  via ERDDAP, when the endpoint is reachable) and `make_synthetic_drifters`
+  (offline twin experiment: same kernel, independent RNG seed + sub-grid
+  diffusion, bounding the predictable skill). Run via
+  `python -m flotsam_pipeline.external_validation [--source synthetic|erddap]`.
 - **Pipeline tests** for Stokes (physics, compass→uv, grid interpolation),
   river forcing (runoff recession, batched release window/distribution,
-  strength bounds, probability-field integration), and the benchmark —
-  suite now 38 tests.
+  strength bounds, probability-field integration), the benchmark, and
+  external validation (scoring, twin generation, report rendering) —
+  suite now 45 tests.
 
 ### Changed
 
