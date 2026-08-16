@@ -1,0 +1,42 @@
+# --- Large data & simulation artifacts (never commit) ---
+# ECCO forcing data (~2.3 GB) — obtain via ADVECTOR_download_sample_data or see README
+ocean data/
+# Simulation outputs (NetCDF files can exceed GitHub's 100 MB limit)
+simulation_output/*.nc
+simulation_output/*.png
+simulation_output/*.log
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+build/
+dist/
+.eggs/
+
+# --- Test / tooling caches ---
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# --- Environments ---
+.venv/
+venv/
+env/
+.conda/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# --- Local agent / tooling state ---
+.zcode/
+.workbuddy/

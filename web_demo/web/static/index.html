@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Plastic Tracker · 海洋塑料漂移预测</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+<link rel="stylesheet" href="/static/style.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+</head>
+<body>
+
+<!-- 顶部标题栏 -->
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <div class="brand-name">Plastic Tracker</div>
+      <div class="brand-sub">海洋塑料漂移实时预测</div>
+    </div>
+  </div>
+  <div class="top-right">
+    <div class="data-badge" id="data-badge" title="当前驱动数据">
+      <span class="pulse"></span>
+      <span id="data-badge-text">加载数据…</span>
+    </div>
+  </div>
+</header>
+
+<!-- 主区: 地图 + 侧栏 -->
+<main class="main">
+
+  <!-- 地图容器 -->
+  <div id="map"></div>
+
+  <!-- 空态提示 -->
+  <div id="hint-overlay" class="hint-overlay">
+    <div class="hint-card">
+      <div class="hint-icon">🌊</div>
+      <div class="hint-title">点击地图上的任意海域</div>
+      <div class="hint-desc">投放虚拟塑料颗粒, 观察它们在真实洋流驱动下的漂移预测</div>
+      <button class="hint-demo-btn" id="hint-demo-btn">试试北太平洋垃圾带</button>
+    </div>
+  </div>
+
+  <!-- 左侧控制面板 -->
+  <aside class="panel" id="panel">
+    <div class="panel-section">
+      <div class="panel-label">投放点</div>
+      <div class="coord-display" id="coord-display">尚未选择</div>
+    </div>
+
+    <div class="panel-section" id="preset-section">
+      <div class="panel-label">推荐点位</div>
+      <div class="preset-list">
+        <button class="preset-btn" data-lat="35.0" data-lon="141.0" data-name="黑潮主轴 (东京外海)">
+          <span class="preset-name">黑潮主轴 · 东京外海</span>
+          <span class="preset-coord">35°N, 141°E</span>
+        </button>
+        <button class="preset-btn" data-lat="25.5" data-lon="-80.0" data-name="湾流 (美国东岸)">
+          <span class="preset-name">湾流 · 美国东岸</span>
+          <span class="preset-coord">25.5°N, 80°W</span>
+        </button>
+        <button class="preset-btn" data-lat="32.0" data-lon="-145.0" data-name="北太平洋垃圾带">
+          <span class="preset-name">北太平洋垃圾带</span>
+          <span class="preset-coord">32°N, 145°W</span>
+        </button>
+        <button class="preset-btn" data-lat="20.0" data-lon="113.5" data-name="南海北部">
+          <span class="preset-name">南海北部</span>
+          <span class="preset-coord">20°N, 113.5°E</span>
+        </button>
+        <button class="preset-btn" data-lat="-34.0" data-lon="18.4" data-name="好望角附近">
+          <span class="preset-name">好望角附近</span>
+          <span class="preset-coord">34°S, 18°E</span>
+        </button>
+        <button class="preset-btn" data-lat="1.3" data-lon="103.8" data-name="新加坡外海">
+          <span class="preset-name">新加坡外海</span>
+          <span class="preset-coord">1.3°N, 103.8°E</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="panel-section" id="windage-section">
+      <div class="panel-label">
+        风漂系数 <span class="panel-hint" title="漂浮物越轻, 受到海风拖拽越强">(?)</span>
+      </div>
+      <div class="windage-control">
+        <input type="range" id="windage-slider" min="0" max="5" step="0.1" value="0" />
+        <div class="windage-readout">
+          <span id="windage-value">0.0%</span>
+          <span id="windage-hint">关闭</span>
+        </div>
+      </div>
+      <div class="windage-scale">
+        <span>沉底 · 0%</span>
+        <span>塑料瓶 · 1%</span>
+        <span>轻质漂浮 · 3%</span>
+      </div>
+    </div>
+
+    <div class="panel-actions">
+      <button id="simulate-btn" class="btn-primary" disabled>
+        <span class="btn-icon">🚀</span>
+        <span class="btn-text" id="simulate-btn-text">先在地图上选择海域</span>
+      </button>
+      <button id="clear-btn" class="btn-ghost" disabled>清除结果</button>
+    </div>
+
+    <!-- 仿真统计 -->
+    <div class="panel-section" id="stats-section" style="display:none;">
+      <div class="panel-label">仿真参数</div>
+      <div class="stats-grid" id="stats-grid"></div>
+    </div>
+  </aside>
+
+  <!-- 加载遮罩 -->
+  <div id="loading-overlay" class="loading-overlay" style="display:none;">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <div class="loading-title">正在模拟漂流…</div>
+      <div class="loading-desc" id="loading-desc">调用 ADVECT 内核计算 200 个粒子轨迹</div>
+    </div>
+  </div>
+
+  <!-- 错误提示 -->
+  <div id="error-toast" class="error-toast" style="display:none;">
+    <span class="error-icon">⚠️</span>
+    <span id="error-text"></span>
+  </div>
+
+</main>
+
+<!-- 底部时间轴 -->
+<footer class="timeline-bar" id="timeline-bar" style="display:none;">
+  <div class="tl-left">
+    <button id="play-btn" class="tl-play-btn" title="播放/暂停">
+      <svg id="play-icon" class="icon-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      <svg id="pause-icon" class="icon-pause" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/></svg>
+    </button>
+    <div class="tl-time">
+      <div class="tl-time-label" id="tl-time-label">--</div>
+      <div class="tl-time-sub" id="tl-day-label">第 -- 天</div>
+    </div>
+  </div>
+  <div class="tl-slider-wrap">
+    <input type="range" id="tl-slider" min="0" max="0" value="0" step="1" />
+  </div>
+  <div class="tl-right">
+    <div class="render-toggle">
+      <button class="rt-btn rt-active" id="rt-particles" title="单个粒子视图">● 粒子</button>
+      <button class="rt-btn" id="rt-heatmap" title="概率密度热力图">◉ 热力云</button>
+    </div>
+    <div class="tl-legend">
+      <span class="legend-item"><span class="legend-dot" style="background:#00e5a8"></span>塑料粒子</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#3aa7ff"></span>投放点</span>
+    </div>
+  </div>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
