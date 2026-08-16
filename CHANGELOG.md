@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Agentic pipeline** (`flotsam_pipeline/`, v0.2.0): the five-layer loop
+  *predict → plan → survey → assimilate → report* for regional plastic
+  pollution mapping, per `docs/agentic_pipeline_architecture.md`:
+  - `probability_field.py` — multi-source particle release → normalized
+    72 h drift probability field with per-cell uncertainty.
+  - `mission_planner.py` — probability × uncertainty target selection,
+    greedy geographic clustering, range-closed drone routes (return fuel
+    reserved), wind-window scheduling.
+  - `drone_simulator.py` — `SurveyExecutor` protocol + simulator
+    implementation; the real-hardware integration point.
+  - `assimilation.py` — Gaussian-kernel observation assimilation into a
+    posterior distribution field with per-cell confidence.
+  - `report.py` — markdown pollution report + CF-conventions NetCDF
+    distribution field.
+  - `run_pipeline.py` — one-command Yangtze Estuary end-to-end demo
+    (`python -m flotsam_pipeline.run_pipeline`, ~0.2 s).
+- **Pipeline test suite** (`tests/test_pipeline.py`): 11 tests covering all
+  five layers plus an end-to-end smoke test on synthetic currents.
+- **RFCs**: `docs/rfcs/0001-weather-data-api.md` (wind provider contract)
+  and `docs/rfcs/0002-drone-task-planner-api.md` (planner/executor
+  boundary and invariants).
+- **Example pipeline output** (`pipeline_output/`): generated pollution
+  report and distribution field from the Yangtze Estuary demo.
 - **Real ERA5 wind forcing** (`web_demo/web/wind_era5.py`): fetches hourly
   10 m U/V wind from the Open-Meteo Archive API (ECMWF ERA5, 0.25°,
   zero-registration) over a small grid around the release point, with

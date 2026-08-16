@@ -1,0 +1,259 @@
+"""Flotsam agentic pipeline 测试.
+
+覆盖五层模块的核心行为 + 端到端冒烟测试 (合成流场, 不依赖 ECCO 数据文件).
+"""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import xarray as xr
+
+REPO_ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(REPO_ROOT / "web_demo"))
+
+from numpy_advector import CurrentField2D  # noqa: E402
+
+from flotsam_pipeline.assimilation import assimilate  # noqa: E402
+from flotsam_pipeline.drone_simulator import (  # noqa: E402
+    DroneSimulator,
+    GroundTruthField,
+)
+from flotsam_pipeline.mission_planner import (  # noqa: E402
+    cluster_targets,
+    plan_mission,
+    select_target_cells,
+)
+from flotsam_pipeline.models import (  # noqa: E402
+    DroneSpec,
+    Observation,
+    ProbabilityField,
+    ReleaseSource,
+)
+from flotsam_pipeline.probability_field import build_probability_field  # noqa: E402
+from flotsam_pipeline.report import generate_report  # noqa: E402
+
+START = np.datetime64("2000-01-01")
+START_S = START.astype("datetime64[s]").astype(np.float64)
+
+
+def make_current_field(u_const=0.3, v_const=0.1):
+    """合成均匀流场 (0.3 m/s 东 + 0.1 m/s 北)."""
+    lon = np.linspace(120, 125, 51)
+    lat = np.linspace(29, 34, 51)
+    U = np.full((len(lat), len(lon)), u_const)
+    V = np.full_like(U, v_const)
+    times = pd.date_range("2000-01-01", periods=5, freq="D").values
+    ds = xr.Dataset(
+        {
+            "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 5, axis=2)),
+            "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 5, axis=2)),
+        },
+        coords={"lon": lon, "lat": lat, "time": times},
+    )
+    return CurrentField2D(ds)
+
+
+def make_prob_field():
+    """手工构造一个小概率场 (不跑粒子)."""
+    lon = np.linspace(121, 124, 31)
+    lat = np.linspace(30, 33, 31)
+    prob = np.zeros((31, 31))
+    prob[15, 15] = 0.5  # 主热点
+    prob[16, 15] = 0.2
+    prob[5, 25] = 0.3  # 次热点 (远处)
+    prob /= prob.sum()
+    return ProbabilityField(
+        lon=lon, lat=lat, prob=prob, uncertainty=np.zeros_like(prob)
+    )
+
+
+# ============================================================
+# ① 概率场
+# ============================================================
+class TestProbabilityField:
+    def test_normalized_and_downstream(self):
+        """均匀东北向流: 概率质量应出现在释放点的东北侧."""
+        field = make_current_field()
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="test")
+        pf = build_probability_field(
+            field,
+            [src],
+            duration_h=48.0,
+            grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+        )
+        np.testing.assert_allclose(pf.prob.sum(), 1.0, rtol=1e-6)
+        # 质心应在释放点东北方向
+        cy = np.average(pf.lat, weights=pf.prob.sum(axis=1))
+        cx = np.average(pf.lon, weights=pf.prob.sum(axis=0))
+        assert cx > 122.0, "概率质心应向东漂移"
+        assert cy > 31.0, "概率质心应向北漂移"
+
+    def test_multi_source_weighting(self):
+        """双源叠加: 强源附近概率质量更大."""
+        field = make_current_field(u_const=0.0, v_const=0.0)  # 静水
+        sources = [
+            ReleaseSource(
+                lon=122.0, lat=31.0, strength=1.0, n_particles=600, label="A"
+            ),
+            ReleaseSource(
+                lon=123.0, lat=31.0, strength=0.5, n_particles=600, label="B"
+            ),
+        ]
+        pf = build_probability_field(
+            field,
+            sources,
+            duration_h=12.0,
+            grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.0),
+        )
+        # A 源 (strength 1.0) 附近概率应约为 B 源 (0.5) 的两倍
+        ia = (np.abs(pf.lat - 31.0).argmin(), np.abs(pf.lon - 122.0).argmin())
+        ib = (np.abs(pf.lat - 31.0).argmin(), np.abs(pf.lon - 123.0).argmin())
+        assert pf.prob[ia] > pf.prob[ib] * 1.5
+
+
+# ============================================================
+# ② 任务规划
+# ============================================================
+class TestMissionPlanner:
+    def test_select_targets_sorted(self):
+        pf = make_prob_field()
+        targets = select_target_cells(pf, top_k=5)
+        values = [t[2] for t in targets]
+        assert values == sorted(values, reverse=True)
+        assert targets[0][:2] == (15, 15)  # 主热点排第一
+
+    def test_clustering_separates_distant_hotspots(self):
+        pf = make_prob_field()
+        targets = select_target_cells(pf, top_k=10)
+        clusters = cluster_targets(targets, pf, cluster_radius_km=30.0)
+        # 两个相距 ~150km 的热点应分成至少 2 簇
+        assert len(clusters) >= 2
+
+    def test_range_constraint_respected(self):
+        """每架次总航程 (含返航) 不超过 range_km."""
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=3, range_km=80.0, base_lon=121.5, base_lat=30.5)
+        plan = plan_mission(pf, spec, t_start=START_S, top_k=15)
+        assert plan.n_sorties > 0
+        for s in plan.sorties:
+            assert (
+                s.distance_km <= spec.range_km + 1e-6
+            ), f"sortie #{s.drone_id} 航程 {s.distance_km:.1f} km 超限"
+
+    def test_no_wind_constraint_gives_single_window(self):
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=2)
+        plan = plan_mission(pf, spec, t_start=START_S)
+        assert len(plan.wind_windows) == 1  # 无风函数 = 全程可飞
+
+
+# ============================================================
+# ③ 无人机仿真
+# ============================================================
+class TestDroneSimulator:
+    def test_detects_particles_on_track(self):
+        """航迹正下方有粒子时应产生观测."""
+        gt = GroundTruthField(lons=np.full(50, 122.0), lats=np.linspace(31.0, 31.5, 50))
+        spec = DroneSpec(
+            swath_width_m=500.0, p_detect=1.0, base_lon=122.0, base_lat=30.8
+        )
+        plan = plan_mission(make_prob_field(), spec, t_start=START_S, top_k=5)
+        # 手工构造一条穿过粒子带的 sortie
+        from flotsam_pipeline.models import Sortie, Waypoint
+
+        sortie = Sortie(
+            drone_id=0,
+            waypoints=[
+                Waypoint(lon=122.0, lat=30.9, t_arrive=START_S),
+                Waypoint(lon=122.0, lat=31.6, t_arrive=START_S + 3600),
+            ],
+            t_start=START_S,
+            t_end=START_S + 3600,
+        )
+        sim = DroneSimulator(gt, spec, sample_interval_s=60.0, seed=3)
+        obs = sim.execute(sortie)
+        assert len(obs) > 0
+        assert sum(o.count for o in obs) > 0
+
+    def test_no_detection_far_from_particles(self):
+        """粒子在远处时不应有观测."""
+        gt = GroundTruthField(lons=np.array([123.5]), lats=np.array([32.5]))
+        spec = DroneSpec(swath_width_m=300.0, p_detect=1.0)
+        from flotsam_pipeline.models import Sortie, Waypoint
+
+        sortie = Sortie(
+            drone_id=0,
+            waypoints=[
+                Waypoint(lon=122.0, lat=31.0, t_arrive=START_S),
+                Waypoint(lon=122.1, lat=31.1, t_arrive=START_S + 1800),
+            ],
+            t_start=START_S,
+            t_end=START_S + 1800,
+        )
+        sim = DroneSimulator(gt, spec, sample_interval_s=60.0, seed=3)
+        assert sim.execute(sortie) == []
+
+
+# ============================================================
+# ④ 同化
+# ============================================================
+class TestAssimilation:
+    def test_posterior_normalized_and_boosted_at_observations(self):
+        pf = make_prob_field()
+        obs = [Observation(t=START_S, lon=122.5, lat=31.5, count=10, confidence=1.0)]
+        dist = assimilate(pf, obs, alpha=2.0)
+        np.testing.assert_allclose(dist.density.sum(), 1.0, rtol=1e-6)
+        # 观测点附近后验应被抬升
+        xi = np.abs(pf.lon - 122.5).argmin()
+        yi = np.abs(pf.lat - 31.5).argmin()
+        assert dist.density[yi, xi] > pf.prob[yi, xi]
+
+    def test_confidence_marks_observed_cells(self):
+        pf = make_prob_field()
+        obs = [Observation(t=START_S, lon=122.5, lat=31.5, count=5, confidence=1.0)]
+        dist = assimilate(pf, obs)
+        xi = np.abs(pf.lon - 122.5).argmin()
+        yi = np.abs(pf.lat - 31.5).argmin()
+        assert dist.confidence[yi, xi] >= 0.7
+
+
+# ============================================================
+# ⑤ 报告 + 端到端
+# ============================================================
+class TestReportAndE2E:
+    def test_end_to_end_smoke(self, tmp_path):
+        """合成流场全流程: 预测→规划→巡航→同化→报告."""
+        field = make_current_field()
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="长江口")
+        pf = build_probability_field(
+            field,
+            [src],
+            duration_h=48.0,
+            grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+        )
+        spec = DroneSpec(n_drones=3, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        plan = plan_mission(pf, spec, t_start=START_S, top_k=12)
+        assert plan.n_sorties > 0
+
+        gt = GroundTruthField.from_probability_field(pf, n_particles=2000, seed=7)
+        sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
+        obs = sim.execute_plan(plan)
+
+        dist = assimilate(pf, obs)
+        report = generate_report(dist, plan, obs, tmp_path, region_name="测试海域")
+
+        assert report.total_estimated >= 0
+        assert 0 <= report.coverage_percent <= 100
+        assert (tmp_path / "pollution_report.md").exists()
+        assert (tmp_path / "distribution_field.nc").exists()
+        assert "测试海域" in report.markdown
+        # NetCDF 可被 xarray 读回
+        ds = xr.open_dataset(tmp_path / "distribution_field.nc")
+        assert "plastic_density" in ds
+        assert ds.plastic_density.shape == dist.density.shape

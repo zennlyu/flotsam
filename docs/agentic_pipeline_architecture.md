@@ -1,0 +1,130 @@
+# Flotsam Agentic Pipeline — 架构设计
+
+> 版本：v0.1 ｜ 2026-08-16
+> 目标：洋流/风场/河流预测塑料流向 → 自动编排无人机蜂群巡航定位 → 形成区域污染分布场模型 → 可汇报
+
+---
+
+## 1. 全流程闭环
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        AGENTIC LOOP                             │
+│                                                                 │
+│  ① PREDICT          ② PLAN            ③ SURVEY                  │
+│  漂移概率场预测  →   蜂群任务规划   →   无人机巡航观测            │
+│  (洋流+风+河流源)    (约束+风窗口)      (真实/仿真)              │
+│       ▲                                    │                    │
+│       │                                    ▼                    │
+│  ⑤ REPORT           ④ ASSIMILATE                              │
+│  分布场报告     ←   观测同化更新                                │
+│  (markdown+NC)      (后验概率场)                                │
+│                                                                 │
+│  循环: 新观测 → 更新分布场 → 下一轮规划瞄准高不确定性区域         │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+每一层都是独立模块，通过明确的数据契约连接。v0.2 实现**仿真版全链路**；
+真实硬件接入 = 替换第 ③ 层的执行器，其余层不变。
+
+## 2. 五层模块设计
+
+### ① probability_field — 漂移概率场预测
+
+**输入**：释放源（河流口/事故点，可多个）、流场、风场、时长
+**输出**：`ProbabilityField` — 规则网格上的到达概率 + 不确定性
+
+- 每个源释放 N 粒子（默认 2000），用现有 `advect_2d` 内核
+- 粒子终点落格 → 归一化为概率密度（粒子数 / 总粒子数 / 格面积）
+- 多源叠加（按源强度加权）
+- 附带 `uncertainty`：格内粒子到达时间的标准差（越大 = 越值得实地确认）
+
+**与现有代码的关系**：复用 `numpy_advector.advect_2d` + `CurrentField2D`，
+风场可选 climate/ERA5（v0.2 已接入）。
+
+### ② mission_planner — 蜂群任务规划
+
+**输入**：概率场、无人机队规格、风窗口、基地位置
+**输出**：`MissionPlan` — 每架无人机的航段列表（waypoints + 时间）
+
+规划算法（v0.2 贪心版，可替换）：
+1. 概率场按"期望发现量 = 概率 × 格面积"排序取 top-K 目标格
+2. 目标格聚类（距离阈值），每簇分配一架无人机
+3. 每架无人机：基地 → 簇内航点（最近邻排序）→ 基地，受航程约束裁剪
+4. 时间调度：所有 sortie 必须落在风窗口内（风速 < 阈值）
+
+**约束模型**（`DroneSpec`）：航程 km、巡航速度 m/s、抗风上限 m/s、
+单次续航 h、观测幅宽 m（相机视场在地面的投影宽度）。
+
+### ③ drone_simulator — 无人机巡航仿真
+
+**输入**：MissionPlan、"真实"塑料分布（仿真用的 ground truth）
+**输出**：`Observation` 列表（时间、位置、检测数、置信度）
+
+- 沿航段以巡航速度推进，每个 dt 采样一次
+- 检测模型：航迹两侧幅宽内的 ground-truth 粒子，按检测概率 p_detect 抽样
+- 风影响：超抗风上限的时段标记为 `degraded`（观测质量下降）
+- **真实硬件接入点**：实现 `SurveyExecutor` 协议即可替换本层
+  （MavLink / DJI Cloud API / 自研飞控），接口不变
+
+### ④ assimilation — 观测同化
+
+**输入**：先验概率场、观测列表
+**输出**：后验 `DistributionField`（更新后的密度场 + 置信度）
+
+v0.2 采用轻量核密度同化：
+- 每个 detection 以高斯核（σ = 观测幅宽）摊回网格，累加
+- 后验 = 先验概率 × (1 + α × 观测证据)，再归一化
+- 无观测区域保持先验；观测密集区域不确定性下降
+- 输出 `confidence`：观测覆盖度（有观测的格 / 高概率格）
+
+### ⑤ report — 分布场报告
+
+**输入**：后验分布场、任务执行摘要、观测统计
+**输出**：
+- `pollution_report.md` — 人类可读汇报（总量估计、热点 top-N、覆盖率、建议）
+- `distribution_field.nc` — 机器可读 NetCDF（CF 约定，可供 GIS/后续建模）
+
+## 3. 数据契约（模块间唯一耦合点）
+
+```python
+ProbabilityField:  lon, lat, prob (nlat, nlon), uncertainty, meta
+MissionPlan:       sorties: [{drone_id, waypoints: [(lon, lat)], t_start, t_end}]
+Observation:       t, lon, lat, count, confidence
+DistributionField: lon, lat, density (nlat, nlon), confidence, meta
+```
+
+所有契约定义在 `flotsam_pipeline/models.py`，各层只依赖契约不依赖彼此实现。
+
+## 4. Open Core 边界（对齐 docs/open_source_strategy.md §3）
+
+| 层 | v0.2 开源内容 | 未来闭源层 |
+|---|---|---|
+| ① 概率场 | 全部（科学内核） | 本地高分辨率标定 |
+| ② 规划 | 贪心算法基础版 | 生产级调度（空域审批、多机冲突消解、SLA） |
+| ③ 巡航 | 仿真器 + SurveyExecutor 协议 | 实飞部署、飞控对接实现 |
+| ④ 同化 | 核密度同化基础版 | 高级数据同化（EnKF 等） |
+| ⑤ 报告 | markdown + NetCDF 生成 | 客户控制台、ESG 核算 |
+
+## 5. 目录结构
+
+```
+flotsam_pipeline/
+├── __init__.py
+├── models.py            # 数据契约 (dataclass)
+├── probability_field.py # ① 多源粒子 → 概率场
+├── mission_planner.py   # ② 概率场 + 约束 → 巡航计划
+├── drone_simulator.py   # ③ 计划 + ground truth → 观测
+├── assimilation.py      # ④ 先验 + 观测 → 后验分布场
+├── report.py            # ⑤ 后验 → markdown + NetCDF
+└── run_pipeline.py      # 端到端编排 (长江口 demo 场景)
+tests/
+└── test_pipeline.py     # 各层单测 + 端到端冒烟测试
+```
+
+## 6. 与 ROADMAP 的对应
+
+- 本管线 = ROADMAP Phase 2 的"河流输入"（多源释放）+ Phase 4 的
+  "无人机任务规划"前哨 + Wow Demo 第 1/3 条（72h 概率图 + 5 机风窗口调度）
+- 下一步（v0.3）：ERA5 风窗口用真实风、CMEMS Stokes、规划器升级
+  （覆盖路径规划 boustrophedon）、多轮自适应巡航（观测→重规划循环）

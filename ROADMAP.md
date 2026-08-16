@@ -1,6 +1,12 @@
 # Flotsam Roadmap
 
-Where this project is going, in four phases. Status as of 2026-08.
+Where this project is going. Status as of 2026-08.
+
+**North star**: an agentic full-process system — ocean currents, wind, and
+river discharge predict where plastic goes; a drone swarm is automatically
+tasked to cruise and confirm; the result is a referenceable, reportable
+pollution distribution field for the whole region. Design:
+`docs/agentic_pipeline_architecture.md`.
 
 ## Phase 1 — Foundation (done ✅)
 
@@ -12,37 +18,55 @@ Where this project is going, in four phases. Status as of 2026-08.
 - [x] Community docs: README (EN/ZH), CONTRIBUTING, CODE_OF_CONDUCT, CITATION
 - [x] CI: pytest (non-OpenCL) + lint on GitHub Actions
 
-## Phase 2 — Realistic forcing (next, ~1–2 months)
+## Phase 2 — Realistic forcing + validation (done ✅)
 
-- [ ] **ERA5 wind fields** — replace the climatological approximation with
-      real 10 m wind (ECMWF open data), as an optional forcing layer
-- [ ] **Stokes drift** — wave-induced surface transport (currently missing;
-      see `docs/simulation_libraries.md` for SWAN/WaveWatch III options)
-- [ ] River discharge inputs (point sources at river mouths)
-- [ ] One-command "wow demo": Yangtze Estuary 72-hour drift probability map
+- [x] **Real ERA5 wind fields** via Open-Meteo (zero-registration), optional
+      forcing layer with climatological fallback (RFC 0001)
+- [x] **Parcels cross-validation** of the NumPy kernel (0.01–0.6 km agreement)
+- [x] River discharge inputs as point sources (Yangtze Estuary / Hangzhou Bay
+      demo sources in the pipeline)
+- [x] One-command "wow demo": Yangtze Estuary 72-hour drift probability map
+      (`python -m flotsam_pipeline.run_pipeline`)
+- [ ] **Stokes drift** — wave-induced surface transport via CMEMS GLORYS12
+      (VSDX/VSDY); next forcing upgrade
 - [ ] Publish to PyPI once the API stabilizes
 
-## Phase 3 — Community & validation (~3–6 months)
+## Phase 3 — Agentic pipeline (in progress 🚧)
+
+The five-layer loop: **predict → plan → survey → assimilate → report**
+(`flotsam_pipeline/`).
+
+- [x] ① Probability field: multi-source particle release → normalized 72 h
+      drift probability + uncertainty grid
+- [x] ② Mission planner: probability × uncertainty target selection, greedy
+      clustering, range-closed routes (return fuel reserved), wind windows
+      (RFC 0002)
+- [x] ③ Drone simulator implementing the `SurveyExecutor` protocol — the
+      real-hardware integration point
+- [x] ④ Assimilation: observations → posterior distribution field with
+      per-cell confidence
+- [x] ⑤ Report: markdown summary + CF-conventions NetCDF distribution field
+- [x] End-to-end Yangtze Estuary scenario (2 sorties, 0.2 s runtime)
+- [ ] **Multi-round adaptive loop**: assimilate round N → re-plan round N+1
+      targeting high-uncertainty cells (RFC 0003 candidate)
+- [ ] Real ERA5 wind windows in the planner (currently unlimited window)
+- [ ] CMEMS GLORYS12 currents (1/12°) replacing ECCO for operational regions
+- [ ] `MissionPlan` JSON export for human crews / external flight planners
+
+## Phase 4 — Community & operations (next)
 
 - [ ] First public **benchmark**: standardized drift-prediction test cases
       with reference solutions (community-verifiable)
-- [ ] RFC process for major design decisions
-      (`docs/rfcs/0001-weather-data-api.md` planned first)
 - [ ] Community hackathon / issue sprint: "generate a drift probability map
       for your own city's estuary"
 - [ ] Pilot collaboration with a university lab or NGO
-- [ ] Trajectory animation improvements (time scrubbing, probability heatmaps)
-
-## Phase 4 — The bigger vision (6+ months)
-
-- [ ] Coastal high-resolution hydrodynamics (SCHISM / FVCOM / Delft3D
-      integration for estuary-scale prediction)
-- [ ] Observation data assimilation
-- [ ] Drone-survey integration: debris detection models + dataset specs
-- [ ] Multi-drone task planning under wind windows (agentic scheduling)
-- [ ] Open Core split: science core stays open; operational/deployment
-      systems (customer console, airspace approval, SLA services) remain
-      proprietary
+- [ ] Hardware-in-the-loop: a real `SurveyExecutor` adapter (flight control +
+      onboard vision detections)
+- [ ] Coastal high-resolution hydrodynamics (SCHISM / FVCOM integration for
+      estuary-scale prediction)
+- [ ] Open Core split enforced in practice: science core stays open;
+      operational/deployment systems (customer console, airspace approval,
+      SLA services) remain proprietary
 
 ---
 

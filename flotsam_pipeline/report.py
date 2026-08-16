@@ -1,0 +1,231 @@
+"""
+⑤ report — 后验分布场 → 区域污染分布场报告 (markdown + NetCDF)
+==============================================================
+
+生成人类可读的汇报文档 + 机器可读的 CF-约定 NetCDF.
+
+设计参考: docs/agentic_pipeline_architecture.md §2.⑤
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from .models import DistributionField, MissionPlan, Observation, SurveyReport
+
+
+def generate_report(
+    dist: DistributionField,
+    plan: MissionPlan,
+    observations: list[Observation],
+    out_dir: str | Path,
+    region_name: str = "目标海域",
+    top_n_hotspots: int = 5,
+) -> SurveyReport:
+    """生成区域污染分布场报告.
+
+    Args:
+        dist: 后验分布场
+        plan: 任务计划 (用于执行摘要)
+        observations: 观测列表
+        out_dir: 输出目录
+        region_name: 区域名称 (报告标题)
+        top_n_hotspots: 热点数量
+    """
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # ---- 热点提取 ----
+    hotspots = _extract_hotspots(dist, top_n_hotspots)
+
+    # ---- 覆盖率: 高概率区被观测覆盖的比例 ----
+    coverage = _coverage(dist, observations)
+
+    # ---- 总量估计 (相对单位) ----
+    total_detected = sum(o.count for o in observations)
+    cell_area = _cell_area_km2(dist)
+    # 用观测密度外推总量 (简化: 观测格平均密度 × 高概率区总面积)
+    total_estimated = _estimate_total(dist, observations, cell_area)
+
+    # ---- NetCDF 输出 ----
+    nc_path = out_dir / "distribution_field.nc"
+    _write_netcdf(dist, nc_path, region_name)
+
+    # ---- Markdown 报告 ----
+    md = _render_markdown(
+        dist, plan, observations, hotspots, coverage, total_estimated, region_name
+    )
+    md_path = out_dir / "pollution_report.md"
+    md_path.write_text(md, encoding="utf-8")
+
+    return SurveyReport(
+        markdown=md,
+        netcdf_path=str(nc_path),
+        total_estimated=total_estimated,
+        hotspots=hotspots,
+        coverage_percent=coverage,
+        meta={"report_path": str(md_path), "region": region_name},
+    )
+
+
+def _cell_area_km2(dist: DistributionField) -> np.ndarray:
+    dlon = np.abs(np.diff(dist.lon)).mean() if len(dist.lon) > 1 else 0.0
+    dlat = np.abs(np.diff(dist.lat)).mean() if len(dist.lat) > 1 else 0.0
+    lat_km = dlat * 111.32
+    lon_km = dlon * 111.32 * np.cos(np.deg2rad(dist.lat))
+    return np.outer(lon_km, lat_km)
+
+
+def _extract_hotspots(dist: DistributionField, n: int) -> list[dict]:
+    order = np.argsort(dist.density.ravel())[::-1]
+    hotspots = []
+    for rank, idx in enumerate(order[:n], start=1):
+        yi, xi = divmod(int(idx), len(dist.lon))
+        if dist.density[yi, xi] <= 0:
+            break
+        hotspots.append(
+            {
+                "rank": rank,
+                "lon": float(dist.lon[xi]),
+                "lat": float(dist.lat[yi]),
+                "density": float(dist.density[yi, xi]),
+                "confidence": float(dist.confidence[yi, xi]),
+            }
+        )
+    return hotspots
+
+
+def _coverage(dist: DistributionField, observations: list[Observation]) -> float:
+    """高概率格中被观测覆盖的比例 (%)."""
+    if dist.density.sum() <= 0:
+        return 0.0
+    thresh = np.percentile(dist.density[dist.density > 0], 75)
+    high = dist.density >= thresh
+    n_high = int(high.sum())
+    if n_high == 0:
+        return 0.0
+    covered = 0
+    for obs in observations:
+        xi = int(np.clip(np.argmin(np.abs(dist.lon - obs.lon)), 0, len(dist.lon) - 1))
+        yi = int(np.clip(np.argmin(np.abs(dist.lat - obs.lat)), 0, len(dist.lat) - 1))
+        if high[yi, xi]:
+            covered += 1
+    return min(100.0, covered / n_high * 100.0)
+
+
+def _estimate_total(
+    dist: DistributionField, observations: list[Observation], cell_area: np.ndarray
+) -> float:
+    """总量估计 (相对单位): 观测密度外推到整个高概率区."""
+    if not observations:
+        return 0.0
+    total_detected = sum(o.count for o in observations)
+    # 观测覆盖的总面积 (幅宽 × 航程近似) — 这里用检测数 / 覆盖格面积做密度
+    # 简化: 假设观测均匀代表了高概率区, 总量 = 检测数 / 覆盖率
+    cov = _coverage(dist, observations) / 100.0
+    if cov <= 0:
+        return float(total_detected)
+    return float(total_detected / max(cov, 0.05))
+
+
+def _write_netcdf(dist: DistributionField, path: Path, region_name: str):
+    import xarray as xr
+
+    ds = xr.Dataset(
+        {
+            "plastic_density": (
+                ["lat", "lon"],
+                dist.density,
+                {
+                    "long_name": "Relative plastic debris surface density",
+                    "units": "normalized (sum=1)",
+                },
+            ),
+            "confidence": (
+                ["lat", "lon"],
+                dist.confidence,
+                {"long_name": "Observation confidence", "units": "0-1"},
+            ),
+        },
+        coords={"lon": dist.lon, "lat": dist.lat},
+        attrs={
+            "title": f"Flotsam plastic distribution field — {region_name}",
+            "Conventions": "CF-1.6",
+            "source": "Flotsam agentic pipeline (assimilated drone survey)",
+            "n_observations": dist.meta.get("n_observations", 0),
+        },
+    )
+    ds.to_netcdf(path)
+
+
+def _render_markdown(
+    dist, plan, observations, hotspots, coverage, total_estimated, region_name
+) -> str:
+    now = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")
+    n_obs = len(observations)
+    total_detected = sum(o.count for o in observations)
+    n_drones = len({s.drone_id for s in plan.sorties})
+    total_dist = plan.total_distance_km
+
+    lines = [
+        f"# 区域塑料污染分布场报告 — {region_name}",
+        "",
+        f"> 生成时间：{now} ｜ 生成工具：Flotsam Agentic Pipeline v0.2",
+        "",
+        "## 执行摘要",
+        "",
+        f"- **估计塑料聚集总量**：{total_estimated:.0f}（相对单位）",
+        f"- **无人机出动**：{n_drones} 架次，总航程 {total_dist:.1f} km",
+        f"- **有效观测**：{n_obs} 次，累计检出 {total_detected} 处聚集",
+        f"- **高概率区观测覆盖率**：{coverage:.1f}%",
+        "",
+        "## 热点区域（Top {}）".format(len(hotspots)),
+        "",
+        "| 排名 | 经度 | 纬度 | 相对密度 | 置信度 |",
+        "|---|---|---|---|---|",
+    ]
+    for h in hotspots:
+        lines.append(
+            f"| {h['rank']} | {h['lon']:.3f}°E | {h['lat']:.3f}°N "
+            f"| {h['density']:.4f} | {h['confidence']:.2f} |"
+        )
+
+    lines += [
+        "",
+        "## 任务执行明细",
+        "",
+        "| 无人机 | 航点数 | 航程 (km) | 时长 (h) | 观测数 |",
+        "|---|---|---|---|---|",
+    ]
+    for s in plan.sorties:
+        n_obs_s = sum(1 for o in observations if o.drone_id == s.drone_id)
+        lines.append(
+            f"| #{s.drone_id} | {len(s.waypoints)} | {s.distance_km:.1f} "
+            f"| {s.duration_h:.2f} | {n_obs_s} |"
+        )
+
+    lines += [
+        "",
+        "## 风窗口",
+        "",
+    ]
+    for w in plan.wind_windows:
+        ws = pd.Timestamp(w.t_start, unit="s").strftime("%m-%d %H:%M")
+        we = pd.Timestamp(w.t_end, unit="s").strftime("%m-%d %H:%M")
+        lines.append(f"- {ws} → {we}（窗口内最大风速 {w.max_wind_ms:.1f} m/s）")
+
+    lines += [
+        "",
+        "## 建议",
+        "",
+        f"- 高概率区仍有 {100 - coverage:.0f}% 未被观测覆盖，建议下一轮巡航优先瞄准低置信度高密度区",
+        "- 热点区域建议安排拦截/清理资源",
+        "- 本报告基于仿真观测；接入真实无人机后置信度将反映实际海况",
+        "",
+        "---",
+        "*数据契约与管线设计见 `docs/agentic_pipeline_architecture.md`*",
+    ]
+    return "\n".join(lines)
