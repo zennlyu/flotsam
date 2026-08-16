@@ -35,6 +35,7 @@ the ocean over days to years. It supports:
 | Web demo | — | **+ FastAPI + Leaflet**: click a point on the map, watch 500 particles drift |
 | Data pipeline | Sample data downloader | **+ ECCO alignment pipeline** (time-interpolated 2D current fields) |
 | Wind forcing | Requires downloaded wind fields | **+ climatological wind approximation** for quick demos |
+| Agentic pipeline | — | **+ predict → drone-swarm survey → assimilate → report**, multi-round adaptive, any registered estuary |
 | Docs | English only | English + 中文 |
 
 The NumPy kernel (`web_demo/numpy_advector.py`) is a faithful vectorized port
@@ -71,6 +72,30 @@ ADVECTOR_examples_2D                   # or ADVECTOR_examples_3D
 
 See the [upstream documentation](documentation/) for forcing data and
 source/config file specifications.
+
+### Option C: Agentic pipeline (prediction → drone survey → report)
+
+The full closed loop: HYCOM 1/12° near-real-time currents + ERA5 wind +
+wave Stokes drift + precipitation-driven river input → 72 h drift
+probability field → multi-round adaptive drone-swarm survey (simulated;
+real-hardware `SurveyExecutor` interface reserved) → observation
+assimilation → regional pollution distribution report (markdown + NetCDF +
+mission-plan JSON).
+
+```bash
+pip install xarray netCDF4 matplotlib pandas scipy requests
+
+# List the 9 pre-registered estuaries
+python -m flotsam_pipeline.run_pipeline --list-regions
+
+# Run the full loop for any registered region (default: yangtze)
+python -m flotsam_pipeline.run_pipeline --region pearl
+```
+
+All data sources are free and zero-registration (HYCOM, Open-Meteo
+archive/forecast/marine); each degrades gracefully offline. Adding your own
+estuary = one `RegionSpec` entry in `flotsam_pipeline/regions.py`.
+Architecture: `docs/agentic_pipeline_architecture.md`.
 
 ## Repository structure
 
