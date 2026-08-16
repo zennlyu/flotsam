@@ -27,6 +27,9 @@ class ReleaseSource:
         strength: 相对源强度 (多源叠加时的权重, 无量纲, 通常 0-1)
         n_particles: 该源释放的粒子数
         label: 人类可读名称 (用于报告)
+        release_times: 逐粒子释放时刻 (unix seconds, 长度 = n_particles);
+            None = 全部在模拟起始时刻同时释放. 用于时变输入
+            (如降水驱动的河流动态排放, 见 river_forcing.py).
     """
 
     lon: float
@@ -34,6 +37,7 @@ class ReleaseSource:
     strength: float = 1.0
     n_particles: int = 2000
     label: str = ""
+    release_times: np.ndarray | None = None
 
 
 @dataclass

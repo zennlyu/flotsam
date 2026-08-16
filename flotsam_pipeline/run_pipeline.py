@@ -57,6 +57,30 @@ def main():
         default="hycom",
         help="流场来源: hycom=1/12°近实时(需网络,有缓存), ecco=1°离线气候态 (默认 hycom)",
     )
+    parser.add_argument(
+        "--stokes",
+        action="store_true",
+        default=True,
+        help="启用波浪 Stokes 漂移 (Open-Meteo Marine, 默认开)",
+    )
+    parser.add_argument(
+        "--no-stokes",
+        dest="stokes",
+        action="store_false",
+        help="关闭 Stokes 漂移",
+    )
+    parser.add_argument(
+        "--river-dynamic",
+        action="store_true",
+        default=True,
+        help="启用降水驱动的河流动态输入 (分批释放 + 时变源强, 默认开)",
+    )
+    parser.add_argument(
+        "--no-river-dynamic",
+        dest="river_dynamic",
+        action="store_false",
+        help="关闭河流动态输入 (恒定源强, 同时释放)",
+    )
     args = parser.parse_args()
 
     t0 = time.time()
@@ -97,6 +121,41 @@ def main():
         verbose=True,
     )
 
+    # ---- 0c. Stokes 漂移: 波浪诱导表层输运 (Open-Meteo Marine) ----
+    stokes_uv_fn = None
+    stokes_source = "off"
+    if args.stokes:
+        try:
+            from .stokes_drift import make_stokes_uv_fn
+
+            stokes_uv_fn = make_stokes_uv_fn(
+                region_lat, region_lon, start_unix, start_unix + 4 * 24 * 3600
+            )
+            stokes_source = "marine"
+            print("[stokes] 使用 Open-Meteo Marine 波浪 Stokes 漂移")
+        except Exception as e:  # noqa: BLE001 - 网络失败降级为无 Stokes
+            print(f"[stokes] 获取失败 ({e}), 本次预测不含 Stokes 项")
+
+    # ---- 0d. 河流动态输入: 降水 → 径流 → 分批释放 + 时变源强 ----
+    river_runoff = None  # (runoff, time_unix) 供各源共享
+    river_source = "static"
+    if args.river_dynamic:
+        try:
+            from .river_forcing import fetch_precipitation, runoff_from_precipitation
+
+            # 流域代表点 (长江口上游 ~100km 内陆)
+            t_prec, precip = fetch_precipitation(
+                31.0, 121.0, start_unix - 3 * 24 * 3600, start_unix + 4 * 24 * 3600
+            )
+            river_runoff = (runoff_from_precipitation(precip), t_prec)
+            river_source = "dynamic"
+            print(
+                f"[river] 降水驱动动态输入: 窗口总降水 {precip.sum():.1f} mm, "
+                f"峰值径流指数 {river_runoff[0].max():.2f}"
+            )
+        except Exception as e:  # noqa: BLE001 - 网络失败降级为恒定源
+            print(f"[river] 降水获取失败 ({e}), 使用恒定源强")
+
     # ---- 1. 预测: 多源 72h 漂移概率场 (洋流 + 风漂) ----
     # 长江口区域三个沿岸河口源 (模拟多条河流输入), 空间分散 → 需多轮巡航
     sources = [
@@ -110,6 +169,26 @@ def main():
             lon=121.8, lat=30.2, strength=1.0, n_particles=1200, label="杭州湾"
         ),
     ]
+
+    # 河流动态输入: 按径流过程分批释放 + 缩放源强
+    if river_runoff is not None:
+        from .river_forcing import dynamic_release_times, strength_multiplier
+
+        runoff, t_runoff = river_runoff
+        mult = strength_multiplier(runoff, t_runoff, start_unix, 72.0)
+        for i, src in enumerate(sources):
+            src.release_times = dynamic_release_times(
+                start_unix,
+                72.0,
+                src.n_particles,
+                runoff,
+                t_runoff,
+                base_fraction=0.3,
+                seed=100 + i,
+            )
+            src.strength *= mult
+        print(f"[river] 源强缩放 ×{mult:.2f}, 粒子按径流过程分批释放")
+
     pf = build_probability_field(
         field,
         sources,
@@ -118,13 +197,15 @@ def main():
         bbox=BBOX,
         windage=0.02,  # 2% 风漂
         wind_uv_fn=wind_uv_fn,
+        stokes_uv_fn=stokes_uv_fn,
     )
     pf.meta["wind_source"] = wind_source
     pf.meta["current_source"] = current_source
+    pf.meta["stokes_source"] = stokes_source
     print(
         f"[1] 概率场: {pf.nlat}x{pf.nlon} 网格, "
         f"峰值概率 {pf.prob.max():.4f}, 非零格 {(pf.prob > 0).sum()} "
-        f"(流场: {current_source}, 风源: {wind_source})"
+        f"(流场: {current_source}, 风源: {wind_source}, Stokes: {stokes_source})"
     )
 
     # ---- 2-4. 多轮自适应闭环: 规划 → 巡航 → 同化 → 重规划 ----

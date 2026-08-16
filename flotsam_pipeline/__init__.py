@@ -45,6 +45,13 @@ from .plan_io import (
     plan_to_dict,
     plan_to_json,
 )
+from .river_forcing import (
+    dynamic_release_times,
+    fetch_precipitation,
+    runoff_from_precipitation,
+    strength_multiplier,
+)
+from .stokes_drift import fetch_stokes_drift, make_stokes_uv_fn, stokes_speed_ms
 from .wind import get_wind_uv_fn
 
 __all__ = [
@@ -61,16 +68,23 @@ __all__ = [
     "SurveyReport",
     "Waypoint",
     "WindWindow",
+    "dynamic_release_times",
     "fetch_hycom_currents",
+    "fetch_precipitation",
+    "fetch_stokes_drift",
     "get_wind_uv_fn",
     "high_value_cells",
     "load_current_field",
+    "make_stokes_uv_fn",
     "mass_covered",
     "plan_from_dict",
     "plan_from_json",
     "plan_to_dict",
     "plan_to_json",
     "run_adaptive_loop",
+    "runoff_from_precipitation",
+    "stokes_speed_ms",
+    "strength_multiplier",
 ]
 
 __version__ = "0.2.0"

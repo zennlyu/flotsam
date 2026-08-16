@@ -418,6 +418,7 @@ def advect_2d(
     seed: int = 42,
     windage: float = 0.0,  # 风漂系数 (0-0.05), 额外叠加在表流位移上
     wind_uv_fn=None,  # fn(lat, lon, t) -> (u_ms, v_ms) 返回 10m 风; t 为 unix seconds
+    stokes_uv_fn=None,  # fn(lat, lon, t) -> (u_ms, v_ms) 返回表层 Stokes 漂移速度
 ) -> xr.Dataset:
     """主平流循环. 移植自 kernel_2d.cl:52-137.
     所有粒子并行向量化, double 精度."""
@@ -478,6 +479,14 @@ def advect_2d(
                 wu, wv = wind_uv_fn(yi, xi, ti)  # 参数 (lat, lon, time)
                 dx_m = dx_m + windage * wu * dt
                 dy_m = dy_m + windage * wv * dt
+
+            # Stokes 漂移项: 波浪诱导的表层质量输运速度, 直接叠加 (m/s).
+            # 对漂浮塑料很重要 — 波浪破碎产生的净表层流, 独立于风漂.
+            # stokes_uv_fn 签名: fn(lat, lon, t) -> (u_ms, v_ms)
+            if stokes_uv_fn is not None:
+                su, sv = stokes_uv_fn(yi, xi, ti)  # 参数 (lat, lon, time)
+                dx_m = dx_m + su * dt
+                dy_m = dy_m + sv * dt
 
             # Eddy 扩散
             if eddy_diffusivity > 0:

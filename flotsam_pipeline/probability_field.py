@@ -36,6 +36,7 @@ def build_probability_field(
     eddy_diffusivity: float = 10.0,
     windage: float = 0.0,
     wind_uv_fn=None,
+    stokes_uv_fn=None,
     seed: int = 42,
 ) -> ProbabilityField:
     """从多个释放源生成漂移概率场.
@@ -48,6 +49,7 @@ def build_probability_field(
         bbox: (lon_min, lon_max, lat_min, lat_max); None = 自动包围所有源 ±2°
         dt_s: 积分步长 (秒)
         windage, wind_uv_fn: 风漂参数 (透传给 advect_2d)
+        stokes_uv_fn: Stokes 漂移速度函数 fn(lat, lon, t) -> (u, v) (透传)
         seed: 随机种子
 
     Returns:
@@ -79,17 +81,28 @@ def build_probability_field(
         lats = src.lat + rng.uniform(-spread, spread, src.n_particles)
         lons = src.lon + rng.uniform(-spread, spread, src.n_particles)
 
+        # 释放时刻: 默认全部在模拟起始; 时变源 (河流动态排放) 用逐粒子时刻
+        if src.release_times is not None:
+            rel = np.asarray(src.release_times, dtype=np.float64)
+            if len(rel) != src.n_particles:
+                raise ValueError(
+                    f"源 {src.label!r}: release_times 长度 {len(rel)} "
+                    f"!= n_particles {src.n_particles}"
+                )
+            # 释放时刻不能晚于模拟结束, 也不能早于起始
+            rel = np.clip(rel, start_unix, start_unix + duration_h * 3600)
+            release_dt = pd.to_datetime(rel, unit="s").to_numpy().astype("datetime64[s]")
+        else:
+            release_dt = np.full(
+                src.n_particles,
+                pd.Timestamp(start_unix, unit="s").to_datetime64(),
+            )
+
         p0 = xr.Dataset(
             {
                 "lon": ("p_id", lons.astype(np.float64)),
                 "lat": ("p_id", lats.astype(np.float64)),
-                "release_date": (
-                    "p_id",
-                    np.full(
-                        src.n_particles,
-                        pd.Timestamp(start_unix, unit="s").to_datetime64(),
-                    ),
-                ),
+                "release_date": ("p_id", release_dt),
             },
             coords={"p_id": np.arange(src.n_particles, dtype=np.int64)},
         )
@@ -106,6 +119,7 @@ def build_probability_field(
             seed=seed,
             windage=windage,
             wind_uv_fn=wind_uv_fn,
+            stokes_uv_fn=stokes_uv_fn,
         )
 
         flon = out.lon.values[:, -1]

@@ -9,6 +9,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Stokes drift forcing** (`flotsam_pipeline/stokes_drift.py`): wave-induced
+  surface transport from the Open-Meteo Marine API (zero-registration).
+  Deep-water Stokes velocity `u_s = 4π³H²/(gT³)` from hourly wave
+  height/period/direction, gridded fetch with bilinear space + linear time
+  interpolation, and automatic Forecast/Historical endpoint selection.
+  Wired into the advection kernel as a direct velocity term
+  (`advect_2d(..., stokes_uv_fn=...)`) alongside windage, and threaded
+  through `build_probability_field`.
+- **River dynamic input** (`flotsam_pipeline/river_forcing.py`):
+  precipitation → linear-reservoir runoff → batched particle release +
+  time-varying source strength. River plastic input now responds to
+  rainfall: particles are released over time following the runoff
+  hydrograph (per-particle `release_date`, already supported by the kernel),
+  and source strength scales with window-mean runoff vs baseline.
+  `ReleaseSource` gains an optional `release_times` field.
+- **Prediction benchmark** (`flotsam_pipeline/benchmark.py`): 6
+  analytic-solution standard cases — uniform flow, circular flow (radius
+  conservation), pure diffusion (σ² = 2KT), windage drift, Stokes drift,
+  batched release — each scored PASS/FAIL against a threshold, with a
+  markdown scorecard. Run via `python -m flotsam_pipeline.benchmark`.
+  Current result: 6/6 (advection error < 40 m over 24 h, radius drift 0.3%,
+  diffusion σ error 0.2%).
+- **Pipeline tests** for Stokes (physics, compass→uv, grid interpolation),
+  river forcing (runoff recession, batched release window/distribution,
+  strength bounds, probability-field integration), and the benchmark —
+  suite now 38 tests.
+
+### Changed
+
+- `run_pipeline.py`: `--stokes/--no-stokes` and
+  `--river-dynamic/--no-river-dynamic` flags (both default on); the demo now
+  runs HYCOM currents + ERA5 wind + Stokes drift + precipitation-driven
+  river input end-to-end.
+
+## [0.3.0] - 2026-08-16
+
+### Added
+
 - **HYCOM ESPC-D-V02 near-real-time currents** (`flotsam_pipeline/hycom_currents.py`):
   1/12° (~9 km) global ocean currents via free OpenDAP, 3-hourly, analysis
   through ~present plus an 8-day forecast. Fetches only the needed region +

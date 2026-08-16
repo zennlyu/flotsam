@@ -27,8 +27,9 @@ pollution distribution field for the whole region. Design:
       demo sources in the pipeline)
 - [x] One-command "wow demo": Yangtze Estuary 72-hour drift probability map
       (`python -m flotsam_pipeline.run_pipeline`)
-- [ ] **Stokes drift** — wave-induced surface transport via CMEMS GLORYS12
-      (VSDX/VSDY); next forcing upgrade
+- [x] **Stokes drift** — wave-induced surface transport via Open-Meteo Marine
+      API (zero-registration); CMEMS GLORYS12 VSDX/VSDY remains an optional
+      higher-fidelity upgrade
 - [ ] Publish to PyPI once the API stabilizes
 
 ## Phase 3 — Agentic pipeline (in progress 🚧)
@@ -69,9 +70,21 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
 - [x] **Plateau detection in the adaptive loop** — stops early when
       re-planning yields no confirmed-mass progress (reports honestly
       instead of burning rounds)
+- [x] **Stokes drift** (`stokes_drift.py`): wave-induced surface transport
+      from Open-Meteo Marine API (wave height/period/direction → deep-water
+      Stokes velocity), wired into the advection kernel as a direct velocity
+      term alongside windage
+- [x] **River dynamic input** (`river_forcing.py`): precipitation → linear-
+      reservoir runoff → batched particle release (per-particle `release_date`)
+      + time-varying source strength. River plastic input now responds to
+      rainfall instead of being constant
+- [x] **Prediction benchmark** (`benchmark.py`): 6 analytic-solution standard
+      cases (uniform flow, circular flow, pure diffusion, windage, Stokes,
+      batched release) with a PASS/FAIL scorecard — community-verifiable
+      (`python -m flotsam_pipeline.benchmark`)
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
-      3-round adaptive convergence (84% → 95% confirmed mass) on real
-      HYCOM currents + real ERA5 wind
+      3-round adaptive convergence on real HYCOM currents + real ERA5 wind
+      + Stokes drift + precipitation-driven river input
 - [ ] CMEMS GLORYS12 currents (1/12°) as an alternative high-res source
       (requires a Copernicus account)
 

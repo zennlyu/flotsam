@@ -570,3 +570,138 @@ class TestPlateauDetection:
         assert result.n_rounds < 6
         assert result.rounds[-1].plateau
         assert not result.rounds[-1].converged
+
+
+# ============================================================
+# ⑫ Stokes 漂移 (stokes_drift)
+# ============================================================
+class TestStokesDrift:
+    def test_stokes_speed_physics(self):
+        """深水 Stokes 速度: u_s = 4π³H²/(gT³); 非法输入为 0."""
+        from flotsam_pipeline.stokes_drift import stokes_speed_ms
+
+        # H=2m, T=8s → ~0.099 m/s
+        assert abs(stokes_speed_ms(2.0, 8.0) - 0.0988) < 0.001
+        assert stokes_speed_ms(0.0, 8.0) == 0.0
+        assert stokes_speed_ms(2.0, 0.0) == 0.0
+
+    def test_compass_to_uv(self):
+        """罗盘方向 → (u, v): 北=+v, 东=+u."""
+        from flotsam_pipeline.stokes_drift import _compass_to_uv
+
+        u, v = _compass_to_uv(np.array([0.1]), np.array([0.0]))  # 北向
+        assert abs(u[0]) < 1e-9 and abs(v[0] - 0.1) < 1e-9
+        u, v = _compass_to_uv(np.array([0.1]), np.array([90.0]))  # 东向
+        assert abs(u[0] - 0.1) < 1e-9 and abs(v[0]) < 1e-9
+
+    def test_grid_sample_interpolation(self):
+        """StokesDriftGrid 双线性+时间插值: 均匀场采样应还原."""
+        from flotsam_pipeline.stokes_drift import StokesDriftGrid
+
+        lat = np.array([30.0, 31.0, 32.0])
+        lon = np.array([121.0, 122.0, 123.0])
+        time = np.array([0.0, 3600.0, 7200.0])
+        u = np.full((3, 3, 3), 0.05)
+        v = np.full((3, 3, 3), 0.02)
+        grid = StokesDriftGrid(lat, lon, time, u, v)
+        su, sv = grid.sample(31.5, 122.5, 1800.0)
+        assert abs(su[0] - 0.05) < 1e-9
+        assert abs(sv[0] - 0.02) < 1e-9
+
+
+# ============================================================
+# ⑬ 河流动态输入 (river_forcing)
+# ============================================================
+class TestRiverForcing:
+    def test_runoff_recession(self):
+        """线性水库: 降雨后径流指数退水."""
+        from flotsam_pipeline.river_forcing import runoff_from_precipitation
+
+        precip = np.zeros(48)
+        precip[10] = 10.0  # 单场暴雨
+        runoff = runoff_from_precipitation(precip, recession_h=12.0)
+        assert runoff[10] == 10.0  # 降雨当时刻 = 降雨量
+        assert runoff[11] < runoff[10]  # 之后退水
+        # 12h 后应衰减到 ~1/e
+        assert abs(runoff[22] - 10.0 * np.exp(-1)) < 0.5
+
+    def test_dynamic_release_times_within_window(self):
+        """分批释放时刻全部落在模拟窗口内."""
+        from flotsam_pipeline.river_forcing import dynamic_release_times
+
+        t0 = 1_000_000.0
+        runoff = np.array([1.0, 5.0, 2.0, 1.0])
+        t_runoff = t0 + np.array([0, 3600, 7200, 10800], dtype=float)
+        times = dynamic_release_times(t0, 3.0, 500, runoff, t_runoff, seed=1)
+        assert len(times) == 500
+        assert times.min() >= t0
+        assert times.max() <= t0 + 3 * 3600
+        assert np.all(np.diff(times) >= 0)  # 升序
+
+    def test_dynamic_release_follows_runoff(self):
+        """高径流时段释放的粒子更多."""
+        from flotsam_pipeline.river_forcing import dynamic_release_times
+
+        t0 = 1_000_000.0
+        runoff = np.array([0.1, 10.0, 0.1, 0.1])  # 第 2 小时暴雨
+        t_runoff = t0 + np.array([0, 3600, 7200, 10800], dtype=float)
+        times = dynamic_release_times(
+            t0, 3.0, 2000, runoff, t_runoff, base_fraction=0.1, seed=2
+        )
+        in_storm = ((times >= t0 + 3600) & (times < t0 + 7200)).sum()
+        assert in_storm > 2000 * 0.4  # 暴雨时段应占显著多数
+
+    def test_strength_multiplier_bounded(self):
+        """源强缩放因子截断在 [1/max, max]."""
+        from flotsam_pipeline.river_forcing import strength_multiplier
+
+        t0 = 0.0
+        runoff = np.array([1.0, 1.0, 100.0, 1.0])
+        t_runoff = np.array([0.0, 3600.0, 7200.0, 10800.0])
+        mult = strength_multiplier(runoff, t_runoff, t0, 3.0, max_multiplier=3.0)
+        assert 1.0 / 3.0 <= mult <= 3.0
+
+    def test_batched_release_in_probability_field(self):
+        """时变释放源: 晚释放粒子漂移距离更短 (概率场质心后移)."""
+        field = make_current_field(u_const=0.3, v_const=0.0)
+        # 全部 t=0 释放 vs 全部 t=24h 释放
+        src_early = ReleaseSource(
+            lon=122.0, lat=31.0, n_particles=400, label="early",
+            release_times=np.full(400, START_S),
+        )
+        src_late = ReleaseSource(
+            lon=122.0, lat=31.0, n_particles=400, label="late",
+            release_times=np.full(400, START_S + 24 * 3600),
+        )
+        pf_e = build_probability_field(
+            field, [src_early], duration_h=48.0, grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.0),
+        )
+        pf_l = build_probability_field(
+            field, [src_late], duration_h=48.0, grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.0),
+        )
+        cx_e = np.average(pf_e.lon, weights=pf_e.prob.sum(axis=0))
+        cx_l = np.average(pf_l.lon, weights=pf_l.prob.sum(axis=0))
+        assert cx_e > cx_l, "早释放源应漂移更远 (质心更东)"
+
+
+# ============================================================
+# ⑭ 预测验证基准 (benchmark)
+# ============================================================
+class TestBenchmark:
+    def test_all_cases_pass(self):
+        """6 个解析解标准案例全部通过."""
+        from flotsam_pipeline.benchmark import run_benchmark
+
+        results = run_benchmark()
+        assert len(results) == 6
+        for r in results:
+            assert r["pass"], f"{r['name']}: {r['metric']} = {r['value']} {r['unit']}"
+
+    def test_scorecard_renders(self):
+        from flotsam_pipeline.benchmark import render_scorecard, run_benchmark
+
+        md = render_scorecard(run_benchmark())
+        assert "总分: 6/6 通过" in md
+        assert "| uniform_flow |" in md
