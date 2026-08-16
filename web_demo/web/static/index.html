@@ -106,6 +106,17 @@
       </div>
     </div>
 
+    <div class="panel-section" id="windsource-section">
+      <div class="panel-label">
+        风场来源 <span class="panel-hint" title="气候态=解析近似零依赖; ERA5=真实再分析风(需联网)">(?)</span>
+      </div>
+      <div class="windsource-toggle">
+        <button id="ws-climate" class="ws-btn ws-active" type="button">气候态</button>
+        <button id="ws-era5" class="ws-btn" type="button">ERA5 真实风</button>
+      </div>
+      <div class="windsource-note" id="windsource-note">解析近似 · 零依赖</div>
+    </div>
+
     <div class="panel-actions">
       <button id="simulate-btn" class="btn-primary" disabled>
         <span class="btn-icon">🚀</span>

@@ -54,10 +54,15 @@ def _smooth_band(x: np.ndarray, x_lo: float, x_hi: float, smooth: float) -> np.n
     return _smooth_step(x, x_lo, smooth) * (1 - _smooth_step(x, x_hi, smooth))
 
 
-def climate_wind_u_v(lat: np.ndarray, lon: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def climate_wind_u_v(
+    lat: np.ndarray, lon: np.ndarray, t=None
+) -> tuple[np.ndarray, np.ndarray]:
     """
     给定纬度, 返回气候态 10m 风 (u, v) 单位 m/s.
     u: 东向为正, v: 北向为正.
+
+    签名与 wind_era5.make_era5_wind_fn 返回的风函数一致:
+    fn(lat, lon, t) -> (u, v). 气候态风是稳态的, 忽略时间参数 t.
     """
     lat = np.asarray(lat, dtype=np.float64)
     abs_lat = np.abs(lat)

@@ -32,6 +32,7 @@ const COLORS = {
 const RenderMode = { PARTICLES: 'particles', HEATMAP: 'heatmap' };
 State.renderMode = RenderMode.PARTICLES;
 State.windage = 0.0;             // 0-0.05 风漂系数
+State.windSource = 'climate';    // 'climate' | 'era5' 风场来源
 
 /* 热力图离屏 canvas (重建于 resize/reset) */
 let offCanvas = null;
@@ -157,6 +158,22 @@ function bindUI() {
   });
   State.windage = 0;
   updateWindageUI(0);
+
+  // 风场来源切换: climate (零依赖) / era5 (真实再分析风, 需联网)
+  const wsClimate = document.getElementById('ws-climate');
+  const wsEra5 = document.getElementById('ws-era5');
+  const wsNote = document.getElementById('windsource-note');
+  const setWindSource = (src) => {
+    State.windSource = src;
+    wsClimate.classList.toggle('ws-active', src === 'climate');
+    wsEra5.classList.toggle('ws-active', src === 'era5');
+    wsNote.textContent = src === 'era5'
+      ? 'ERA5 再分析 · 需联网'
+      : '解析近似 · 零依赖';
+    if (State.releasePoint && State.simData && State.windage > 0) runSim();
+  };
+  wsClimate.addEventListener('click', () => setWindSource('climate'));
+  wsEra5.addEventListener('click', () => setWindSource('era5'));
 }
 
 function updateWindageUI(pct) {
@@ -222,6 +239,7 @@ async function runSim() {
         lat: State.releasePoint.lat,
         lon: State.releasePoint.lon,
         windage: State.windage || 0,
+        wind_source: State.windSource || 'climate',
       }),
     });
 

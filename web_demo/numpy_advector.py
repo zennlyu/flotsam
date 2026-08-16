@@ -417,7 +417,7 @@ def advect_2d(
     eddy_diffusivity: float = 0.0,
     seed: int = 42,
     windage: float = 0.0,  # 风漂系数 (0-0.05), 额外叠加在表流位移上
-    wind_uv_fn=None,  # fn(lat, lon) -> (u_ms, v_ms) 返回气候态 10m 风
+    wind_uv_fn=None,  # fn(lat, lon, t) -> (u_ms, v_ms) 返回 10m 风; t 为 unix seconds
 ) -> xr.Dataset:
     """主平流循环. 移植自 kernel_2d.cl:52-137.
     所有粒子并行向量化, double 精度."""
@@ -472,8 +472,10 @@ def advect_2d(
                 dx_m, dy_m = taylor2_displacement_2d(field, xi, yi, ti, dt)
 
             # 风漂项 (windage): v_debris += windage * v_wind
+            # wind_uv_fn 签名: fn(lat, lon, t) -> (u_ms, v_ms)
+            # t 为 unix seconds; 稳态风场 (气候态) 可忽略 t 参数
             if windage > 0.0 and wind_uv_fn is not None:
-                wu, wv = wind_uv_fn(yi, xi)  # 参数 (lat, lon)
+                wu, wv = wind_uv_fn(yi, xi, ti)  # 参数 (lat, lon, time)
                 dx_m = dx_m + windage * wu * dt
                 dy_m = dy_m + windage * wv * dt
 

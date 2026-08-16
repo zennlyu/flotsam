@@ -35,6 +35,7 @@ sys.path.insert(0, str(WEB_DEMO_DIR))
 
 from numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 from wind_climate import climate_wind_u_v  # noqa: E402
+from wind_era5 import make_era5_wind_fn  # noqa: E402
 
 from fastapi import FastAPI, HTTPException  # noqa: E402
 from fastapi.responses import FileResponse  # noqa: E402
@@ -122,6 +123,10 @@ class SimulateRequest(BaseModel):
     windage: float = Field(
         0.0, ge=0.0, le=0.10, description="风漂系数 (0-10%), 0 = 只受洋流"
     )
+    wind_source: str = Field(
+        "climate",
+        description="风场来源: climate=气候态近似(零依赖) / era5=真实ERA5再分析风(需网络)",
+    )
     max_days: Optional[float] = Field(
         None, ge=1, description="最长模拟天数, 默认跑满数据时长"
     )
@@ -194,7 +199,24 @@ async def simulate(req: SimulateRequest):
         coords={"p_id": np.arange(req.n_particles, dtype=np.int64)},
     )
 
-    # ---- 4. 跑平流内核 (含风漂) ----
+    # ---- 4. 选择风场 forcing ----
+    # climate: 气候态解析近似, 零依赖永不失败
+    # era5: Open-Meteo 真实 ERA5 再分析风, 网络失败时降级回 climate
+    wind_source = (
+        req.wind_source if req.wind_source in ("climate", "era5") else "climate"
+    )
+    wind_fn = climate_wind_u_v
+    wind_fallback = False
+    if wind_source == "era5" and req.windage > 0.0:
+        sim_end_unix = float(field.time[0]) + num_timesteps * TIMESTEP_SECONDS
+        try:
+            wind_fn = make_era5_wind_fn(lat, lon, float(field.time[0]), sim_end_unix)
+        except Exception as e:  # noqa: BLE001 - 降级回气候态风
+            print(f"[warn] ERA5 风场获取失败, 降级为气候态近似: {e}")
+            wind_source = "climate"
+            wind_fallback = True
+
+    # ---- 5. 跑平流内核 (含风漂) ----
     t_sim = time.time()
     out = advect_2d(
         field=field,
@@ -207,11 +229,11 @@ async def simulate(req: SimulateRequest):
         eddy_diffusivity=EDDY_DIFFUSIVITY,
         seed=RANDOM_SEED,
         windage=req.windage,
-        wind_uv_fn=climate_wind_u_v,
+        wind_uv_fn=wind_fn,
     )
     sim_seconds = time.time() - t_sim
 
-    # ---- 5. 打包输出 ----
+    # ---- 6. 打包输出 ----
     times = [pd.Timestamp(t).isoformat() for t in out.time.values]
     lons_out = out.lon.values  # (n_particles, n_times)
     lats_out = out.lat.values
@@ -262,6 +284,8 @@ async def simulate(req: SimulateRequest):
             "spread_deg": SPREAD_DEG,
             "eddy_diffusivity": EDDY_DIFFUSIVITY,
             "windage": req.windage,
+            "wind_source": wind_source,
+            "wind_fallback": wind_fallback,
             "timestep_hours": TIMESTEP_SECONDS / 3600,
             "output_interval_hours": SAVE_EVERY_STEPS * TIMESTEP_SECONDS / 3600,
             "advection_scheme": ADVECTION_SCHEME,

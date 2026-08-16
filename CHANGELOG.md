@@ -5,6 +5,28 @@ All notable changes to Flotsam will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Real ERA5 wind forcing** (`web_demo/web/wind_era5.py`): fetches hourly
+  10 m U/V wind from the Open-Meteo Archive API (ECMWF ERA5, 0.25°,
+  zero-registration) over a small grid around the release point, with
+  bilinear space + linear time interpolation. `/simulate` now accepts
+  `wind_source: "climate" | "era5"` and falls back to the climatological
+  approximation when the network call fails.
+- **Ecosystem evaluation** (`docs/ecosystem_evaluation.md`): assessed
+  Parcels, plasticparcels, OpenDrift, PyGNOME, CMEMS/HYCOM/ERA5 data
+  sources, and visualization libraries; defined integration priorities
+  and license red lines (GPL/AGPL isolation rules).
+
+### Changed
+
+- Wind function signature in `advect_2d` is now `fn(lat, lon, t)` — the
+  time argument enables time-varying (real) wind fields. The climatological
+  wind function accepts and ignores `t`.
+- Frontend: new wind-source toggle (气候态 / ERA5 真实风) in the control panel.
+
 ## [0.1.0] - 2026-08-16
 
 First tagged release of Flotsam — the ADVECT V1.0 science core plus
