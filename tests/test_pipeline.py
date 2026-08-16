@@ -39,6 +39,14 @@ from flotsam_pipeline.models import (  # noqa: E402
 )
 from flotsam_pipeline.probability_field import build_probability_field  # noqa: E402
 from flotsam_pipeline.report import generate_report  # noqa: E402
+from flotsam_pipeline.plan_io import (  # noqa: E402
+    SCHEMA,
+    plan_from_dict,
+    plan_from_json,
+    plan_to_dict,
+    plan_to_json,
+)
+from flotsam_pipeline.wind import get_wind_uv_fn  # noqa: E402
 
 START = np.datetime64("2000-01-01")
 START_S = START.astype("datetime64[s]").astype(np.float64)
@@ -367,3 +375,82 @@ class TestAdaptiveLoop:
         assert result.n_rounds < 5
         assert result.rounds[-1].converged
         assert mass_covered(result.dist) >= 0.5
+
+
+# ============================================================
+# ⑦ 计划序列化 (plan_io)
+# ============================================================
+class TestPlanIO:
+    def test_round_trip_preserves_plan(self, tmp_path):
+        """导出 → 回读: 架次/航点/风窗口/航程全部一致."""
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=3, range_km=120.0, base_lon=121.5, base_lat=30.5)
+        plan = plan_mission(pf, spec, t_start=START_S, top_k=15)
+        assert plan.n_sorties > 0
+
+        path = tmp_path / "plan.json"
+        plan_to_json(plan, path, region_name="测试海域")
+        assert path.exists()
+
+        back = plan_from_json(path)
+        assert back.n_sorties == plan.n_sorties
+        assert len(back.wind_windows) == len(plan.wind_windows)
+        for a, b in zip(plan.sorties, back.sorties):
+            assert a.drone_id == b.drone_id
+            assert len(a.waypoints) == len(b.waypoints)
+            assert abs(a.distance_km - b.distance_km) < 1e-9
+            for wa, wb in zip(a.waypoints, b.waypoints):
+                assert abs(wa.lon - wb.lon) < 1e-9
+                assert abs(wa.lat - wb.lat) < 1e-9
+                assert abs(wa.t_arrive - wb.t_arrive) < 1e-6
+
+    def test_schema_versioned(self):
+        """导出 dict 带 schema 字段; 未知/异版本 schema 拒绝回读."""
+        pf = make_prob_field()
+        plan = plan_mission(pf, DroneSpec(n_drones=1), t_start=START_S, top_k=3)
+        d = plan_to_dict(plan)
+        assert d["schema"] == SCHEMA
+        assert d["schema"].startswith("flotsam.mission-plan/")
+
+        with pytest.raises(ValueError):
+            plan_from_dict({"schema": "other/v9"})
+        with pytest.raises(ValueError):
+            plan_from_dict({"schema": "flotsam.mission-plan/v99"})
+
+    def test_iso_fields_human_readable(self):
+        """JSON 同时含 unix (机器) 与 ISO (人类) 时间字段."""
+        pf = make_prob_field()
+        plan = plan_mission(pf, DroneSpec(n_drones=1), t_start=START_S, top_k=3)
+        d = plan_to_dict(plan)
+        assert d["sorties"][0]["start_iso"].endswith("Z")
+        assert d["sorties"][0]["waypoints"][0]["t_arrive_iso"].endswith("Z")
+
+
+# ============================================================
+# ⑧ 风场接入 (wind)
+# ============================================================
+class TestWind:
+    def test_climate_source_never_fails(self):
+        """climate 风源零依赖, 返回可调用风函数."""
+        fn, used = get_wind_uv_fn(31.0, 122.0, START_S, START_S + 3600, source="climate")
+        assert used == "climate"
+        u, v = fn(np.array([31.0]), np.array([122.0]), np.array([START_S]))
+        assert u.shape == (1,) and v.shape == (1,)
+        assert np.isfinite(u[0]) and np.isfinite(v[0])
+
+    def test_era5_fallback_to_climate_offline(self, monkeypatch):
+        """ERA5 获取失败时自动降级气候态 (不抛异常)."""
+        import flotsam_pipeline.wind as wind_mod
+
+        def _fail(*a, **k):
+            raise RuntimeError("network down")
+
+        monkeypatch.setattr(wind_mod, "make_era5_wind_fn", _fail)
+        fn, used = get_wind_uv_fn(31.0, 122.0, START_S, START_S + 3600, source="era5")
+        assert used == "climate"  # 降级成功
+        u, v = fn(np.array([31.0]), np.array([122.0]), np.array([START_S]))
+        assert np.isfinite(u[0])
+
+    def test_unknown_source_rejected(self):
+        with pytest.raises(ValueError):
+            get_wind_uv_fn(31.0, 122.0, START_S, START_S + 3600, source="bogus")

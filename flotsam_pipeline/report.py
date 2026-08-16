@@ -54,6 +54,10 @@ def generate_report(
     nc_path = out_dir / "distribution_field.nc"
     _write_netcdf(dist, nc_path, region_name)
 
+    # ---- 可视化地图 ----
+    map_path = out_dir / "distribution_map.png"
+    _render_map(dist, plan, observations, hotspots, map_path, region_name)
+
     # ---- Markdown 报告 ----
     md = _render_markdown(
         dist, plan, observations, hotspots, coverage, total_estimated, region_name
@@ -67,7 +71,11 @@ def generate_report(
         total_estimated=total_estimated,
         hotspots=hotspots,
         coverage_percent=coverage,
-        meta={"report_path": str(md_path), "region": region_name},
+        meta={
+            "report_path": str(md_path),
+            "map_path": str(map_path),
+            "region": region_name,
+        },
     )
 
 
@@ -161,6 +169,147 @@ def _write_netcdf(dist: DistributionField, path: Path, region_name: str):
     ds.to_netcdf(path)
 
 
+def _setup_cjk_font():
+    """为 matplotlib 选中一个可用的中文字体, 避免中文渲染成方框.
+
+    按优先级探测常见 CJK 字体 (macOS / Linux / Windows), 找到即用;
+    全部缺失时退回默认字体 (中文显示为方框, 但不报错).
+    """
+    import matplotlib
+    from matplotlib import font_manager
+
+    candidates = [
+        "PingFang SC",
+        "Hiragino Sans GB",
+        "Heiti TC",
+        "Songti SC",
+        "Arial Unicode MS",
+        "Noto Sans CJK SC",
+        "Source Han Sans SC",
+        "Microsoft YaHei",
+        "SimHei",
+    ]
+    available = {f.name for f in font_manager.fontManager.ttflist}
+    for name in candidates:
+        if name in available:
+            matplotlib.rcParams["font.sans-serif"] = [name, "DejaVu Sans"]
+            matplotlib.rcParams["axes.unicode_minus"] = False
+            return name
+    return None
+
+
+def _render_map(
+    dist: DistributionField,
+    plan: MissionPlan,
+    observations: list[Observation],
+    hotspots: list[dict],
+    path: Path,
+    region_name: str,
+):
+    """渲染分布场地图: 密度热力 + 置信度 + 航迹 + 观测点 + 热点标注."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    _setup_cjk_font()
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LogNorm
+
+    fig, axes = plt.subplots(1, 2, figsize=(14, 6.5), facecolor="#0d1117")
+    for ax in axes:
+        ax.set_facecolor("#0d1117")
+        ax.tick_params(colors="#8b949e", labelsize=8)
+        for spine in ax.spines.values():
+            spine.set_color("#30363d")
+        ax.set_xlabel("Longitude (°E)", color="#8b949e", fontsize=9)
+        ax.set_ylabel("Latitude (°N)", color="#8b949e", fontsize=9)
+
+    lon_mesh, lat_mesh = np.meshgrid(dist.lon, dist.lat)
+
+    # ---- 左图: 密度场 + 航迹 + 观测 ----
+    ax = axes[0]
+    dens = np.ma.masked_where(dist.density <= 0, dist.density)
+    im = ax.pcolormesh(
+        lon_mesh,
+        lat_mesh,
+        dens,
+        norm=LogNorm(vmin=max(dens.min(), 1e-4), vmax=dens.max()),
+        cmap="inferno",
+        shading="auto",
+    )
+    cb = fig.colorbar(im, ax=ax, shrink=0.75, pad=0.02)
+    cb.set_label("Relative density (log)", color="#8b949e", fontsize=8)
+    cb.ax.yaxis.set_tick_params(color="#8b949e", labelcolor="#8b949e")
+    # 纯文本对数刻度 (1e-4 而非 mathtext 10^-4), 避免 CJK 字体缺 U+2212 警告
+    from matplotlib.ticker import FuncFormatter
+
+    cb.ax.yaxis.set_major_formatter(
+        FuncFormatter(lambda v, p: f"{v:.0e}" if v > 0 else "")
+    )
+
+    # 航迹 (每架次一条线)
+    for s in plan.sorties:
+        xs = [w.lon for w in s.waypoints]
+        ys = [w.lat for w in s.waypoints]
+        ax.plot(xs, ys, "-", color="#58a6ff", lw=1.2, alpha=0.85)
+        ax.plot(xs[0], ys[0], "^", color="#58a6ff", ms=7)  # 基地出发
+
+    # 观测点
+    if observations:
+        ax.scatter(
+            [o.lon for o in observations],
+            [o.lat for o in observations],
+            s=[8 + 4 * min(o.count, 8) for o in observations],
+            c="#00e5a8",
+            alpha=0.75,
+            edgecolors="none",
+            label=f"观测 ({len(observations)})",
+        )
+
+    # 热点标注
+    for h in hotspots[:3]:
+        ax.annotate(
+            f"#{h['rank']}",
+            (h["lon"], h["lat"]),
+            color="white",
+            fontsize=9,
+            fontweight="bold",
+            ha="center",
+            va="bottom",
+            xytext=(0, 6),
+            textcoords="offset points",
+        )
+
+    ax.set_title(
+        f"塑料分布场（后验）— {region_name}", color="#e6edf3", fontsize=11
+    )
+
+    # ---- 右图: 置信度 ----
+    ax = axes[1]
+    im2 = ax.pcolormesh(
+        lon_mesh,
+        lat_mesh,
+        dist.confidence,
+        cmap="viridis",
+        vmin=0,
+        vmax=1,
+        shading="auto",
+    )
+    cb2 = fig.colorbar(im2, ax=ax, shrink=0.75, pad=0.02)
+    cb2.set_label("Confidence", color="#8b949e", fontsize=8)
+    cb2.ax.yaxis.set_tick_params(color="#8b949e", labelcolor="#8b949e")
+    ax.set_title("观测置信度（低置信区 = 下一轮目标）", color="#e6edf3", fontsize=11)
+
+    fig.suptitle(
+        "Flotsam Agentic Pipeline — 区域污染分布场",
+        color="#e6edf3",
+        fontsize=13,
+        y=0.995,
+    )
+    fig.tight_layout(rect=[0, 0, 1, 0.97])
+    fig.savefig(path, dpi=130, facecolor=fig.get_facecolor())
+    plt.close(fig)
+
+
 def _render_markdown(
     dist, plan, observations, hotspots, coverage, total_estimated, region_name
 ) -> str:
@@ -174,6 +323,8 @@ def _render_markdown(
         f"# 区域塑料污染分布场报告 — {region_name}",
         "",
         f"> 生成时间：{now} ｜ 生成工具：Flotsam Agentic Pipeline v0.2",
+        "",
+        "![分布场地图](distribution_map.png)",
         "",
         "## 执行摘要",
         "",

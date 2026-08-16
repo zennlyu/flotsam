@@ -74,7 +74,10 @@
 
 v0.2 采用轻量核密度同化：
 - 每个 detection 以高斯核（σ = 观测幅宽）摊回网格，累加
-- 后验 = 先验概率 × (1 + α × 观测证据)，再归一化
+- 证据按**峰值**归一到 [0,1]，后验 = 先验概率 × (1 + α × 证据)，再归一化
+  —— 观测格最多被抬升 (1+α) 倍，**保留未观测区的先验质量**
+  （旧版按总和归一再乘格数，稀疏观测会压掉全部未观测先验，
+  导致后验过度自信、收敛判据首轮即虚高）
 - 无观测区域保持先验；观测密集区域不确定性下降
 - 输出 `confidence`：观测覆盖度（有观测的格 / 高概率格）
 
@@ -128,16 +131,21 @@ flotsam_pipeline/
 ├── mission_planner.py   # ② 概率场 + 约束 → 巡航计划
 ├── drone_simulator.py   # ③ 计划 + ground truth → 观测
 ├── assimilation.py      # ④ 先验 + 观测 → 后验分布场
-├── report.py            # ⑤ 后验 → markdown + NetCDF
+├── report.py            # ⑤ 后验 → markdown + NetCDF + 地图
 ├── adaptive_loop.py     # ⑥ 多轮闭环: 同化 → 瞄准低置信高密度区 → 重规划
+├── wind.py              # 风场接入: ERA5 优先, 气候态回退 (供 ①②③)
+├── plan_io.py           # MissionPlan JSON 导出/回读 (schema v1)
 └── run_pipeline.py      # 端到端编排 (长江口 demo 场景)
 tests/
-└── test_pipeline.py     # 各层单测 + 端到端冒烟测试
+└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (21 tests)
 ```
 
 ## 6. 与 ROADMAP 的对应
 
 - 本管线 = ROADMAP Phase 2 的"河流输入"（多源释放）+ Phase 4 的
-  "无人机任务规划"前哨 + Wow Demo 第 1/3 条（72h 概率图 + 5 机风窗口调度）
-- 下一步（v0.3）：ERA5 风窗口用真实风、CMEMS Stokes、规划器升级
-  （覆盖路径规划 boustrophedon）
+  "无人机任务规划"前哨 + Wow Demo 第 1/3 条（72h 概率图 + 蜂群风窗口调度）
+- 已完成（v0.2.x）：ERA5 真实风接入（风漂 + 风窗口 + 观测降级，离线回退）、
+  MissionPlan JSON 导出（真实飞控/人工机组接口）、峰值归一同化（多轮自适应
+  真正生效）、中文地图渲染
+- 下一步（v0.3）：CMEMS Stokes 漂移、CMEMS GLORYS12 高分辨率流场、
+  规划器升级（覆盖路径规划 boustrophedon）、真实 SurveyExecutor 适配器

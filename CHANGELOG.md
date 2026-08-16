@@ -9,6 +9,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Pipeline wind forcing** (`flotsam_pipeline/wind.py`): unified wind
+  function for the agentic loop — real ERA5 reanalysis wind via Open-Meteo
+  (zero-registration) with automatic fallback to the climatological wind
+  when offline. Wired into all three consumers: probability-field windage
+  (①), planner wind windows (②), and simulator observation-confidence
+  degradation (③). `run_pipeline` now accepts `--wind era5|climate`.
+- **`MissionPlan` JSON export** (`flotsam_pipeline/plan_io.py`): stable
+  schema `flotsam.mission-plan/v1` with versioned round-trip
+  (`plan_to_json` / `plan_from_json`), dual unix + ISO-8601 timestamps, and
+  schema-version validation. The real-hardware / human-crew integration
+  point called out in RFC 0002 "Future work".
+- **CJK map rendering** (`report.py`): auto-detects an available Chinese
+  font (PingFang / Hiragino / Noto CJK / …) so the distribution map renders
+  Chinese labels instead of tofu boxes; log-scale colorbar uses plain-text
+  ticks to avoid a missing-minus glyph warning.
+- **Pipeline tests** for `plan_io` (round-trip, schema versioning, ISO
+  fields) and `wind` (climate source, ERA5 offline fallback, unknown-source
+  rejection) — suite now 21 tests.
+
+### Changed
+
+- **Peak-normalized assimilation** (`assimilation.py`): observation evidence
+  is now normalized to its peak (bounded multiplicative boost `1 + α`)
+  instead of its sum scaled by grid size. The old scheme let one round of
+  sparse observations overwhelm the prior, collapsing unobserved prior mass
+  and making the `mass_covered` convergence criterion jump to ~100% in
+  round 1. The posterior now preserves unobserved prior mass, so the
+  adaptive loop genuinely requires multiple rounds.
+- **Demo scenario** (`run_pipeline.py`): three dispersed river sources
+  (苏北口 / 长江口 / 杭州湾) with a 2-drone swarm and small cluster radius,
+  so the end-to-end run exercises real multi-round adaptive re-planning
+  (3 rounds, 86% → 96% confirmed mass) instead of converging in round 1.
+  Also exports `mission_plan.json` alongside the report.
+
+### Fixed
+
+- Distribution map no longer emits matplotlib "missing glyph" warnings for
+  Chinese text or the log-scale minus sign.
+
+## [0.2.0] - 2026-08-16
+
+### Added
+
 - **Agentic pipeline** (`flotsam_pipeline/`, v0.2.0): the five-layer loop
   *predict → plan → survey → assimilate → report* for regional plastic
   pollution mapping, per `docs/agentic_pipeline_architecture.md`:

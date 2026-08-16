@@ -115,4 +115,6 @@ rounds) without changing the executor interface.
   cells~~ — **implemented** in `adaptive_loop.py` (information-gain greedy
   re-planning with a confirmed-density-mass convergence criterion).
 - Airspace / NOTAM constraints as planner inputs.
-- `MissionPlan` JSON schema for external consumers.
+- ~~`MissionPlan` JSON schema for external consumers~~ — **implemented** in
+  `plan_io.py` (schema `flotsam.mission-plan/v1`, versioned round-trip,
+  dual unix + ISO-8601 timestamps).

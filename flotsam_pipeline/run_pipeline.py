@@ -3,19 +3,20 @@
 ==========================================
 
 跑通完整闭环 (多轮自适应):
-    预测 (72h 概率场) → [规划 → 巡航 → 同化] × N 轮 → 报告
+    预测 (72h 概率场, 洋流+风) → [规划 (风窗口) → 巡航 → 同化] × N 轮 → 报告
     每轮同化后瞄准"高密度 × 低置信"格重规划, 直到置信质量收敛.
 
 运行:
     cd <repo root>
-    python -m flotsam_pipeline.run_pipeline
+    python -m flotsam_pipeline.run_pipeline [--wind era5|climate]
 
 需要: simulation_output/aligned_currents_2d.nc (先跑 web_demo/run_pipeline.py)
-输出: pipeline_output/ (报告 + NetCDF + 中间产物)
+输出: pipeline_output/ (报告 + 地图 + NetCDF + 任务计划 JSON)
 """
 
 from __future__ import annotations
 
+import argparse
 import sys
 import time
 from pathlib import Path
@@ -31,11 +32,22 @@ from numpy_advector import CurrentField2D  # noqa: E402
 from .adaptive_loop import run_adaptive_loop  # noqa: E402
 from .drone_simulator import DroneSimulator, GroundTruthField  # noqa: E402
 from .models import DroneSpec, MissionPlan, ReleaseSource  # noqa: E402
+from .plan_io import plan_to_json  # noqa: E402
 from .probability_field import build_probability_field  # noqa: E402
 from .report import generate_report  # noqa: E402
+from .wind import get_wind_uv_fn  # noqa: E402
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Flotsam agentic pipeline demo")
+    parser.add_argument(
+        "--wind",
+        choices=["era5", "climate"],
+        default="era5",
+        help="风场来源: era5=真实再分析风(失败降级气候态), climate=纯气候态 (默认 era5)",
+    )
+    args = parser.parse_args()
+
     t0 = time.time()
     print("=" * 60)
     print("Flotsam Agentic Pipeline — 长江口 demo 场景")
@@ -51,14 +63,29 @@ def main():
     start_unix = float(field.time[0])
     print(f"[0] 流场加载完成: {ds.U.shape}, 起始 {np.datetime64(int(start_unix), 's')}")
 
-    # ---- 1. 预测: 多源 72h 漂移概率场 ----
-    # 长江口 + 杭州湾两个释放源 (模拟河流输入)
+    # ---- 0b. 风场: ERA5 真实风优先, 离线自动降级气候态 ----
+    # 覆盖 72h 漂移 + 多轮巡航 + 规划 horizon, 取 7 天窗口
+    region_lat, region_lon = 31.2, 122.2
+    wind_uv_fn, wind_source = get_wind_uv_fn(
+        region_lat,
+        region_lon,
+        start_unix,
+        start_unix + 7 * 24 * 3600,
+        source=args.wind,
+        verbose=True,
+    )
+
+    # ---- 1. 预测: 多源 72h 漂移概率场 (洋流 + 风漂) ----
+    # 长江口区域三个沿岸河口源 (模拟多条河流输入), 空间分散 → 需多轮巡航
     sources = [
         ReleaseSource(
-            lon=122.0, lat=31.4, strength=1.0, n_particles=2000, label="长江口"
+            lon=121.9, lat=32.0, strength=1.0, n_particles=1200, label="苏北口"
         ),
         ReleaseSource(
-            lon=121.6, lat=30.6, strength=0.6, n_particles=1200, label="杭州湾"
+            lon=122.3, lat=31.2, strength=1.0, n_particles=1200, label="长江口"
+        ),
+        ReleaseSource(
+            lon=121.8, lat=30.2, strength=1.0, n_particles=1200, label="杭州湾"
         ),
     ]
     pf = build_probability_field(
@@ -68,39 +95,46 @@ def main():
         grid_res_deg=0.1,
         bbox=(121.0, 125.0, 29.5, 33.0),
         windage=0.02,  # 2% 风漂
+        wind_uv_fn=wind_uv_fn,
     )
+    pf.meta["wind_source"] = wind_source
     print(
         f"[1] 概率场: {pf.nlat}x{pf.nlon} 网格, "
-        f"峰值概率 {pf.prob.max():.4f}, 非零格 {(pf.prob > 0).sum()}"
+        f"峰值概率 {pf.prob.max():.4f}, 非零格 {(pf.prob > 0).sum()} "
+        f"(风源: {wind_source})"
     )
 
     # ---- 2-4. 多轮自适应闭环: 规划 → 巡航 → 同化 → 重规划 ----
+    # 2 架机 + 小聚类半径: 每轮只能服务部分目标簇 → 逼出多轮自适应重规划
     spec = DroneSpec(
-        n_drones=5,
-        range_km=120.0,
+        n_drones=2,
+        range_km=360.0,
         cruise_speed_ms=20.0,
         max_wind_ms=12.0,
-        endurance_h=2.5,
+        endurance_h=3.0,
         swath_width_m=300.0,
         p_detect=0.6,
         base_lon=121.9,  # 崇明岛基地
         base_lat=31.6,
     )
     # ground truth 从概率场采样 (仿真闭环; 真实场景替换为 SurveyExecutor 硬件实现)
-    gt = GroundTruthField.from_probability_field(pf, n_particles=6000, seed=7)
-    sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
+    gt = GroundTruthField.from_probability_field(pf, n_particles=8000, seed=7)
+    sim = DroneSimulator(
+        gt, spec, sample_interval_s=30.0, wind_uv_fn=wind_uv_fn, seed=11
+    )
 
     result = run_adaptive_loop(
         pf,
         spec,
         executor=sim,
         t_start=start_unix,
-        max_rounds=3,
+        max_rounds=5,
         conf_target=0.7,
-        mass_target=0.8,
-        top_k=25,
-        cluster_radius_km=40.0,
+        mass_target=0.95,
+        top_k=30,
+        cluster_radius_km=15.0,
         round_interval_h=3.0,
+        wind_uv_fn=wind_uv_fn,
     )
     dist = result.dist
     for r in result.rounds:
@@ -114,7 +148,7 @@ def main():
     plan = MissionPlan(
         sorties=[s for p in result.plans for s in p.sorties],
         wind_windows=result.plans[0].wind_windows if result.plans else [],
-        meta={"n_rounds": result.n_rounds},
+        meta={"n_rounds": result.n_rounds, "wind_source": wind_source},
     )
     observations = result.observations
     total_detected = sum(o.count for o in observations)
@@ -139,6 +173,11 @@ def main():
             f"      #{h['rank']} ({h['lon']:.2f}E, {h['lat']:.2f}N) "
             f"密度 {h['density']:.4f} 置信 {h['confidence']:.2f}"
         )
+
+    # ---- 6. 任务计划 JSON 导出 (真实飞控 / 人工机组接口, RFC 0002) ----
+    plan_path = out_dir / "mission_plan.json"
+    plan_to_json(plan, plan_path, region_name="长江口—杭州湾海域")
+    print(f"[6] 任务计划 JSON: {plan_path}")
 
     print("=" * 60)
     print(f"✅ 全流程闭环完成, 耗时 {time.time() - t0:.1f}s")

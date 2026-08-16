@@ -68,14 +68,18 @@ def assimilate(
         kernel = np.exp(-(dx_km**2 + dy_km**2) / (2 * sigma_km**2))
         evidence[y0:y1, x0:x1] += w * kernel
 
-    # 归一化证据
-    if evidence.sum() > 0:
-        evidence = evidence / evidence.sum()
+    # 归一化证据: 按峰值归一到 [0,1], 使 alpha 给出有界的乘性增益.
+    # (旧实现按总和归一再乘 prior.prob.size, 稀疏观测时增益 ~O(格数) 倍,
+    #  会把未观测的先验质量几乎全部压掉, 导致后验过度自信、
+    #  mass_covered 收敛判据在首轮即虚高. 峰值归一保留未观测先验质量,
+    #  让"高密度×低置信"的下一轮目标始终有实质得分.)
+    if evidence.max() > 0:
+        evidence = evidence / evidence.max()
 
-    # 后验 = 先验 × (1 + α × 证据), 归一化
-    posterior = prior.prob * (1.0 + alpha * evidence * (prior.prob.size))
-    # 观测证据也注入零先验但有观测的格 (允许发现先验外的聚集)
-    posterior = posterior + alpha * evidence * 0.1
+    # 后验 = 先验 × (1 + α × 证据), 归一化. 观测格最多被抬升 (1+α) 倍.
+    posterior = prior.prob * (1.0 + alpha * evidence)
+    # 观测证据也注入零先验但有观测的格 (允许发现先验外的聚集), 幅度受控
+    posterior = posterior + alpha * evidence * 0.05
     s = posterior.sum()
     if s > 0:
         posterior = posterior / s

@@ -37,6 +37,14 @@ from .models import (
     Waypoint,
     WindWindow,
 )
+from .plan_io import (
+    SCHEMA,
+    plan_from_dict,
+    plan_from_json,
+    plan_to_dict,
+    plan_to_json,
+)
+from .wind import get_wind_uv_fn
 
 __all__ = [
     "AdaptiveSurveyResult",
@@ -47,12 +55,18 @@ __all__ = [
     "ProbabilityField",
     "ReleaseSource",
     "RoundStats",
+    "SCHEMA",
     "Sortie",
     "SurveyReport",
     "Waypoint",
     "WindWindow",
+    "get_wind_uv_fn",
     "high_value_cells",
     "mass_covered",
+    "plan_from_dict",
+    "plan_from_json",
+    "plan_to_dict",
+    "plan_to_json",
     "run_adaptive_loop",
 ]
 

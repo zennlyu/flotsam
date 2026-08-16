@@ -49,10 +49,18 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
 - [x] ⑥ Multi-round adaptive loop: assimilate round N → re-plan round N+1
       targeting high-density × low-confidence cells, converge on confirmed
       density mass (`adaptive_loop.py`)
-- [x] End-to-end Yangtze Estuary scenario (2 sorties, 0.2 s runtime)
-- [ ] Real ERA5 wind windows in the planner (currently unlimited window)
+- [x] **Real ERA5 wind windows in the planner** + windage forcing in the
+      probability field (`wind.py`: ERA5 via Open-Meteo, auto-fallback to
+      climatological wind when offline)
+- [x] **`MissionPlan` JSON export** (`plan_io.py`, schema
+      `flotsam.mission-plan/v1`) for human crews / external flight planners
+      (RFC 0002 future work)
+- [x] **Peak-normalized assimilation** — bounded observation boost preserves
+      unobserved prior mass, so the adaptive loop genuinely needs multiple
+      rounds instead of converging in round 1
+- [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
+      3-round adaptive convergence (86% → 96% confirmed mass), real ERA5 wind
 - [ ] CMEMS GLORYS12 currents (1/12°) replacing ECCO for operational regions
-- [ ] `MissionPlan` JSON export for human crews / external flight planners
 
 ## Phase 4 — Community & operations (next)
 
