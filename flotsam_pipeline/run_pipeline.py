@@ -1,14 +1,20 @@
 """
-端到端 agentic 管线编排 — 长江口 demo 场景
+端到端 agentic 管线编排 — 任意河口区域
 ==========================================
 
 跑通完整闭环 (多轮自适应):
-    预测 (72h 概率场, 洋流+风) → [规划 (风窗口) → 巡航 → 同化] × N 轮 → 报告
+    预测 (72h 概率场, 洋流+风+Stokes+河流动态) → [规划 (风窗口) → 巡航 → 同化] × N 轮 → 报告
     每轮同化后瞄准"高密度 × 低置信"格重规划, 直到置信质量收敛.
 
 运行:
     cd <repo root>
-    python -m flotsam_pipeline.run_pipeline [--wind era5|climate] [--currents hycom|ecco]
+    python -m flotsam_pipeline.run_pipeline [--region yangtze] [--wind era5|climate]
+                                            [--currents hycom|ecco]
+
+区域:
+    --region 从 regions.py 注册表选择 (yangtze/pearl/yellow/mekong/ganges/
+    mississippi/nile/amazon/rhine), 新增区域 = 在注册表加一条.
+    --list-regions 列出所有可用区域.
 
 流场源:
     hycom — HYCOM ESPC-D-V02 1/12° 近实时分析+8天预报 (需网络, 本地缓存)
@@ -24,27 +30,33 @@ import time
 from pathlib import Path
 
 import numpy as np
-import xarray as xr
 
 REPO_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 
-from numpy_advector import CurrentField2D  # noqa: E402
-
 from .adaptive_loop import run_adaptive_loop  # noqa: E402
 from .drone_simulator import DroneSimulator, GroundTruthField  # noqa: E402
 from .hycom_currents import load_current_field  # noqa: E402
-from .models import DroneSpec, MissionPlan, ReleaseSource  # noqa: E402
+from .models import DroneSpec, MissionPlan  # noqa: E402
 from .plan_io import plan_to_json  # noqa: E402
 from .probability_field import build_probability_field  # noqa: E402
+from .regions import get_region, list_regions  # noqa: E402
 from .report import generate_report  # noqa: E402
 from .wind import get_wind_uv_fn  # noqa: E402
-
-BBOX = (121.0, 125.0, 29.5, 33.0)  # 长江口—杭州湾区域
 
 
 def main():
     parser = argparse.ArgumentParser(description="Flotsam agentic pipeline demo")
+    parser.add_argument(
+        "--region",
+        default="yangtze",
+        help="河口区域键名 (regions.py 注册表, 默认 yangtze)",
+    )
+    parser.add_argument(
+        "--list-regions",
+        action="store_true",
+        help="列出所有可用区域后退出",
+    )
     parser.add_argument(
         "--wind",
         choices=["era5", "climate"],
@@ -83,16 +95,26 @@ def main():
     )
     args = parser.parse_args()
 
+    if args.list_regions:
+        for key in list_regions():
+            r = get_region(key)
+            srcs = ", ".join(s.label for s in r.sources)
+            print(f"  {key:<12} {r.name}  源: {srcs}")
+        return
+
+    region = get_region(args.region)
+    bbox = region.bbox
+
     t0 = time.time()
     print("=" * 60)
-    print("Flotsam Agentic Pipeline — 长江口 demo 场景")
+    print(f"Flotsam Agentic Pipeline — {region.name}")
     print("=" * 60)
 
     # ---- 0. 加载流场: HYCOM 1/12° 近实时优先, 可回退 ECCO 1° ----
     try:
         field, current_source = load_current_field(
             source=args.currents,
-            bbox=BBOX,
+            bbox=bbox,
             duration_h=96.0,
             cache_dir=REPO_ROOT / "simulation_output" / "hycom_cache",
             verbose=True,
@@ -100,7 +122,7 @@ def main():
     except RuntimeError as e:
         if args.currents == "hycom":
             print(f"[warn] HYCOM 不可用 ({e}), 降级 ECCO 离线流场")
-            field, current_source = load_current_field(source="ecco", bbox=BBOX)
+            field, current_source = load_current_field(source="ecco", bbox=bbox)
         else:
             raise
     start_unix = float(field.time[0])
@@ -111,7 +133,7 @@ def main():
 
     # ---- 0b. 风场: ERA5 真实风优先, 离线自动降级气候态 ----
     # 覆盖 72h 漂移 + 多轮巡航 + 规划 horizon, 取 7 天窗口
-    region_lat, region_lon = 31.2, 122.2
+    region_lon, region_lat = region.center
     wind_uv_fn, wind_source = get_wind_uv_fn(
         region_lat,
         region_lon,
@@ -143,9 +165,11 @@ def main():
         try:
             from .river_forcing import fetch_precipitation, runoff_from_precipitation
 
-            # 流域代表点 (长江口上游 ~100km 内陆)
+            # 流域代表点: 各释放源质心 (河口区降水作为径流代理)
+            src_lat = float(np.mean([s.lat for s in region.sources]))
+            src_lon = float(np.mean([s.lon for s in region.sources]))
             t_prec, precip = fetch_precipitation(
-                31.0, 121.0, start_unix - 3 * 24 * 3600, start_unix + 4 * 24 * 3600
+                src_lat, src_lon, start_unix - 3 * 24 * 3600, start_unix + 4 * 24 * 3600
             )
             river_runoff = (runoff_from_precipitation(precip), t_prec)
             river_source = "dynamic"
@@ -156,19 +180,9 @@ def main():
         except Exception as e:  # noqa: BLE001 - 网络失败降级为恒定源
             print(f"[river] 降水获取失败 ({e}), 使用恒定源强")
 
-    # ---- 1. 预测: 多源 72h 漂移概率场 (洋流 + 风漂) ----
-    # 长江口区域三个沿岸河口源 (模拟多条河流输入), 空间分散 → 需多轮巡航
-    sources = [
-        ReleaseSource(
-            lon=121.9, lat=32.0, strength=1.0, n_particles=1200, label="苏北口"
-        ),
-        ReleaseSource(
-            lon=122.3, lat=31.2, strength=1.0, n_particles=1200, label="长江口"
-        ),
-        ReleaseSource(
-            lon=121.8, lat=30.2, strength=1.0, n_particles=1200, label="杭州湾"
-        ),
-    ]
+    # ---- 1. 预测: 多源 72h 漂移概率场 (洋流 + 风漂 + Stokes) ----
+    # 区域注册表定义的沿岸河口源 (模拟多条河流输入), 空间分散 → 需多轮巡航
+    sources = region.sources
 
     # 河流动态输入: 按径流过程分批释放 + 缩放源强
     if river_runoff is not None:
@@ -194,7 +208,7 @@ def main():
         sources,
         duration_h=72.0,
         grid_res_deg=0.1,
-        bbox=BBOX,
+        bbox=bbox,
         windage=0.02,  # 2% 风漂
         wind_uv_fn=wind_uv_fn,
         stokes_uv_fn=stokes_uv_fn,
@@ -202,6 +216,7 @@ def main():
     pf.meta["wind_source"] = wind_source
     pf.meta["current_source"] = current_source
     pf.meta["stokes_source"] = stokes_source
+    pf.meta["region"] = region.key
     print(
         f"[1] 概率场: {pf.nlat}x{pf.nlon} 网格, "
         f"峰值概率 {pf.prob.max():.4f}, 非零格 {(pf.prob > 0).sum()} "
@@ -218,8 +233,8 @@ def main():
         endurance_h=3.0,
         swath_width_m=500.0,
         p_detect=0.75,
-        base_lon=121.9,  # 崇明岛基地
-        base_lat=31.6,
+        base_lon=region.base_lon,
+        base_lat=region.base_lat,
     )
     # ground truth 从概率场采样 (仿真闭环; 真实场景替换为 SurveyExecutor 硬件实现)
     gt = GroundTruthField.from_probability_field(pf, n_particles=8000, seed=7)
@@ -256,6 +271,7 @@ def main():
             "n_rounds": result.n_rounds,
             "wind_source": wind_source,
             "current_source": current_source,
+            "region": region.key,
         },
     )
     observations = result.observations
@@ -268,9 +284,7 @@ def main():
 
     # ---- 5. 报告 ----
     out_dir = REPO_ROOT / "pipeline_output"
-    report = generate_report(
-        dist, plan, observations, out_dir, region_name="长江口—杭州湾海域"
-    )
+    report = generate_report(dist, plan, observations, out_dir, region_name=region.name)
     print(f"[5] 报告生成: {report.meta['report_path']}")
     print(f"    NetCDF: {report.netcdf_path}")
     print(f"    估计总量: {report.total_estimated:.0f} (相对单位)")
@@ -284,11 +298,11 @@ def main():
 
     # ---- 6. 任务计划 JSON 导出 (真实飞控 / 人工机组接口, RFC 0002) ----
     plan_path = out_dir / "mission_plan.json"
-    plan_to_json(plan, plan_path, region_name="长江口—杭州湾海域")
+    plan_to_json(plan, plan_path, region_name=region.name)
     print(f"[6] 任务计划 JSON: {plan_path}")
 
     print("=" * 60)
-    print(f"✅ 全流程闭环完成, 耗时 {time.time() - t0:.1f}s")
+    print(f"✅ 全流程闭环完成 ({region.name}), 耗时 {time.time() - t0:.1f}s")
     print("=" * 60)
 
 

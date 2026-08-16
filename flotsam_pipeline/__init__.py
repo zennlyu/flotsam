@@ -14,8 +14,9 @@ Flotsam Agentic Pipeline
     ⑤ report             后验 → markdown + NetCDF 报告
     ⑥ adaptive_loop      多轮闭环: 同化 → 瞄准低置信高密度区 → 重规划
 
+区域注册表 (regions.py): 9 个全球河口预注册, run_pipeline --region 参数化.
 架构设计: docs/agentic_pipeline_architecture.md
-端到端示例: python -m flotsam_pipeline.run_pipeline
+端到端示例: python -m flotsam_pipeline.run_pipeline [--region yangtze]
 """
 
 from .adaptive_loop import (
@@ -54,6 +55,7 @@ from .plan_io import (
     plan_to_dict,
     plan_to_json,
 )
+from .regions import REGIONS, RegionSpec, get_region, list_regions
 from .river_forcing import (
     dynamic_release_times,
     fetch_precipitation,
@@ -71,6 +73,8 @@ __all__ = [
     "MissionPlan",
     "Observation",
     "ProbabilityField",
+    "REGIONS",
+    "RegionSpec",
     "ReleaseSource",
     "RoundStats",
     "SCHEMA",
@@ -84,8 +88,10 @@ __all__ = [
     "fetch_hycom_currents",
     "fetch_precipitation",
     "fetch_stokes_drift",
+    "get_region",
     "get_wind_uv_fn",
     "high_value_cells",
+    "list_regions",
     "load_current_field",
     "make_stokes_uv_fn",
     "make_synthetic_drifters",

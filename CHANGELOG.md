@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Multi-region generalization** (`flotsam_pipeline/regions.py`): estuary
+  source registry decoupled from pipeline code. 9 global estuaries
+  pre-registered (Yangtze, Pearl River, Yellow River, Mekong, Ganges,
+  Mississippi, Nile, Amazon, Rhine), each defining bbox, release sources
+  (estuary positions + relative strengths), and drone base location.
+  `run_pipeline` gains `--region <key>` (default `yangtze`) and
+  `--list-regions`; the hardcoded Yangtze bbox/sources/base are now
+  region-driven. Adding a new estuary = one `RegionSpec` entry.
 - **Stokes drift forcing** (`flotsam_pipeline/stokes_drift.py`): wave-induced
   surface transport from the Open-Meteo Marine API (zero-registration).
   Deep-water Stokes velocity `u_s = 4π³H²/(gT³)` from hourly wave

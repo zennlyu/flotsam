@@ -147,10 +147,11 @@ flotsam_pipeline/
 ├── river_forcing.py     # 河流动态输入: 降水 → 径流 → 分批释放 + 时变源强
 ├── benchmark.py         # 预测验证基准: 6 个解析解标准案例 + 评分报告
 ├── external_validation.py # 外部验证: 浮标轨迹 vs 预测 (分离距离 + 技巧评分)
+├── regions.py           # 河口区域注册表: bbox + 释放源 + 基地 (--region 参数化)
 ├── plan_io.py           # MissionPlan JSON 导出/回读 (schema v1)
-└── run_pipeline.py      # 端到端编排 (长江口 demo 场景)
+└── run_pipeline.py      # 端到端编排 (任意注册区域, 默认长江口)
 tests/
-└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (45 tests)
+└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (51 tests)
 ```
 
 ## 6. 与 ROADMAP 的对应

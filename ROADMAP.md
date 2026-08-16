@@ -97,8 +97,15 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
 
 ## Phase 4 — Community & operations (next)
 
-- [ ] First public **benchmark**: standardized drift-prediction test cases
-      with reference solutions (community-verifiable)
+- [x] First public **benchmark**: standardized drift-prediction test cases
+      with reference solutions (community-verifiable) —
+      `python -m flotsam_pipeline.benchmark` (6/6 analytic cases) +
+      `python -m flotsam_pipeline.external_validation` (drifter-based skill)
+- [x] **Multi-region generalization** (`flotsam_pipeline/regions.py`):
+      estuary source registry — 9 global estuaries pre-registered;
+      `python -m flotsam_pipeline.run_pipeline --region <key>` runs the
+      full agentic loop for any registered region; adding a region =
+      one registry entry
 - [ ] Community hackathon / issue sprint: "generate a drift probability map
       for your own city's estuary"
 - [ ] Pilot collaboration with a university lab or NGO

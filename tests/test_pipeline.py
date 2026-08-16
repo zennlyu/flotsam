@@ -810,3 +810,68 @@ class TestExternalValidation:
 
         md = render_validation_report([], "空源")
         assert "无有效验证样本" in md
+
+
+class TestRegions:
+    """regions.py — 河口区域注册表"""
+
+    def test_registry_has_expected_regions(self):
+        from flotsam_pipeline.regions import list_regions
+
+        keys = list_regions()
+        for expected in ("yangtze", "pearl", "yellow", "mekong", "ganges",
+                         "mississippi", "nile", "amazon", "rhine"):
+            assert expected in keys
+        assert keys == sorted(keys)
+
+    def test_get_region_returns_spec(self):
+        from flotsam_pipeline.regions import get_region
+
+        r = get_region("yangtze")
+        assert r.name == "长江口—杭州湾海域"
+        assert len(r.sources) == 3
+        lon_min, lon_max, lat_min, lat_max = r.bbox
+        assert lon_min < lon_max and lat_min < lat_max
+        # 所有源都在 bbox 内
+        for s in r.sources:
+            assert lon_min <= s.lon <= lon_max
+            assert lat_min <= s.lat <= lat_max
+        # 基地在 bbox 内
+        assert lon_min <= r.base_lon <= lon_max
+        assert lat_min <= r.base_lat <= lat_max
+
+    def test_get_region_unknown_raises(self):
+        from flotsam_pipeline.regions import get_region
+
+        with pytest.raises(KeyError, match="可用区域"):
+            get_region("atlantis")
+
+    def test_center_defaults_to_bbox_center(self):
+        from flotsam_pipeline.regions import get_region
+
+        r = get_region("pearl")
+        lon_min, lon_max, lat_min, lat_max = r.bbox
+        clon, clat = r.center
+        assert clon == pytest.approx((lon_min + lon_max) / 2)
+        assert clat == pytest.approx((lat_min + lat_max) / 2)
+
+    def test_all_regions_have_valid_sources_and_base(self):
+        from flotsam_pipeline.regions import REGIONS
+
+        for key, r in REGIONS.items():
+            assert len(r.sources) >= 1, f"{key}: 至少一个释放源"
+            lon_min, lon_max, lat_min, lat_max = r.bbox
+            assert -180 <= lon_min < lon_max <= 180, f"{key}: lon 范围"
+            assert -90 <= lat_min < lat_max <= 90, f"{key}: lat 范围"
+            for s in r.sources:
+                assert s.n_particles > 0, f"{key}/{s.label}: 粒子数"
+                assert s.strength > 0, f"{key}/{s.label}: 强度"
+            assert lon_min <= r.base_lon <= lon_max, f"{key}: 基地经度"
+            assert lat_min <= r.base_lat <= lat_max, f"{key}: 基地纬度"
+
+    def test_package_exports(self):
+        import flotsam_pipeline as fp
+
+        assert "yangtze" in fp.list_regions()
+        assert fp.get_region("yangtze").key == "yangtze"
+        assert "yangtze" in fp.REGIONS
