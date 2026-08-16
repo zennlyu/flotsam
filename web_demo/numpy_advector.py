@@ -18,6 +18,7 @@ ADVECT 2D 平流内核的 numpy 向量化重写
 - ADVECTOR/model_core/random.cl (Box-Muller 正态分布)
 - ADVECTOR/model_core/particle.cl (边界处理)
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -31,7 +32,9 @@ def meters_to_degrees_lon(dx_meters: np.ndarray, lat: np.ndarray) -> np.ndarray:
     rlat = np.deg2rad(lat)
     cos_rlat = np.cos(rlat)
     # 避免除零 (极点处 cos=0)
-    denom = np.where(np.isclose(cos_rlat, 0), 1.0, 111415.13 * cos_rlat - 94.55 * np.cos(3 * rlat))
+    denom = np.where(
+        np.isclose(cos_rlat, 0), 1.0, 111415.13 * cos_rlat - 94.55 * np.cos(3 * rlat)
+    )
     return np.where(np.isclose(cos_rlat, 0), 0.0, dx_meters / denom)
 
 
@@ -64,7 +67,9 @@ class XorshiftRNG:
 
     def __init__(self, n_particles: int, seed: int = 42):
         # 每个粒子独立状态, 必须非零 (与 OpenCL kernel 一致: id+1)
-        self.state = (np.arange(n_particles, dtype=np.uint32) + seed + 1).astype(np.uint32)
+        self.state = (np.arange(n_particles, dtype=np.uint32) + seed + 1).astype(
+            np.uint32
+        )
 
     def random(self) -> np.ndarray:
         """返回 [0, 1) 均匀分布, shape=(n_particles,)"""
@@ -91,30 +96,51 @@ class CurrentField2D:
 
     def __init__(self, ds: xr.Dataset):
         # 期望 ds 含变量 U, V; 维度 time, lat, lon (已排序)
-        self.lon = ds.lon.values.astype(np.float64)          # (nlon,)
-        self.lat = ds.lat.values.astype(np.float64)          # (nlat,)
-        self.time = ds.time.values.astype("datetime64[s]").astype(np.float64)  # unix seconds
+        self.lon = ds.lon.values.astype(np.float64)  # (nlon,)
+        self.lat = ds.lat.values.astype(np.float64)  # (nlat,)
+        self.time = ds.time.values.astype("datetime64[s]").astype(
+            np.float64
+        )  # unix seconds
         # U, V: 统一转置到 (time, lat, lon) 顺序, 用维度名而非位置
         self.U = ds.U.transpose("time", "lat", "lon").values.astype(np.float64)
         self.V = ds.V.transpose("time", "lat", "lon").values.astype(np.float64)
 
         # 网格间距 (假设均匀)
-        self.lon_spacing = (self.lon[-1] - self.lon[0]) / (len(self.lon) - 1) if len(self.lon) > 1 else np.nan
-        self.lat_spacing = (self.lat[-1] - self.lat[0]) / (len(self.lat) - 1) if len(self.lat) > 1 else np.nan
-        self.time_spacing = (self.time[-1] - self.time[0]) / (len(self.time) - 1) if len(self.time) > 1 else np.nan
+        self.lon_spacing = (
+            (self.lon[-1] - self.lon[0]) / (len(self.lon) - 1)
+            if len(self.lon) > 1
+            else np.nan
+        )
+        self.lat_spacing = (
+            (self.lat[-1] - self.lat[0]) / (len(self.lat) - 1)
+            if len(self.lat) > 1
+            else np.nan
+        )
+        self.time_spacing = (
+            (self.time[-1] - self.time[0]) / (len(self.time) - 1)
+            if len(self.time) > 1
+            else np.nan
+        )
 
         # 经度是否循环 (全球数据)
         tol = 0.001
-        self.x_is_circular = len(self.lon) >= 2 and abs(
-            constrain_longitude(np.array([self.lon[-1] + self.lon_spacing]))[0] - self.lon[0]
-        ) < tol
+        self.x_is_circular = (
+            len(self.lon) >= 2
+            and abs(
+                constrain_longitude(np.array([self.lon[-1] + self.lon_spacing]))[0]
+                - self.lon[0]
+            )
+            < tol
+        )
 
         # 预计算掩码: 海洋=非NaN (用于边界判断)
         # in_ocean_2d: 最近网格点的 UV 都非NaN
         # 用第一个时间步的 UV 判断陆地/海洋. U/V 已转置为 (time, lat, lon)
         self._ocean_mask = ~(np.isnan(self.U[0]) | np.isnan(self.V[0]))  # (nlat, nlon)
 
-    def find_nearest_idx(self, values: np.ndarray, arr: np.ndarray, spacing: float) -> np.ndarray:
+    def find_nearest_idx(
+        self, values: np.ndarray, arr: np.ndarray, spacing: float
+    ) -> np.ndarray:
         """移植自 fields.cl::find_nearest_neighbor_idx (假设均匀间距)"""
         if np.isnan(spacing) or spacing == 0 or len(arr) <= 1:
             return np.zeros(len(values), dtype=np.int64)
@@ -122,14 +148,22 @@ class CurrentField2D:
         idx = np.clip(idx, 0, len(arr) - 1)
         return idx.astype(np.int64)
 
-    def sample_uv(self, x: np.ndarray, y: np.ndarray, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def sample_uv(
+        self, x: np.ndarray, y: np.ndarray, t: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
         """在粒子位置采样 U/V 速度. 移植自 particle.cl::find_nearest_vector + fields.cl::index_vector_field.
         NaN 替换为 0 (与 OpenCL kernel zero_nans=True 一致)."""
         x_idx = self.find_nearest_idx(x, self.lon, self.lon_spacing)
         y_idx = self.find_nearest_idx(y, self.lat, self.lat_spacing)
         # 时间: 若均匀用快速路径, 否则非均匀搜索
-        if not np.isnan(self.time_spacing) and self.time_spacing != 0 and len(self.time) > 1:
-            t_idx = np.clip(np.round((t - self.time[0]) / self.time_spacing), 0, len(self.time) - 1).astype(np.int64)
+        if (
+            not np.isnan(self.time_spacing)
+            and self.time_spacing != 0
+            and len(self.time) > 1
+        ):
+            t_idx = np.clip(
+                np.round((t - self.time[0]) / self.time_spacing), 0, len(self.time) - 1
+            ).astype(np.int64)
         else:
             t_idx = np.zeros(len(t), dtype=np.int64)
             for i, ti in enumerate(t):
@@ -154,8 +188,14 @@ class CurrentField2D:
         n = len(x)
         x_idx = self.find_nearest_idx(x, self.lon, self.lon_spacing)
         y_idx = self.find_nearest_idx(y, self.lat, self.lat_spacing)
-        if not np.isnan(self.time_spacing) and self.time_spacing != 0 and len(self.time) > 1:
-            t_idx = np.clip(np.round((t - self.time[0]) / self.time_spacing), 0, len(self.time) - 1).astype(np.int64)
+        if (
+            not np.isnan(self.time_spacing)
+            and self.time_spacing != 0
+            and len(self.time) > 1
+        ):
+            t_idx = np.clip(
+                np.round((t - self.time[0]) / self.time_spacing), 0, len(self.time) - 1
+            ).astype(np.int64)
         else:
             t_idx = np.array([int(np.argmin(np.abs(self.time - ti))) for ti in t])
 
@@ -228,12 +268,16 @@ class CurrentField2D:
 # ============================================================
 # 平流方案 (移植自 advection_schemes.cl)
 # ============================================================
-def eulerian_displacement_2d(U: np.ndarray, V: np.ndarray, dt: float) -> tuple[np.ndarray, np.ndarray]:
+def eulerian_displacement_2d(
+    U: np.ndarray, V: np.ndarray, dt: float
+) -> tuple[np.ndarray, np.ndarray]:
     """前向 Euler. 移植自 advection_schemes.cl:6-17"""
     return U * dt, V * dt
 
 
-def taylor2_displacement_2d(field: CurrentField2D, x: np.ndarray, y: np.ndarray, t: np.ndarray, dt: float) -> tuple[np.ndarray, np.ndarray]:
+def taylor2_displacement_2d(
+    field: CurrentField2D, x: np.ndarray, y: np.ndarray, t: np.ndarray, dt: float
+) -> tuple[np.ndarray, np.ndarray]:
     """二阶 Taylor 展开平流. 移植自 advection_schemes.cl:19-45 (Black/Gay 1987).
     修正 Euler 在曲流场中的外旋漂移误差."""
     # 采样速度 V
@@ -289,8 +333,10 @@ def eddy_diffusion_step_2d(
 # ============================================================
 def update_position_no_beaching_2d(
     field: CurrentField2D,
-    x: np.ndarray, y: np.ndarray,
-    dx_m: np.ndarray, dy_m: np.ndarray,
+    x: np.ndarray,
+    y: np.ndarray,
+    dx_m: np.ndarray,
+    dy_m: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
     """无搁浅边界: 尝试完整位移, 若上岸则降级到单轴移动. 移植自 particle.cl:74-103"""
     # 完整位移
@@ -364,14 +410,14 @@ def advect_2d(
     field: CurrentField2D,
     p0: xr.Dataset,
     start_time: float,  # unix seconds
-    dt: float,          # seconds
+    dt: float,  # seconds
     num_timesteps: int,
     save_every: int,
     advection_scheme: str = "taylor2",
     eddy_diffusivity: float = 0.0,
     seed: int = 42,
-    windage: float = 0.0,     # 风漂系数 (0-0.05), 额外叠加在表流位移上
-    wind_uv_fn=None,          # fn(lat, lon) -> (u_ms, v_ms) 返回气候态 10m 风
+    windage: float = 0.0,  # 风漂系数 (0-0.05), 额外叠加在表流位移上
+    wind_uv_fn=None,  # fn(lat, lon) -> (u_ms, v_ms) 返回气候态 10m 风
 ) -> xr.Dataset:
     """主平流循环. 移植自 kernel_2d.cl:52-137.
     所有粒子并行向量化, double 精度."""
@@ -427,7 +473,7 @@ def advect_2d(
 
             # 风漂项 (windage): v_debris += windage * v_wind
             if windage > 0.0 and wind_uv_fn is not None:
-                wu, wv = wind_uv_fn(yi, xi)   # 参数 (lat, lon)
+                wu, wv = wind_uv_fn(yi, xi)  # 参数 (lat, lon)
                 dx_m = dx_m + windage * wu * dt
                 dy_m = dy_m + windage * wv * dt
 
@@ -441,7 +487,11 @@ def advect_2d(
                 edx, edy = eddy_diffusion_step_2d(eddy_diffusivity, dt, sub_rng)
                 rng.state[idx] = sub_rng.state
                 dx_m = dx_m + edx
-                dy_m = dy_m + edy_diffusion_step_2d(eddy_diffusivity, dt, sub_rng)[0] if False else dy_m + edy
+                dy_m = (
+                    dy_m + edy_diffusion_step_2d(eddy_diffusivity, dt, sub_rng)[0]
+                    if False
+                    else dy_m + edy
+                )
 
             # 更新位置 (无搁浅)
             new_x, new_y = update_position_no_beaching_2d(field, xi, yi, dx_m, dy_m)
@@ -465,7 +515,9 @@ def advect_2d(
             Y_out[:, out_idx] = y
 
     # 构造输出 Dataset
-    out_time = np.datetime64(int(start_time), "s") + (np.arange(1, out_timesteps + 1) * save_every * dt).astype("timedelta64[s]")
+    out_time = np.datetime64(int(start_time), "s") + (
+        np.arange(1, out_timesteps + 1) * save_every * dt
+    ).astype("timedelta64[s]")
     ds_out = p0.copy(deep=True).assign_coords({"time": out_time})
     ds_out = ds_out.assign(
         {

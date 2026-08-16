@@ -7,6 +7,7 @@ Earthdata credentials needed) or point the paths below at your own files.
 Usage:
     python generate_ECCO_W.py [u_path v_path w_path]
 """
+
 import sys
 
 import xarray as xr

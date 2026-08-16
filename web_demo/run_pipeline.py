@@ -4,6 +4,7 @@
 
 数据问题: EVEL/NVEL 时间戳不重叠, 需要插值到共同时间网格
 """
+
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -13,7 +14,6 @@ import pandas as pd
 import xarray as xr
 
 from ADVECTOR.run_advector_2D import run_advector_2D
-
 
 DATA_DIR = Path(__file__).parent.parent / "ocean data" / "unmasked"
 OUTPUT_DIR = Path(__file__).parent.parent / "simulation_output"
@@ -29,15 +29,25 @@ def load_and_align_currents():
     # 分别打开 EVEL 和 NVEL (parallel=True 在 M1 上会段错误, 用串行加载)
     print("  加载 EVEL (东向流速)...")
     u_ds = xr.open_mfdataset(
-        str(DATA_DIR / "EVEL_2015*.nc"), data_vars="minimal", parallel=False, chunks=None
+        str(DATA_DIR / "EVEL_2015*.nc"),
+        data_vars="minimal",
+        parallel=False,
+        chunks=None,
     )
     print("  加载 NVEL (北向流速)...")
     v_ds = xr.open_mfdataset(
-        str(DATA_DIR / "NVEL_2015*.nc"), data_vars="minimal", parallel=False, chunks=None
+        str(DATA_DIR / "NVEL_2015*.nc"),
+        data_vars="minimal",
+        parallel=False,
+        chunks=None,
     )
 
-    print(f"  EVEL 时间点: {len(u_ds.time)} 个, {str(u_ds.time.values[0])[:10]} ~ {str(u_ds.time.values[-1])[:10]}")
-    print(f"  NVEL 时间点: {len(v_ds.time)} 个, {str(v_ds.time.values[0])[:10]} ~ {str(v_ds.time.values[-1])[:10]}")
+    print(
+        f"  EVEL 时间点: {len(u_ds.time)} 个, {str(u_ds.time.values[0])[:10]} ~ {str(u_ds.time.values[-1])[:10]}"
+    )
+    print(
+        f"  NVEL 时间点: {len(v_ds.time)} 个, {str(v_ds.time.values[0])[:10]} ~ {str(v_ds.time.values[-1])[:10]}"
+    )
 
     # 找共同时间范围
     t_start = max(u_ds.time.values[0], v_ds.time.values[0])
@@ -127,7 +137,9 @@ def create_multi_particle_sourcefile(
         }
     )
     ds = xr.Dataset(p0.set_index("p_id"))
-    ds.attrs["title"] = f"Multi-particle sourcefile ({n_particles} particles) for website demo"
+    ds.attrs["title"] = (
+        f"Multi-particle sourcefile ({n_particles} particles) for website demo"
+    )
     ds.to_netcdf(out_path)
     print(f"  保存到: {out_path}")
 
@@ -194,12 +206,15 @@ def plot_trajectory(out_paths, title_suffix=""):
     print(f"  时间范围: {str(ds.time.values[0])[:10]} ~ {str(ds.time.values[-1])[:10]}")
 
     fig, axes = plt.subplots(
-        1, 2,
+        1,
+        2,
         figsize=(16, 6),
         subplot_kw={"projection": ccrs.PlateCarree()},
     )
 
-    for ax, (mode, label) in zip(axes, [("trajectories", "轨迹"), ("endpoints", "终点分布")]):
+    for ax, (mode, label) in zip(
+        axes, [("trajectories", "轨迹"), ("endpoints", "终点分布")]
+    ):
         ax.add_feature(cfeature.LAND, facecolor="lightgray")
         ax.add_feature(cfeature.OCEAN, facecolor="lightblue", alpha=0.3)
         ax.coastlines(resolution="110m")
@@ -208,14 +223,43 @@ def plot_trajectory(out_paths, title_suffix=""):
         if mode == "trajectories":
             for pid in ds.p_id.values:
                 traj = ds.sel(p_id=pid)
-                ax.plot(traj.lon, traj.lat, "-", linewidth=0.5, alpha=0.3, transform=ccrs.PlateCarree())
+                ax.plot(
+                    traj.lon,
+                    traj.lat,
+                    "-",
+                    linewidth=0.5,
+                    alpha=0.3,
+                    transform=ccrs.PlateCarree(),
+                )
             # 标记起点
-            ax.plot(ds.isel(time=0).lon, ds.isel(time=0).lat, "g^", markersize=8, transform=ccrs.PlateCarree(), label="起点")
+            ax.plot(
+                ds.isel(time=0).lon,
+                ds.isel(time=0).lat,
+                "g^",
+                markersize=8,
+                transform=ccrs.PlateCarree(),
+                label="起点",
+            )
         else:
             # 终点散点
             final = ds.isel(time=-1)
-            ax.scatter(final.lon, final.lat, c="red", s=10, alpha=0.5, transform=ccrs.PlateCarree(), label="终点")
-            ax.plot(ds.isel(time=0).lon, ds.isel(time=0).lat, "g^", markersize=8, transform=ccrs.PlateCarree(), label="起点")
+            ax.scatter(
+                final.lon,
+                final.lat,
+                c="red",
+                s=10,
+                alpha=0.5,
+                transform=ccrs.PlateCarree(),
+                label="终点",
+            )
+            ax.plot(
+                ds.isel(time=0).lon,
+                ds.isel(time=0).lat,
+                "g^",
+                markersize=8,
+                transform=ccrs.PlateCarree(),
+                label="起点",
+            )
 
         ax.set_title(f"{label}{title_suffix}")
         ax.legend(loc="upper left")

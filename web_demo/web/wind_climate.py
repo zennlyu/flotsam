@@ -22,18 +22,18 @@
 Windage 定义: 漂浮物受 10m 风拖拽后, 相对水的额外速度比例
     V_debris = V_current + windage * V_wind
 """
+
 from __future__ import annotations
 
 import numpy as np
 
-
 # 强度系数 (m/s, 数量级对齐气候观测平均)
-TRADE_U = 5.5      # 信风东-西分量
-TRADE_V = 2.0      # 信风北-南分量
-WEST_U  = 6.5      # 西风带东-西分量 (现在东向)
-WEST_V  = 2.5      # 西风带北-南分量
-POLAR_U = 3.0      # 极地东风
-EQUATOR_U = 4.0    # 赤道东风
+TRADE_U = 5.5  # 信风东-西分量
+TRADE_V = 2.0  # 信风北-南分量
+WEST_U = 6.5  # 西风带东-西分量 (现在东向)
+WEST_V = 2.5  # 西风带北-南分量
+POLAR_U = 3.0  # 极地东风
+EQUATOR_U = 4.0  # 赤道东风
 
 # 带边界 (纬度, 度)
 EQ_BND = 5.0
@@ -66,25 +66,27 @@ def climate_wind_u_v(lat: np.ndarray, lon: np.ndarray) -> tuple[np.ndarray, np.n
 
     # ---- 各纬带的权重 (在 |lat| 上分段) ----
     w_equator = _smooth_band(abs_lat, -10, EQ_BND, SMOOTH)
-    w_trade   = _smooth_band(abs_lat, EQ_BND, TRADE_BND_OUTER, SMOOTH)
-    w_west    = _smooth_band(abs_lat, TRADE_BND_OUTER, WEST_BND_OUTER, SMOOTH)
-    w_polar   = _smooth_step(abs_lat, WEST_BND_OUTER, SMOOTH)
+    w_trade = _smooth_band(abs_lat, EQ_BND, TRADE_BND_OUTER, SMOOTH)
+    w_west = _smooth_band(abs_lat, TRADE_BND_OUTER, WEST_BND_OUTER, SMOOTH)
+    w_polar = _smooth_step(abs_lat, WEST_BND_OUTER, SMOOTH)
     # 归一化 (防重叠)
     total = w_equator + w_trade + w_west + w_polar + 1e-9
     w_equator /= total
-    w_trade   /= total
-    w_west    /= total
-    w_polar   /= total
+    w_trade /= total
+    w_west /= total
+    w_polar /= total
 
     # ---- u 分量 (东西向) ----
     # 信风带: 东风 (u < 0)
     # 西风带: 西风 (u > 0)
     # 赤道:   弱东风
     # 极地:   东风
-    u = (w_equator * (-EQUATOR_U)
-         + w_trade * (-TRADE_U)
-         + w_west  * (+WEST_U)
-         + w_polar * (-POLAR_U))
+    u = (
+        w_equator * (-EQUATOR_U)
+        + w_trade * (-TRADE_U)
+        + w_west * (+WEST_U)
+        + w_polar * (-POLAR_U)
+    )
 
     # ---- v 分量 (南北向) ----
     # 北半球信风带: 向南 (v < 0) — NE trade 的 meridional 分量
@@ -92,7 +94,7 @@ def climate_wind_u_v(lat: np.ndarray, lon: np.ndarray) -> tuple[np.ndarray, np.n
     # 北半球西风带: 向北 (v > 0) — SW westerlies
     # 南半球西风带: 向南 (v < 0) — NW westerlies
     v_trade = np.where(sign > 0, -TRADE_V, +TRADE_V)
-    v_west  = np.where(sign > 0, +WEST_V, -WEST_V)
+    v_west = np.where(sign > 0, +WEST_V, -WEST_V)
     v = w_trade * v_trade + w_west * v_west
 
     return u, v

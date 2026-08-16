@@ -5,7 +5,8 @@ import xarray as xr
 def create_bathymetry_from_land_mask(land_mask: xr.DataArray) -> xr.DataArray:
     """Method: identifies the lower depth bound of the shallowest
         ocean cell (non-null) in each vertical grid column.
-    :param land_mask: dimensions {time, depth, lat, lon}, boloean array, True where cell is land"""
+    :param land_mask: dimensions {time, depth, lat, lon}, boloean array, True where cell is land
+    """
     assert np.all(land_mask.depth <= 0), "depth coordinate must be positive up"
     assert np.all(
         np.diff(land_mask.depth) > 0

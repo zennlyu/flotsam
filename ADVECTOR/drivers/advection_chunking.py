@@ -1,6 +1,7 @@
 """
 Utilities which help split up advection based on memory constraints
 """
+
 import math
 from typing import Dict, List, Tuple
 

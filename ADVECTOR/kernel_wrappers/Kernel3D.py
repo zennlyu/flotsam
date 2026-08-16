@@ -19,7 +19,6 @@ from ..kernel_wrappers.Field3D import (
 )
 from ..kernel_wrappers.Kernel import Kernel, KernelConfig
 
-
 KERNEL3D_SOURCE = open(Path(__file__).parent.parent / "kernels/kernel_3d.cl").read()
 
 

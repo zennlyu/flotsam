@@ -1,4 +1,5 @@
 """Downloads all the data necessary to run ECCO_advect_2D.py and ECCO_advect_3D.py"""
+
 import sys
 from pathlib import Path
 

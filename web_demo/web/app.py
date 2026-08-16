@@ -13,6 +13,7 @@ Ocean Cleanup 风格塑料漂移预测网站 - 后端服务
 
 依赖见 web_demo/requirements.txt
 """
+
 from __future__ import annotations
 
 import time
@@ -27,6 +28,7 @@ from pydantic import BaseModel, Field
 # 让脚本可以直接 `python app.py` 运行: 把 web_demo 目录加入 sys.path
 # (numpy_advector 与 app.py 同级目录的父级)
 import sys
+
 WEB_DIR = Path(__file__).parent
 WEB_DEMO_DIR = WEB_DIR.parent
 sys.path.insert(0, str(WEB_DEMO_DIR))
@@ -46,13 +48,13 @@ CURRENTS_PATH = PROJECT_ROOT / "simulation_output" / "aligned_currents_2d.nc"
 STATIC_DIR = WEB_DIR / "static"
 
 # 仿真超参数 (与 web_demo/run_pipeline.py 保持一致)
-N_PARTICLES = 500                # 每次释放的粒子数 (实测 200 只花 130ms, 500 够快且热力云平滑)
-SPREAD_DEG = 0.4                 # 初始散布半径 (度, ~44 km, 视觉上散开 + 概率云效果好)
-EDDY_DIFFUSIVITY = 10.0          # m²/s, 涡旋扩散系数
-TIMESTEP_SECONDS = 3600.0        # 积分步长: 1 小时
-SAVE_EVERY_STEPS = 6             # 每 6 步保存一次 → 6 小时间隔输出
-ADVECTION_SCHEME = "taylor2"     # 二阶 Taylor, 修正 Euler 外旋误差
-RANDOM_SEED = 42                 # 固定 seed, 同一点位结果可复现
+N_PARTICLES = 500  # 每次释放的粒子数 (实测 200 只花 130ms, 500 够快且热力云平滑)
+SPREAD_DEG = 0.4  # 初始散布半径 (度, ~44 km, 视觉上散开 + 概率云效果好)
+EDDY_DIFFUSIVITY = 10.0  # m²/s, 涡旋扩散系数
+TIMESTEP_SECONDS = 3600.0  # 积分步长: 1 小时
+SAVE_EVERY_STEPS = 6  # 每 6 步保存一次 → 6 小时间隔输出
+ADVECTION_SCHEME = "taylor2"  # 二阶 Taylor, 修正 Euler 外旋误差
+RANDOM_SEED = 42  # 固定 seed, 同一点位结果可复现
 
 
 # ============================================================
@@ -117,15 +119,19 @@ class SimulateRequest(BaseModel):
     lat: float = Field(..., ge=-90, le=90, description="释放点纬度")
     lon: float = Field(..., ge=-180, le=180, description="释放点经度")
     n_particles: int = Field(N_PARTICLES, ge=10, le=1000)
-    windage: float = Field(0.0, ge=0.0, le=0.10, description="风漂系数 (0-10%), 0 = 只受洋流")
-    max_days: Optional[float] = Field(None, ge=1, description="最长模拟天数, 默认跑满数据时长")
+    windage: float = Field(
+        0.0, ge=0.0, le=0.10, description="风漂系数 (0-10%), 0 = 只受洋流"
+    )
+    max_days: Optional[float] = Field(
+        None, ge=1, description="最长模拟天数, 默认跑满数据时长"
+    )
 
 
 class SimulateResponse(BaseModel):
     release_point: dict
     sim_config: dict
     times: list[str]
-    trajectories: list[dict]   # [{id, lats, lons, beached?}]
+    trajectories: list[dict]  # [{id, lats, lons, beached?}]
     stats: dict
     data_info: dict
 
@@ -152,7 +158,10 @@ async def simulate(req: SimulateRequest):
     if not bool(field.in_ocean_2d(np.array([lon]), np.array([lat]))[0]):
         raise HTTPException(
             status_code=400,
-            detail={"message": "这里是陆地, 塑料垃圾到不了海里~ 请点击海洋区域", "code": "LAND"},
+            detail={
+                "message": "这里是陆地, 塑料垃圾到不了海里~ 请点击海洋区域",
+                "code": "LAND",
+            },
         )
 
     t_start = time.time()
@@ -174,7 +183,13 @@ async def simulate(req: SimulateRequest):
         {
             "lon": ("p_id", lons.astype(np.float64)),
             "lat": ("p_id", lats.astype(np.float64)),
-            "release_date": ("p_id", np.full(req.n_particles, pd.Timestamp(field.time[0], unit="s").to_datetime64())),
+            "release_date": (
+                "p_id",
+                np.full(
+                    req.n_particles,
+                    pd.Timestamp(field.time[0], unit="s").to_datetime64(),
+                ),
+            ),
         },
         coords={"p_id": np.arange(req.n_particles, dtype=np.int64)},
     )
@@ -198,12 +213,18 @@ async def simulate(req: SimulateRequest):
 
     # ---- 5. 打包输出 ----
     times = [pd.Timestamp(t).isoformat() for t in out.time.values]
-    lons_out = out.lon.values    # (n_particles, n_times)
+    lons_out = out.lon.values  # (n_particles, n_times)
     lats_out = out.lat.values
 
     trajectories = []
     for i in range(req.n_particles):
-        trajectories.append({"id": int(out.p_id.values[i]), "lats": lats_out[i].tolist(), "lons": lons_out[i].tolist()})
+        trajectories.append(
+            {
+                "id": int(out.p_id.values[i]),
+                "lats": lats_out[i].tolist(),
+                "lons": lons_out[i].tolist(),
+            }
+        )
 
     # 终点统计
     final_lats = lats_out[:, -1]
@@ -214,7 +235,12 @@ async def simulate(req: SimulateRequest):
         R = 6371.0
         dlat = np.deg2rad(lat2 - lat1)
         dlon = np.deg2rad(lon2 - lon1)
-        a = np.sin(dlat/2)**2 + np.cos(np.deg2rad(lat1)) * np.cos(np.deg2rad(lat2)) * np.sin(dlon/2)**2
+        a = (
+            np.sin(dlat / 2) ** 2
+            + np.cos(np.deg2rad(lat1))
+            * np.cos(np.deg2rad(lat2))
+            * np.sin(dlon / 2) ** 2
+        )
         return 2 * R * np.arcsin(np.sqrt(a))
 
     drift_km = _haversine_km(lat, lon, final_lats[ok_mask], final_lons[ok_mask])
@@ -262,5 +288,6 @@ async def index():
 # 本地调试: python app.py
 if __name__ == "__main__":
     import uvicorn
+
     load_currents_once()  # uvicorn run 也需要
     uvicorn.run(app, host="0.0.0.0", port=8000)
