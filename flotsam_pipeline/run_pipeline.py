@@ -93,6 +93,29 @@ def main():
         action="store_false",
         help="关闭河流动态输入 (恒定源强, 同时释放)",
     )
+    parser.add_argument(
+        "--duration",
+        type=float,
+        default=72.0,
+        help="漂移预测时长 (小时, 默认 72)",
+    )
+    parser.add_argument(
+        "--rounds",
+        type=int,
+        default=5,
+        help="自适应巡航最大轮数 (默认 5)",
+    )
+    parser.add_argument(
+        "--drones",
+        type=int,
+        default=2,
+        help="无人机数量 (默认 2; 增大可单轮覆盖更多目标簇)",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="区域预检: 校验区域定义 + 探测数据源可用性后退出 (不跑管线)",
+    )
     args = parser.parse_args()
 
     if args.list_regions:
@@ -104,6 +127,12 @@ def main():
 
     region = get_region(args.region)
     bbox = region.bbox
+
+    if args.check:
+        from .preflight import preflight_region
+
+        ok = preflight_region(region)
+        sys.exit(0 if ok else 1)
 
     t0 = time.time()
     print("=" * 60)
@@ -150,8 +179,9 @@ def main():
         try:
             from .stokes_drift import make_stokes_uv_fn
 
+            stokes_end = start_unix + (args.duration / 24.0 + 1.0) * 24 * 3600
             stokes_uv_fn = make_stokes_uv_fn(
-                region_lat, region_lon, start_unix, start_unix + 4 * 24 * 3600
+                region_lat, region_lon, start_unix, stokes_end
             )
             stokes_source = "marine"
             print("[stokes] 使用 Open-Meteo Marine 波浪 Stokes 漂移")
@@ -169,7 +199,10 @@ def main():
             src_lat = float(np.mean([s.lat for s in region.sources]))
             src_lon = float(np.mean([s.lon for s in region.sources]))
             t_prec, precip = fetch_precipitation(
-                src_lat, src_lon, start_unix - 3 * 24 * 3600, start_unix + 4 * 24 * 3600
+                src_lat,
+                src_lon,
+                start_unix - 3 * 24 * 3600,
+                start_unix + (args.duration / 24.0 + 1.0) * 24 * 3600,
             )
             river_runoff = (runoff_from_precipitation(precip), t_prec)
             river_source = "dynamic"
@@ -180,7 +213,7 @@ def main():
         except Exception as e:  # noqa: BLE001 - 网络失败降级为恒定源
             print(f"[river] 降水获取失败 ({e}), 使用恒定源强")
 
-    # ---- 1. 预测: 多源 72h 漂移概率场 (洋流 + 风漂 + Stokes) ----
+    # ---- 1. 预测: 多源漂移概率场 (洋流 + 风漂 + Stokes) ----
     # 区域注册表定义的沿岸河口源 (模拟多条河流输入), 空间分散 → 需多轮巡航
     sources = region.sources
 
@@ -189,11 +222,11 @@ def main():
         from .river_forcing import dynamic_release_times, strength_multiplier
 
         runoff, t_runoff = river_runoff
-        mult = strength_multiplier(runoff, t_runoff, start_unix, 72.0)
+        mult = strength_multiplier(runoff, t_runoff, start_unix, args.duration)
         for i, src in enumerate(sources):
             src.release_times = dynamic_release_times(
                 start_unix,
-                72.0,
+                args.duration,
                 src.n_particles,
                 runoff,
                 t_runoff,
@@ -206,7 +239,7 @@ def main():
     pf = build_probability_field(
         field,
         sources,
-        duration_h=72.0,
+        duration_h=args.duration,
         grid_res_deg=0.1,
         bbox=bbox,
         windage=0.02,  # 2% 风漂
@@ -224,9 +257,9 @@ def main():
     )
 
     # ---- 2-4. 多轮自适应闭环: 规划 → 巡航 → 同化 → 重规划 ----
-    # 2 架机 + 小聚类半径: 每轮只能服务部分目标簇 → 逼出多轮自适应重规划
+    # 默认 2 架机 + 小聚类半径: 每轮只能服务部分目标簇 → 逼出多轮自适应重规划
     spec = DroneSpec(
-        n_drones=2,
+        n_drones=args.drones,
         range_km=360.0,
         cruise_speed_ms=20.0,
         max_wind_ms=12.0,
@@ -247,7 +280,7 @@ def main():
         spec,
         executor=sim,
         t_start=start_unix,
-        max_rounds=5,
+        max_rounds=args.rounds,
         conf_target=0.7,
         mass_target=0.95,
         top_k=30,

@@ -990,3 +990,65 @@ class TestReproducibility:
             assert out.returncode == 0, out.stderr
             digests.add(out.stdout.strip())
         assert len(digests) == 1, f"概率场随 PYTHONHASHSEED 变化: {digests}"
+
+
+class TestPreflight:
+    """preflight — 区域定义校验 (离线, 不碰网络)"""
+
+    def test_valid_region_passes(self):
+        from flotsam_pipeline.preflight import validate_region
+        from flotsam_pipeline.regions import get_region
+
+        for key in ("yangtze", "pearl", "mekong"):
+            assert validate_region(get_region(key)) == []
+
+    def test_source_outside_bbox_flagged(self):
+        from flotsam_pipeline.preflight import validate_region
+        from flotsam_pipeline.regions import RegionSpec
+        from flotsam_pipeline.models import ReleaseSource
+
+        bad = RegionSpec(
+            key="bad", name="bad", bbox=(120.0, 121.0, 30.0, 31.0),
+            sources=[ReleaseSource(lon=125.0, lat=30.5, strength=1.0,
+                                   n_particles=100, label="外")],
+            base_lon=120.5, base_lat=30.5,
+        )
+        errors = validate_region(bad)
+        assert any("不在 bbox 内" in e for e in errors)
+
+    def test_base_outside_bbox_flagged(self):
+        from flotsam_pipeline.preflight import validate_region
+        from flotsam_pipeline.regions import RegionSpec
+        from flotsam_pipeline.models import ReleaseSource
+
+        bad = RegionSpec(
+            key="bad", name="bad", bbox=(120.0, 121.0, 30.0, 31.0),
+            sources=[ReleaseSource(lon=120.5, lat=30.5, strength=1.0,
+                                   n_particles=100, label="内")],
+            base_lon=130.0, base_lat=30.5,
+        )
+        errors = validate_region(bad)
+        assert any("基地" in e for e in errors)
+
+    def test_empty_sources_flagged(self):
+        from flotsam_pipeline.preflight import validate_region
+        from flotsam_pipeline.regions import RegionSpec
+
+        bad = RegionSpec(key="bad", name="bad",
+                         bbox=(120.0, 121.0, 30.0, 31.0), sources=[],
+                         base_lon=120.5, base_lat=30.5)
+        errors = validate_region(bad)
+        assert any("释放源" in e for e in errors)
+
+    def test_invalid_bbox_flagged(self):
+        from flotsam_pipeline.preflight import validate_region
+        from flotsam_pipeline.regions import RegionSpec
+        from flotsam_pipeline.models import ReleaseSource
+
+        bad = RegionSpec(key="bad", name="bad",
+                         bbox=(121.0, 120.0, 30.0, 31.0),  # lon_min > lon_max
+                         sources=[ReleaseSource(lon=120.5, lat=30.5, strength=1.0,
+                                                n_particles=100, label="x")],
+                         base_lon=120.5, base_lat=30.5)
+        errors = validate_region(bad)
+        assert any("经度" in e for e in errors)

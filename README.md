@@ -88,8 +88,14 @@ pip install xarray netCDF4 matplotlib pandas scipy requests
 # List the 9 pre-registered estuaries
 python -m flotsam_pipeline.run_pipeline --list-regions
 
+# Pre-flight check: validate a region + probe data sources (no pipeline run)
+python -m flotsam_pipeline.run_pipeline --region pearl --check
+
 # Run the full loop for any registered region (default: yangtze)
 python -m flotsam_pipeline.run_pipeline --region pearl
+
+# Tune the run: forecast hours, max survey rounds, fleet size
+python -m flotsam_pipeline.run_pipeline --region mekong --duration 48 --rounds 3 --drones 4
 ```
 
 All data sources are free and zero-registration (HYCOM, Open-Meteo

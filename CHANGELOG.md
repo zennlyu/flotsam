@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Region pre-flight check** (`flotsam_pipeline/preflight.py`):
+  `run_pipeline --region <key> --check` validates the region definition
+  (bbox/source/base geometry) and probes every data source (HYCOM, ECCO,
+  ERA5, Marine waves, precipitation) with lightweight fetches, reporting
+  per-source availability before committing to a full run. Exit code 0/1
+  for scripting.
+- **Tunable pipeline parameters**: `run_pipeline` gains `--duration`
+  (forecast hours, default 72), `--rounds` (max adaptive rounds, default 5),
+  and `--drones` (fleet size, default 2); Stokes/precipitation fetch windows
+  now scale with the forecast duration.
 - **Boustrophedon coverage paths** (`mission_planner.py`): the planner now
   flies lawnmower-style survey lines by default — cluster cells are grouped
   into latitude rows, each row becomes an east-west line through the cell

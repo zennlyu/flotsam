@@ -55,6 +55,7 @@ from .plan_io import (
     plan_to_dict,
     plan_to_json,
 )
+from .preflight import preflight_region, validate_region
 from .regions import REGIONS, RegionSpec, get_region, list_regions
 from .river_forcing import (
     dynamic_release_times,
@@ -100,6 +101,7 @@ __all__ = [
     "plan_from_json",
     "plan_to_dict",
     "plan_to_json",
+    "preflight_region",
     "predict_endpoint",
     "run_adaptive_loop",
     "runoff_from_precipitation",
@@ -107,6 +109,7 @@ __all__ = [
     "stokes_speed_ms",
     "strength_multiplier",
     "validate_against_drifters",
+    "validate_region",
 ]
 
 __version__ = "0.2.0"

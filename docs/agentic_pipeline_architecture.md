@@ -154,10 +154,11 @@ flotsam_pipeline/
 ├── benchmark.py         # 预测验证基准: 6 个解析解标准案例 + 评分报告
 ├── external_validation.py # 外部验证: 浮标轨迹 vs 预测 (分离距离 + 技巧评分)
 ├── regions.py           # 河口区域注册表: bbox + 释放源 + 基地 (--region 参数化)
+├── preflight.py         # 区域预检: 定义校验 + 数据源可用性探测 (--check)
 ├── plan_io.py           # MissionPlan JSON 导出/回读 (schema v1)
 └── run_pipeline.py      # 端到端编排 (任意注册区域, 默认长江口)
 tests/
-└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (51 tests)
+└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (63 tests)
 ```
 
 ## 6. 与 ROADMAP 的对应
