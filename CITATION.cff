@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use Flotsam in your research, please cite it as below. Please also cite the upstream ADVECT model."
+title: "Flotsam: marine debris drift prediction built on ADVECT"
+type: software
+authors:
+  - family-names: Zenn
+    given-names: ""
+version: 0.1.0
+date-released: 2026-08-16
+license: MIT
+repository-code: "https://github.com/zenn/flotsam"
+keywords:
+  - marine-debris
+  - ocean-plastics
+  - lagrangian-particle-tracking
+  - advection
+  - ocean-currents
+references:
+  - type: software
+    title: "ADVECT: a whole-ocean marine debris transport model"
+    authors:
+      - family-names: Klink
+        given-names: Doug
+    repository-code: "https://github.com/TheOceanCleanupAlgorithms/ADVECTOR"
+    license: MIT
+    notes: "Upstream model that Flotsam is built upon."

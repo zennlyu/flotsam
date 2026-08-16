@@ -1,6 +1,10 @@
 # 开源战略：Agentic 无人机联邦 + 海漂塑料预测系统
 
 > 本文档记录“是否先开源、如何开源、开源什么、如何让社区参与、如何保留商业化空间”的整体分析。
+>
+> **项目品牌：Flotsam**（2026-08 确定）。仓库、README、对外宣传统一使用 Flotsam 名称；
+> Python 包目录保留 `ADVECTOR/` 不改名（保持与上游的 import 兼容性和学术血统）。
+> 文档语言策略：README 英文主体 + `README_zh.md` 中文版（GitHub 国际社区惯例）。
 
 ---
 
@@ -172,11 +176,11 @@ NGO 方向：
 
 ## 9. 后续行动清单
 
-- [ ] 初始化 Git，建立 `.gitignore`
-- [ ] 将大文件移出仓库，写数据下载脚本
-- [ ] 修复/补充测试，建立 CI
-- [ ] 创建 `ROADMAP.md`、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`
-- [ ] 设计并发布 v0.1 demo
+- [x] 初始化 Git，建立 `.gitignore`（2026-08-16 完成）
+- [x] 将大文件移出仓库，写数据下载脚本（`ocean data/` 已 gitignore，上游自带 `ADVECTOR_download_sample_data`）
+- [x] 修复/补充测试，建立 CI（numpy 内核测试 + GitHub Actions，2026-08-16）
+- [x] 创建 `ROADMAP.md`、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`（2026-08-16）
+- [x] 设计并发布 v0.1 demo（private 仓库 v0.1.0，公开前待最终确认）
 - [ ] 建立 RFC 流程
 - [ ] 发起第一次社区 Hackathon / issue sprint
 - [ ] 与 1 所高校或 1 个 NGO 建立 pilot 合作

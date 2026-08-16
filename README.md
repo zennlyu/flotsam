@@ -1,79 +1,140 @@
-# ADVECT V1.0
-ADVECT is a whole-ocean marine debris transport model which is built to handle millions of particles and terabytes of data.  It models the transport of debris based on its size, shape, and density, and simulates basic physical processes including 3D ocean current-driven advection, wind-driven drift, wind-driven near-surface vertical mixing, buoyancy-driven vertical transport, and eddy-driven diffusion.  It automatically processes forcing datasets arbitrarily larger than memory capacity, and supports fully parallelized computation on CPUs and GPUs via OpenCL.
+# Flotsam
 
-> 项目开源战略与社区路线见 [`docs/open_source_strategy.md`](docs/open_source_strategy.md)。  
-> 海洋/河流拟真科学库清单见 [`docs/simulation_libraries.md`](docs/simulation_libraries.md)。
+**Predict where marine debris drifts.**
 
-## Model Description
-ADVECT contains solvers (kernels) for two domains: ocean surface, and whole-ocean.
-* 2D kernel: model domain is constrained to the surface of the ocean (assumption: floating debris), and debris particles are idealized, with no consideration of their size/shape/density.
-* 3D kernel: model domain is the whole oceans, from surface to bathymetry, and physical processes depend on the size/shape/density of debris.
+Flotsam is an ocean debris transport modeling project built on top of
+[ADVECT V1.0](https://github.com/TheOceanCleanupAlgorithms/ADVECTOR) by
+The Ocean Cleanup. It extends the original GPU-accelerated model with a
+**GPU-free NumPy kernel** and an interactive **web demo**, so that drift
+prediction can run — and be experimented with — on any machine.
 
-### 2D Kernel
-Each particle is released at some location in space and time.  Upon release, each particle is transported according to the following physical processes:
-#### Surface ocean current-driven advection
-Particles are transported in a time-evolving 2D velocity field of surface ocean currents, which the user must provide.  The particles are advected according to one of two schemes: forward-Euler, or a second-order Taylor-expansion scheme which corrects for the outward-drift error the Euler method experiences in a curved field.
-#### Wind-driven drift
-Optionally, the user may provide a time-evolving 2D velocity field of 10-meter wind, which will move particles according to a user-provided windage coefficient.
-#### Eddy-driven diffusion
-Finally, the user may specify a constant eddy diffusivity, which will add random noise to the particle's movements.  This simulates the effect of eddies smaller than the spatial resolution of the ocean currents.
-#### Boundary processes
-The model domain only includes the surface waters of the ocean (as defined by the non-null region in the ocean current vectorfield); particles cannot leave this domain, and thus the model does not include beaching.  Instead, when particles are pushed against a coastline, their onshore displacement component is cropped to keep them in the model domain, generally resulting in a lateral displacement, as if the boundary was frictionless.
+> 🇨🇳 中文文档见 [README_zh.md](README_zh.md)
 
-### 3D Kernel
-Each particle is initialized with a size, shape, density, release date, and release location.  Upon release, particles are transported according to the following physical processes:
-#### 3D ocean current-driven advection
-Particles are transported according to a time-evolving 3D velocity field of ocean currents, which the user provides.  The particles are advected according to one of two schemes: forward-Euler, or a 3D adaptation of the second-order Taylor-expansion scheme from the 2D kernel.
-#### Buoyancy-driven transport
-The user must provide a time-evolving 3D dataset containing the density of seawater in the ocean domain.  Particles are transported vertically according to their terminal sinking (or rising) velocity, which is calculated using their size, shape, and density, as well as the density of the surrounding seawater.
-#### Wind-driven drift
-Optionally, the user may provide a time-evolving 2D velocity field of 10-meter wind, which will move particles floating at the surface based on a parameterization which depends on their emerged surface area.  The user may optionally provide a multiplier which scales this drift, for the sake of experimentation.
-#### Wind-driven vertical mixing
-If wind is provided, the user may optionally enable the simulation of wind-driven vertical mixing.  Mixing transport is based on an equilibrium between a particle's rising velocity and the size of ocean waves (estimated from wind).
-#### Eddy-driven diffusion
-Finally, the user may specify a vertical profile of vertical and horizontal eddy diffusivities, which will add noise to the particle's movements according to its depth.  This simulates eddies smaller than the spatial resolution of the ocean currents, and allows the user the flexibility to account for the depth-dependent nature of eddy diffusivity in the world's oceans.
-#### Boundary processes
-The model domain only includes the waters of the ocean above bathymetry (as defined by the non-null region in the ocean current vectorfield); particles cannot leave this domain, and thus the model does not include beaching or sedimentation.  Instead, when particles are pushed against coastline/bathymetry, their out-of-domain displacement components are cropped to keep them in the model domain.  This is the 3D analog of the frictionless coastlines used in the 2D kernel, and similarly allows particles to travel parallel to domain boundaries.
+---
 
-## Installation Instructions
-1. Install [miniconda](https://docs.conda.io/en/latest/miniconda.html) (if you don't already have it), to manage dependencies.  If you are not already familiar with conda, what it is, and what it's for, you should read up [here](https://docs.conda.io/projects/conda/en/latest/user-guide/getting-started.html).
-2. Install ADVECT as a package by opening a terminal and running
-   ```
-   conda create -n advect  # create a fresh conda environment
-   conda activate advect   # enter the environment
-   conda install pip         # install pip (python package manager) into this environment
-   pip install ADVECTOR      # install ADVECTOR from a repository in ~the cloud~
-   ```
-3. Acquire forcing data
+## What it does
 
-    Run ```ADVECTOR_download_sample_data``` and follow the prompts.
-5. Run example advection
+Given ocean surface currents (and optionally wind), Flotsam simulates how
+floating debris — plastics, fishing gear, any buoyant litter — moves across
+the ocean over days to years. It supports:
 
-    Run ```ADVECTOR_examples_2D``` or ```ADVECTOR_examples_3D``` and follow the prompts to see it in action!
-    
-## Using ADVECT in your own programs
+- **2D surface drift** — particles advected by surface currents, wind-driven
+  drift (windage), and eddy diffusion
+- **3D whole-ocean transport** — particles with real size, shape, and density,
+  subject to buoyancy, wind-driven vertical mixing, and depth-dependent
+  diffusion (upstream ADVECT capability, OpenCL/GPU)
+- **Massively parallel execution** — the upstream OpenCL kernels handle
+  millions of particles and terabytes of forcing data, chunked to fit any
+  memory budget
 
-The key entry-point scripts to ADVECT are `ADVECTOR/run_advector_2D.py` and `ADVECTOR/run_advector_3D.py`.  Those files include documentation on all their respective arguments.  There are also supplementary documentation files in the `documentation` folder; you'll want to read all of these carefully to understand what you can/can't feed into ADVECT, and what it'll give you back.
+## What's new in Flotsam (vs. upstream ADVECT)
 
-In short, your script will look something like:
+| | Upstream ADVECT | Flotsam |
+|---|---|---|
+| 2D kernel | OpenCL (GPU/CPU drivers required) | **+ pure NumPy port** — zero GPU dependency, runs anywhere |
+| Web demo | — | **+ FastAPI + Leaflet**: click a point on the map, watch 500 particles drift |
+| Data pipeline | Sample data downloader | **+ ECCO alignment pipeline** (time-interpolated 2D current fields) |
+| Wind forcing | Requires downloaded wind fields | **+ climatological wind approximation** for quick demos |
+| Docs | English only | English + 中文 |
+
+The NumPy kernel (`web_demo/numpy_advector.py`) is a faithful vectorized port
+of the OpenCL 2D kernel: same Taylor-2 advection scheme, same eddy diffusion,
+same no-beaching boundary handling.
+
+## Quickstart
+
+### Option A: Web demo (no GPU, ~5 minutes)
+
+```bash
+# 1. Install dependencies
+pip install -r web_demo/requirements.txt
+
+# 2. Prepare the current field (requires ECCO data, see "Data" below)
+python web_demo/run_pipeline.py
+
+# 3. Launch the web app
+cd web_demo/web
+python -m uvicorn app:app --host 0.0.0.0 --port 8000
 ```
-from ADVECTOR.run_advector_2D import run_advector_2D  # sim for run_advector_3D
-outputfile_paths = run_advector_2D(<many arguments here>)
+
+Open http://localhost:8000 — click anywhere on the ocean and watch particles
+trace their drift paths.
+
+### Option B: Full ADVECT model (OpenCL, for serious simulations)
+
+```bash
+conda create -n advect && conda activate advect
+pip install .                          # installs the ADVECTOR package
+ADVECTOR_download_sample_data          # fetch ECCO sample data (NASA Earthdata login)
+ADVECTOR_examples_2D                   # or ADVECTOR_examples_3D
 ```
-That's it!
 
-If you need information on the arguments and don't want to refer directly to the source code, just open an interactive python prompt, import the runner as above, then run `help(run_advector_2D)`.
+See the [upstream documentation](documentation/) for forcing data and
+source/config file specifications.
 
-As a general strategy, you can pretty much copy the structure of `ADVECTOR/examples/ECCO_advect_2D.py` or `ADVECTOR/examples/ECCO_advect_3D.py`, providing your own data and generating your own source/configfiles.  The examples exist for your reference!
+## Repository structure
 
-## Extra: the INTEGRATOR
+```
+├── ADVECTOR/              # Upstream model core (OpenCL kernels, drivers, I/O)
+│   ├── kernels/           #   2D/3D OpenCL kernels
+│   ├── model_core/        #   physics: advection, buoyancy, diffusion, windage…
+│   ├── examples/          #   ECCO examples + sample data downloader
+│   └── io_tools/          #   NetCDF readers/writers
+├── INTEGRATOR/            # Upstream tool: derive vertical velocity W from U/V
+├── web_demo/              # ★ Flotsam additions
+│   ├── numpy_advector.py  #   GPU-free NumPy port of the 2D kernel
+│   ├── run_pipeline.py    #   ECCO → aligned 2D current field → trajectory
+│   └── web/               #   FastAPI backend + Leaflet frontend
+├── documentation/         # Upstream NetCDF format specifications
+├── docs/                  # Project strategy & research notes
+└── tests/                 # pytest suite (kernel unit tests + integration)
+```
 
-3D ocean model output generally only includes the zonal/meridional current velocity; ADVECT comes bundled with a tool called the INTEGRATOR which can generate vertical velocity fields from zonal/meridional velocity fields, using the continuity equation.  Check out `INTEGRATOR/README.md` for more information.  Currently it doesn't install via pip, so you'll need to clone this repository and run the files directly.
+## Data
 
-### Hardware compatability
-At this time, ADVECT only has known support for CPUs/GPUs with opencl driver versions 1.1, 1.2, and 2.1.  If you are getting OpenCL/GPU related errors, you can run this in a python prompt to directly check your driver version, as that could be the problem:
-   ```
-   import pyopencl
-   print(pyopencl.create_some_context(interactive=True).devices[0].driver_version)
-   ```
-   Follow the instructions to select a compute device, and its driver version will be displayed.
+Forcing data (ocean currents, wind) is **not distributed in this repository**
+— it's too large. Two ways to get it:
+
+1. **ECCO sample data** — run `ADVECTOR_download_sample_data` (free NASA
+   Earthdata account required).
+2. **Your own fields** — any NetCDF matching the
+   [forcing data specifications](documentation/forcing_data_specifications.md).
+
+The web demo uses ECCO 2015 surface currents (EVEL/NVEL), aligned and
+time-interpolated by `web_demo/run_pipeline.py`.
+
+## Testing
+
+```bash
+pip install -e ".[test]"
+pytest -m "not opencl"     # NumPy + pure-Python tests (no GPU needed)
+pytest                     # full suite (requires a working OpenCL runtime)
+```
+
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md) — highlights: real wind/wave forcing (ERA5,
+Stokes drift), coastal high-resolution models, a public drift-prediction
+benchmark, and (the longer-term vision) drone-survey integration for debris
+detection.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Good first issues include ERA5 wind
+integration, Stokes drift, documentation translation, and trajectory
+animation improvements.
+
+## Lineage & credits
+
+Flotsam stands on the shoulders of
+[ADVECT V1.0](https://github.com/TheOceanCleanupAlgorithms/ADVECTOR)
+by Doug Klink / The Ocean Cleanup Algorithms. The upstream model, its OpenCL
+kernels, and its documentation are © 2021 Boyan Slat, MIT licensed.
+Flotsam's additions (NumPy kernel, web demo, pipeline, docs) are released
+under the same MIT license.
+
+If you use this software in academic work, see [CITATION.cff](CITATION.cff).
+
+## License
+
+[MIT](LICENSE)
