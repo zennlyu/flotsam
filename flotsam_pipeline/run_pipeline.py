@@ -8,9 +8,11 @@
 
 运行:
     cd <repo root>
-    python -m flotsam_pipeline.run_pipeline [--wind era5|climate]
+    python -m flotsam_pipeline.run_pipeline [--wind era5|climate] [--currents hycom|ecco]
 
-需要: simulation_output/aligned_currents_2d.nc (先跑 web_demo/run_pipeline.py)
+流场源:
+    hycom — HYCOM ESPC-D-V02 1/12° 近实时分析+8天预报 (需网络, 本地缓存)
+    ecco  — ECCO 1° 离线气候态 (simulation_output/aligned_currents_2d.nc)
 输出: pipeline_output/ (报告 + 地图 + NetCDF + 任务计划 JSON)
 """
 
@@ -31,11 +33,14 @@ from numpy_advector import CurrentField2D  # noqa: E402
 
 from .adaptive_loop import run_adaptive_loop  # noqa: E402
 from .drone_simulator import DroneSimulator, GroundTruthField  # noqa: E402
+from .hycom_currents import load_current_field  # noqa: E402
 from .models import DroneSpec, MissionPlan, ReleaseSource  # noqa: E402
 from .plan_io import plan_to_json  # noqa: E402
 from .probability_field import build_probability_field  # noqa: E402
 from .report import generate_report  # noqa: E402
 from .wind import get_wind_uv_fn  # noqa: E402
+
+BBOX = (121.0, 125.0, 29.5, 33.0)  # 长江口—杭州湾区域
 
 
 def main():
@@ -46,6 +51,12 @@ def main():
         default="era5",
         help="风场来源: era5=真实再分析风(失败降级气候态), climate=纯气候态 (默认 era5)",
     )
+    parser.add_argument(
+        "--currents",
+        choices=["hycom", "ecco"],
+        default="hycom",
+        help="流场来源: hycom=1/12°近实时(需网络,有缓存), ecco=1°离线气候态 (默认 hycom)",
+    )
     args = parser.parse_args()
 
     t0 = time.time()
@@ -53,15 +64,26 @@ def main():
     print("Flotsam Agentic Pipeline — 长江口 demo 场景")
     print("=" * 60)
 
-    # ---- 0. 加载流场 ----
-    nc_path = REPO_ROOT / "simulation_output" / "aligned_currents_2d.nc"
-    if not nc_path.exists():
-        print(f"[error] 缺少 {nc_path}, 请先运行 web_demo/run_pipeline.py")
-        sys.exit(1)
-    ds = xr.open_dataset(nc_path)
-    field = CurrentField2D(ds)
+    # ---- 0. 加载流场: HYCOM 1/12° 近实时优先, 可回退 ECCO 1° ----
+    try:
+        field, current_source = load_current_field(
+            source=args.currents,
+            bbox=BBOX,
+            duration_h=96.0,
+            cache_dir=REPO_ROOT / "simulation_output" / "hycom_cache",
+            verbose=True,
+        )
+    except RuntimeError as e:
+        if args.currents == "hycom":
+            print(f"[warn] HYCOM 不可用 ({e}), 降级 ECCO 离线流场")
+            field, current_source = load_current_field(source="ecco", bbox=BBOX)
+        else:
+            raise
     start_unix = float(field.time[0])
-    print(f"[0] 流场加载完成: {ds.U.shape}, 起始 {np.datetime64(int(start_unix), 's')}")
+    print(
+        f"[0] 流场加载完成 ({current_source}): {field.U.shape}, "
+        f"起始 {np.datetime64(int(start_unix), 's')}"
+    )
 
     # ---- 0b. 风场: ERA5 真实风优先, 离线自动降级气候态 ----
     # 覆盖 72h 漂移 + 多轮巡航 + 规划 horizon, 取 7 天窗口
@@ -93,15 +115,16 @@ def main():
         sources,
         duration_h=72.0,
         grid_res_deg=0.1,
-        bbox=(121.0, 125.0, 29.5, 33.0),
+        bbox=BBOX,
         windage=0.02,  # 2% 风漂
         wind_uv_fn=wind_uv_fn,
     )
     pf.meta["wind_source"] = wind_source
+    pf.meta["current_source"] = current_source
     print(
         f"[1] 概率场: {pf.nlat}x{pf.nlon} 网格, "
         f"峰值概率 {pf.prob.max():.4f}, 非零格 {(pf.prob > 0).sum()} "
-        f"(风源: {wind_source})"
+        f"(流场: {current_source}, 风源: {wind_source})"
     )
 
     # ---- 2-4. 多轮自适应闭环: 规划 → 巡航 → 同化 → 重规划 ----
@@ -112,8 +135,8 @@ def main():
         cruise_speed_ms=20.0,
         max_wind_ms=12.0,
         endurance_h=3.0,
-        swath_width_m=300.0,
-        p_detect=0.6,
+        swath_width_m=500.0,
+        p_detect=0.75,
         base_lon=121.9,  # 崇明岛基地
         base_lat=31.6,
     )
@@ -138,17 +161,21 @@ def main():
     )
     dist = result.dist
     for r in result.rounds:
+        status = " → 收敛" if r.converged else (" → 平台期, 停止" if r.plateau else "")
         print(
             f"[轮 {r.round}] {r.n_sorties} 架次 / {r.distance_km:.1f} km, "
             f"{r.n_observations} 次观测 (检出 {r.n_detected}), "
-            f"已确认质量 {r.mass_covered * 100:.1f}%"
-            f"{' → 收敛' if r.converged else ''}"
+            f"已确认质量 {r.mass_covered * 100:.1f}%{status}"
         )
     # 汇总计划供报告使用 (drone_id 已在循环内全局唯一)
     plan = MissionPlan(
         sorties=[s for p in result.plans for s in p.sorties],
         wind_windows=result.plans[0].wind_windows if result.plans else [],
-        meta={"n_rounds": result.n_rounds, "wind_source": wind_source},
+        meta={
+            "n_rounds": result.n_rounds,
+            "wind_source": wind_source,
+            "current_source": current_source,
+        },
     )
     observations = result.observations
     total_detected = sum(o.count for o in observations)

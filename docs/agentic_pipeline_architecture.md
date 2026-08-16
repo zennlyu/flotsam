@@ -39,8 +39,12 @@
 - 多源叠加（按源强度加权）
 - 附带 `uncertainty`：格内粒子到达时间的标准差（越大 = 越值得实地确认）
 
-**与现有代码的关系**：复用 `numpy_advector.advect_2d` + `CurrentField2D`，
-风场可选 climate/ERA5（v0.2 已接入）。
+**与现有代码的关系**：复用 `numpy_advector.advect_2d` + `CurrentField2D`。
+数据源（均可互换，签名一致）：
+- **流场**：HYCOM ESPC-D-V02 1/12° 近实时（分析 + 8 天预报，OpenDAP 免费，
+  `hycom_currents.py`，默认）；ECCO 1° 离线气候态（回退）
+- **风场**：ERA5 真实风（Open-Meteo，近期时间窗自动走 Forecast API、
+  历史走 Archive API）；气候态解析风（离线回退）
 
 ### ② mission_planner — 蜂群任务规划
 
@@ -134,10 +138,11 @@ flotsam_pipeline/
 ├── report.py            # ⑤ 后验 → markdown + NetCDF + 地图
 ├── adaptive_loop.py     # ⑥ 多轮闭环: 同化 → 瞄准低置信高密度区 → 重规划
 ├── wind.py              # 风场接入: ERA5 优先, 气候态回退 (供 ①②③)
+├── hycom_currents.py    # 流场接入: HYCOM 1/12° 近实时优先, ECCO 回退
 ├── plan_io.py           # MissionPlan JSON 导出/回读 (schema v1)
 └── run_pipeline.py      # 端到端编排 (长江口 demo 场景)
 tests/
-└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (21 tests)
+└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (28 tests)
 ```
 
 ## 6. 与 ROADMAP 的对应
@@ -146,6 +151,8 @@ tests/
   "无人机任务规划"前哨 + Wow Demo 第 1/3 条（72h 概率图 + 蜂群风窗口调度）
 - 已完成（v0.2.x）：ERA5 真实风接入（风漂 + 风窗口 + 观测降级，离线回退）、
   MissionPlan JSON 导出（真实飞控/人工机组接口）、峰值归一同化（多轮自适应
-  真正生效）、中文地图渲染
-- 下一步（v0.3）：CMEMS Stokes 漂移、CMEMS GLORYS12 高分辨率流场、
-  规划器升级（覆盖路径规划 boustrophedon）、真实 SurveyExecutor 适配器
+  真正生效）、中文地图渲染、**HYCOM 1/12° 近实时流场**（替代 ECCO 1°，
+  分析 + 8 天预报）、ERA5 近期时间窗自动走 Forecast API、自适应循环平台期检测
+- 下一步（v0.3）：CMEMS GLORYS12 高分辨率流场（备选源，需 Copernicus 账号）、
+  Stokes 漂移、规划器升级（覆盖路径规划 boustrophedon）、真实 SurveyExecutor
+  适配器（无人机硬件接入点已预留）

@@ -1,0 +1,264 @@
+"""
+hycom_currents — 近实时 1/12° 洋流接入 (HYCOM / ESPC-D-V02)
+=============================================================
+
+把预测系统的海流 forcing 从 ECCO 1° 月气候态升级为 **HYCOM 1/12° (~9 km)
+近实时分析 + 8 天预报**, 空间分辨率提升一个量级, 且时间上是"现在".
+
+数据源: ESPC-D-V02 "Best Time Series" FMRC (Fleet Numerical
+Meteorology and Oceanography Center, 经 HYCOM.org 免费发布):
+    https://tds.hycom.org/thredds/dodsC/FMRC_ESPC-D-V02_uv3z/
+        FMRC_ESPC-D-V02_uv3z_best.ncd
+    - 1/12° 全球, 3 小时步长, 表层 water_u / water_v (m/s)
+    - 时间覆盖: 最近分析 (~现在) + 8 天预报
+    - OpenDAP, 零注册免费
+
+设计 (务实取舍):
+    - 只拉预测所需的 **时间窗 + 空间子集 + 表层**, 避免全量下载
+      (全量 16 天全球约数 GB; 子集后仅数十 MB).
+    - 时间解码手工完成: 数据集里的 `tau` 变量 (hours since analysis)
+      会让 xarray 的 decode_times 报错, 故 decode_times=False 后自行解析.
+    - 经度从 HYCOM 的 [0,360) 归一到 [-180,180), 与 ECCO/管线一致.
+    - 拉取结果缓存为本地 NetCDF, 重复运行零网络开销.
+    - 输出 xarray.Dataset (U, V, lat, lon, time), 可直接喂给
+      web_demo/numpy_advector.CurrentField2D.
+
+与 ECCO 的关系: 两者都产出签名一致的 CurrentField2D, 可在管线里互换.
+ECCO = 离线历史气候态 (零网络, 快); HYCOM = 近实时高分辨率 (需网络).
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import xarray as xr
+
+# ESPC-D-V02 表层流 "Best Time Series" (自动取最新预报运行)
+ESPC_BEST_URL = (
+    "https://tds.hycom.org/thredds/dodsC/"
+    "FMRC_ESPC-D-V02_uv3z/FMRC_ESPC-D-V02_uv3z_best.ncd"
+)
+DEFAULT_TIMEOUT_S = 60.0
+
+
+def _decode_hycom_time(time_var) -> np.ndarray:
+    """手工解码 HYCOM 时间轴 → unix seconds.
+
+    time.attrs['units'] 形如 'hours since 2026-08-07 12:00:00.000 UTC',
+    values 是相对该基准的小时数. (不用 xarray decode_times, 因为同数据集
+    的 tau 变量单位 'hours since analysis' 无法被默认日历解码.)
+    """
+    units = time_var.attrs.get("units", "")
+    m = re.match(r"(\w+)\s+since\s+(.+)", units)
+    if not m:
+        raise ValueError(f"无法解析时间单位: {units!r}")
+    unit, ref_str = m.group(1).lower(), m.group(2).strip()
+    # 去掉尾部时区标记 (UTC/Z), pandas 按 naive UTC 解析
+    ref_str = re.sub(r"\s*(UTC|Z)\s*$", "", ref_str, flags=re.I)
+    ref_unix = pd.Timestamp(ref_str).timestamp()
+    scale = {"hours": 3600.0, "hour": 3600.0, "minutes": 60.0, "seconds": 1.0}
+    if unit not in scale:
+        raise ValueError(f"不支持的时间单位: {unit!r}")
+    return ref_unix + np.asarray(time_var.values, dtype=np.float64) * scale[unit]
+
+
+def _norm_lon_180(lon: np.ndarray) -> np.ndarray:
+    """[0,360) → [-180,180)."""
+    return ((np.asarray(lon) + 180.0) % 360.0) - 180.0
+
+
+def fetch_hycom_currents(
+    lon_min: float,
+    lon_max: float,
+    lat_min: float,
+    lat_max: float,
+    start_unix: float | None = None,
+    duration_h: float = 96.0,
+    cache_dir: str | Path | None = None,
+    use_cache: bool = True,
+    url: str = ESPC_BEST_URL,
+    verbose: bool = False,
+) -> xr.Dataset:
+    """拉取区域 + 时间窗内的 HYCOM 表层流, 返回 CurrentField2D 兼容 Dataset.
+
+    Args:
+        lon_min, lon_max, lat_min, lat_max: 区域边界 (度, lon ∈ [-180,180))
+        start_unix: 起始时刻 (unix seconds); None = 用数据集中最接近"现在"
+            且向后仍有 duration_h 覆盖的时刻
+        duration_h: 需要的向后时长 (小时)
+        cache_dir: 缓存目录; 给定且 use_cache 时优先读/写本地 NetCDF
+        use_cache: 是否使用缓存
+        url: OpenDAP 数据地址
+        verbose: 打印进度
+
+    Returns:
+        xr.Dataset: 变量 U, V (time, lat, lon); 坐标 lon ∈ [-180,180) 升序,
+        lat 升序, time 为 datetime64. 陆地格为 NaN.
+
+    Raises:
+        RuntimeError: 网络/数据不可用 (调用方应降级回 ECCO)
+    """
+    import sys
+    import time as _time
+
+    # ---- 缓存键: 区域 + 时间窗 + 数据源 ----
+    cache_path = None
+    if cache_dir is not None:
+        cache_dir = Path(cache_dir)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        key = (
+            f"hycom_{lon_min:.2f}_{lon_max:.2f}_{lat_min:.2f}_{lat_max:.2f}"
+            f"_{int(start_unix) if start_unix else 'latest'}_{int(duration_h)}h.nc"
+        )
+        cache_path = cache_dir / key
+        if use_cache and cache_path.exists():
+            if verbose:
+                print(f"[hycom] 使用缓存 {cache_path.name}")
+            return xr.open_dataset(cache_path)
+
+    # ---- 打开远端数据集 (不解码时间, tau 变量会报错) ----
+    try:
+        ds = xr.open_dataset(url, decode_times=False)
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"HYCOM OpenDAP 打开失败: {e}") from e
+
+    try:
+        time_unix = _decode_hycom_time(ds["time"])
+        t_end_data = time_unix[-1]
+
+        # ---- 确定起始时刻 ----
+        if start_unix is None:
+            now = pd.Timestamp.now(tz="UTC").timestamp()
+            # 最接近 now 且向后仍有 duration_h 数据的时刻
+            latest_ok = t_end_data - duration_h * 3600
+            start_unix = min(now, latest_ok)
+        # 对齐到数据集里最近的时刻
+        i0 = int(np.argmin(np.abs(time_unix - start_unix)))
+        start_unix = float(time_unix[i0])
+
+        # 需要的时长覆盖 [start, start+duration]
+        i1 = int(np.searchsorted(time_unix, start_unix + duration_h * 3600))
+        i1 = min(max(i1, i0 + 2), len(time_unix))  # 至少 2 个时刻
+
+        # ---- 空间子集: 把请求 lon 归一到 HYCOM 的 [0,360) ----
+        hlon_min = (lon_min + 360.0) % 360.0
+        hlon_max = (lon_max + 360.0) % 360.0
+        if hlon_max < hlon_min:  # 跨越 0/360 边界 — 区域场景不支持, 提示
+            raise RuntimeError(
+                "请求区域跨越经度 0/360 边界, 当前版本不支持 (请拆分区域)"
+            )
+
+        # 注意: 该 FMRC 数据集里 water_u 用 'time' 维, water_v 用 'time1' 维
+        # (同单位同长度, FMRC 的历史遗留). 分别沿各自时间维切片再统一命名.
+        spat = dict(lat=slice(lat_min, lat_max), lon=slice(hlon_min, hlon_max))
+        u_da = ds["water_u"].sel(**spat).isel(depth=0, time=slice(i0, i1))
+        v_da = ds["water_v"].sel(**spat).isel(depth=0, time1=slice(i0, i1))
+        v_da = v_da.rename({"time1": "time"})
+
+        if u_da.sizes.get("lat", 0) < 2 or u_da.sizes.get("lon", 0) < 2:
+            raise RuntimeError(
+                f"HYCOM 子集过小 (lat={u_da.sizes.get('lat')}, "
+                f"lon={u_da.sizes.get('lon')}); 检查区域边界"
+            )
+
+        if verbose:
+            print(
+                f"[hycom] 拉取子集: {u_da.sizes['time']} 时刻 × "
+                f"{u_da.sizes['lat']} lat × {u_da.sizes['lon']} lon ..."
+            )
+        t0 = _time.time()
+        u = u_da.load().astype(np.float32)
+        v = v_da.load().astype(np.float32)
+        if verbose:
+            print(f"[hycom] 下载完成, 耗时 {_time.time() - t0:.1f}s")
+
+        # ---- 组装干净的 Dataset ----
+        lon_out = _norm_lon_180(u_da["lon"].values)
+        lat_out = u_da["lat"].values.astype(np.float64)
+        time_out = (
+            pd.to_datetime(time_unix[i0:i1], unit="s")
+            .tz_localize(None)
+            .to_numpy()
+            .astype("datetime64[s]")
+        )
+
+        # 经度归一后可能乱序 (跨 -180/180 时), 排序对齐
+        order = np.argsort(lon_out)
+        lon_out = lon_out[order]
+        u = u[:, :, order]
+        v = v[:, :, order]
+
+        out = xr.Dataset(
+            {
+                "U": (["time", "lat", "lon"], u.values.astype(np.float64)),
+                "V": (["time", "lat", "lon"], v.values.astype(np.float64)),
+            },
+            coords={"lon": lon_out, "lat": lat_out, "time": time_out},
+            attrs={
+                "source": "HYCOM ESPC-D-V02 (1/12 deg, 3-hourly, near-real-time)",
+                "fetch_time": pd.Timestamp.now(tz="UTC").isoformat(),
+            },
+        )
+
+        if cache_path is not None:
+            out.to_netcdf(cache_path)
+            if verbose:
+                print(f"[hycom] 已缓存 → {cache_path.name}")
+        return out
+
+    finally:
+        ds.close()
+
+
+def load_current_field(
+    source: str = "hycom",
+    bbox: tuple[float, float, float, float] = (121.0, 125.0, 29.5, 33.0),
+    start_unix: float | None = None,
+    duration_h: float = 96.0,
+    cache_dir: str | Path | None = None,
+    verbose: bool = False,
+):
+    """统一入口: 返回 CurrentField2D.
+
+    Args:
+        source: "hycom" (近实时 1/12°, 需网络) 或 "ecco" (离线气候态,
+            读 simulation_output/aligned_currents_2d.nc)
+        bbox: (lon_min, lon_max, lat_min, lat_max)
+        start_unix, duration_h: 时间窗 (仅 hycom 用)
+        cache_dir: hycom 缓存目录
+
+    Returns:
+        (CurrentField2D, source_used)
+    """
+    import sys
+
+    WEB_DEMO_DIR = Path(__file__).parent.parent / "web_demo"
+    if str(WEB_DEMO_DIR) not in sys.path:
+        sys.path.insert(0, str(WEB_DEMO_DIR))
+    from numpy_advector import CurrentField2D  # noqa: E402
+
+    if source == "hycom":
+        lon_min, lon_max, lat_min, lat_max = bbox
+        ds = fetch_hycom_currents(
+            lon_min,
+            lon_max,
+            lat_min,
+            lat_max,
+            start_unix=start_unix,
+            duration_h=duration_h,
+            cache_dir=cache_dir,
+            verbose=verbose,
+        )
+        return CurrentField2D(ds), "hycom"
+
+    if source == "ecco":
+        repo_root = Path(__file__).parent.parent
+        nc = repo_root / "simulation_output" / "aligned_currents_2d.nc"
+        if not nc.exists():
+            raise RuntimeError(f"缺少 ECCO 流场 {nc}, 请先运行 web_demo/run_pipeline.py")
+        return CurrentField2D(xr.open_dataset(nc)), "ecco"
+
+    raise ValueError(f"未知流场源: {source!r} (可选 'hycom' | 'ecco')")

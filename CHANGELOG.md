@@ -9,6 +9,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **HYCOM ESPC-D-V02 near-real-time currents** (`flotsam_pipeline/hycom_currents.py`):
+  1/12° (~9 km) global ocean currents via free OpenDAP, 3-hourly, analysis
+  through ~present plus an 8-day forecast. Fetches only the needed region +
+  time window + surface layer (a 96 h regional subset downloads in ~3 s vs
+  minutes for the full product), normalizes longitude to [-180, 180),
+  hand-decodes the time axis (the dataset's `tau` variable breaks xarray's
+  `decode_times`), and caches to local NetCDF. `load_current_field(source=
+  "hycom"|"ecco")` is the unified entry point; the pipeline auto-falls back
+  to ECCO when HYCOM is unreachable.
+- **Plateau detection in the adaptive loop** (`adaptive_loop.py`): new
+  `plateau_patience` / `plateau_min_gain` parameters — when re-planning stops
+  gaining confirmed-mass for N consecutive rounds the loop stops early and
+  reports the plateau honestly instead of burning the remaining rounds.
+  `RoundStats` gains a `plateau` flag.
+- **Pipeline tests** for HYCOM (lon normalization, time decoding, offline
+  ECCO source), ERA5 endpoint selection (recent → Forecast, historical →
+  Archive), and plateau detection — suite now 28 tests.
+
+### Changed
+
+- **Open-Meteo wind endpoint auto-selection** (`web_demo/web/wind_era5.py`):
+  ERA5 reanalysis (Archive API) has ~5-day publication latency and rejects
+  recent dates with HTTP 400. Windows touching the last ~5 days or the
+  future now use the Forecast API automatically, so near-real-time runs
+  (HYCOM start = present) get real wind instead of silently falling back to
+  climatology.
+- **Demo scenario** (`run_pipeline.py`): `--currents hycom|ecco` flag
+  (default hycom); sensor tuned to swath 500 m / p_detect 0.75 so the
+  end-to-end run converges in 3 rounds (84% → 95% confirmed mass) on real
+  HYCOM currents + real ERA5 wind.
+
+## [0.2.1] - 2026-08-16
+
+### Added
+
 - **Pipeline wind forcing** (`flotsam_pipeline/wind.py`): unified wind
   function for the agentic loop — real ERA5 reanalysis wind via Open-Meteo
   (zero-registration) with automatic fallback to the climatological wind

@@ -37,6 +37,7 @@ from .models import (
     Waypoint,
     WindWindow,
 )
+from .hycom_currents import fetch_hycom_currents, load_current_field
 from .plan_io import (
     SCHEMA,
     plan_from_dict,
@@ -60,8 +61,10 @@ __all__ = [
     "SurveyReport",
     "Waypoint",
     "WindWindow",
+    "fetch_hycom_currents",
     "get_wind_uv_fn",
     "high_value_cells",
+    "load_current_field",
     "mass_covered",
     "plan_from_dict",
     "plan_from_json",

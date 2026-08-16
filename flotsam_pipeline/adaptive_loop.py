@@ -44,6 +44,7 @@ class RoundStats:
     n_detected: int
     mass_covered: float  # 高置信格承载的后验密度质量比例 (0-1)
     converged: bool
+    plateau: bool = False  # 连续无实质进展而提前停止 (区别于达标收敛)
 
 
 @dataclass
@@ -110,6 +111,8 @@ def run_adaptive_loop(
     round_interval_h: float = 2.0,
     alpha: float = 2.0,
     wind_uv_fn=None,
+    plateau_patience: int = 2,
+    plateau_min_gain: float = 0.005,
 ) -> AdaptiveSurveyResult:
     """多轮自适应巡航: 规划→巡航→同化→评估→(重规划), 直到收敛.
 
@@ -126,6 +129,8 @@ def run_adaptive_loop(
         round_interval_h: 轮间隔 (小时, 用于下一轮 t_start)
         alpha: 同化证据放大系数
         wind_uv_fn: 风场函数 (风窗口判定); None = 无风约束
+        plateau_patience: 连续多少轮无实质进展即提前停止 (避免空转)
+        plateau_min_gain: 单轮已确认质量增益低于此值视为"无进展"
 
     Returns:
         AdaptiveSurveyResult: 最终分布场 + 各轮计划/观测/统计
@@ -134,6 +139,8 @@ def run_adaptive_loop(
     plans: list[MissionPlan] = []
     rounds: list[RoundStats] = []
     dist = assimilate(pf, [], alpha=alpha, swath_width_m=spec.swath_width_m)
+    prev_mc = 0.0
+    stagnant = 0  # 连续无实质进展的轮数
 
     for r in range(1, max_rounds + 1):
         t_round = t_start + (r - 1) * round_interval_h * 3600
@@ -170,6 +177,14 @@ def run_adaptive_loop(
         # 收敛评估
         mc = mass_covered(dist, conf_target)
         converged = mc >= mass_target
+        # 平台期检测: 本轮增益过小 → 累计; 连续 plateau_patience 轮 → 停止
+        # (剩余质量在传感器够不到的地方, 继续飞无信息增益, 应如实汇报而非空转)
+        gain = mc - prev_mc
+        if r > 1 and gain < plateau_min_gain:
+            stagnant += 1
+        else:
+            stagnant = 0
+        plateau = stagnant >= plateau_patience
         rounds.append(
             RoundStats(
                 round=r,
@@ -179,10 +194,12 @@ def run_adaptive_loop(
                 n_detected=sum(o.count for o in new_obs),
                 mass_covered=mc,
                 converged=converged,
+                plateau=plateau,
             )
         )
-        if converged or not new_obs:
-            break  # 收敛, 或本轮零观测 (继续飞也无增益)
+        prev_mc = mc
+        if converged or plateau or not new_obs:
+            break  # 达标收敛 / 平台期无进展 / 本轮零观测
 
     return AdaptiveSurveyResult(
         dist=dist, plans=plans, observations=observations, rounds=rounds

@@ -33,7 +33,10 @@ from dataclasses import dataclass
 import numpy as np
 
 OPEN_METEO_ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
+OPEN_METEO_FORECAST = "https://api.open-meteo.com/v1/forecast"
 DEFAULT_TIMEOUT_S = 30.0
+# ERA5 再分析有 ~5 天发布延迟; 比这更新的时间窗改用 Forecast API
+ARCHIVE_LATENCY_S = 5 * 24 * 3600
 
 
 @dataclass
@@ -129,6 +132,13 @@ def fetch_era5_wind(
     lat_str = ",".join(f"{v:.4f}" for v in grid_lats.ravel())
     lon_str = ",".join(f"{v:.4f}" for v in grid_lons.ravel())
 
+    # 端点选择: ERA5 再分析 (Archive) 有 ~5 天发布延迟. 若请求时间窗触及
+    # 近 5 天或未来 (如 HYCOM 近实时场景), 改用 Forecast API (best_match 模型,
+    # 覆盖近 ~3 个月历史 + 16 天预报), 否则 Archive 会返回 400.
+    now_unix = pd.Timestamp.now(tz="UTC").timestamp()
+    use_forecast = end_unix > (now_unix - ARCHIVE_LATENCY_S)
+    base_url = OPEN_METEO_FORECAST if use_forecast else OPEN_METEO_ARCHIVE
+
     params = {
         "latitude": lat_str,
         "longitude": lon_str,
@@ -137,9 +147,10 @@ def fetch_era5_wind(
         "end_date": end_date,
         "wind_speed_unit": "ms",
         "timezone": "UTC",
-        "models": "era5",
     }
-    url = f"{OPEN_METEO_ARCHIVE}?{urllib.parse.urlencode(params)}"
+    if not use_forecast:
+        params["models"] = "era5"  # Forecast API 不接受 models 参数
+    url = f"{base_url}?{urllib.parse.urlencode(params)}"
 
     try:
         with urllib.request.urlopen(url, timeout=timeout_s) as resp:

@@ -5,6 +5,8 @@ ocean data/
 simulation_output/*.nc
 simulation_output/*.png
 simulation_output/*.log
+# HYCOM near-real-time current cache (regenerable, fetched on demand)
+simulation_output/hycom_cache/
 
 # --- Python ---
 __pycache__/

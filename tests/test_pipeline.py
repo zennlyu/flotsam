@@ -454,3 +454,119 @@ class TestWind:
     def test_unknown_source_rejected(self):
         with pytest.raises(ValueError):
             get_wind_uv_fn(31.0, 122.0, START_S, START_S + 3600, source="bogus")
+
+
+# ============================================================
+# ⑨ HYCOM 近实时流场接入 (hycom_currents)
+# ============================================================
+class TestHycomCurrents:
+    def test_norm_lon_180(self):
+        """[0,360) → [-180,180) 归一."""
+        from flotsam_pipeline.hycom_currents import _norm_lon_180
+
+        out = _norm_lon_180(np.array([0.0, 90.0, 180.0, 270.0, 359.9]))
+        np.testing.assert_allclose(out, [0.0, 90.0, -180.0, -90.0, -0.1], atol=1e-6)
+
+    def test_decode_hycom_time(self):
+        """手工解码 'hours since <ref>' 时间轴 → unix seconds."""
+        from flotsam_pipeline.hycom_currents import _decode_hycom_time
+
+        class FakeVar:
+            attrs = {"units": "hours since 2026-08-07 12:00:00.000 UTC"}
+            values = np.array([0.0, 3.0, 6.0])
+
+        t = _decode_hycom_time(FakeVar())
+        assert len(t) == 3
+        assert t[1] - t[0] == 3 * 3600  # 3 小时步长
+        # 基准时刻对齐
+        ref = pd.Timestamp("2026-08-07 12:00:00").timestamp()
+        assert abs(t[0] - ref) < 1.0
+
+    def test_ecco_source_loads_offline(self):
+        """ecco 源离线可用 (读本地 NetCDF)."""
+        from flotsam_pipeline.hycom_currents import load_current_field
+
+        field, src = load_current_field(source="ecco")
+        assert src == "ecco"
+        assert field.U.ndim == 3  # (time, lat, lon)
+
+    def test_unknown_current_source_rejected(self):
+        from flotsam_pipeline.hycom_currents import load_current_field
+
+        with pytest.raises(ValueError):
+            load_current_field(source="bogus")
+
+
+# ============================================================
+# ⑩ ERA5 端点选择 (近期 → Forecast, 历史 → Archive)
+# ============================================================
+class TestEra5Endpoint:
+    def _capture_url(self, monkeypatch):
+        """拦截 urlopen, 记录请求 URL 后抛错 (不真正联网)."""
+        import urllib.request
+
+        captured = {}
+
+        def fake_urlopen(url, timeout=None):
+            captured["url"] = url
+            raise RuntimeError("stop-before-network")
+
+        monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+        return captured
+
+    def test_recent_window_uses_forecast_api(self, monkeypatch):
+        """触及近 5 天/未来的时间窗 → Forecast API (Archive 会 400)."""
+        captured = self._capture_url(monkeypatch)
+        now = pd.Timestamp.now(tz="UTC").timestamp()
+        fn, used = get_wind_uv_fn(31.0, 122.0, now, now + 3600, source="era5")
+        assert "api.open-meteo.com/v1/forecast" in captured["url"]
+        assert used == "climate"  # 拦截后降级, 但端点选择已验证
+
+    def test_historical_window_uses_archive_api(self, monkeypatch):
+        """远早于近 5 天的时间窗 → Archive API (ERA5 再分析)."""
+        captured = self._capture_url(monkeypatch)
+        hist = pd.Timestamp("2015-01-09", tz="UTC").timestamp()
+        fn, used = get_wind_uv_fn(31.0, 122.0, hist, hist + 3600, source="era5")
+        assert "archive-api.open-meteo.com" in captured["url"]
+        assert used == "climate"
+
+
+# ============================================================
+# ⑪ 自适应循环平台期检测
+# ============================================================
+class TestPlateauDetection:
+    def test_plateau_stops_when_no_progress(self):
+        """重复观测同一位置 → 已确认质量不再增长 → 平台期提前停止."""
+        field = make_current_field()
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="src")
+        pf = build_probability_field(
+            field,
+            [src],
+            duration_h=48.0,
+            grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+        )
+        spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
+
+        # 假执行器: 每轮都返回同一批观测 → 质量平台期
+        fixed_obs = [
+            Observation(t=START_S, lon=122.5, lat=31.5, count=5, confidence=1.0)
+        ]
+
+        class StalledExecutor:
+            def execute_plan(self, plan):
+                return list(fixed_obs)
+
+        result = run_adaptive_loop(
+            pf,
+            spec,
+            executor=StalledExecutor(),
+            t_start=START_S,
+            max_rounds=6,
+            mass_target=0.99,  # 高门槛, 不会达标收敛
+            plateau_patience=2,
+        )
+        # 应在远少于 max_rounds 时因平台期停止
+        assert result.n_rounds < 6
+        assert result.rounds[-1].plateau
+        assert not result.rounds[-1].converged

@@ -58,9 +58,22 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
 - [x] **Peak-normalized assimilation** — bounded observation boost preserves
       unobserved prior mass, so the adaptive loop genuinely needs multiple
       rounds instead of converging in round 1
+- [x] **HYCOM ESPC-D-V02 1/12° near-real-time currents** (`hycom_currents.py`):
+      replaces ECCO 1° for operational prediction — ~9 km resolution,
+      3-hourly, analysis + 8-day forecast, free OpenDAP, region/time
+      subsetting + local NetCDF cache, auto-fallback to ECCO offline
+- [x] **ERA5 wind for present/future windows** — Open-Meteo endpoint
+      auto-selection (Archive for historical, Forecast for the last ~5 days
+      and ahead), so near-real-time runs get real wind instead of falling
+      back to climatology
+- [x] **Plateau detection in the adaptive loop** — stops early when
+      re-planning yields no confirmed-mass progress (reports honestly
+      instead of burning rounds)
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
-      3-round adaptive convergence (86% → 96% confirmed mass), real ERA5 wind
-- [ ] CMEMS GLORYS12 currents (1/12°) replacing ECCO for operational regions
+      3-round adaptive convergence (84% → 95% confirmed mass) on real
+      HYCOM currents + real ERA5 wind
+- [ ] CMEMS GLORYS12 currents (1/12°) as an alternative high-res source
+      (requires a Copernicus account)
 
 ## Phase 4 — Community & operations (next)
 
