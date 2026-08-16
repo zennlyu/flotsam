@@ -1198,3 +1198,70 @@ class TestHycomHistorical:
             cache_dir=tmp_path, use_cache=True,
         )
         assert "U" in result
+
+
+class TestValidationCampaign:
+    """validation_campaign — 统计与报告渲染 (离线, 不碰网络)"""
+
+    def _results(self):
+        from flotsam_pipeline.external_validation import ValidationResult
+
+        return [
+            ValidationResult("a", 24.0, 10.0, 50.0, 0.8, (0, 0), (0, 0)),
+            ValidationResult("b", 24.0, 20.0, 40.0, 0.5, (0, 0), (0, 0)),
+            ValidationResult("c", 24.0, 30.0, 2.0, -14.0, (0, 0), (0, 0)),  # 近静止
+        ]
+
+    def _campaign_result(self):
+        from flotsam_pipeline.validation_campaign import Campaign, CampaignResult
+
+        camp = Campaign(key="test", name="测试海域",
+                        bbox=(120.0, 125.0, 30.0, 33.0), start="2024-06-01")
+        cr = CampaignResult(campaign=camp, n_drifters=3)
+        cr.currents_only = self._results()
+        return cr
+
+    def test_median_skill_robust_to_near_stationary(self):
+        """近静止浮标 (skill→−∞) 拉低均值但不影响中位."""
+        cr = self._campaign_result()
+        _, mean_skill, _ = cr.co_stats
+        assert mean_skill < 0  # 均值被 -14 拖负
+        assert cr.co_median_skill == pytest.approx(0.5)  # 中位稳健
+
+    def test_empty_result_stats_nan(self):
+        from flotsam_pipeline.validation_campaign import Campaign, CampaignResult
+
+        camp = Campaign(key="e", name="空", bbox=(0, 1, 0, 1), start="2024-01-01")
+        cr = CampaignResult(campaign=camp, n_drifters=0)
+        sep, skill, pos = cr.co_stats
+        assert np.isnan(sep) and np.isnan(skill) and np.isnan(pos)
+        assert np.isnan(cr.co_median_skill)
+
+    def test_report_renders_median_and_detail(self):
+        from flotsam_pipeline.validation_campaign import render_campaign_report
+
+        md = render_campaign_report([self._campaign_result()], forecast_h=24.0)
+        assert "中位技巧" in md
+        assert "逐浮标明细" in md
+        assert "| a |" in md
+        assert "近静止" in md or "分母" in md  # 方法论注释
+
+    def test_report_handles_error_campaign(self):
+        from flotsam_pipeline.validation_campaign import (
+            Campaign, CampaignResult, render_campaign_report,
+        )
+
+        camp = Campaign(key="bad", name="失败海域", bbox=(0, 1, 0, 1), start="2024-01-01")
+        cr = CampaignResult(campaign=camp, n_drifters=0, error="无浮标")
+        md = render_campaign_report([cr])
+        assert "无浮标" in md
+
+    def test_campaigns_in_glby_window(self):
+        """所有预置战役的窗口落在 GLBy0.08 存档 (2018-12 ~ 2024-09) 内."""
+        from flotsam_pipeline.validation_campaign import CAMPAIGNS
+
+        for key, c in CAMPAIGNS.items():
+            start = pd.Timestamp(c.start)
+            end = start + pd.Timedelta(days=c.days)
+            assert start >= pd.Timestamp("2018-12-04"), f"{key}: 早于存档起点"
+            assert end <= pd.Timestamp("2024-09-05"), f"{key}: 晚于存档终点"

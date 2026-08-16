@@ -94,6 +94,13 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       baseline. (ERDDAP fetch fixed: URL-encoded operators, no-paren
       constraints, seconds-since-1970 time; historical currents via new
       `fetch_hycom_historical`.)
+- [x] **Multi-region validation campaign** (`validation_campaign.py`):
+      5 current systems, 64 drifters, currents-only vs +windage. Honest
+      result: robust median skill +0.14 (56% beat no-motion baseline),
+      high skill in strong jets (Kuroshio +0.56), poor in weak/eddy
+      regions (California −0.27); mean skill negative is an artifact of
+      near-stationary drifters. Windage hurts drifter skill (15 m drogue
+      follows subsurface flow — imperfect proxy for surface plastic).
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

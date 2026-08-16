@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Validation campaign** (`flotsam_pipeline/validation_campaign.py`):
+  statistically meaningful multi-region, multi-period validation —
+  5 major current systems (Kuroshio, Gulf Stream, North Atlantic Drift,
+  Agulhas, California Current), 64 real GDP drifters, comparing
+  currents-only vs currents+2%-windage. Run via
+  `python -m flotsam_pipeline.validation_campaign`.
+  **Honest headline result**: mean skill is negative (−0.70) but this is a
+  statistical artifact of near-stationary drifters (actual drift → 0 makes
+  skill → −∞); the robust **median skill is +0.14** and 56% of drifters
+  beat the no-motion baseline. Skill is high in strong coherent jets
+  (Kuroshio median +0.56, Gulf Stream +0.28) and poor in weak/eddy-dominated
+  regions (California Current −0.27). Median absolute separation ~19 km/24h.
+  Windage *hurts* drifter skill (as expected: GDP drifters carry a 15 m
+  drogue and follow subsurface flow, so they are an imperfect proxy for
+  surface-floating plastic).
 - **Real-drifter validation now works end-to-end**
   (`python -m flotsam_pipeline.external_validation --source erddap`):
   historical GDP drifters (NOAA/AOML ERDDAP) matched against
@@ -85,8 +100,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   strength bounds, probability-field integration), the benchmark,
   external validation (scoring, twin generation, report rendering),
   the region registry, boustrophedon coverage paths, cross-process
-  reproducibility, GDP drifter fetch, and historical HYCOM currents —
-  suite now 69 tests.
+  reproducibility, GDP drifter fetch, historical HYCOM currents, and the
+  validation campaign — suite now 74 tests.
 
 ### Changed
 

@@ -68,10 +68,20 @@ from .river_forcing import (
     strength_multiplier,
 )
 from .stokes_drift import fetch_stokes_drift, make_stokes_uv_fn, stokes_speed_ms
+from .validation_campaign import (
+    CAMPAIGNS,
+    Campaign,
+    CampaignResult,
+    render_campaign_report,
+    run_campaign,
+)
 from .wind import get_wind_uv_fn
 
 __all__ = [
     "AdaptiveSurveyResult",
+    "CAMPAIGNS",
+    "Campaign",
+    "CampaignResult",
     "DistributionField",
     "DrifterTrack",
     "DroneSpec",
@@ -108,7 +118,9 @@ __all__ = [
     "plan_to_json",
     "preflight_region",
     "predict_endpoint",
+    "render_campaign_report",
     "run_adaptive_loop",
+    "run_campaign",
     "runoff_from_precipitation",
     "score_prediction",
     "stokes_speed_ms",
