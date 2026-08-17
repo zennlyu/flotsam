@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Machine-readable run summary** (`run_pipeline --json`, CLI usability /
+  agentic orchestration): on success the pipeline prints a one-line JSON
+  summary as the **last stdout line** — an orchestrating agent takes
+  `stdout.splitlines()[-1]` and `json.loads` it, no Chinese progress-text
+  parsing needed. Payload: `status`/`mode` (`simulation` | `replay` |
+  `offline-replay`)/`region`/`run_key`/`duration_s`, `artifacts` (run dir +
+  manifest/report/field/evolution/plan/recovery/prior paths, all real and
+  relative to the repo root), `summary` (rounds/sorties/observations/
+  detected/distance/estimated total/coverage — cross-consistent with
+  `run_manifest.json`), and `recovery` (zone count + confirmed mass
+  fraction). Failure paths print nothing (non-zero exit is the signal);
+  `--dry-run --json` prints no summary (no run happens). Human-readable
+  progress lines are unchanged.
 - **Recovery accounting contract** (`flotsam_pipeline/recovery.py`): the
   recovery stage's execution result is now a typed, versioned, two-way
   contract `flotsam.recovery-accounting/v1`, completing the recovery

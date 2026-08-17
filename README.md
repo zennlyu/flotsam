@@ -126,6 +126,10 @@ python -m flotsam_pipeline.run_pipeline --region pearl
 # Tune the run: forecast hours, max survey rounds, fleet size
 python -m flotsam_pipeline.run_pipeline --region mekong --duration 48 --rounds 3 --drones 4
 
+# Agentic orchestration: machine-readable summary as the last stdout line
+# (json.loads(stdout.splitlines()[-1]) → status/mode/run_key/artifacts/summary/recovery)
+python -m flotsam_pipeline.run_pipeline --region pearl --json
+
 # Human-in-the-loop: replay uploaded observations instead of simulating
 python -m flotsam_pipeline.run_pipeline --region yangtze --observations obs.json
 

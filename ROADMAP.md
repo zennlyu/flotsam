@@ -207,6 +207,17 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       inputs are validated locally (exit 2 on missing/unparseable).
       Complements `--check` (live data-source probe) as the zero-side-effect
       preview.
+- [x] **Machine-readable run summary** (`run_pipeline --json`, agentic
+      orchestration): on success the pipeline prints a one-line JSON summary
+      as the last stdout line, so an orchestrating agent can
+      `json.loads(stdout.splitlines()[-1])` instead of parsing Chinese
+      progress text. Payload: status/mode (`simulation` | `replay` |
+      `offline-replay`)/region/run_key/duration, artifact paths (all real,
+      relative to repo root), key numbers (rounds/sorties/observations/
+      detected/distance/estimated total/coverage — cross-consistent with
+      `run_manifest.json`), and recovery zone count + confirmed mass
+      fraction. Failure prints nothing (non-zero exit is the signal);
+      `--dry-run --json` prints no summary. Human-readable output unchanged.
 - [x] **Flight briefing** (`flotsam_pipeline/flight_briefing.py`): the mode-3
       crew's readable counterpart to `mission_plan.json` — restrained Markdown
       with wind windows, per-sortie waypoint tables (lat/lon/ETA,

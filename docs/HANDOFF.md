@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`d44bea6`（main，已推送）｜ 测试：256 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`c1f902f`（main，已推送）｜ 测试：260 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -83,6 +83,10 @@ python -m flotsam_pipeline.run_pipeline --list-regions
 
 # 干跑预览: 离线打印运行配置/网格/模式/预期产物 (无网络, 不写文件)
 python -m flotsam_pipeline.run_pipeline --region yangtze --dry-run
+
+# agentic 编排: 成功后 stdout 最后一行打印机器可读 JSON 摘要
+# (status/mode/run_key/产物路径/关键数值/回收区数; 失败不打印, 退出码即信号)
+python -m flotsam_pipeline.run_pipeline --region yangtze --json
 
 # 人工机组模式（RFC 0002 模式 3）: 回放上传观测, 跳过仿真
 python -m flotsam_pipeline.run_pipeline --region yangtze \
@@ -362,7 +366,10 @@ t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度
 （`RecoveryExecutor.execute()` 的类型化返回值，逐区布设/回收量/备注 +
 严格校验）+ `RecoveryExecutor` 协议预留，与巡航层对称，无实现不虚构）；
 管线 CLI 增加 `--dry-run` 干跑预览（离线打印配置/网格/模式/预期产物，
-无网络不写文件，输入文件本地校验）；
+无网络不写文件，输入文件本地校验）与 `--json` 机器可读运行摘要
+（成功后 stdout 最后一行单行 JSON：status/mode/run_key/产物路径/
+关键数值/回收区数，供 agentic 编排器 `json.loads` 末行解析，
+失败不打印、退出码即信号）；
 9 河口分布场 + 回收规划已归档。代码干净、
-256 测试通过、文档诚实。
+260 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**
