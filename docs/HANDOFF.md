@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`<pending>`（main，已推送）｜ 测试：145 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`9d90133`（main，已推送）｜ 测试：145 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -135,6 +135,8 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+9d90133  feat: bundle OFL Noto Sans SC subset for portable PDF CJK rendering
+752b8a0  docs: smooth evolution playback in README/ROADMAP/CHANGELOG/HANDOFF (61 JS assertions)
 cddc970  feat: smooth evolution playback — rAF 驱动帧间逐格插值
 2fbcb96  docs: HANDOFF commit history + speed-tier note (55 JS assertions)
 fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
