@@ -3,7 +3,7 @@
 - **Status**: Accepted
 - **Date**: 2026-08-16
 - **Author**: Zenn
-- **Implementation**: `flotsam_pipeline/mission_planner.py`, `flotsam_pipeline/drone_simulator.py`
+- **Implementation**: `flotsam_pipeline/mission_planner.py`, `flotsam_pipeline/drone_simulator.py`, `flotsam_pipeline/observation_io.py`
 
 ## Summary
 
@@ -22,8 +22,13 @@ work in three modes with identical planner code:
    field along planned tracks.
 2. **Hardware-in-the-loop** (next): a real flight-control adapter executes
    sorties and returns detections from onboard vision models.
-3. **Human-in-the-loop** (later): a planner emits a plan, a human crew flies
-   it, and observations are uploaded afterwards.
+3. **Human-in-the-loop** (implemented): a planner emits a plan
+   (`mission_plan.json`), a human crew flies it, and observations are
+   uploaded afterwards as a versioned JSON contract
+   (`flotsam.observations/v1`, see `observation_io.py`). `ReplayExecutor`
+   replays that batch into `run_adaptive_loop`, so assimilation and
+   reporting are agnostic to whether observations came from simulation or a
+   real flight.
 
 Without a fixed contract, each mode would fork the planner. With one, the
 planner is tested once against the protocol and every executor is a drop-in.
@@ -33,16 +38,29 @@ planner is tested once against the protocol and every executor is a drop-in.
 ### The protocol
 
 ```python
+@runtime_checkable
 class SurveyExecutor(Protocol):
     def execute(self, sortie: Sortie, spec: DroneSpec) -> list[Observation]:
         """Execute one sortie and return the observations collected."""
         ...
+
+    def execute_plan(self, plan: MissionPlan) -> list[Observation]:
+        """Execute a whole plan and return all observations.
+
+        Recommended default: call `execute` per sortie and concatenate
+        (see `DroneSimulator.execute_plan`); hardware adapters may override
+        to add parallel dispatch / retries.
+        """
+        ...
 ```
 
 The planner produces a `MissionPlan` (a list of `Sortie`s plus wind windows);
-any `SurveyExecutor` consumes sorties one at a time and returns observations.
-Batching, retries, and parallelism are the executor's concern, not the
-planner's.
+any `SurveyExecutor` consumes sorties and returns observations. Batching,
+retries, and parallelism are the executor's concern, not the planner's.
+
+`run_adaptive_loop` drives the loop through `execute_plan`; single-sortie
+consumers use `execute`. The protocol is `@runtime_checkable` so executors
+can be validated at the boundary (`isinstance(executor, SurveyExecutor)`).
 
 ### Data contracts (all in `flotsam_pipeline/models.py`)
 
@@ -53,6 +71,34 @@ planner's.
 | `MissionPlan` | planner → executor | sorties (ordered waypoints with arrival times), wind windows, metadata |
 | `Sortie` | planner → executor | drone id, waypoint list `(lon, lat, t_arrive)`, start/end times, distance |
 | `Observation` | executor → assimilation | timestamp, position, detected count, confidence (0–1) |
+
+### Observation upload contract (mode 3)
+
+`observation_io.py` defines the machine-readable contract a human crew (or
+external flight platform) uses to feed observations back after flying a plan.
+It mirrors `plan_io.py`:
+
+- Schema string `flotsam.observations/v1`; breaking changes bump the version.
+- Every timestamp is given as unix seconds (machine-authoritative) **and**
+  ISO-8601 UTC (human-readable); the reader relies only on unix fields.
+- `observations_from_dict` validates each record and raises `ValueError`
+  (with the record index) on: missing fields, non-numeric values, non-finite
+  numbers, `lat` outside `[-90, 90]`, negative or non-integer `count`,
+  `confidence` outside `[0, 1]`, or booleans masquerading as numbers.
+- Returned observations are sorted by time (executor guarantee 1). An empty
+  list is legal (a "no detections" flight).
+
+`ReplayExecutor` (in `drone_simulator.py`) wraps an uploaded batch and
+implements `SurveyExecutor`. Its `execute_plan` is **one-shot**: the first
+call returns the whole batch, subsequent calls return `[]`. This prevents
+`run_adaptive_loop` from double-counting the same evidence across rounds
+(replaying a batch twice would over-weight it in assimilation). Uploaded
+observations are not spatially clipped to the planned route — a human crew
+may legitimately deviate, and the uploader owns the positions.
+
+CLI wiring: `run_pipeline.py --observations <file.json>` switches the loop to
+replay mode (skips the synthetic ground-truth simulation, forces a single
+round, since an uploaded batch is a one-time delivery).
 
 ### Planner guarantees (invariants)
 
@@ -114,6 +160,10 @@ rounds) without changing the executor interface.
   uncertainty → re-plan round N+1 targeting low-confidence, high-density
   cells~~ — **implemented** in `adaptive_loop.py` (information-gain greedy
   re-planning with a confirmed-density-mass convergence criterion).
+- ~~Human-in-the-loop observation upload (mode 3)~~ — **implemented** in
+  `observation_io.py` (schema `flotsam.observations/v1`) +
+  `ReplayExecutor` (one-shot replay into `run_adaptive_loop`) +
+  `run_pipeline.py --observations`.
 - Airspace / NOTAM constraints as planner inputs.
 - ~~`MissionPlan` JSON schema for external consumers~~ — **implemented** in
   `plan_io.py` (schema `flotsam.mission-plan/v1`, versioned round-trip,

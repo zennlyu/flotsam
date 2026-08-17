@@ -139,6 +139,16 @@ def main():
         help="无人机数量 (默认 2; 增大可单轮覆盖更多目标簇)",
     )
     parser.add_argument(
+        "--observations",
+        default=None,
+        metavar="JSON",
+        help=(
+            "人工机组/外部观测 JSON 路径 (flotsam.observations/v1, 见 observation_io). "
+            "给定后跳过仿真, 用 ReplayExecutor 回放真实观测进同化层 "
+            "(RFC 0002 模式 3: human-in-the-loop)"
+        ),
+    )
+    parser.add_argument(
         "--check",
         action="store_true",
         help="区域预检: 校验区域定义 + 探测数据源可用性后退出 (不跑管线)",
@@ -318,18 +328,32 @@ def main():
         base_lon=region.base_lon,
         base_lat=region.base_lat,
     )
-    # ground truth 从概率场采样 (仿真闭环; 真实场景替换为 SurveyExecutor 硬件实现)
-    gt = GroundTruthField.from_probability_field(pf, n_particles=8000, seed=7)
-    sim = DroneSimulator(
-        gt, spec, sample_interval_s=30.0, wind_uv_fn=wind_uv_fn, seed=11
-    )
+    # 巡航执行器: 默认仿真闭环; --observations 给定则回放真实观测 (RFC 0002 模式 3)
+    replay_mode = bool(args.observations)
+    if replay_mode:
+        from .drone_simulator import ReplayExecutor
+        from .observation_io import observations_from_json
 
+        uploaded = observations_from_json(Path(args.observations))
+        executor = ReplayExecutor(uploaded)
+        print(
+            f"[2-4] 人工机组模式: 回放 {len(uploaded)} 条上传观测 "
+            f"({args.observations}), 跳过仿真"
+        )
+    else:
+        # ground truth 从概率场采样 (仿真闭环; 真实场景替换为 SurveyExecutor 硬件实现)
+        gt = GroundTruthField.from_probability_field(pf, n_particles=8000, seed=7)
+        executor = DroneSimulator(
+            gt, spec, sample_interval_s=30.0, wind_uv_fn=wind_uv_fn, seed=11
+        )
+
+    # 回放模式只跑 1 轮: 上传观测是一次性批次, 无后续观测可重规划
     result = run_adaptive_loop(
         pf,
         spec,
-        executor=sim,
+        executor=executor,
         t_start=start_unix,
-        max_rounds=args.rounds,
+        max_rounds=1 if replay_mode else args.rounds,
         conf_target=0.7,
         mass_target=0.95,
         top_k=30,

@@ -169,6 +169,20 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       Vocab maintenance is scripted: `python -m flotsam_pipeline.font_subset
       --check` (coverage invariant) / `--rebuild` (regenerate subset +
       vocab.txt after adding Chinese copy).
+- [x] **Human-in-the-loop observation upload** (RFC 0002 mode 3): the
+      no-drone path to a real operations loop. `observation_io.py` defines the
+      machine-readable upload contract (`flotsam.observations/v1`, mirroring
+      `plan_io.py`: versioned schema, dual unix + ISO-8601 timestamps,
+      per-record validation with indexed errors, chronological output).
+      `ReplayExecutor` (in `drone_simulator.py`) implements `SurveyExecutor`
+      and replays an uploaded batch into `run_adaptive_loop` — one-shot, so
+      the same evidence is never double-counted across rounds.
+      `run_pipeline.py --observations <file.json>` switches the loop to replay
+      mode (skips the synthetic ground-truth simulation, single round). The
+      `SurveyExecutor` protocol is refined to declare `execute_plan` (the
+      method `run_adaptive_loop` actually calls) and is `@runtime_checkable`.
+      Flow: export `mission_plan.json` → human/external crew flies it →
+      upload observations → replay → assimilation/report/recovery update.
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

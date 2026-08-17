@@ -1,0 +1,46 @@
+{
+  "schema": "flotsam.observations/v1",
+  "uploaded_at": "2026-08-17T03:10:28.669291973Z",
+  "region": "长江口",
+  "mission_plan_ref": "demo",
+  "n_observations": 4,
+  "observations": [
+    {
+      "t": 1786932628.6692648,
+      "t_iso": "2026-08-17T02:10:28.669264793Z",
+      "lon": 122.4,
+      "lat": 31.1,
+      "count": 6,
+      "confidence": 0.85,
+      "drone_id": 0
+    },
+    {
+      "t": 1786933228.6692648,
+      "t_iso": "2026-08-17T02:20:28.669264793Z",
+      "lon": 122.6,
+      "lat": 31.2,
+      "count": 3,
+      "confidence": 0.8,
+      "drone_id": 0
+    },
+    {
+      "t": 1786933828.6692648,
+      "t_iso": "2026-08-17T02:30:28.669264793Z",
+      "lon": 122.8,
+      "lat": 31.3,
+      "count": 9,
+      "confidence": 0.9,
+      "drone_id": 1
+    },
+    {
+      "t": 1786934428.6692648,
+      "t_iso": "2026-08-17T02:40:28.669264793Z",
+      "lon": 123.0,
+      "lat": 31.4,
+      "count": 2,
+      "confidence": 0.7,
+      "drone_id": 1
+    }
+  ],
+  "meta": {}
+}

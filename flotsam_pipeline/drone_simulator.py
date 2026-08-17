@@ -13,18 +13,37 @@ ground-truth 塑料粒子, 按检测概率抽样生成 Observation.
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 import numpy as np
 
 from .models import DroneSpec, MissionPlan, Observation, Sortie
 
 
+@runtime_checkable
 class SurveyExecutor(Protocol):
-    """巡航执行器协议 — 真实硬件接入时实现此接口."""
+    """巡航执行器协议 — 真实硬件接入时实现此接口.
+
+    RFC 0002 的三种模式都实现本协议, 上下游 (规划/同化/报告) 不感知差异:
+
+    - **仿真**: `DroneSimulator` (沿航线对 ground truth 采样)
+    - **硬件接入**: 真实飞控适配器 (MavLink / DJI Cloud API / 自研)
+    - **人工机组 (human-in-the-loop)**: `ReplayExecutor` (回放人工/外部
+      平台飞行后上传的观测, 见 observation_io.py)
+
+    `run_adaptive_loop` 依赖 `execute_plan`; 单架次消费者用 `execute`.
+    """
 
     def execute(self, sortie: Sortie, spec: DroneSpec) -> list[Observation]:
         """执行一次出击, 返回观测列表."""
+        ...
+
+    def execute_plan(self, plan: MissionPlan) -> list[Observation]:
+        """执行整个任务计划, 汇总所有观测.
+
+        推荐默认实现: 按顺序逐架次调用 `execute` 并拼接 (见
+        `DroneSimulator.execute_plan`); 硬件适配器可重写以实现并行调度/重试.
+        """
         ...
 
 
@@ -171,6 +190,40 @@ class DroneSimulator:
         for sortie in plan.sorties:
             all_obs.extend(self.execute(sortie, self.spec))
         return all_obs
+
+
+class ReplayExecutor:
+    """人工机组 / 外部观测回放执行器 (实现 SurveyExecutor 协议).
+
+    RFC 0002 模式 3 (human-in-the-loop): 规划器产出 mission_plan.json,
+    人工机组 (或外部飞行平台) 按此飞行, 事后把观测上传为
+    observation_io 的 JSON 契约. 本执行器把这些观测"回放"进
+    run_adaptive_loop, 让同化/报告层无需感知观测来自仿真还是真实飞行.
+
+    语义约定 (与仿真器对齐, 保证同化层行为一致):
+    - 上传的观测是**一次性批次** (对应一次完整飞行), 故 `execute_plan`
+      为 one-shot: 首次调用返回全部观测, 之后返回 []. 这保证
+      run_adaptive_loop 跨轮累积观测时不会重复计入同一批证据
+      (重复会同分两次叠加, 使后验过度自信).
+    - 观测按时间升序返回 (executor 保证 1); 无观测返回 [] (保证 3).
+    - 不按架次/航段几何过滤: 人工上传的观测可能偏离计划航线, 空间裁剪
+      会误删真实数据; 观测的时间/位置由上传者负责.
+    """
+
+    def __init__(self, observations: list[Observation]):
+        self.observations = sorted(observations, key=lambda o: o.t)
+        self._replayed = False
+
+    def execute(self, sortie: Sortie, spec: DroneSpec | None = None) -> list[Observation]:
+        """返回全部上传观测 (不按架次切分; 见类 docstring)."""
+        return list(self.observations)
+
+    def execute_plan(self, plan: MissionPlan) -> list[Observation]:
+        """One-shot 回放: 首次返回全部观测, 之后返回 []."""
+        if self._replayed:
+            return []
+        self._replayed = True
+        return list(self.observations)
 
 
 def _haversine_km(lat1, lon1, lat2, lon2) -> float:

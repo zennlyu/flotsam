@@ -47,10 +47,23 @@ from .external_validation import (
     score_prediction,
     validate_against_drifters,
 )
+from .drone_simulator import (
+    DroneSimulator,
+    GroundTruthField,
+    ReplayExecutor,
+    SurveyExecutor,
+)
 from .hycom_currents import (
     fetch_hycom_currents,
     fetch_hycom_historical,
     load_current_field,
+)
+from .observation_io import (
+    SCHEMA as OBSERVATIONS_SCHEMA,
+    observations_from_dict,
+    observations_from_json,
+    observations_to_dict,
+    observations_to_json,
 )
 from .plan_io import (
     SCHEMA,
@@ -84,16 +97,21 @@ __all__ = [
     "CampaignResult",
     "DistributionField",
     "DrifterTrack",
+    "DroneSimulator",
     "DroneSpec",
+    "GroundTruthField",
     "MissionPlan",
+    "OBSERVATIONS_SCHEMA",
     "Observation",
     "ProbabilityField",
     "REGIONS",
     "RegionSpec",
     "ReleaseSource",
+    "ReplayExecutor",
     "RoundStats",
     "SCHEMA",
     "Sortie",
+    "SurveyExecutor",
     "SurveyReport",
     "ValidationResult",
     "Waypoint",
@@ -112,6 +130,10 @@ __all__ = [
     "make_stokes_uv_fn",
     "make_synthetic_drifters",
     "mass_covered",
+    "observations_from_dict",
+    "observations_from_json",
+    "observations_to_dict",
+    "observations_to_json",
     "plan_from_dict",
     "plan_from_json",
     "plan_to_dict",

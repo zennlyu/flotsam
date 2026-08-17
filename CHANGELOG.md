@@ -9,6 +9,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Human-in-the-loop observation upload** (RFC 0002 mode 3) — the no-drone
+  path to a real operations loop. A planner exports `mission_plan.json`; a
+  human crew (or external flight platform) flies it; observations come back
+  through a versioned JSON contract and are replayed into the same
+  assimilation/report/recovery layers the simulator feeds.
+  - `flotsam_pipeline/observation_io.py`: the upload contract
+    (`flotsam.observations/v1`), mirroring `plan_io.py` — versioned schema,
+    dual unix (authoritative) + ISO-8601 (display) timestamps, and
+    per-record validation with indexed `ValueError`s (missing fields,
+    non-numeric/non-finite values, `lat` outside `[-90, 90]`, negative or
+    non-integer `count`, `confidence` outside `[0, 1]`, booleans rejected as
+    numbers). Output is chronological; an empty batch (a "no detections"
+    flight) is legal.
+  - `ReplayExecutor` (`drone_simulator.py`): a `SurveyExecutor` that replays
+    an uploaded batch. `execute_plan` is **one-shot** (first call returns the
+    batch, later calls return `[]`) so `run_adaptive_loop` never
+    double-counts the same evidence across rounds. Uploaded observations are
+    not spatially clipped to the planned route — a crew may legitimately
+    deviate, and the uploader owns the positions.
+  - `run_pipeline.py --observations <file.json>`: replay mode — skips the
+    synthetic ground-truth simulation and forces a single round (an uploaded
+    batch is a one-time delivery). Verified end-to-end: replayed observations
+    shift the posterior and re-center the passive-recovery zones on the
+    uploaded positions.
+  - `SurveyExecutor` protocol refined: now declares `execute_plan` (the
+    method `run_adaptive_loop` actually drives) alongside `execute`, and is
+    `@runtime_checkable` so executors can be validated at the boundary.
+  - Docs: RFC 0002 gains an "Observation upload contract (mode 3)" section
+    and marks mode 3 implemented.
+  - Tests: +20 (round-trip, schema versioning, ISO fields, empty batch,
+    schema/field/bounds validation, one-shot replay semantics, protocol
+    conformance, replay-in-adaptive-loop no-double-count, CLI replay mode).
+    Suite now **170 passed**.
 - **Report vocab tooling** (`flotsam_pipeline/font_subset.py`): the CJK
   subset rebuild procedure, scripted and tested. `collect_vocab()` gathers
   every character the report needs (CJK from `report_pdf.py` +

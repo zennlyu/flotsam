@@ -1,0 +1,153 @@
+{
+  "schema": "flotsam.run-manifest/v1",
+  "generated_at": "2026-08-17T03:10:35.192770+00:00",
+  "region": {
+    "key": "yangtze",
+    "name": "长江口—杭州湾海域",
+    "bbox": [
+      121.0,
+      125.0,
+      29.5,
+      33.0
+    ]
+  },
+  "forcing": {
+    "current_source": "ecco",
+    "wind_source": "climate",
+    "stokes_source": "",
+    "river_source": ""
+  },
+  "sources": [
+    {
+      "label": "苏北口",
+      "lon": 121.9,
+      "lat": 32.0,
+      "strength": 0.53594789150715,
+      "n_particles": 1200
+    },
+    {
+      "label": "长江口",
+      "lon": 122.3,
+      "lat": 31.2,
+      "strength": 0.53594789150715,
+      "n_particles": 1200
+    },
+    {
+      "label": "杭州湾",
+      "lon": 121.8,
+      "lat": 30.2,
+      "strength": 0.53594789150715,
+      "n_particles": 1200
+    }
+  ],
+  "summary": {
+    "total_estimated": 45.0,
+    "total_detected": 20,
+    "n_observations": 4,
+    "n_sorties": 2,
+    "n_drones": 2,
+    "total_distance_km": 410.56774047353264,
+    "coverage_percent": 44.44444444444444,
+    "n_rounds": 1
+  },
+  "hotspots": [
+    {
+      "rank": 1,
+      "lon": 121.89999999999995,
+      "lat": 32.000000000000036,
+      "density": 0.27204943910794493,
+      "confidence": 0.3
+    },
+    {
+      "rank": 2,
+      "lon": 121.79999999999995,
+      "lat": 30.20000000000001,
+      "density": 0.27204943910794493,
+      "confidence": 0.3
+    },
+    {
+      "rank": 3,
+      "lon": 122.39999999999992,
+      "lat": 31.200000000000024,
+      "density": 0.12310237119634733,
+      "confidence": 0.3
+    },
+    {
+      "rank": 4,
+      "lon": 122.29999999999993,
+      "lat": 31.200000000000024,
+      "density": 0.11811479814603486,
+      "confidence": 0.1
+    },
+    {
+      "rank": 5,
+      "lon": 122.7999999999999,
+      "lat": 31.300000000000026,
+      "density": 0.08161483173238396,
+      "confidence": 0.8
+    }
+  ],
+  "wind_windows": [
+    {
+      "t_start": 1420804800.0,
+      "t_end": 1420891200.0,
+      "start_iso": "2015-01-09T12:00:00Z",
+      "end_iso": "2015-01-10T12:00:00Z",
+      "max_wind_ms": 2.1260325723071474
+    }
+  ],
+  "sorties": [
+    {
+      "drone_id": 0,
+      "t_start": 1420804800.0,
+      "t_end": 1420815600.0,
+      "duration_h": 3.0,
+      "distance_km": 316.7714594484243,
+      "n_waypoints": 4,
+      "n_observations": 2
+    },
+    {
+      "drone_id": 1,
+      "t_start": 1420804800.0,
+      "t_end": 1420809489.8140512,
+      "duration_h": 1.3027261253197988,
+      "distance_km": 93.79628102510834,
+      "n_waypoints": 4,
+      "n_observations": 2
+    }
+  ],
+  "observations": [
+    {
+      "t": 1786932628.6692648,
+      "lon": 122.4,
+      "lat": 31.1,
+      "count": 6,
+      "confidence": 0.85,
+      "drone_id": 0
+    },
+    {
+      "t": 1786933228.6692648,
+      "lon": 122.6,
+      "lat": 31.2,
+      "count": 3,
+      "confidence": 0.8,
+      "drone_id": 0
+    },
+    {
+      "t": 1786933828.6692648,
+      "lon": 122.8,
+      "lat": 31.3,
+      "count": 9,
+      "confidence": 0.9,
+      "drone_id": 1
+    },
+    {
+      "t": 1786934428.6692648,
+      "lon": 123.0,
+      "lat": 31.4,
+      "count": 2,
+      "confidence": 0.7,
+      "drone_id": 1
+    }
+  ]
+}

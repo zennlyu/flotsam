@@ -2179,3 +2179,293 @@ class TestFontSubsetTool:
 
         with pytest.raises(FileNotFoundError):
             rebuild_subset(tmp_path / "nope.otf")
+
+
+# ============================================================
+# ⑦ 观测上传契约 (observation_io) + 回放执行器 (ReplayExecutor)
+#    RFC 0002 模式 3: human-in-the-loop
+# ============================================================
+def _sample_observations():
+    """三条乱序观测 (回放后应按时间升序)."""
+    return [
+        Observation(t=START_S + 3600, lon=122.5, lat=31.2, count=5, confidence=0.9, drone_id=0),
+        Observation(t=START_S + 1800, lon=122.1, lat=31.0, count=2, confidence=0.7, drone_id=1),
+        Observation(t=START_S + 5400, lon=122.8, lat=31.5, count=8, confidence=1.0, drone_id=0),
+    ]
+
+
+class TestObservationIO:
+    def test_round_trip_preserves_observations(self, tmp_path):
+        from flotsam_pipeline.observation_io import (
+            observations_from_json,
+            observations_to_json,
+        )
+
+        obs = _sample_observations()
+        path = tmp_path / "obs.json"
+        observations_to_json(obs, path, region_name="长江口", mission_plan_ref="run_x")
+        back = observations_from_json(path)
+        assert len(back) == len(obs)
+        # 按时间升序 (executor 保证 1)
+        assert [o.t for o in back] == sorted(o.t for o in obs)
+        by_t = {o.t: o for o in obs}
+        for b in back:
+            src = by_t[b.t]
+            assert b.lon == src.lon and b.lat == src.lat
+            assert b.count == src.count
+            assert b.confidence == src.confidence
+            assert b.drone_id == src.drone_id
+
+    def test_schema_versioned(self):
+        from flotsam_pipeline.observation_io import SCHEMA, observations_to_dict
+
+        d = observations_to_dict(_sample_observations())
+        assert d["schema"] == SCHEMA == "flotsam.observations/v1"
+        assert d["n_observations"] == 3
+
+    def test_iso_fields_human_readable(self):
+        from flotsam_pipeline.observation_io import observations_to_dict
+
+        d = observations_to_dict(_sample_observations())
+        for o in d["observations"]:
+            assert "t_iso" in o and o["t_iso"].endswith("Z")
+            assert isinstance(o["t"], (int, float))
+
+    def test_empty_observations_legal(self):
+        """一次'无发现'的飞行 → 空列表合法."""
+        from flotsam_pipeline.observation_io import (
+            observations_from_dict,
+            observations_to_dict,
+        )
+
+        d = observations_to_dict([])
+        assert d["n_observations"] == 0
+        assert observations_from_dict(d) == []
+
+    def test_unknown_schema_rejected(self):
+        from flotsam_pipeline.observation_io import observations_from_dict
+
+        with pytest.raises(ValueError, match="schema"):
+            observations_from_dict({"schema": "flotsam.observations/v9"})
+        with pytest.raises(ValueError, match="schema"):
+            observations_from_dict({"schema": "bogus/v1"})
+
+    def test_negative_count_rejected(self):
+        from flotsam_pipeline.observation_io import observations_from_dict
+
+        d = {"schema": "flotsam.observations/v1", "observations": [
+            {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": -1, "confidence": 0.5}
+        ]}
+        with pytest.raises(ValueError, match="count"):
+            observations_from_dict(d)
+
+    def test_non_integer_count_rejected(self):
+        from flotsam_pipeline.observation_io import observations_from_dict
+
+        d = {"schema": "flotsam.observations/v1", "observations": [
+            {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": 2.5, "confidence": 0.5}
+        ]}
+        with pytest.raises(ValueError, match="count"):
+            observations_from_dict(d)
+
+    def test_confidence_out_of_range_rejected(self):
+        from flotsam_pipeline.observation_io import observations_from_dict
+
+        for bad in (-0.1, 1.5):
+            d = {"schema": "flotsam.observations/v1", "observations": [
+                {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": 1, "confidence": bad}
+            ]}
+            with pytest.raises(ValueError, match="confidence"):
+                observations_from_dict(d)
+
+    def test_lat_out_of_range_rejected(self):
+        from flotsam_pipeline.observation_io import observations_from_dict
+
+        d = {"schema": "flotsam.observations/v1", "observations": [
+            {"t": 1.0, "lon": 122.0, "lat": 95.0, "count": 1, "confidence": 0.5}
+        ]}
+        with pytest.raises(ValueError, match="lat"):
+            observations_from_dict(d)
+
+    def test_missing_field_rejected(self):
+        from flotsam_pipeline.observation_io import observations_from_dict
+
+        d = {"schema": "flotsam.observations/v1", "observations": [
+            {"t": 1.0, "lon": 122.0, "lat": 31.0, "confidence": 0.5}  # 缺 count
+        ]}
+        with pytest.raises(ValueError, match="count"):
+            observations_from_dict(d)
+
+    def test_non_finite_rejected(self):
+        from flotsam_pipeline.observation_io import observations_from_dict
+
+        d = {"schema": "flotsam.observations/v1", "observations": [
+            {"t": float("inf"), "lon": 122.0, "lat": 31.0, "count": 1, "confidence": 0.5}
+        ]}
+        with pytest.raises(ValueError, match="有限"):
+            observations_from_dict(d)
+
+    def test_bool_not_accepted_as_number(self):
+        """JSON 的 true/false 不应被当作数字 count/confidence."""
+        from flotsam_pipeline.observation_io import observations_from_dict
+
+        d = {"schema": "flotsam.observations/v1", "observations": [
+            {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": True, "confidence": 0.5}
+        ]}
+        with pytest.raises(ValueError, match="count"):
+            observations_from_dict(d)
+
+    def test_from_json_accepts_string_and_path(self, tmp_path):
+        from flotsam_pipeline.observation_io import (
+            observations_from_json,
+            observations_to_json,
+        )
+
+        text = observations_to_json(_sample_observations())
+        assert len(observations_from_json(text)) == 3  # 字符串
+        p = tmp_path / "o.json"
+        p.write_text(text, encoding="utf-8")
+        assert len(observations_from_json(p)) == 3  # 路径
+
+
+class TestReplayExecutor:
+    def _plan(self):
+        from flotsam_pipeline.models import MissionPlan, Sortie, Waypoint
+
+        s = Sortie(
+            drone_id=0,
+            waypoints=[Waypoint(122.0, 31.0, START_S), Waypoint(122.5, 31.2, START_S + 600)],
+            t_start=START_S,
+            t_end=START_S + 1200,
+            distance_km=50.0,
+        )
+        return MissionPlan(sorties=[s], wind_windows=[])
+
+    def test_execute_plan_one_shot(self):
+        """首次 execute_plan 返回全部观测, 之后返回 [] (不重复计入证据)."""
+        from flotsam_pipeline.drone_simulator import ReplayExecutor
+
+        obs = _sample_observations()
+        ex = ReplayExecutor(obs)
+        first = ex.execute_plan(self._plan())
+        assert len(first) == len(obs)
+        assert [o.t for o in first] == sorted(o.t for o in obs)  # 时序
+        assert ex.execute_plan(self._plan()) == []  # one-shot
+
+    def test_execute_returns_all(self):
+        from flotsam_pipeline.drone_simulator import ReplayExecutor
+
+        ex = ReplayExecutor(_sample_observations())
+        spec = DroneSpec()
+        s = self._plan().sorties[0]
+        assert len(ex.execute(s, spec)) == 3
+
+    def test_empty_observations(self):
+        from flotsam_pipeline.drone_simulator import ReplayExecutor
+
+        ex = ReplayExecutor([])
+        assert ex.execute_plan(self._plan()) == []
+        assert ex.execute(self._plan().sorties[0], DroneSpec()) == []
+
+    def test_protocol_conformance(self):
+        """DroneSimulator 与 ReplayExecutor 都满足 SurveyExecutor 协议."""
+        from flotsam_pipeline.drone_simulator import (
+            DroneSimulator,
+            ReplayExecutor,
+            SurveyExecutor,
+        )
+
+        assert isinstance(ReplayExecutor([]), SurveyExecutor)
+        gt = GroundTruthField(np.array([122.0]), np.array([31.0]))
+        sim = DroneSimulator(gt, DroneSpec())
+        assert isinstance(sim, SurveyExecutor)
+
+    def test_replay_in_adaptive_loop_no_double_count(self):
+        """回放进 run_adaptive_loop: 累计观测数 == 上传数 (one-shot 不重复)."""
+        field = make_current_field()
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="src")
+        pf = build_probability_field(
+            field, [src], duration_h=48.0, grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+        )
+        spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        from flotsam_pipeline.drone_simulator import ReplayExecutor
+
+        uploaded = _sample_observations()
+        ex = ReplayExecutor(uploaded)
+        result = run_adaptive_loop(
+            pf, spec, executor=ex, t_start=START_S, max_rounds=3, mass_target=0.99,
+        )
+        # 累计观测 == 上传观测 (无重复计入)
+        assert len(result.observations) == len(uploaded)
+        # 后验已同化: 观测格附近密度被抬升
+        assert result.dist.density.sum() > 0
+
+    def test_replay_assimilation_boosts_observed_cells(self):
+        """回放观测同化后, 观测位置附近置信度应升高."""
+        from flotsam_pipeline.drone_simulator import ReplayExecutor
+
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=1, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        # 观测打在主热点 (prob[15,15]) 附近
+        obs = [Observation(t=START_S, lon=122.5, lat=31.5, count=10, confidence=1.0)]
+        ex = ReplayExecutor(obs)
+        result = run_adaptive_loop(
+            pf, spec, executor=ex, t_start=START_S, max_rounds=1,
+        )
+        # 观测格 (lon≈122.5, lat≈31.5) 置信度应为高 (0.8)
+        xi = int(np.argmin(np.abs(result.dist.lon - 122.5)))
+        yi = int(np.argmin(np.abs(result.dist.lat - 31.5)))
+        assert result.dist.confidence[yi, xi] >= 0.7
+
+
+class TestReplayPipelineCLI:
+    def test_observations_flag_replays_not_simulates(self, tmp_path, monkeypatch):
+        """--observations 给定 → 用 ReplayExecutor, 跳过仿真 ground truth."""
+        import flotsam_pipeline.run_pipeline as rp
+
+        obs_path = tmp_path / "uploaded.json"
+        from flotsam_pipeline.observation_io import observations_to_json
+
+        observations_to_json(_sample_observations(), obs_path, region_name="长江口")
+
+        captured = {}
+
+        def fake_run_adaptive_loop(pf, spec, executor, t_start, **kw):
+            from flotsam_pipeline.drone_simulator import ReplayExecutor
+
+            captured["executor_type"] = type(executor).__name__
+            captured["is_replay"] = isinstance(executor, ReplayExecutor)
+            captured["max_rounds"] = kw.get("max_rounds")
+            # 返回一个最小结果以让 main 继续
+            from flotsam_pipeline.adaptive_loop import AdaptiveSurveyResult
+            from flotsam_pipeline.models import DistributionField
+
+            dist = DistributionField(
+                lon=pf.lon, lat=pf.lat,
+                density=pf.prob.copy(), confidence=np.full_like(pf.prob, 0.5),
+            )
+            return AdaptiveSurveyResult(
+                dist=dist, plans=[], observations=executor.observations, rounds=[]
+            )
+
+        monkeypatch.setattr(rp, "run_adaptive_loop", fake_run_adaptive_loop)
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze", "--currents", "ecco",
+             "--wind", "climate", "--observations", str(obs_path)],
+        )
+        # 只验证执行器选择逻辑, 在 fake 里截断后续 (raise 提前退出)
+        class _Stop(Exception):
+            pass
+
+        def stop_after_capture(*a, **k):
+            fake_run_adaptive_loop(*a, **k)
+            raise _Stop()
+
+        monkeypatch.setattr(rp, "run_adaptive_loop", stop_after_capture)
+        with pytest.raises(_Stop):
+            rp.main()
+        assert captured["is_replay"] is True
+        assert captured["executor_type"] == "ReplayExecutor"
+        assert captured["max_rounds"] == 1  # 回放模式强制单轮
