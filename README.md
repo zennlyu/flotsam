@@ -97,7 +97,8 @@ tooling: `python -m flotsam_pipeline.flight_briefing mission_plan.json`
 renders a readable briefing (wind windows, per-sortie waypoint tables,
 upload steps); `python -m flotsam_pipeline.observation_io --template`
 generates a ready-to-fill upload file; `--check obs.json` validates it
-before replay. The Mission Console closes the whole loop in the browser:
+before replay; `--merge a.json b.json` combines multi-crew batches into
+one time-sorted upload. The Mission Console closes the whole loop in the browser:
 the topbar "上传观测 UPLOAD OBS" modal validates and archives observations
 (`POST /api/run/{key}/upload`, same rules as `--check`), its "回放观测
 REPLAY OBS" button runs the offline replay as a background job
@@ -136,10 +137,11 @@ python -m flotsam_pipeline.batch_regions --json
 # Human-in-the-loop: replay uploaded observations instead of simulating
 python -m flotsam_pipeline.run_pipeline --region yangtze --observations obs.json
 
-# Crew tooling: flight briefing / upload template / validate an upload
+# Crew tooling: flight briefing / upload template / validate / merge uploads
 python -m flotsam_pipeline.flight_briefing pipeline_output/mission_plan.json
 python -m flotsam_pipeline.observation_io --template --out obs.json
 python -m flotsam_pipeline.observation_io --check obs.json
+python -m flotsam_pipeline.observation_io --merge crew_a.json crew_b.json --out obs.json
 
 # Offline replay: assimilate a late upload against the archived prior
 # (skips prediction — no current/wind re-fetch)

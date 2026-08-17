@@ -71,7 +71,9 @@
 - 双向 + 严格校验：`observations_to_json` / `observations_from_json`
   （`observation_io.py`）；逐条校验 t/lon/lat/count/confidence
   （数值、有限、范围），布尔拒作数字。
-- 工具：`python -m flotsam_pipeline.observation_io --template/--check`；
+- 工具：`python -m flotsam_pipeline.observation_io --template/--check/--merge`
+  （`--merge` 把多机组批次合并为单批时序上传，逐文件完整校验，
+  `--dedupe` 可选剔除完全重复，`meta.merged_from` 溯源）；
   Web 上传 `POST /api/run/{key}/upload`（同规则）。
 - 消费：`run_pipeline --observations`（在线回放）或
   `--prior <prior.nc> --observations`（离线回放）。

@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`257c3d1`（main，已推送）｜ 测试：273 passed + 前端 115 项断言
+> 生成时间：2026-08-17 ｜ 最新提交：`0846d1f`（main，已推送）｜ 测试：280 passed + 前端 115 项断言
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -41,7 +41,7 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **265 passed**
+- 测试：`python -m pytest tests/ -q` → **280 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 115 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 - 数据契约单一参考：`docs/contracts.md`（9 个版本化 JSON 契约的形状/
@@ -97,9 +97,10 @@ python -m flotsam_pipeline.batch_regions --json
 python -m flotsam_pipeline.run_pipeline --region yangtze \
     --observations pipeline_output/uploaded_obs_demo.json
 
-# 机组侧观测上传工具: 生成模板 / 校验上传文件
+# 机组侧观测上传工具: 生成模板 / 校验上传文件 / 合并多机组批次
 python -m flotsam_pipeline.observation_io --template --out obs.json
 python -m flotsam_pipeline.observation_io --check obs.json
+python -m flotsam_pipeline.observation_io --merge crew_a.json crew_b.json --out obs.json
 
 # 机组侧飞行简报: mission_plan.json → 可读 Markdown (航点坐标/风窗口/上传步骤)
 python -m flotsam_pipeline.flight_briefing pipeline_output/mission_plan.json
@@ -295,7 +296,10 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 > （不重复计入证据）；`run_pipeline --observations <file.json>` 跳过仿真
 > 直接同化真实观测。机组侧工具已配齐：
 > `python -m flotsam_pipeline.observation_io --template`（生成待填模板）/
-> `--check <file.json>`（独立校验, 退出码 0/1）。无无人机条件下最接近
+> `--check <file.json>`（独立校验, 退出码 0/1）/
+> `--merge a.json b.json [--out merged.json] [--dedupe]`（多机组批次 →
+> 单批时序合并, 逐文件完整校验, 去重可选且只剔完全重复, meta 溯源）。
+> 无无人机条件下最接近
 > 真实运营的闭环：导出 mission_plan.json → 人工飞行 → 上传观测 → 回放 →
 > 报告/回收规划更新。
 > + **离线观测回放**（`--prior`）：每次运行归档先验概率场 `prior.nc`
@@ -363,7 +367,7 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度档位）、一键导出蓝图风格汇报 PDF
 （中文渲染用打包的 OFL Noto Sans SC 子集，跨平台一致，字汇扩充已脚本化）；
 人工机组观测上传闭环已打通（RFC 0002 模式 3：`--observations` 回放真实观测，
-机组侧 `observation_io --template/--check` 工具 + `flight_briefing` 飞行简报
+机组侧 `observation_io --template/--check/--merge` 工具 + `flight_briefing` 飞行简报
 + 控制台 Web 上传弹窗"上传观测" + 浏览器回放"回放观测" + 控制台触发
 "新运行 NEW RUN"（完整 predict→survey→locate→recover 闭环可在浏览器内
 发起与回放）配齐）；模式 2 硬件适配翻译层已就绪（`hardware_adapter.py`：
@@ -390,5 +394,5 @@ t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度
 分区清单 + 已确认质量，有回收区才渲染；页面按数据可用性裁剪、
 页码动态编号，完整运行 4 页；字体子集已按新字汇重建 161KB/420 字）；
 9 河口分布场 + 回收规划已归档。代码干净、
-273 测试通过、文档诚实。
+280 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**

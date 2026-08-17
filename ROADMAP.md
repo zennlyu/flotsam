@@ -188,7 +188,10 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       method `run_adaptive_loop` actually calls) and is `@runtime_checkable`.
       Crew-side tooling: `python -m flotsam_pipeline.observation_io
       --template` (ready-to-fill upload file with inline field guide) /
-      `--check <file.json>` (standalone validation, exit 0/1).
+      `--check <file.json>` (standalone validation, exit 0/1) /
+      `--merge a.json b.json [--out merged.json] [--dedupe]` (multi-crew
+      batches → one time-sorted upload; full per-file validation, opt-in
+      exact-duplicate removal, provenance in `meta.merged_from`).
       Flow: export `mission_plan.json` → human/external crew flies it →
       upload observations → replay → assimilation/report/recovery update.
       **Offline replay**: every run archives its prior probability field

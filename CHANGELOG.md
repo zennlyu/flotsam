@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Multi-file observation merge** (`observation_io --merge`, mode-3 crew
+  tooling): multi-crew / multi-sortie operations produce several observation
+  files, but `run_pipeline --observations` takes one. Now
+  `python -m flotsam_pipeline.observation_io --merge a.json b.json
+  [--out merged.json] [--dedupe]` validates every input with the full
+  `flotsam.observations/v1` rules (errors carry the offending filename),
+  merges into one time-sorted batch, and records provenance
+  (`meta.merged_from` + duplicate count). Dedupe is opt-in and only
+  removes *exact* duplicates (same t/lon/lat/count/confidence/drone_id —
+  typically a re-upload); by default nothing is silently dropped. Region /
+  plan-ref are kept only when all inputs agree; conflicts leave the field
+  blank with an honest `meta.region_conflict` flag. Stdout carries pure
+  JSON when piping (human summary goes to stderr); the merged file passes
+  `--check` (self-consistent). Library entry: `merge_observation_files`.
 - **Console decision-trace panel** (web console): the adaptive loop's
   decision process is now visible in the blueprint console — a DECISION
   TRACE sidebar panel (stop reason + round count + final confirmed mass,
