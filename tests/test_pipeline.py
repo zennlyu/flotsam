@@ -3,6 +3,7 @@
 覆盖五层模块的核心行为 + 端到端冒烟测试 (合成流场, 不依赖 ECCO 数据文件).
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -2469,3 +2470,84 @@ class TestReplayPipelineCLI:
         assert captured["is_replay"] is True
         assert captured["executor_type"] == "ReplayExecutor"
         assert captured["max_rounds"] == 1  # 回放模式强制单轮
+
+
+class TestObservationIOCLI:
+    """observation_io CLI: --template / --check (机组侧工具)."""
+
+    def test_template_to_file_and_check_passes(self, tmp_path):
+        """生成的模板自身必须能通过 --check (自洽性)."""
+        from flotsam_pipeline.observation_io import main
+
+        out = tmp_path / "template.json"
+        assert main(["--template", "--out", str(out), "--region", "长江口"]) == 0
+        assert out.exists()
+        # 模板自洽: 空观测合法
+        assert main(["--check", str(out)]) == 0
+
+    def test_template_stdout(self, capsys):
+        from flotsam_pipeline.observation_io import main
+
+        assert main(["--template"]) == 0
+        text = capsys.readouterr().out
+        assert "flotsam.observations/v1" in text
+        assert '"observations": []' in text
+
+    def test_check_valid_file(self, tmp_path):
+        from flotsam_pipeline.observation_io import (
+            main,
+            observations_to_json,
+        )
+
+        p = tmp_path / "obs.json"
+        observations_to_json(_sample_observations(), p)
+        assert main(["--check", str(p)]) == 0
+
+    def test_check_invalid_file_exit_1(self, tmp_path):
+        from flotsam_pipeline.observation_io import main
+
+        p = tmp_path / "bad.json"
+        p.write_text(
+            json.dumps(
+                {
+                    "schema": "flotsam.observations/v1",
+                    "observations": [
+                        {"t": 1.0, "lon": 122.0, "lat": 31.0,
+                         "count": -1, "confidence": 0.5}
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        assert main(["--check", str(p)]) == 1
+
+    def test_check_missing_file_exit_1(self, tmp_path):
+        from flotsam_pipeline.observation_io import main
+
+        assert main(["--check", str(tmp_path / "nope.json")]) == 1
+
+    def test_check_malformed_json_exit_1(self, tmp_path):
+        from flotsam_pipeline.observation_io import main
+
+        p = tmp_path / "broken.json"
+        p.write_text("{not json", encoding="utf-8")
+        assert main(["--check", str(p)]) == 1
+
+    def test_template_check_via_module_invocation(self, tmp_path):
+        """python -m flotsam_pipeline.observation_io 可执行 (机组入口)."""
+        import subprocess
+
+        out = tmp_path / "t.json"
+        r = subprocess.run(
+            [sys.executable, "-m", "flotsam_pipeline.observation_io",
+             "--template", "--out", str(out)],
+            capture_output=True, text=True, cwd=str(REPO_ROOT),
+        )
+        assert r.returncode == 0, r.stderr
+        r2 = subprocess.run(
+            [sys.executable, "-m", "flotsam_pipeline.observation_io",
+             "--check", str(out)],
+            capture_output=True, text=True, cwd=str(REPO_ROOT),
+        )
+        assert r2.returncode == 0, r2.stderr
+        assert "校验通过" in r2.stdout

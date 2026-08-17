@@ -100,6 +100,13 @@ CLI wiring: `run_pipeline.py --observations <file.json>` switches the loop to
 replay mode (skips the synthetic ground-truth simulation, forces a single
 round, since an uploaded batch is a one-time delivery).
 
+Crew-side tooling (`python -m flotsam_pipeline.observation_io`):
+`--template` generates a ready-to-fill upload file (empty observations +
+inline field guide + the exact validate/replay commands); `--check
+<file.json>` validates an upload standalone (exit 0/1) and prints a summary
+plus the replay command, so crews catch schema errors before running the
+pipeline.
+
 ### Planner guarantees (invariants)
 
 The planner MUST produce plans satisfying:

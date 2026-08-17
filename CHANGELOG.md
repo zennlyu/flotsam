@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Observation upload CLI** (`python -m flotsam_pipeline.observation_io`):
+  crew-side tooling for the human-in-the-loop contract. `--template`
+  generates a ready-to-fill upload file (empty observations + inline field
+  guide + the exact validate/replay commands); `--check <file.json>`
+  validates an upload standalone (schema/fields/bounds, exit 0/1) with a
+  summary (count, total detections, crew ids, time range) and the replay
+  command — so crews catch schema errors before running the pipeline.
+  Tests: +7 (template self-consistency, stdout mode, valid/invalid/missing/
+  malformed checks, `python -m` invocation). Suite now **177 passed**.
 - **Human-in-the-loop observation upload** (RFC 0002 mode 3) — the no-drone
   path to a real operations loop. A planner exports `mission_plan.json`; a
   human crew (or external flight platform) flies it; observations come back

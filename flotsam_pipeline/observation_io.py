@@ -20,8 +20,10 @@ mission_plan.json, 人工机组 / 外部飞行平台按此飞行, 事后把观�
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -169,3 +171,106 @@ def observations_from_json(text: str | Path) -> list[Observation]:
     ):
         text = Path(text).read_text(encoding="utf-8")
     return observations_from_dict(json.loads(text))
+
+
+# ============================================================
+# CLI: 模板生成 / 上传校验 (RFC 0002 模式 3 的机组侧工具)
+# ============================================================
+def make_template(region_name: str = "", mission_plan_ref: str = "") -> dict:
+    """生成上传模板 (空观测 + 字段说明).
+
+    机组拿到 mission_plan.json 飞行后, 用本模板填写观测; `_readme` 仅为
+    说明, 回读时被忽略. 填好后用 `--check` 校验, 再用
+    `run_pipeline --observations` 回放.
+    """
+    return {
+        "schema": SCHEMA,
+        "uploaded_at": "",  # 展示用; 校验不依赖
+        "region": region_name,
+        "mission_plan_ref": mission_plan_ref,
+        "n_observations": 0,  # 展示用; 以 observations 实际条数为准
+        "observations": [],
+        "meta": {},
+        "_readme": [
+            "在 observations 数组中每条记录一个检测事件:",
+            "  t          检测时刻 (unix 秒, 机器权威)",
+            "  t_iso      同一时刻的 ISO 8601 UTC (人类可读, 可选)",
+            "  lon, lat   检测位置 (度; lat 须在 [-90, 90])",
+            "  count      检测到的聚集物数量 (非负整数)",
+            "  confidence 检测置信度 (0-1, 受风况/光照等影响)",
+            "  drone_id   机组/平台编号 (整数, 缺省 -1)",
+            '示例: {"t": 1755400000, "lon": 122.5, "lat": 31.2, '
+            '"count": 5, "confidence": 0.85, "drone_id": 0}',
+            "填好后校验: python -m flotsam_pipeline.observation_io --check <本文件>",
+            "回放进管线: python -m flotsam_pipeline.run_pipeline "
+            "--region <区域> --observations <本文件>",
+        ],
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="flotsam_pipeline.observation_io",
+        description="人工机组观测上传契约工具 (RFC 0002 模式 3): 生成模板 / 校验上传文件",
+    )
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument(
+        "--template",
+        action="store_true",
+        help="生成上传模板 (空观测 + 字段说明), 写到 --out 或打印到 stdout",
+    )
+    g.add_argument(
+        "--check",
+        metavar="JSON",
+        help="校验上传文件 (schema/字段/边界), 合法退出码 0, 否则 1",
+    )
+    ap.add_argument("--out", type=str, default=None, help="--template 的输出路径")
+    ap.add_argument("--region", type=str, default="", help="模板区域名 (展示用)")
+    ap.add_argument(
+        "--plan-ref", type=str, default="", help="模板关联的 mission_plan 标识 (展示用)"
+    )
+    args = ap.parse_args(argv)
+
+    if args.template:
+        text = json.dumps(
+            make_template(region_name=args.region, mission_plan_ref=args.plan_ref),
+            ensure_ascii=False,
+            indent=2,
+        )
+        if args.out:
+            Path(args.out).write_text(text + "\n", encoding="utf-8")
+            print(f"✓ 模板已生成: {args.out}")
+            print(
+                "  填写 observations 后校验: "
+                f"python -m flotsam_pipeline.observation_io --check {args.out}"
+            )
+        else:
+            print(text)
+        return 0
+
+    # --check
+    path = Path(args.check)
+    if not path.exists():
+        print(f"✗ 文件不存在: {path}")
+        return 1
+    try:
+        obs = observations_from_json(path)
+    except (ValueError, json.JSONDecodeError) as e:
+        print(f"✗ 校验失败: {e}")
+        return 1
+    total = sum(o.count for o in obs)
+    ids = sorted({o.drone_id for o in obs})
+    print(f"✓ 校验通过: {len(obs)} 条观测, 累计检出 {total}, 机组 {ids}")
+    if obs:
+        t0 = pd.Timestamp(obs[0].t, unit="s").isoformat()
+        t1 = pd.Timestamp(obs[-1].t, unit="s").isoformat()
+        print(f"  时间范围: {t0} → {t1} (UTC)")
+    print(
+        "  回放进管线: python -m flotsam_pipeline.run_pipeline "
+        f"--region <区域> --observations {path}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
