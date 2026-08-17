@@ -175,6 +175,96 @@ async def run_field(key: str):
     return payload
 
 
+def _load_field_arrays(key: str):
+    """运行键 → (lon, lat, density, confidence) numpy 数组."""
+    import xarray as xr
+
+    d = _run_dir(key)
+    p = d / "distribution_field.nc"
+    if not p.exists():
+        raise HTTPException(404, f"运行 {key} 缺少 distribution_field.nc")
+    ds = xr.open_dataset(p)
+    out = (
+        np.asarray(ds["lon"].values, dtype=np.float64),
+        np.asarray(ds["lat"].values, dtype=np.float64),
+        np.asarray(ds["plastic_density"].values, dtype=np.float64),
+        np.asarray(ds["confidence"].values, dtype=np.float64),
+    )
+    ds.close()
+    return out
+
+
+@app.get("/api/compare")
+async def compare_runs(a: str, b: str):
+    """同区域两次运行的分布场对比: 差值场 + 数值变化统计.
+
+    只支持同网格 (同区域不同时刻) — 跨区域对比无空间意义.
+    统计 (诚实数值, 无视觉):
+      - correlation: 两密度场 Pearson 相关
+      - moved_mass_fraction: Σ|Δρ|/2 (归一化质量中发生再分布的份额)
+      - top1_shift_km: 两场各自密度最大格之间的位移
+    """
+    lon_a, lat_a, dens_a, conf_a = _load_field_arrays(a)
+    lon_b, lat_b, dens_b, conf_b = _load_field_arrays(b)
+
+    if lon_a.shape != lon_b.shape or lat_a.shape != lat_b.shape:
+        raise HTTPException(
+            400,
+            f"网格不一致 ({a}: {lon_a.shape}x{lat_a.shape} vs "
+            f"{b}: {lon_b.shape}x{lat_b.shape}) — 对比仅支持同区域运行",
+        )
+    if not (
+        np.allclose(lon_a, lon_b, atol=1e-6) and np.allclose(lat_a, lat_b, atol=1e-6)
+    ):
+        raise HTTPException(400, "网格坐标不一致 — 对比仅支持同区域运行")
+
+    diff = dens_b - dens_a
+    moved = float(np.abs(diff).sum() / 2.0)
+
+    # Pearson 相关 (密度场)
+    fa, fb = dens_a.ravel(), dens_b.ravel()
+    if fa.std() > 0 and fb.std() > 0:
+        corr = float(np.corrcoef(fa, fb)[0, 1])
+    else:
+        corr = 1.0 if np.allclose(fa, fb) else 0.0
+
+    # 峰值格位移
+    def _peak(lon, lat, dens):
+        idx = int(np.argmax(dens))
+        yi, xi = divmod(idx, len(lon))
+        return float(lon[xi]), float(lat[yi])
+
+    pa_lon, pa_lat = _peak(lon_a, lat_a, dens_a)
+    pb_lon, pb_lat = _peak(lon_b, lat_b, dens_b)
+    R = 6371.0
+    dlat = np.deg2rad(pb_lat - pa_lat)
+    dlon = np.deg2rad(pb_lon - pa_lon)
+    hav = (
+        np.sin(dlat / 2) ** 2
+        + np.cos(np.deg2rad(pa_lat))
+        * np.cos(np.deg2rad(pb_lat))
+        * np.sin(dlon / 2) ** 2
+    )
+    top1_shift_km = float(2 * R * np.arcsin(np.sqrt(hav)))
+
+    return {
+        "a": a,
+        "b": b,
+        "lon": np.round(lon_a, 6).tolist(),
+        "lat": np.round(lat_a, 6).tolist(),
+        "density_a": np.round(dens_a, 8).tolist(),
+        "density_b": np.round(dens_b, 8).tolist(),
+        "diff": np.round(diff, 8).tolist(),
+        "stats": {
+            "correlation": round(corr, 4),
+            "moved_mass_fraction": round(moved, 4),
+            "top1_shift_km": round(top1_shift_km, 2),
+            "peak_a": [pa_lon, pa_lat],
+            "peak_b": [pb_lon, pb_lat],
+        },
+    }
+
+
 @app.get("/api/run/{key}/report", response_class=PlainTextResponse)
 async def run_report(key: str):
     d = _run_dir(key)

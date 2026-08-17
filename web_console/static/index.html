@@ -88,6 +88,23 @@
     </section>
 
     <section class="tl-section">
+      <div class="tl-head"><span class="tl-marker"></span>COMPARE <span class="tl-cn">多运行对比</span></div>
+      <div class="compare-controls">
+        <div class="compare-row">
+          <span class="compare-tag">A</span>
+          <select id="compare-a" class="run-select compare-select"><option value="">—</option></select>
+        </div>
+        <div class="compare-row">
+          <span class="compare-tag">B</span>
+          <select id="compare-b" class="run-select compare-select"><option value="">—</option></select>
+        </div>
+        <button class="compare-btn" id="compare-btn" disabled>叠加对比 Δ(B−A)</button>
+        <button class="compare-btn compare-btn-ghost" id="compare-clear" style="display:none">清除对比</button>
+      </div>
+      <div class="compare-stats" id="compare-stats"></div>
+    </section>
+
+    <section class="tl-section">
       <div class="tl-head"><span class="tl-marker"></span>HOTSPOTS <span class="tl-cn">热点区域</span></div>
       <div class="hotspot-list" id="hotspot-list"></div>
     </section>

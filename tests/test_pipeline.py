@@ -1697,3 +1697,89 @@ class TestConsoleRecoveryEndpoint:
 
         client = TestClient(wc.app)
         assert client.get("/api/run/empty-run/recovery").status_code == 404
+
+
+class TestConsoleCompare:
+    """web_console /api/compare — 同区域两次运行的分布场对比."""
+
+    @pytest.fixture()
+    def client(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+
+        runs_dir = tmp_path / "runs"
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        # 造两个同网格运行 (密度场不同)
+        import xarray as xr
+
+        lon = np.linspace(121, 124, 31)
+        lat = np.linspace(30, 33, 31)
+        for key, peak in (("run-a", (15, 15)), ("run-b", (16, 16))):
+            d = runs_dir / key
+            d.mkdir(parents=True)
+            dens = np.zeros((31, 31))
+            dens[peak] = 0.6
+            dens[peak[0] + 1, peak[1]] = 0.4
+            ds = xr.Dataset(
+                {
+                    "plastic_density": (["lat", "lon"], dens),
+                    "confidence": (["lat", "lon"], np.full((31, 31), 0.8)),
+                },
+                coords={"lon": lon, "lat": lat},
+            )
+            ds.to_netcdf(d / "distribution_field.nc")
+
+        from fastapi.testclient import TestClient
+
+        return TestClient(wc.app)
+
+    def test_compare_same_grid(self, client):
+        r = client.get("/api/compare", params={"a": "run-a", "b": "run-b"})
+        assert r.status_code == 200
+        d = r.json()
+        assert d["a"] == "run-a" and d["b"] == "run-b"
+        assert len(d["diff"]) == 31 and len(d["diff"][0]) == 31
+        s = d["stats"]
+        # 两个稀疏场平移一格: 重叠极小 → 相关接近 0 (数学上正确, 非 bug).
+        # 只断言相关在合法范围 [-1, 1] 内.
+        assert -1.0 <= s["correlation"] <= 1.0
+        # 再分布质量 ∈ (0, 1]; 完全不重叠的两场恰好 = 1.0 (Σ|Δρ|/2 = 1)
+        assert 0 < s["moved_mass_fraction"] <= 1.0
+        # 峰值位移 > 0 (峰值格不同)
+        assert s["top1_shift_km"] > 0
+        # 差值守恒: Σdiff = Σb − Σa = 0 (两场都归一化)
+        total_diff = sum(sum(row) for row in d["diff"])
+        assert abs(total_diff) < 1e-6
+
+    def test_compare_self_is_zero_diff(self, client):
+        r = client.get("/api/compare", params={"a": "run-a", "b": "run-a"})
+        assert r.status_code == 200
+        d = r.json()
+        assert d["stats"]["moved_mass_fraction"] == 0.0
+        assert d["stats"]["correlation"] == 1.0
+        assert d["stats"]["top1_shift_km"] == 0.0
+
+    def test_compare_grid_mismatch_400(self, client, tmp_path, monkeypatch):
+        import web_console.app as wc
+        import xarray as xr
+
+        # 造一个不同网格的运行
+        d = wc.RUNS_DIR / "run-c"
+        d.mkdir(parents=True)
+        lon = np.linspace(110, 113, 20)  # 不同网格
+        lat = np.linspace(20, 23, 20)
+        ds = xr.Dataset(
+            {
+                "plastic_density": (["lat", "lon"], np.zeros((20, 20))),
+                "confidence": (["lat", "lon"], np.zeros((20, 20))),
+            },
+            coords={"lon": lon, "lat": lat},
+        )
+        ds.to_netcdf(d / "distribution_field.nc")
+        r = client.get("/api/compare", params={"a": "run-a", "b": "run-c"})
+        assert r.status_code == 400
+
+    def test_compare_missing_run_404(self, client):
+        r = client.get("/api/compare", params={"a": "run-a", "b": "nope"})
+        assert r.status_code == 404

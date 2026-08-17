@@ -23,6 +23,7 @@ const S = {
     recovery: null,
     sources: null,
     grid: null,
+    compare: null,
   },
   visible: {
     density: true,
@@ -33,6 +34,7 @@ const S = {
     recovery: true,
     sources: true,
     grid: true,
+    compare: true,
   },
   // 时间轴
   tMin: 0,
@@ -226,6 +228,7 @@ async function loadRuns() {
   }
   sel.value = runs[0].key;
   sel.onchange = () => loadRun(sel.value);
+  populateCompareSelects(runs);
   await loadRun(runs[0].key);
 }
 
@@ -264,6 +267,7 @@ function synthesizeManifest(plan, field) {
 async function loadRun(key) {
   S.runKey = key;
   stopPlayback();
+  clearCompare(); // 切换运行时清除上一次对比 (差值场绑定特定运行对)
   try {
     const [plan, field] = await Promise.all([
       getJSON(`/api/run/${key}/plan`),
@@ -407,6 +411,111 @@ function renderRecovery() {
       S.map.setView([z.lat, z.lon], Math.max(S.map.getZoom(), 8), { animate: true });
     list.appendChild(row);
   }
+}
+
+// ------------------------------------------------------------
+// 多运行对比 (同区域不同时刻): 差值等值线 + 数值统计
+// ------------------------------------------------------------
+function populateCompareSelects(runs) {
+  // 只列 runs/ 布局的运行 (有完整 NetCDF); 排除 latest 伪运行
+  const opts = runs.filter((r) => r.layout === "runs");
+  for (const id of ["compare-a", "compare-b"]) {
+    const sel = $(id);
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">—</option>';
+    for (const r of opts) {
+      const o = document.createElement("option");
+      o.value = r.key;
+      o.textContent = r.key;
+      sel.appendChild(o);
+    }
+    if (prev && opts.some((r) => r.key === prev)) sel.value = prev;
+  }
+}
+
+function updateCompareBtn() {
+  const a = $("compare-a").value;
+  const b = $("compare-b").value;
+  $("compare-btn").disabled = !(a && b && a !== b);
+}
+
+function clearCompare() {
+  if (S.layers.compare) {
+    S.map.removeLayer(S.layers.compare);
+    S.layers.compare = null;
+  }
+  $("compare-stats").innerHTML = "";
+  $("compare-clear").style.display = "none";
+}
+
+async function runCompare() {
+  const a = $("compare-a").value;
+  const b = $("compare-b").value;
+  if (!a || !b || a === b) return;
+  try {
+    const r = await fetch(`/api/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      toast(`对比失败: ${(err && err.detail) || "HTTP " + r.status}`);
+      return;
+    }
+    const cmp = await r.json();
+    renderCompare(cmp);
+  } catch (e) {
+    toast(`对比失败: ${e.message}`);
+  }
+}
+
+function renderCompare(cmp) {
+  clearCompare();
+
+  // 差值等值线: 正 (增加, 青) / 负 (减少, 琥珀) 分别画
+  const { lon, lat, diff, stats } = cmp;
+  let dmax = 0;
+  for (const row of diff) for (const v of row) if (Math.abs(v) > dmax) dmax = Math.abs(v);
+  const group = L.layerGroup();
+
+  if (dmax > 0) {
+    const levels = [];
+    const n = 4;
+    for (let i = 1; i <= n; i++) levels.push((dmax * i) / (n + 1));
+
+    // 增加区 (diff > 0): 实线青
+    const posLevels = levels.map((lv, i) => ({
+      level: lv,
+      segs: contourSegments(lon, lat, diff, lv),
+      major: i === n - 1,
+    }));
+    const posLayer = new ContourLayer({ color: "#53c8f0", width: 1.2, alpha: 0.9 });
+    posLayer.setData(posLevels);
+    group.addLayer(posLayer);
+
+    // 减少区 (diff < 0): 对 -diff 取等值线, 虚线琥珀
+    const neg = diff.map((row) => row.map((v) => -v));
+    const negLevels = levels.map((lv, i) => ({
+      level: lv,
+      segs: contourSegments(lon, lat, neg, lv),
+      major: i === n - 1,
+    }));
+    const negLayer = new ContourLayer({
+      color: "#f0b429", width: 1.2, alpha: 0.9, dash: [4, 3],
+    });
+    negLayer.setData(negLevels);
+    group.addLayer(negLayer);
+  }
+
+  S.layers.compare = group.addTo(S.map);
+  $("compare-clear").style.display = "block";
+
+  // 数值统计 (诚实数值, 无视觉判断)
+  const moved = stats.moved_mass_fraction;
+  const corr = stats.correlation;
+  const shift = stats.top1_shift_km;
+  $("compare-stats").innerHTML =
+    `Δ(B−A) · 相关 <b>${corr.toFixed(3)}</b><br>` +
+    `再分布质量 <b>${(moved * 100).toFixed(1)}%</b> · ` +
+    `峰值位移 <b>${shift.toFixed(1)} km</b><br>` +
+    `<span class="neg">青=增加 琥珀=减少</span>`;
 }
 
 // ------------------------------------------------------------
@@ -819,6 +928,12 @@ function bindControls() {
       S.speed = Number(btn.dataset.speed);
     };
   });
+
+  // 多运行对比
+  $("compare-a").onchange = updateCompareBtn;
+  $("compare-b").onchange = updateCompareBtn;
+  $("compare-btn").onclick = runCompare;
+  $("compare-clear").onclick = clearCompare;
 }
 
 async function main() {

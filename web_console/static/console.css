@@ -266,6 +266,49 @@ body { display: flex; flex-direction: column; }
 .layer-toggle input:checked ~ span:last-child,
 .layer-toggle:has(input:checked) { color: var(--ink); }
 
+/* 多运行对比 */
+.compare-controls { display: flex; flex-direction: column; gap: 7px; }
+
+.compare-row { display: flex; align-items: center; gap: 8px; }
+
+.compare-tag {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--cyan);
+  width: 14px;
+  flex: 0 0 auto;
+}
+
+.compare-select { flex: 1 1 auto; min-width: 0; font-size: 10px; }
+
+.compare-btn {
+  background: transparent;
+  border: 1px solid var(--cyan-dim);
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  padding: 6px 10px;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.compare-btn:hover:not(:disabled) { border-color: var(--cyan); }
+.compare-btn:disabled { opacity: 0.4; cursor: default; }
+.compare-btn-ghost { border-color: var(--line); color: var(--ink-dim); }
+.compare-btn-ghost:hover { border-color: var(--line-strong); color: var(--ink); }
+
+.compare-stats {
+  margin-top: 10px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink-dim);
+  letter-spacing: 0.05em;
+  line-height: 1.8;
+}
+.compare-stats b { color: var(--cyan-bright); font-weight: 500; }
+.compare-stats .neg { color: var(--amber); }
+
 /* 热点列表 */
 .hotspot-list { display: flex; flex-direction: column; gap: 6px; }
 
