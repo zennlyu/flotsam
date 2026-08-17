@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`a6fd61f`（main，已推送）｜ 测试：250 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`d44bea6`（main，已推送）｜ 测试：256 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -71,7 +71,7 @@ predict → plan → survey → assimilate → report → adaptive_loop
 | ④ 同化 | 峰值归一 | 观测更新概率场 |
 | ⑤ 报告 | markdown + NetCDF + JSON + **run_manifest.json** + **report.pdf** | 控制台数据契约 + 蓝图风格 PDF 汇报 |
 | ⑥ 自适应 | `flotsam_pipeline/adaptive_loop.py` | 瞄准"高密度×低置信"格重规划 |
-| ⑦ 回收 | `flotsam_pipeline/recovery.py` | 已确认分布场 → 回收区 → 下游被动拦截点；双向契约 `flotsam.recovery-plan/v1` + `RecoveryExecutor` 协议预留（无实现） |
+| ⑦ 回收 | `flotsam_pipeline/recovery.py` | 已确认分布场 → 回收区 → 下游被动拦截点；双向契约 `flotsam.recovery-plan/v1`（计划）+ `flotsam.recovery-accounting/v1`（核算，`RecoveryExecutor.execute()` 的类型化返回值）；协议预留，无实现 |
 | ⑧ 控制台 | `web_console/` | 蓝图风格 Web 查看器（分布场等值线 + 任务回放 + 回收规划 + 预测演化动画） |
 
 **关键入口**：
@@ -255,7 +255,8 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
    （`--observations` 回放上传观测，RFC 0002 模式 3）
 3. **真实 Recovery Executor 适配器**——拦截装置硬件接入；契约已就绪
    （recovery_plan.json 双向契约 schema `flotsam.recovery-plan/v1` +
-   `RecoveryExecutor` 协议预留, 实现 `execute(plan) -> 核算 dict` 即可；
+   `RecoveryExecutor` 协议预留, 实现 `execute(plan) -> RecoveryAccounting`
+   即可, 核算经 `flotsam.recovery-accounting/v1` 序列化/校验；
    仓库内暂无实现, 不虚构回收能力）
 4. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
 5. （HANDOFF §10 可执行项已全部交付；剩余项均需外部条件：CMEMS 账号 / 硬件 / 大型水动力模型）
@@ -357,9 +358,11 @@ t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度
 发起与回放）配齐）；模式 2 硬件适配翻译层已就绪（`hardware_adapter.py`：
 航点线格式 + 检出校验 + 抽象基类，真实适配器只需实现 `fly_mission`，
 无具体驱动、不虚构硬件能力）；回收阶段契约栈已补齐（recovery_plan.json
-双向契约 + `RecoveryExecutor` 协议预留，与巡航层对称，无实现不虚构）；
+双向契约 + 回收核算契约 `flotsam.recovery-accounting/v1`
+（`RecoveryExecutor.execute()` 的类型化返回值，逐区布设/回收量/备注 +
+严格校验）+ `RecoveryExecutor` 协议预留，与巡航层对称，无实现不虚构）；
 管线 CLI 增加 `--dry-run` 干跑预览（离线打印配置/网格/模式/预期产物，
 无网络不写文件，输入文件本地校验）；
 9 河口分布场 + 回收规划已归档。代码干净、
-250 测试通过、文档诚实。
+256 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**

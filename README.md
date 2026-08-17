@@ -84,9 +84,10 @@ implements one method, `fly_mission`) → observation
 assimilation → regional pollution distribution report (markdown + NetCDF +
 mission-plan JSON) → **passive recovery plan** (confirmed zones →
 down-current intercept points, `recovery_plan.json` — a two-way versioned
-contract, `flotsam.recovery-plan/v1`, with a reserved `RecoveryExecutor`
-protocol for real interceptor hardware; no implementation ships, so no
-recovery capability is implied).
+contract, `flotsam.recovery-plan/v1`) with a reserved `RecoveryExecutor`
+protocol whose result is itself a typed two-way contract
+(`flotsam.recovery-accounting/v1`: per-zone deployment status + recovered
+mass); no implementation ships, so no recovery capability is implied).
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,

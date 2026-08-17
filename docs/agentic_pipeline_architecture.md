@@ -142,6 +142,8 @@ Observation:       t, lon, lat, count, confidence
 DistributionField: lon, lat, density (nlat, nlon), confidence, meta
 RecoveryPlan:      zones: [{zone_id, lon, lat, mass_fraction, confidence,
                             intercept_lon, intercept_lat, drift_km, horizon_h}]
+RecoveryAccounting: zones: [{zone_id, deployed, recovered_mass, note}],
+                            recovered_mass, meta   # flotsam.recovery-accounting/v1
 ```
 
 所有契约定义在 `flotsam_pipeline/models.py`，各层只依赖契约不依赖彼此实现。
@@ -156,7 +158,7 @@ RecoveryPlan:      zones: [{zone_id, lon, lat, mass_fraction, confidence,
 | ④ 同化 | 核密度同化基础版 | 高级数据同化（EnKF 等） |
 | ⑤ 报告 | markdown + NetCDF 生成 | 客户控制台、ESG 核算 |
 | ⑥ 自适应循环 | 信息增益贪心 + 质量收敛判据 | 生产级多轮调度（跨天任务、充电/维护约束） |
-| ⑦ 被动回收 | 回收区识别 + 下游拦截点规划 | 真实拦截装置控制、回收量核算、ESG 报告 |
+| ⑦ 被动回收 | 回收区识别 + 下游拦截点规划 + 核算契约（`flotsam.recovery-accounting/v1`） | 真实拦截装置控制、ESG 报告 |
 
 ## 5. 目录结构
 

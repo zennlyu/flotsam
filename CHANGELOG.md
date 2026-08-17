@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Recovery accounting contract** (`flotsam_pipeline/recovery.py`): the
+  recovery stage's execution result is now a typed, versioned, two-way
+  contract `flotsam.recovery-accounting/v1`, completing the recovery
+  contract stack symmetrically with the survey stage (plan in →
+  accounting out):
+  - `RecoveryAccounting` / `ZoneAccounting` dataclasses — per-zone
+    deployment status + recovered mass + note, plus totals and
+    `n_zones_attempted` / `n_zones_deployed` properties.
+  - `accounting_to_dict` / `accounting_to_json` / `accounting_from_dict` /
+    `accounting_from_json` with strict validation (schema version check,
+    per-zone `zone_id`/`deployed`/`recovered_mass`/`note` checks, bools
+    rejected as numbers, non-negative finite masses). Per-zone attribution
+    and total mass stay independent figures (no forced summing — a weighed
+    total may legitimately differ from the per-zone sum).
+  - `RecoveryExecutor.execute()` now returns `RecoveryAccounting` instead
+    of an untyped dict. Honest boundary unchanged: the protocol is reserved
+    only — no implementation ships, so no recovery capability is fabricated.
 - **Console-triggered pipeline runs** (console): the whole agentic loop
   (predict → survey → assimilate → report → recovery) can now be started
   from the browser. Topbar "新运行 NEW RUN" opens a blueprint modal
