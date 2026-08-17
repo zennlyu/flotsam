@@ -1,0 +1,37 @@
+{
+  "schema": "flotsam.observations/v1",
+  "uploaded_at": "2026-08-17T05:48:11.909822941Z",
+  "region": "",
+  "mission_plan_ref": "",
+  "n_observations": 3,
+  "observations": [
+    {
+      "t": 1786924800.0,
+      "t_iso": "2026-08-17T00:00:00Z",
+      "lon": 122.35,
+      "lat": 30.95,
+      "count": 18,
+      "confidence": 0.85,
+      "drone_id": -1
+    },
+    {
+      "t": 1786926600.0,
+      "t_iso": "2026-08-17T00:30:00Z",
+      "lon": 122.5,
+      "lat": 31.1,
+      "count": 7,
+      "confidence": 0.7,
+      "drone_id": -1
+    },
+    {
+      "t": 1786928400.0,
+      "t_iso": "2026-08-17T01:00:00Z",
+      "lon": 122.2,
+      "lat": 30.8,
+      "count": 0,
+      "confidence": 0.6,
+      "drone_id": -1
+    }
+  ],
+  "meta": {}
+}

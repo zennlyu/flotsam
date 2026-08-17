@@ -1,130 +1,17 @@
 {
   "schema": "flotsam.mission-plan/v1",
-  "generated_at": "2026-08-17T01:48:15.582807064Z",
-  "region": "黄河口—莱州湾海域",
-  "n_sorties": 2,
-  "total_distance_km": 228.58358391386327,
-  "wind_windows": [
-    {
-      "t_start": 1786924800.0,
-      "t_end": 1787011200.0,
-      "start_iso": "2026-08-17T00:00:00Z",
-      "end_iso": "2026-08-18T00:00:00Z",
-      "max_wind_ms": 5.396758286230395
-    }
-  ],
-  "sorties": [
-    {
-      "drone_id": 0,
-      "t_start": 1786924800.0,
-      "t_end": 1786930168.5993109,
-      "start_iso": "2026-08-17T00:00:00Z",
-      "end_iso": "2026-08-17T01:29:28.599310875Z",
-      "duration_h": 1.4912775863541496,
-      "distance_km": 107.37198621896569,
-      "target_cells": [
-        [
-          11,
-          11
-        ],
-        [
-          12,
-          12
-        ],
-        [
-          12,
-          11
-        ],
-        [
-          11,
-          12
-        ]
-      ],
-      "waypoints": [
-        {
-          "lon": 118.7,
-          "lat": 37.5,
-          "t_arrive": 1786924800.0,
-          "t_arrive_iso": "2026-08-17T00:00:00Z"
-        },
-        {
-          "lon": 119.09999999999994,
-          "lat": 37.600000000000016,
-          "t_arrive": 1786926648.7339609,
-          "t_arrive_iso": "2026-08-17T00:30:48.733960867Z"
-        },
-        {
-          "lon": 119.19999999999993,
-          "lat": 37.600000000000016,
-          "t_arrive": 1786927089.226884,
-          "t_arrive_iso": "2026-08-17T00:38:09.226883888Z"
-        },
-        {
-          "lon": 119.19999999999993,
-          "lat": 37.70000000000002,
-          "t_arrive": 1786927645.201517,
-          "t_arrive_iso": "2026-08-17T00:47:25.201517105Z"
-        },
-        {
-          "lon": 119.09999999999994,
-          "lat": 37.70000000000002,
-          "t_arrive": 1786928085.1017098,
-          "t_arrive_iso": "2026-08-17T00:54:45.101709843Z"
-        },
-        {
-          "lon": 118.7,
-          "lat": 37.5,
-          "t_arrive": 1786930168.5993109,
-          "t_arrive_iso": "2026-08-17T01:29:28.599310875Z"
-        }
-      ]
-    },
-    {
-      "drone_id": 1,
-      "t_start": 1786924800.0,
-      "t_end": 1786930860.5798848,
-      "start_iso": "2026-08-17T00:00:00Z",
-      "end_iso": "2026-08-17T01:41:00.579884768Z",
-      "duration_h": 1.6834944124354256,
-      "distance_km": 121.21159769489758,
-      "target_cells": [
-        [
-          5,
-          9
-        ]
-      ],
-      "waypoints": [
-        {
-          "lon": 118.7,
-          "lat": 37.5,
-          "t_arrive": 1786924800.0,
-          "t_arrive_iso": "2026-08-17T00:00:00Z"
-        },
-        {
-          "lon": 118.87499999999994,
-          "lat": 37.00000000000001,
-          "t_arrive": 1786927685.7399683,
-          "t_arrive_iso": "2026-08-17T00:48:05.739968300Z"
-        },
-        {
-          "lon": 118.92499999999995,
-          "lat": 37.00000000000001,
-          "t_arrive": 1786927907.750508,
-          "t_arrive_iso": "2026-08-17T00:51:47.750508070Z"
-        },
-        {
-          "lon": 118.7,
-          "lat": 37.5,
-          "t_arrive": 1786930860.5798848,
-          "t_arrive_iso": "2026-08-17T01:41:00.579884768Z"
-        }
-      ]
-    }
-  ],
+  "generated_at": "2026-08-17T05:48:12.858231068Z",
+  "region": "长江口—杭州湾海域",
+  "n_sorties": 0,
+  "total_distance_km": 0,
+  "wind_windows": [],
+  "sorties": [],
   "meta": {
-    "n_rounds": 1,
-    "wind_source": "era5",
-    "current_source": "hycom",
-    "region": "yellow"
+    "n_rounds": 0,
+    "wind_source": "offline-replay",
+    "current_source": "ecco",
+    "region": "yangtze",
+    "offline_replay": true,
+    "prior_path": "/Users/zenn/Desktop/side.project/ADVECT-main/pipeline_output/runs/yangtze_20260817T045413Z/prior.nc"
   }
 }
