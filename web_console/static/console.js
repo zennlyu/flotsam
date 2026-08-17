@@ -19,6 +19,7 @@ const S = {
   evoFrame: 0,
   evoPlaying: false,
   evoTimer: null,
+  evoSpeed: 1, // 播放速度倍率 (0.5× / 1× / 2×)
   layers: {
     density: null,
     confidence: null,
@@ -466,7 +467,7 @@ function updateEvoReadout() {
   $("evo-readout").textContent = t != null ? `t+${t.toFixed(0)}h` : `帧 ${f + 1}/${evo.prob.length}`;
 }
 
-// 演化帧自动播放: 循环步进 evoFrame (每帧 900ms, 末帧后回到首帧)
+// 演化帧自动播放: 循环步进 evoFrame (基准 900ms/帧 ÷ 速度倍率, 末帧后回到首帧)
 const EVO_FRAME_MS = 900;
 
 function startEvoPlayback() {
@@ -481,12 +482,32 @@ function startEvoPlayback() {
   S.evoPlaying = true;
   $("evo-icon-play").style.display = "none";
   $("evo-icon-pause").style.display = "block";
-  S.evoTimer = setInterval(() => {
+  const tick = () => {
     S.evoFrame = (S.evoFrame + 1) % nFrames;
     $("evo-slider").value = S.evoFrame;
     updateEvoReadout();
     renderDensityContours();
-  }, EVO_FRAME_MS);
+  };
+  S.evoTimer = setInterval(tick, EVO_FRAME_MS / S.evoSpeed);
+}
+
+function setEvoSpeed(speed) {
+  if (speed === S.evoSpeed) return;
+  S.evoSpeed = speed;
+  document.querySelectorAll(".evo-speed-btn").forEach((b) =>
+    b.classList.toggle("speed-active", Number(b.dataset.evospeed) === speed)
+  );
+  if (S.evoPlaying) {
+    // 播放中换速: 重建 interval (帧位置不变)
+    clearInterval(S.evoTimer);
+    const nFrames = S.evolution.prob.length;
+    S.evoTimer = setInterval(() => {
+      S.evoFrame = (S.evoFrame + 1) % nFrames;
+      $("evo-slider").value = S.evoFrame;
+      updateEvoReadout();
+      renderDensityContours();
+    }, EVO_FRAME_MS / S.evoSpeed);
+  }
 }
 
 function stopEvoPlayback() {
@@ -1050,6 +1071,11 @@ function bindControls() {
     if (S.evoEnabled) renderDensityContours();
   };
   $("evo-play").onclick = () => (S.evoPlaying ? stopEvoPlayback() : startEvoPlayback());
+
+  // 演化播放速度档位 (0.5× / 1× / 2×)
+  document.querySelectorAll(".evo-speed-btn").forEach((btn) => {
+    btn.onclick = () => setEvoSpeed(Number(btn.dataset.evospeed));
+  });
 }
 
 async function main() {

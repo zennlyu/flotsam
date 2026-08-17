@@ -354,5 +354,40 @@ console.log("\n[evo playback]");
   assert(intervals.active.size === 0, "关层后 interval 已清除");
 }
 
+// 8. 演化播放速度档位
+console.log("\n[evo speed]");
+{
+  const S = new Script("S").runInContext(ctx);
+
+  // 2× → 帧间隔 900/2 = 450ms
+  ctx.setEvoSpeed(2);
+  assert(S.evoSpeed === 2, "setEvoSpeed(2) → evoSpeed=2");
+  ctx.startEvoPlayback();
+  let ms = [...intervals.active.values()][0].ms;
+  assert(ms === 450, `2× 播放间隔 450ms (got ${ms})`);
+
+  // 播放中换速 0.5×: 旧 interval 清除, 新 interval 1800ms, 帧位置不变
+  const frameBefore = S.evoFrame;
+  ctx.setEvoSpeed(0.5);
+  assert(intervals.active.size === 1, "换速后仍只有 1 个 interval");
+  ms = [...intervals.active.values()][0].ms;
+  assert(ms === 1800, `0.5× 播放间隔 1800ms (got ${ms})`);
+  assert(S.evoFrame === frameBefore, "换速不改变帧位置");
+  assert(S.evoPlaying === true, "换速不中断播放");
+
+  // 恢复 1× → 900ms
+  ctx.setEvoSpeed(1);
+  ms = [...intervals.active.values()][0].ms;
+  assert(ms === 900, `1× 播放间隔 900ms (got ${ms})`);
+
+  ctx.stopEvoPlayback();
+  assert(intervals.active.size === 0, "停止后 interval 已清除");
+
+  // 未播放时换速: 只记录速度, 不注册 interval
+  ctx.setEvoSpeed(2);
+  assert(S.evoSpeed === 2 && intervals.active.size === 0, "未播放换速不注册 interval");
+  ctx.setEvoSpeed(1); // 复位
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);

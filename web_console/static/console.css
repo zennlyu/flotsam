@@ -323,6 +323,26 @@ body { display: flex; flex-direction: column; }
   text-align: right;
 }
 
+.evo-speed-row { display: flex; align-items: center; gap: 4px; }
+
+.evo-speed-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--ink-dim);
+  margin-right: 4px;
+}
+
+.evo-speed-btn {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--ink-dim);
+  font-family: var(--mono);
+  font-size: 9px;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+.evo-speed-btn:hover { border-color: var(--cyan-dim); color: var(--ink); }
+
 /* 多运行对比 */
 .compare-controls { display: flex; flex-direction: column; gap: 7px; }
 
