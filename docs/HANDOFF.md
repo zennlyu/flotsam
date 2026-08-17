@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`008434b`（main，已推送）｜ 测试：136 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`4b38817`（main，已推送）｜ 测试：136 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -135,6 +135,8 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+4b38817  feat: evolution frame auto-playback — 播放按钮循环播放预测帧 (900ms/帧)
+05b2286  data: backfill evolution.nc for all 9 estuaries (8 frames each)
 008434b  feat: forecast evolution — 概率场时间序列 (t+6h…t+48h) 管线+控制台
 9c01b3a  docs: multi-run comparison in README/ROADMAP/CHANGELOG/HANDOFF (129 tests)
 faf40f9  feat: multi-run comparison — 同区域 Δ(B−A) 密度差 + 数值变化统计
@@ -143,8 +145,6 @@ c9e14a2  feat: batch_regions runner + populate console with all 9 estuaries
 caf1ef9  docs: Mission Console in README/ROADMAP/CHANGELOG/HANDOFF
 71ac8f3  feat: Mission Console — 蓝图风格分布场 Web 查看器 (run_manifest + 回放)
 ff300fd  docs: add HANDOFF.md — project handoff summary for next developer/agent
-c4cec1f  chore: 默认预报时长 72h→48h 对齐验证窗口
-c8b6ef8  feat: 预报时长敏感性研究（可靠窗口 24-48h）
 ```
 
 ---
@@ -197,6 +197,6 @@ c8b6ef8  feat: 预报时长敏感性研究（可靠窗口 24-48h）
 **一句话交接**：预测子系统已验证可用（区域尺度、24-48h 窗口、中位技巧 +0.23），
 北极星四阶段（预测→巡检→定位→被动回收）已全部有规划级实现并在蓝图风格控制台
 （`web_console/`，`python -m web_console.app`）可视化，支持多运行对比与
-t+6h…t+48h 预测演化逐帧查看；9 河口分布场 + 回收规划已归档。代码干净、
+t+6h…t+48h 预测演化逐帧查看（含自动播放）；9 河口分布场 + 回收规划已归档。代码干净、
 136 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**
