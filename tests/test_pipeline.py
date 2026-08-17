@@ -1923,7 +1923,8 @@ class TestConsoleEvolutionEndpoint:
 # ============================================================
 # ⑤b 汇报 PDF (report_pdf.py)
 # ============================================================
-def _make_pdf_run_dir(tmp_path, with_evolution=True, with_field=True):
+def _make_pdf_run_dir(tmp_path, with_evolution=True, with_field=True,
+                      with_recovery_zones=True):
     """构造一个含全部汇报输入的最小运行目录."""
     import json
 
@@ -1978,13 +1979,13 @@ def _make_pdf_run_dir(tmp_path, with_evolution=True, with_field=True):
     (d / "recovery_plan.json").write_text(json.dumps({
         "schema": "flotsam.recovery-plan/v1",
         "region": "PDF测试海域",
-        "n_zones": 1,
-        "confirmed_mass_fraction": 0.7,
+        "n_zones": 1 if with_recovery_zones else 0,
+        "confirmed_mass_fraction": 0.7 if with_recovery_zones else 0.0,
         "zones": [{
             "zone_id": 0, "lon": 122.0, "lat": 32.0, "mass_fraction": 0.7,
             "confidence": 0.8, "n_cells": 3, "intercept_lon": 122.3,
             "intercept_lat": 32.0, "drift_km": 15.0, "horizon_h": 24.0,
-        }],
+        }] if with_recovery_zones else [],
         "meta": {},
     }), encoding="utf-8")
 
@@ -2003,7 +2004,7 @@ def _make_pdf_run_dir(tmp_path, with_evolution=True, with_field=True):
 
 
 class TestReportPdf:
-    def test_render_full_run_three_pages(self, tmp_path):
+    def test_render_full_run_four_pages(self, tmp_path):
         from pypdf import PdfReader
 
         from flotsam_pipeline.report_pdf import render_run_pdf
@@ -2013,27 +2014,40 @@ class TestReportPdf:
         assert out == d / "report.pdf"
         assert out.exists() and out.stat().st_size > 1000
         reader = PdfReader(out)
-        # 摘要 + 分布场 + 演化 = 3 页
-        assert len(reader.pages) == 3
+        # 摘要 + 分布场 + 演化 + 被动回收 = 4 页
+        assert len(reader.pages) == 4
         assert "PDF测试海域" in (reader.metadata.title or "")
 
-    def test_render_without_evolution_two_pages(self, tmp_path):
+    def test_render_without_evolution_three_pages(self, tmp_path):
         from pypdf import PdfReader
 
         from flotsam_pipeline.report_pdf import render_run_pdf
 
         d = _make_pdf_run_dir(tmp_path, with_evolution=False)
         out = render_run_pdf(d)
-        assert len(PdfReader(out).pages) == 2
+        # 摘要 + 分布场 + 被动回收 = 3 页
+        assert len(PdfReader(out).pages) == 3
 
-    def test_render_without_field_one_page(self, tmp_path):
+    def test_render_without_field_two_pages(self, tmp_path):
         from pypdf import PdfReader
 
         from flotsam_pipeline.report_pdf import render_run_pdf
 
         d = _make_pdf_run_dir(tmp_path, with_evolution=False, with_field=False)
         out = render_run_pdf(d)
-        assert len(PdfReader(out).pages) == 1
+        # 摘要 + 被动回收 = 2 页 (回收页不依赖分布场 NetCDF)
+        assert len(PdfReader(out).pages) == 2
+
+    def test_render_without_recovery_zones_three_pages(self, tmp_path):
+        """无回收区 (置信不足/旧版运行) → 不渲染回收页."""
+        from pypdf import PdfReader
+
+        from flotsam_pipeline.report_pdf import render_run_pdf
+
+        d = _make_pdf_run_dir(tmp_path, with_recovery_zones=False)
+        out = render_run_pdf(d)
+        # 摘要 + 分布场 + 演化 = 3 页
+        assert len(PdfReader(out).pages) == 3
 
     def test_missing_manifest_raises(self, tmp_path):
         from flotsam_pipeline.report_pdf import render_run_pdf

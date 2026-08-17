@@ -248,10 +248,10 @@ def _text_table(ax, headers: list[str], rows: list[list[str]],
 # ============================================================
 # 页面渲染
 # ============================================================
-def _page_summary(fig, data: dict, run_key: str):
+def _page_summary(fig, data: dict, run_key: str, page_label: str):
     m = data["manifest"]
     region = (m.get("region") or {})
-    _page_header(fig, region.get("name", "—"), run_key, "01 / SUMMARY")
+    _page_header(fig, region.get("name", "—"), run_key, page_label)
 
     # ---- 左: MISSION SUMMARY 统计块 ----
     ax = fig.add_axes([0.03, 0.30, 0.44, 0.58])
@@ -386,11 +386,10 @@ def _contour_map(ax, lon, lat, density, confidence=None, title="",
     _blueprint_frame(ax, title)
 
 
-def _page_field(fig, data: dict, run_key: str):
+def _page_field(fig, data: dict, run_key: str, page_label: str):
     m = data["manifest"]
     region = m.get("region") or {}
-    _page_header(fig, region.get("name", "—"), run_key,
-                 "02 / DISTRIBUTION FIELD")
+    _page_header(fig, region.get("name", "—"), run_key, page_label)
     f = data["field"]
     ax = fig.add_axes([0.05, 0.09, 0.90, 0.80])
     _contour_map(
@@ -404,12 +403,11 @@ def _page_field(fig, data: dict, run_key: str):
     _page_footer(fig)
 
 
-def _page_evolution(fig, data: dict, run_key: str):
+def _page_evolution(fig, data: dict, run_key: str, page_label: str):
     m = data["manifest"]
     region = m.get("region") or {}
     evo = data["evolution"]
-    _page_header(fig, region.get("name", "—"), run_key,
-                 "03 / FORECAST EVOLUTION")
+    _page_header(fig, region.get("name", "—"), run_key, page_label)
     nt = len(evo["time_h"])
     ncols = min(4, nt)
     nrows = int(np.ceil(nt / ncols))
@@ -433,6 +431,86 @@ def _page_evolution(fig, data: dict, run_key: str):
         "FORECAST EVOLUTION 预测演化 — 给定流场下的拉格朗日粒子概率场快照 "
         "(预测, 非观测; 每帧各自归一化)",
         color=INK_DIM, fontsize=7, family=MONO,
+    )
+    _page_footer(fig)
+
+
+def _page_recovery(fig, data: dict, run_key: str, page_label: str):
+    """被动回收规划页 — 回收区地图 (漂移箭头) + 分区清单 + 已确认质量."""
+    m = data["manifest"]
+    region = m.get("region") or {}
+    rec = data.get("recovery") or {}
+    zones = rec.get("zones") or []
+    _page_header(fig, region.get("name", "—"), run_key, page_label)
+
+    # ---- 左: 回收区地图 (暗色密度底图 + 回收区圈 + 质心→拦截点漂移箭头) ----
+    ax = fig.add_axes([0.04, 0.10, 0.57, 0.76])
+    f = data["field"]
+    if f is not None:
+        levels = _density_levels(f["density"])
+        if levels:
+            ax.contour(f["lon"], f["lat"], f["density"], levels=levels,
+                       colors=CYAN_DIM, linewidths=0.7)  # 暗化背景
+    for src in m.get("sources") or []:
+        ax.plot(src["lon"], src["lat"], marker="s", ms=4,
+                color=CYAN, markeredgecolor=CYAN, markerfacecolor="none")
+    for z in zones:
+        ax.add_patch(Circle((z["lon"], z["lat"]), 0.12, fill=False,
+                            edgecolor=GREEN, linestyle="dashed",
+                            linewidth=1.0))
+        ax.annotate(f"R{z.get('zone_id', '')}", (z["lon"], z["lat"]),
+                    color=GREEN, fontsize=7, family=MONO,
+                    ha="center", va="center")
+        ix = z.get("intercept_lon", z["lon"])
+        iy = z.get("intercept_lat", z["lat"])
+        if (ix, iy) != (z["lon"], z["lat"]):
+            ax.annotate("", xy=(ix, iy), xytext=(z["lon"], z["lat"]),
+                        arrowprops=dict(arrowstyle="->", color=GREEN, lw=0.9))
+        ax.plot(ix, iy, marker="D", ms=5, color=GREEN,
+                markerfacecolor="none", markeredgecolor=GREEN)
+    ax.grid(True, linewidth=0.5, alpha=0.6)
+    ax.set_aspect("equal")
+    ax.tick_params(labelsize=6, length=2)
+    for lbl in ax.get_xticklabels() + ax.get_yticklabels():
+        lbl.set_family(MONO)
+    _blueprint_frame(
+        ax,
+        "RECOVERY ZONES & INTERCEPTS 回收区与下游拦截点 "
+        "(绿圈=回收区 · 箭头=沿流场漂移到拦截点)",
+    )
+
+    # ---- 右上: 分区清单 ----
+    ax = fig.add_axes([0.65, 0.36, 0.32, 0.50])
+    _blueprint_frame(ax, "ZONE MANIFEST 回收区清单")
+    rows = [
+        [f"R{z.get('zone_id', i)}",
+         f"{_fmt_lon(z['lon'])} {_fmt_lat(z['lat'])}",
+         f"{z.get('mass_fraction', 0) * 100:.1f}%",
+         f"{z.get('confidence', 0):.2f}",
+         f"{z.get('drift_km', 0):.0f}km"]
+        for i, z in enumerate(zones)
+    ]
+    _text_table(ax, ["ZONE", "CENTROID", "MASS", "CONF", "DRIFT"], rows,
+                aligns=["l", "l", "r", "r", "r"])
+
+    # ---- 右下: 已确认质量份额 ----
+    ax = fig.add_axes([0.65, 0.10, 0.32, 0.20])
+    ax.axis("off")
+    _blueprint_frame(ax, "CONFIRMED MASS 已确认质量份额")
+    cmf = rec.get("confirmed_mass_fraction")
+    ax.text(0.04, 0.42,
+            f"{cmf * 100:.0f}%" if cmf is not None else "—",
+            color=GREEN, fontsize=20, family=MONO, weight="bold")
+    ax.text(0.04, 0.08, f"{len(zones)} zones · 仅置信≥阈值格参与",
+            color=INK_DIM, fontsize=7, family=MONO)
+
+    # ---- 诚实边界 ----
+    fig.text(
+        0.04, 0.055,
+        "被动回收为规划建议, 不控制真实装置 · 拦截点沿同一套流场前向平流 "
+        "(horizon 见 recovery_plan.json meta) · 精度继承预测子系统 "
+        "~15-25km · 未确认区不投入回收资源",
+        color=INK_DIM, fontsize=6.5, family=MONO,
     )
     _page_footer(fig)
 
@@ -467,23 +545,21 @@ def render_run_pdf(run_dir: str | Path, out_path: str | Path | None = None,
     # CJK 字形由回退字体渲染; 主字体缺字形的 UserWarning 是噪声, 抑制
     with warnings.catch_warnings(), plt.rc_context(_rc()), PdfPages(out_path) as pdf:
         warnings.filterwarnings("ignore", message="Glyph .* missing")
-        # 页 1: 摘要
-        fig = plt.figure(figsize=(PAGE_W, PAGE_H))
-        _page_summary(fig, data, run_key)
-        pdf.savefig(fig)
-        plt.close(fig)
 
-        # 页 2: 分布场 (有 NetCDF 才画)
+        # 页面序列: 摘要 → 分布场 → 演化 → 被动回收 (按数据可用性裁剪,
+        # 页码动态编号, 保证 "NN / LABEL" 与实际页序一致)
+        pages: list[tuple[str, callable]] = [("SUMMARY", _page_summary)]
         if data["field"] is not None:
-            fig = plt.figure(figsize=(PAGE_W, PAGE_H))
-            _page_field(fig, data, run_key)
-            pdf.savefig(fig)
-            plt.close(fig)
-
-        # 页 3: 预测演化 (有 evolution.nc 才画)
+            pages.append(("DISTRIBUTION FIELD", _page_field))
         if data["evolution"] is not None:
+            pages.append(("FORECAST EVOLUTION", _page_evolution))
+        rec = data.get("recovery")
+        if rec and rec.get("zones"):
+            pages.append(("PASSIVE RECOVERY", _page_recovery))
+
+        for idx, (label, renderer) in enumerate(pages, start=1):
             fig = plt.figure(figsize=(PAGE_W, PAGE_H))
-            _page_evolution(fig, data, run_key)
+            renderer(fig, data, run_key, f"{idx:02d} / {label}")
             pdf.savefig(fig)
             plt.close(fig)
 
