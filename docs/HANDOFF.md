@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`<pending>`（main，已推送）｜ 测试：142 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`427cf5d`（main，已推送）｜ 测试：142 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -135,6 +135,8 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+427cf5d  feat: blueprint-styled report PDF export — /api/run/{key}/report.pdf
+98337e6  docs: evolution auto-playback in README/ROADMAP/CHANGELOG/HANDOFF (46 JS assertions)
 4b38817  feat: evolution frame auto-playback — 播放按钮循环播放预测帧 (900ms/帧)
 05b2286  data: backfill evolution.nc for all 9 estuaries (8 frames each)
 008434b  feat: forecast evolution — 概率场时间序列 (t+6h…t+48h) 管线+控制台
@@ -143,8 +145,6 @@ faf40f9  feat: multi-run comparison — 同区域 Δ(B−A) 密度差 + 数值�
 e5959cb  feat: passive recovery planning — 北极星第四阶段 (回收区→下游拦截点)
 c9e14a2  feat: batch_regions runner + populate console with all 9 estuaries
 caf1ef9  docs: Mission Console in README/ROADMAP/CHANGELOG/HANDOFF
-71ac8f3  feat: Mission Console — 蓝图风格分布场 Web 查看器 (run_manifest + 回放)
-ff300fd  docs: add HANDOFF.md — project handoff summary for next developer/agent
 ```
 
 ---
