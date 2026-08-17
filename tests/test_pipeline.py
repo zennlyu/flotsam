@@ -3172,3 +3172,172 @@ class TestConsoleReplayEndpoint:
         (tmp_path / "distribution_field.nc").write_bytes(b"stub")
         r = client.post("/api/run/latest/replay")
         assert r.status_code == 409
+
+
+# ============================================================
+# ③f 硬件适配翻译层 (hardware_adapter) — RFC 0002 模式 2
+# ============================================================
+class TestHardwareAdapter:
+    """真实飞控接入的两条翻译缝 (出站航点线格式 + 入站检出校验).
+
+    不含任何真实驱动 — 用桩子类实现 fly_mission, 验证翻译层契约.
+    """
+
+    def _plan_and_spec(self):
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        plan = plan_mission(pf, spec, t_start=START_S, top_k=8)
+        return plan, spec
+
+    def test_waypoints_to_dict_schema_and_structure(self):
+        from flotsam_pipeline.hardware_adapter import (
+            WAYPOINTS_SCHEMA,
+            waypoints_to_dict,
+        )
+
+        plan, spec = self._plan_and_spec()
+        d = waypoints_to_dict(plan, spec, region_name="长江口")
+        assert d["schema"] == WAYPOINTS_SCHEMA
+        assert d["region"] == "长江口"
+        assert d["n_sorties"] == plan.n_sorties
+        # 机队参数齐全 (飞控需要)
+        ds = d["drone_spec"]
+        assert ds["cruise_speed_ms"] == spec.cruise_speed_ms
+        assert ds["swath_width_m"] == spec.swath_width_m
+        assert ds["base_lon"] == spec.base_lon
+        # 逐架次航点: 双时间戳 + 经纬度
+        for s in d["sorties"]:
+            assert "drone_id" in s and s["start_iso"].endswith("Z")
+            for w in s["waypoints"]:
+                assert {"lon", "lat", "t_arrive", "t_arrive_iso"} <= set(w)
+                assert w["t_arrive_iso"].endswith("Z")
+
+    def test_waypoints_round_trip(self):
+        from flotsam_pipeline.hardware_adapter import (
+            waypoints_from_dict,
+            waypoints_to_dict,
+        )
+
+        plan, spec = self._plan_and_spec()
+        d = waypoints_to_dict(plan, spec)
+        back = waypoints_from_dict(d)
+        assert back["n_sorties"] == d["n_sorties"]
+        assert back["sorties"][0]["waypoints"][0]["lon"] == d["sorties"][0]["waypoints"][0]["lon"]
+
+    def test_waypoints_from_dict_rejects_bad_schema(self):
+        from flotsam_pipeline.hardware_adapter import waypoints_from_dict
+
+        with pytest.raises(ValueError):
+            waypoints_from_dict({"schema": "other/v9"})
+        with pytest.raises(ValueError):
+            waypoints_from_dict({"schema": "flotsam.waypoints/v99"})
+
+    def test_waypoints_from_dict_rejects_missing_fields(self):
+        from flotsam_pipeline.hardware_adapter import (
+            WAYPOINTS_SCHEMA,
+            waypoints_from_dict,
+        )
+
+        with pytest.raises(ValueError):
+            waypoints_from_dict({"schema": WAYPOINTS_SCHEMA, "sorties": [{"waypoints": []}]})
+        with pytest.raises(ValueError):
+            waypoints_from_dict(
+                {"schema": WAYPOINTS_SCHEMA,
+                 "sorties": [{"drone_id": 0, "waypoints": [{"lon": 1.0}]}]}
+            )
+
+    def test_detections_to_observations_validates(self):
+        """入站检出走与 observation_io 相同的校验规则."""
+        from flotsam_pipeline.hardware_adapter import detections_to_observations
+
+        raw = [
+            {"t": 3.0, "lon": 122.2, "lat": 31.1, "count": 5, "confidence": 0.9, "drone_id": 1},
+            {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": 2, "confidence": 0.7},
+        ]
+        obs = detections_to_observations(raw)
+        assert len(obs) == 2
+        assert obs[0].t == 1.0 and obs[1].t == 3.0  # 时序升序
+        assert obs[1].drone_id == 1
+        assert obs[0].drone_id == -1  # 缺省
+
+    def test_detections_to_observations_rejects_invalid(self):
+        from flotsam_pipeline.hardware_adapter import detections_to_observations
+
+        with pytest.raises(ValueError):
+            detections_to_observations(
+                [{"t": 1.0, "lon": 122.0, "lat": 95.0, "count": 1, "confidence": 0.5}]
+            )
+        with pytest.raises(ValueError):
+            detections_to_observations(
+                [{"t": 1.0, "lon": 122.0, "lat": 31.0, "count": -1, "confidence": 0.5}]
+            )
+        with pytest.raises(ValueError):
+            detections_to_observations([{"lon": 122.0, "lat": 31.0, "count": 1, "confidence": 0.5}])
+
+    def test_hardware_executor_drop_in_protocol(self):
+        """桩子类只实现 fly_mission → 满足 SurveyExecutor 协议."""
+        from flotsam_pipeline.hardware_adapter import (
+            HardwareSurveyExecutor,
+            validate_executor,
+        )
+
+        class StubAdapter(HardwareSurveyExecutor):
+            def __init__(self, spec, detections):
+                super().__init__(spec)
+                self._detections = detections
+                self.received = None
+
+            def fly_mission(self, waypoints):
+                self.received = waypoints
+                return list(self._detections)
+
+        plan, spec = self._plan_and_spec()
+        detections = [
+            {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": 3, "confidence": 0.8},
+        ]
+        adapter = StubAdapter(spec, detections)
+        assert validate_executor(adapter)  # runtime_checkable 通过
+
+        obs = adapter.execute_plan(plan)
+        assert len(obs) == 1 and obs[0].count == 3
+        # 出站缝: fly_mission 收到的是航点线格式 (含 schema)
+        assert adapter.received["schema"] == "flotsam.waypoints/v1"
+        assert adapter.received["n_sorties"] == plan.n_sorties
+
+    def test_hardware_executor_single_sortie(self):
+        from flotsam_pipeline.hardware_adapter import HardwareSurveyExecutor
+
+        class StubAdapter(HardwareSurveyExecutor):
+            def fly_mission(self, waypoints):
+                return [{"t": 1.0, "lon": 122.0, "lat": 31.0, "count": 1, "confidence": 0.5}]
+
+        plan, spec = self._plan_and_spec()
+        adapter = StubAdapter(spec)
+        obs = adapter.execute(plan.sorties[0], spec)
+        assert len(obs) == 1
+
+    def test_hardware_executor_is_abstract(self):
+        """fly_mission 抽象 — 不能直接实例化 (不虚构硬件能力)."""
+        from flotsam_pipeline.hardware_adapter import HardwareSurveyExecutor
+
+        with pytest.raises(TypeError):
+            HardwareSurveyExecutor(DroneSpec())
+
+    def test_hardware_executor_in_adaptive_loop(self):
+        """桩适配器接入 run_adaptive_loop — 上下游无感知."""
+        from flotsam_pipeline.hardware_adapter import HardwareSurveyExecutor
+
+        class StubAdapter(HardwareSurveyExecutor):
+            def fly_mission(self, waypoints):
+                # 每次返回一条检出 (模拟机载视觉)
+                return [{"t": START_S + 100, "lon": 122.5, "lat": 31.5,
+                         "count": 4, "confidence": 0.8}]
+
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        adapter = StubAdapter(spec)
+        result = run_adaptive_loop(
+            pf, spec, adapter, t_start=START_S, max_rounds=2, top_k=6
+        )
+        assert result.n_rounds >= 1
+        assert len(result.observations) >= 1  # 硬件检出被同化
