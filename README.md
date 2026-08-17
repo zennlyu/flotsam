@@ -122,7 +122,8 @@ Features: density/confidence contour line-art (canvas marching squares),
 mission timeline playback with per-drone tracks and observation reveal, layer
 toggles, hotspot/sortie/wind-window telemetry, passive recovery zones +
 intercept points, forecast evolution (t+6h…t+48h probability-field frames,
-toggle + slider + smooth auto-playback with 0.5×/1×/2× speed tiers), multi-run
+toggle + slider + smooth auto-playback with contour cross-dissolve and
+0.5×/1×/2× speed tiers), multi-run
 comparison (same-region Δ(B−A)
 diff contours + numeric change stats), one-click blueprint-styled report PDF
 export (`/api/run/{key}/report.pdf`, Chinese rendering via a bundled OFL

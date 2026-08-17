@@ -306,7 +306,7 @@ console.log("\n[main bootstrap]");
   assert(getEl("conn-state").textContent === "LINK OK", "健康检查 → LINK OK");
 }
 
-// 7. 预测演化: 数据加载 + 自动播放 (rAF 连续插值引擎)
+// 7. 预测演化: 数据加载 + 自动播放 (rAF 帧间淡入淡出引擎)
 console.log("\n[evo playback]");
 {
   // S 是 console.js 顶层 const — 通过同上下文脚本求值访问
@@ -316,38 +316,47 @@ console.log("\n[evo playback]");
   assert(getEl("evo-play").disabled === false, "播放按钮启用 (帧数 ≥ 2)");
   assert(getEl("evo-slider").max === 2, "滑杆 max = 帧数-1");
 
-  // 启动播放 → 隐含启用演化层 + 注册 rAF 回调
+  // 启动播放 → 隐含启用演化层 + 注册 rAF 回调 + 双图层
   ctx.startEvoPlayback();
   assert(S.evoPlaying === true, "startEvoPlayback → evoPlaying");
   assert(S.evoEnabled === true, "播放隐含启用演化层");
   assert(getEl("evo-toggle").checked === true, "evo-toggle 被勾选");
   assert(raf.cb !== null, "注册 rAF 回调");
+  assert(Array.isArray(S.layers.density) && S.layers.density.length === 2,
+    "播放中密度层为 [出, 入] 双图层");
 
   // 首个 rAF 回调只校时 (dt=0), 位置不变
   raf.cb(0);
   assert(S.evoPos === 0, "首回调 dt=0, 位置不变");
 
-  // 推进 450ms @1× (900ms/帧) → 半帧位置, 读数插值 t+9h (6→12 中点)
+  // 推进 450ms @1× → 半帧: 出帧 alpha 0.5, 入帧 alpha 0.5, 读数插值 t+9h
   raf.cb(450);
   assert(Math.abs(S.evoPos - 0.5) < 1e-9, `450ms → pos 0.5 (got ${S.evoPos})`);
+  const [outL, inL] = S.layers.density;
+  assert(Math.abs(outL._alphaScale - 0.5) < 1e-9, `出帧 alpha 0.5 (got ${outL._alphaScale})`);
+  assert(Math.abs(inL._alphaScale - 0.5) < 1e-9, `入帧 alpha 0.5 (got ${inL._alphaScale})`);
   assert(getEl("evo-readout").textContent === "t+9h",
     `插值读数 t+9h (got ${getEl("evo-readout").textContent})`);
+  assert(Number(getEl("evo-slider").value) === 0, "滑杆 = 出帧帧号 (floor)");
 
-  // 再推进 450ms → 帧 1, 读数 t+12h, 滑杆跟随
+  // 再推进 450ms → 帧 1: 出帧=帧1 alpha 1, 入帧=帧2 alpha 0
   raf.cb(900);
   assert(Math.abs(S.evoPos - 1.0) < 1e-9, `900ms → pos 1.0 (got ${S.evoPos})`);
   assert(Number(getEl("evo-slider").value) === 1, "滑杆跟随帧");
   assert(getEl("evo-readout").textContent === "t+12h", "读数 t+12h");
+  assert(outL._alphaScale === 1 && inL._alphaScale === 0,
+    "整帧位置: 出帧全显, 入帧全隐");
 
   // 循环: 推进到 3 帧时长 → 回到 0
   raf.cb(2700);
   assert(S.evoPos < 1e-9, "末帧后回到 0 (循环)");
 
-  // 停止 → rAF 取消, 吸附整数帧
+  // 停止 → rAF 取消, 吸附整数帧, 恢复单图层
   ctx.stopEvoPlayback();
   assert(S.evoPlaying === false, "stopEvoPlayback → 停止");
   assert(raf.cb === null, "rAF 回调已取消");
   assert(Number.isInteger(S.evoFrame), "停止后吸附整数帧");
+  assert(!Array.isArray(S.layers.density), "停止后恢复单图层渲染");
 
   // 手动拖帧 = 暂停播放 + 同步连续位置
   ctx.startEvoPlayback();
@@ -363,29 +372,17 @@ console.log("\n[evo playback]");
   assert(raf.cb === null, "关层后 rAF 已取消");
 }
 
-// 8. 演化播放速度档位 + 帧间插值
-console.log("\n[evo speed + interpolation]");
+// 8. 演化播放速度档位 + 等值线缓存
+console.log("\n[evo speed + contour cache]");
 {
   const S = new Script("S").runInContext(ctx);
 
-  // lerpField 纯函数: 中点混合
-  const a = [[0, 1], [2, 3]], b = [[2, 3], [4, 5]];
-  const mid = ctx.lerpField(a, b, 0.5);
-  assert(mid[0][0] === 1 && mid[0][1] === 2 && mid[1][0] === 3 && mid[1][1] === 4,
-    "lerpField t=0.5 → 逐格中点");
-  const t0 = ctx.lerpField(a, b, 0);
-  assert(t0[1][1] === 3, "lerpField t=0 → 帧 a");
-
-  // evoValues: 未播放 → 精确帧; 播放中 → 插值帧
-  S.evoPlaying = false;
-  S.evoFrame = 0;
-  assert(ctx.evoValues()[1][1] === 1, "未播放 → 精确帧 0");
-  S.evoPlaying = true;
-  S.evoPos = 0.5;
-  const interp = ctx.evoValues();
-  // 帧0 中心=1, 帧1 [1][1]=0.5,[1][2]=0.5 → 中点 0.75
-  assert(Math.abs(interp[1][1] - 0.75) < 1e-9, `播放中 pos=0.5 → 插值 0.75 (got ${interp[1][1]})`);
-  S.evoPlaying = false;
+  // evoFrameLevels: 缓存命中返回同一对象, 层级数据非空
+  S.evoCache = null;
+  const lv1 = ctx.evoFrameLevels(0);
+  const lv2 = ctx.evoFrameLevels(0);
+  assert(lv1 === lv2, "帧等值线缓存命中 (同一对象)");
+  assert(lv1.length === 8 && lv1[0].segs.length > 0, "层级数据含线段");
 
   // 2× 速度: 450ms 推进一整帧 (900/2)
   S.evoFrame = 0; // 复位 (上一节拖帧到 2)

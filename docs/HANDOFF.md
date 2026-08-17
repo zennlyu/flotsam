@@ -38,7 +38,7 @@
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
 - 测试：`python -m pytest tests/ -q` → **150 passed**
-- 前端逻辑测试：`node web_console/test_console_logic.mjs` → 61 项数值断言
+- 前端逻辑测试：`node web_console/test_console_logic.mjs` → 65 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
 ---
@@ -190,7 +190,7 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 3. **真实 Recovery Executor 适配器**——拦截装置硬件接入（recovery_plan.json
    已是机器可读契约, schema `flotsam.recovery-plan/v1`）
 4. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
-5. 控制台增强：演化帧间等值线淡入淡出（目前为逐格线性插值）
+5. （HANDOFF §10 可执行项已全部交付；剩余项均需外部条件：CMEMS 账号 / 硬件 / 大型水动力模型）
 
 > 已完成：多区域控制台运行（9 河口归档）+ 被动回收规划（第四阶段）
 > + 多运行对比（`/api/compare`，同区域 Δ(B−A) 等值线 + 数值统计）
@@ -198,8 +198,9 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 > FORECAST EVOLUTION 开关 + 滑杆，t+6h…t+48h 逐帧切换预测概率场等值线）
 > + **演化帧自动播放**（播放按钮循环步进 8 帧；拖帧/关层即暂停）
 > + **演化播放速度档位**（0.5× / 1× / 2×，rAF 循环实时读取速度）
-> + **演化帧插值平滑过渡**（rAF 驱动连续播放：帧间线性混合 `lerpField`，
-> 等值线平滑滑动而非跳帧；读数显示插值时刻；停止时吸附最近整数帧）
+> + **演化帧间等值线淡入淡出**（rAF 驱动 cross-dissolve：出帧等值线
+> 淡出 + 入帧淡入，掩盖等值线生灭的拓扑突变；每帧等值线缓存复用，
+> tick 只更新透明度；停止时吸附整数帧恢复单图层精确渲染）
 > + **汇报 PDF 导出**（`report_pdf.py` → `/api/run/{key}/report.pdf`，
 > 蓝图风格 3 页：任务摘要/分布场/预测演化，按需渲染并缓存到
 > `runs/<key>/report.pdf`；控制台顶栏"汇报 PDF"链接）
@@ -224,7 +225,7 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 **一句话交接**：预测子系统已验证可用（区域尺度、24-48h 窗口、中位技巧 +0.23），
 北极星四阶段（预测→巡检→定位→被动回收）已全部有规划级实现并在蓝图风格控制台
 （`web_console/`，`python -m web_console.app`）可视化，支持多运行对比与
-t+6h…t+48h 预测演化平滑动画（rAF 帧间插值 + 速度档位）、一键导出蓝图风格汇报 PDF
+t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度档位）、一键导出蓝图风格汇报 PDF
 （中文渲染用打包的 OFL Noto Sans SC 子集，跨平台一致，字汇扩充已脚本化）；
 9 河口分布场 + 回收规划已归档。代码干净、
 150 测试通过、文档诚实。

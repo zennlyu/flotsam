@@ -19,8 +19,9 @@ const S = {
   evoFrame: 0,
   evoPlaying: false,
   evoRafId: null,
-  evoPos: 0, // 连续播放位置 (浮点帧号, 帧间线性插值)
+  evoPos: 0, // 连续播放位置 (浮点帧号)
   evoLastTick: -1,
+  evoCache: null, // 帧号 → 等值线层级数据缓存 (播放期间复用)
   evoSpeed: 1, // 播放速度倍率 (0.5× / 1× / 2×)
   layers: {
     density: null,
@@ -167,6 +168,11 @@ const ContourLayer = L.Layer.extend({
     this._levels = segmentsByLevel; // [{level, segs, major}]
     if (this._map) this._redraw();
   },
+  setAlpha(a) {
+    // 整体透明度倍率 (演化帧间淡入淡出用); 不触发重算, 仅重绘
+    this._alphaScale = a;
+    if (this._map) this._redraw();
+  },
   onAdd(map) {
     this._map = map;
     this._canvas = L.DomUtil.create("canvas", "leaflet-contour-layer");
@@ -192,12 +198,13 @@ const ContourLayer = L.Layer.extend({
     if (!this._levels) return;
 
     const opts = this.options;
+    const alphaScale = this._alphaScale != null ? this._alphaScale : 1;
     const margin = 80;
     for (const { segs, major } of this._levels) {
       ctx.beginPath();
       ctx.strokeStyle = opts.color;
       ctx.lineWidth = major ? opts.width * 1.4 : opts.width;
-      ctx.globalAlpha = major ? opts.alpha : opts.alpha * 0.55;
+      ctx.globalAlpha = (major ? opts.alpha : opts.alpha * 0.55) * alphaScale;
       if (opts.dash) ctx.setLineDash(opts.dash); else ctx.setLineDash([]);
       for (const s of segs) {
         const a = map.latLngToContainerPoint([s[1], s[0]]);
@@ -307,6 +314,7 @@ async function loadRun(key) {
     S.evolution = evolution;
     S.evoEnabled = false;
     S.evoFrame = 0;
+    S.evoCache = null; // 新运行的演化数据不同, 清空等值线缓存
     renderAll();
     toast(`RUN ${key} 已加载`);
   } catch (e) {
@@ -481,32 +489,35 @@ function updateEvoReadout() {
   $("evo-readout").textContent = t != null ? `t+${t.toFixed(0)}h` : `帧 ${f + 1}/${evo.prob.length}`;
 }
 
-// 演化帧自动播放: rAF 驱动连续插值 — 帧间线性混合, 等值线平滑滑动
+// 演化帧自动播放: rAF 驱动帧间淡入淡出 (cross-dissolve)
+// 出帧等值线淡出 + 入帧等值线淡入 — 掩盖等值线生灭的拓扑突变;
+// 每帧等值线缓存复用, rAF tick 只更新透明度 (不重算 marching squares)
 const EVO_FRAME_MS = 900; // 1× 速度下推进一帧所需毫秒
 
-// 两帧场线性混合 (纯函数): out = a + (b − a) * t
-function lerpField(a, b, t) {
-  const out = new Array(a.length);
-  for (let iy = 0; iy < a.length; iy++) {
-    const ra = a[iy], rb = b[iy], ro = new Array(ra.length);
-    for (let ix = 0; ix < ra.length; ix++) ro[ix] = ra[ix] + (rb[ix] - ra[ix]) * t;
-    out[iy] = ro;
+// 单帧等值线层级数据 (缓存键 = 帧号)
+function evoFrameLevels(f) {
+  S.evoCache = S.evoCache || new Map();
+  if (!S.evoCache.has(f)) {
+    const prob = S.evolution.prob;
+    const levels = densityLevels(prob[f]);
+    S.evoCache.set(f, levels.map((lv, i) => ({
+      level: lv,
+      segs: contourSegments(S.evolution.lon, S.evolution.lat, prob[f], lv),
+      major: i % 2 === 1,
+    })));
   }
-  return out;
+  return S.evoCache.get(f);
 }
 
-// 当前应渲染的演化场: 播放中 = evoPos 处插值帧; 否则 = 精确 evoFrame
-function evoValues() {
-  const prob = S.evolution.prob;
-  const n = prob.length;
-  if (S.evoPlaying) {
-    const pos = ((S.evoPos % n) + n) % n;
-    const f0 = Math.floor(pos) % n;
-    const frac = pos - Math.floor(pos);
-    if (frac < 1e-6) return prob[f0];
-    return lerpField(prob[f0], prob[(f0 + 1) % n], frac);
-  }
-  return prob[Math.min(S.evoFrame, n - 1)];
+// 确保淡入淡出双图层存在 (复用 S.layers.density 槽位, 数组 [出, 入])
+function ensureEvoLayers() {
+  if (Array.isArray(S.layers.density)) return;
+  clearLayerGroup("density");
+  const out = new ContourLayer({ color: "#53c8f0", width: 1.0, alpha: 0.85 });
+  const inn = new ContourLayer({ color: "#53c8f0", width: 1.0, alpha: 0.85 });
+  out.addTo(S.map);
+  inn.addTo(S.map);
+  S.layers.density = [out, inn];
 }
 
 function startEvoPlayback() {
@@ -523,6 +534,7 @@ function startEvoPlayback() {
   S.evoLastTick = -1; // 哨兵: 首个 rAF 回调只校时不推进
   $("evo-icon-play").style.display = "none";
   $("evo-icon-pause").style.display = "block";
+  ensureEvoLayers();
   S.evoRafId = requestAnimationFrame(evoStep);
 }
 
@@ -533,9 +545,19 @@ function evoStep(now) {
   S.evoLastTick = now;
   const nFrames = S.evolution.prob.length;
   S.evoPos = (S.evoPos + (dt / EVO_FRAME_MS) * S.evoSpeed) % nFrames;
-  $("evo-slider").value = Math.round(S.evoPos) % nFrames;
+
+  // 淡入淡出: 出帧 alpha 1→0, 入帧 alpha 0→1
+  const f0 = Math.floor(S.evoPos) % nFrames;
+  const frac = S.evoPos - Math.floor(S.evoPos);
+  const f1 = (f0 + 1) % nFrames;
+  const [outL, inL] = S.layers.density;
+  outL.setData(evoFrameLevels(f0));
+  outL.setAlpha(1 - frac);
+  inL.setData(evoFrameLevels(f1));
+  inL.setAlpha(frac);
+
+  $("evo-slider").value = f0;
   updateEvoReadout();
-  renderDensityContours();
   S.evoRafId = requestAnimationFrame(evoStep);
 }
 
@@ -554,7 +576,7 @@ function stopEvoPlayback() {
     cancelAnimationFrame(S.evoRafId);
     S.evoRafId = null;
   }
-  // 吸附到最近整数帧 (渲染精确帧而非插值场)
+  // 吸附到最近整数帧, 恢复单图层精确渲染
   if (S.evolution && S.evolution.prob && S.evolution.prob.length) {
     const n = S.evolution.prob.length;
     S.evoFrame = Math.round(((S.evoPos % n) + n) % n) % n;
@@ -731,14 +753,15 @@ function clearLayerGroup(name) {
   }
 }
 
-// ---- 密度等值线 (主线稿): 后验密度场 或 预测演化帧 (播放中为插值帧) ----
+// ---- 密度等值线 (主线稿): 后验密度场 或 精确演化帧 ----
+// 播放中由 evoStep 的淡入淡出双图层驱动, 不走这里
 function renderDensityContours() {
   clearLayerGroup("density");
   let lons = S.field.lon, lats = S.field.lat, values = S.field.density;
   if (S.evoEnabled && S.evolution && (S.evolution.prob || []).length) {
     lons = S.evolution.lon;
     lats = S.evolution.lat;
-    values = evoValues();
+    values = S.evolution.prob[Math.min(S.evoFrame, S.evolution.prob.length - 1)];
   }
   const levels = densityLevels(values);
   const levelsData = levels.map((lv, i) => ({
@@ -928,10 +951,14 @@ function renderMapLayers() {
 function applyVisibility() {
   for (const [name, layer] of Object.entries(S.layers)) {
     if (!layer) continue;
-    if (S.visible[name]) {
-      if (!S.map.hasLayer(layer)) layer.addTo(S.map);
-    } else if (S.map.hasLayer(layer)) {
-      S.map.removeLayer(layer);
+    // 播放中的密度层是 [出, 入] 双图层数组
+    const list = Array.isArray(layer) ? layer : [layer];
+    for (const ly of list) {
+      if (S.visible[name]) {
+        if (!S.map.hasLayer(ly)) ly.addTo(S.map);
+      } else if (S.map.hasLayer(ly)) {
+        S.map.removeLayer(ly);
+      }
     }
   }
 }

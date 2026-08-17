@@ -143,12 +143,14 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       Console's FORECAST EVOLUTION section: a toggle swaps the density contour
       layer from the posterior field to the selected forecast frame, and a
       slider steps through frames. A play button auto-plays the frames in a
-      loop (900 ms/frame at 1×; speed tiers 0.5×/1×/2× apply live); playback
-      is rAF-driven with per-cell linear interpolation between frames
-      (`lerpField`), so contours glide smoothly instead of jumping, and the
-      readout shows the interpolated forecast time. Stopping snaps to the
-      nearest integer frame; dragging the slider or disabling the layer
-      pauses.
+      loop (900 ms/frame at 1×; speed tiers 0.5×/1×/2× apply live). Playback
+      is rAF-driven with a contour cross-dissolve between frames: the
+      outgoing frame's contours fade out while the incoming frame's fade in
+      (masking topological pops where contours are born/die), with per-frame
+      contour caches so ticks only update alpha; the readout shows the
+      interpolated forecast time. Stopping snaps to the nearest integer
+      frame and restores single-layer exact rendering; dragging the slider
+      or disabling the layer pauses.
       Honest framing: snapshots are *predictions*
       (Lagrangian particle positions given the current field), not
       observations; old archived runs without `evolution.nc` get a 404 and
