@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Browser replay** (console, RFC 0002 mode 3): the mode-3 loop now closes
+  entirely in the browser — no terminal needed. After archiving observations,
+  the modal's "回放观测 REPLAY OBS" button triggers an offline replay and
+  polls to completion, then auto-loads the new run.
+  - `POST /api/run/{key}/replay` — requires `uploaded_obs.json` + `prior.nc`;
+    spawns `run_pipeline --region <key> --prior … --observations …` as a
+    detached subprocess (log → `.staging/replay_<region>.log`).
+  - `GET /api/replay-status` — `running`/`done`/`failed`/`idle`; on success
+    reports the new run key (detected by diffing `runs/` before/after).
+  - Single-task lock serializes replays (they rewrite the root "latest"
+    layout); job state is in-memory (server restart drops it, archived runs
+    unaffected). Offline replay is network-free and seconds-fast, so it is
+    safe from the console; the terminal command remains available.
+  - Tests: +8 Python (missing obs/prior, job start + command, single-task
+    lock, done→new-run-key, failed→exit-code, idle, latest-409; fake Popen)
+    and +7 JS assertions (`describeReplayStatus`). Suites now **218 passed**
+    / 96 JS assertions. Live E2E verified: upload 3 obs → replay 6.1 s →
+    new run assimilated + console-loadable + root latest mirrored.
 - **Web observation upload** (console, RFC 0002 mode 3): a browser path for
   the same `flotsam.observations/v1` contract the CLI uses — no shell access
   needed to validate and archive a crew's observations.
@@ -23,8 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Blueprint-styled modal (topbar "上传观测 UPLOAD OBS"): accepts CSV lines
     (`time, lon, lat, count, confidence`; ISO or unix time; blank/`#` lines
     skipped) or pasted contract JSON; empty batch (no-detections flight) is
-    legal. **No auto-replay** — replay is heavy and rewrites the root layout,
-    so it stays an explicit terminal command (shown in the modal).
+    legal. **No auto-replay** — replay rewrites the root layout, so it is an
+    explicit second step (the "回放观测" button, see Browser replay above, or
+    the terminal command shown in the modal).
   - Tests: +9 Python (template prefill, valid/invalid/bad-schema/malformed
     uploads, empty batch, prior auto-wiring, latest-409, unknown-run-404) and
     +24 JS assertions (`parseObservationLines` CSV/JSON/error paths,

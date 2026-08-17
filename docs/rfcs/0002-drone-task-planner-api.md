@@ -159,12 +159,32 @@ shell access; the console also offers a browser path for the same contract:
   Validation failure → 422 with the indexed error; the `latest` flat-layout
   pseudo-run is rejected (409) because it has no archive dir.
 
-The console **does not auto-replay**: replay is heavy (re-runs
-assimilation/report/recovery) and rewrites the root "latest" layout, so it
-stays an explicit terminal command. The modal accepts either CSV lines
-(`time, lon, lat, count, confidence`; ISO or unix time; blank/`#` lines
-skipped) or pasted contract JSON; an empty batch (a "no detections" flight)
-is legal. Topbar button: "上传观测 UPLOAD OBS".
+Upload does **not auto-replay**: replay rewrites the root "latest" layout,
+so it is always an explicit second step — either the "回放观测 REPLAY OBS"
+button in the same modal (see below) or the terminal command. The modal
+accepts either CSV lines (`time, lon, lat, count, confidence`; ISO or unix
+time; blank/`#` lines skipped) or pasted contract JSON; an empty batch (a
+"no detections" flight) is legal. Topbar button: "上传观测 UPLOAD OBS".
+
+**Browser replay (closing the loop).** Replay can also be triggered from the
+console, completing the mode-3 loop without a terminal:
+
+- `POST /api/run/{key}/replay` — requires the run to have both
+  `uploaded_obs.json` (archived upload) and `prior.nc` (offline replay needs
+  the archived prior). Spawns the pipeline as a detached subprocess
+  (`run_pipeline --region <key> --prior <run>/prior.nc --observations
+  <run>/uploaded_obs.json`), logging to `.staging/replay_<region>.log`.
+- `GET /api/replay-status` — polls the job (`running` / `done` / `failed` /
+  `idle`); on success it reports the new archived run key (detected by
+  diffing `runs/` before/after).
+- A **single-task lock** serializes replays: they rewrite the root "latest"
+  layout, so concurrent replays would corrupt it. Job state is in-memory
+  (a server restart drops it; the archived run itself is unaffected).
+
+The modal's "回放观测 REPLAY OBS" button starts the job and polls every
+1.5 s; on completion it reloads the run list and opens the new run. Offline
+replay is network-free and seconds-fast, so it is safe to run from the
+console; the terminal command remains available and is shown in the modal.
 
 ### Planner guarantees (invariants)
 

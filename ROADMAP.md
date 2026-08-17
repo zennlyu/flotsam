@@ -213,7 +213,16 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       `POST /api/run/{key}/upload` validates with the same rules as
       `observation_io --check`, archives to `runs/<key>/uploaded_obs.json`,
       and returns the exact replay command (`--prior` auto-wired). No
-      auto-replay (heavy + rewrites root layout → stays a terminal command).
+      auto-replay — replay is an explicit second step (the "回放观测" button
+      below, or the terminal command).
+- [x] **Browser replay** (console, mode 3): the loop closes in the browser —
+      the modal's "回放观测 REPLAY OBS" button triggers an offline replay
+      (`POST /api/run/{key}/replay` spawns `run_pipeline --prior … --observations …`
+      as a detached subprocess; `GET /api/replay-status` polls running/done/
+      failed/idle and reports the new run key). Single-task lock serializes
+      replays (they rewrite the root layout); job state in-memory. On
+      completion the console auto-loads the new run. Offline replay is
+      network-free + seconds-fast, so it is safe from the console.
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input
