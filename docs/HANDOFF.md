@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`1100403`（main，已推送）｜ 测试：235 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`98f8b1c`（main，已推送）｜ 测试：242 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -41,7 +41,7 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **235 passed**
+- 测试：`python -m pytest tests/ -q` → **242 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 96 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
@@ -79,6 +79,9 @@ predict → plan → survey → assimilate → report → adaptive_loop
 # 端到端闭环（9 个河口可选）
 python -m flotsam_pipeline.run_pipeline --region yangtze
 python -m flotsam_pipeline.run_pipeline --list-regions
+
+# 干跑预览: 离线打印运行配置/网格/模式/预期产物 (无网络, 不写文件)
+python -m flotsam_pipeline.run_pipeline --region yangtze --dry-run
 
 # 人工机组模式（RFC 0002 模式 3）: 回放上传观测, 跳过仿真
 python -m flotsam_pipeline.run_pipeline --region yangtze \
@@ -345,6 +348,8 @@ t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度
 航点线格式 + 检出校验 + 抽象基类，真实适配器只需实现 `fly_mission`，
 无具体驱动、不虚构硬件能力）；回收阶段契约栈已补齐（recovery_plan.json
 双向契约 + `RecoveryExecutor` 协议预留，与巡航层对称，无实现不虚构）；
+管线 CLI 增加 `--dry-run` 干跑预览（离线打印配置/网格/模式/预期产物，
+无网络不写文件，输入文件本地校验）；
 9 河口分布场 + 回收规划已归档。代码干净、
-235 测试通过、文档诚实。
+242 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**

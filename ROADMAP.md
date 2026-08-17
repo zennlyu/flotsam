@@ -198,6 +198,15 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       → cleanup). Interrupted runs no longer leave a half-written,
       region-inconsistent root that the console serves; stale staging dirs are
       reclaimed on the next run.
+- [x] **Pipeline dry-run** (`run_pipeline --dry-run`, CLI usability): offline
+      preview of what a run will do — no current/wind fetch (no network), no
+      files written. Prints region/sources, resolved mode (simulation / online
+      replay / offline replay), prediction grid dimensions (same `arange`
+      formula as `build_probability_field`), forcing choices, evolution frame
+      count, fleet config, expected artifacts. `--observations`/`--prior`
+      inputs are validated locally (exit 2 on missing/unparseable).
+      Complements `--check` (live data-source probe) as the zero-side-effect
+      preview.
 - [x] **Flight briefing** (`flotsam_pipeline/flight_briefing.py`): the mode-3
       crew's readable counterpart to `mission_plan.json` — restrained Markdown
       with wind windows, per-sortie waypoint tables (lat/lon/ETA,

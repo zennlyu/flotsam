@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Pipeline dry-run** (`run_pipeline --dry-run`, CLI usability): preview
+  what a run will do **offline** — no current/wind fetch (no network), no
+  files written. Prints region/sources, the resolved mode (simulation /
+  online replay / offline replay), prediction grid dimensions (computed with
+  the same `arange` formula as `build_probability_field`, so the preview
+  matches the real run), forcing choices, evolution frame count, fleet
+  config, and the expected artifact list. When `--observations`/`--prior`
+  are given, the input files are validated locally (existence + parse;
+  exit 2 on missing/unparseable, `--prior` without `--observations` exit 2).
+  Complements `--check` (which probes live data sources): `--dry-run` is the
+  zero-network, zero-side-effect preview.
+  - Tests: +7 (online preview + no-fetch/no-write assertions, offline preview
+    with input summary, prior-without-observations / missing-obs /
+    missing-prior / malformed-obs exit codes, grid-dimension parity with the
+    real builder). Suite now **242 passed**.
 - **Recovery contract stack** (`flotsam_pipeline/recovery.py`, north-star
   stage 4): the recovery stage was the only stage without the contract stack
   the survey stage has — it had writers but no reader and no executor

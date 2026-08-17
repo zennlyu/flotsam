@@ -114,6 +114,9 @@ python -m flotsam_pipeline.run_pipeline --list-regions
 # Pre-flight check: validate a region + probe data sources (no pipeline run)
 python -m flotsam_pipeline.run_pipeline --region pearl --check
 
+# Dry-run: preview a run's config/grid/mode/outputs offline (no network, no writes)
+python -m flotsam_pipeline.run_pipeline --region pearl --dry-run
+
 # Run the full loop for any registered region (default: yangtze)
 python -m flotsam_pipeline.run_pipeline --region pearl
 
