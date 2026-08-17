@@ -1524,7 +1524,9 @@ class TestArchiveRun:
         for name in (
             "run_manifest.json",
             "mission_plan.json",
+            "recovery_plan.json",
             "distribution_field.nc",
+            "evolution.nc",
             "pollution_report.md",
         ):
             (out_dir / name).write_text("x", encoding="utf-8")
@@ -1536,7 +1538,9 @@ class TestArchiveRun:
         for name in (
             "run_manifest.json",
             "mission_plan.json",
+            "recovery_plan.json",
             "distribution_field.nc",
+            "evolution.nc",
             "pollution_report.md",
         ):
             assert (run_dir / name).exists()
@@ -1783,3 +1787,133 @@ class TestConsoleCompare:
     def test_compare_missing_run_404(self, client):
         r = client.get("/api/compare", params={"a": "run-a", "b": "nope"})
         assert r.status_code == 404
+
+
+# ============================================================
+# ①b 概率场时间演化 (evolution)
+# ============================================================
+class TestEvolution:
+    def _sources(self):
+        return [
+            ReleaseSource(label="河口A", lon=121.5, lat=31.0, strength=1.0, n_particles=300),
+            ReleaseSource(label="河口B", lon=122.5, lat=30.5, strength=0.5, n_particles=200),
+        ]
+
+    def test_build_evolution_shape_and_normalization(self):
+        from flotsam_pipeline.evolution import build_evolution
+
+        field = make_current_field()
+        evo = build_evolution(
+            field, self._sources(), duration_h=12.0, slice_h=6.0,
+            grid_res_deg=0.2, dt_s=1800.0, eddy_diffusivity=0.0,
+        )
+        # 12h / 6h = 2 个快照
+        assert evo.nt == 2
+        assert evo.prob.shape == (2, len(evo.lat), len(evo.lon))
+        # time_h 升序, 末帧 = duration
+        assert list(evo.time_h) == [6.0, 12.0]
+        # 每帧各自归一化 (sum == 1)
+        for k in range(evo.nt):
+            assert abs(float(evo.prob[k].sum()) - 1.0) < 1e-9
+
+    def test_evolution_last_frame_matches_single_field(self):
+        """末帧应与 build_probability_field 的单帧场一致 (同种子/同网格/同平流)."""
+        from flotsam_pipeline.evolution import build_evolution
+
+        field = make_current_field()
+        sources = self._sources()
+        kw = dict(duration_h=12.0, grid_res_deg=0.2, dt_s=1800.0,
+                  eddy_diffusivity=0.0, seed=42)
+        evo = build_evolution(field, sources, slice_h=6.0, **kw)
+        pf = build_probability_field(field, sources, **kw)
+        assert evo.prob.shape[1:] == pf.prob.shape
+        np.testing.assert_allclose(evo.prob[-1], pf.prob, atol=1e-12)
+
+    def test_evolution_deterministic(self):
+        from flotsam_pipeline.evolution import build_evolution
+
+        field = make_current_field()
+        a = build_evolution(field, self._sources(), duration_h=12.0, slice_h=6.0,
+                            grid_res_deg=0.2, dt_s=1800.0)
+        b = build_evolution(field, self._sources(), duration_h=12.0, slice_h=6.0,
+                            grid_res_deg=0.2, dt_s=1800.0)
+        np.testing.assert_array_equal(a.prob, b.prob)
+
+    def test_evolution_spreads_over_time(self):
+        """平流+扩散下, 后期快照的空间展布 (非零格数) 不减."""
+        from flotsam_pipeline.evolution import build_evolution
+
+        field = make_current_field()
+        evo = build_evolution(field, self._sources(), duration_h=24.0, slice_h=6.0,
+                              grid_res_deg=0.2, dt_s=1800.0, eddy_diffusivity=20.0)
+        support = [int((evo.prob[k] > 0).sum()) for k in range(evo.nt)]
+        assert support[-1] >= support[0]
+
+    def test_save_load_roundtrip(self, tmp_path):
+        from flotsam_pipeline.evolution import (
+            build_evolution,
+            load_evolution_nc,
+            save_evolution_nc,
+        )
+
+        field = make_current_field()
+        evo = build_evolution(field, self._sources(), duration_h=12.0, slice_h=6.0,
+                              grid_res_deg=0.2, dt_s=1800.0)
+        p = tmp_path / "evolution.nc"
+        save_evolution_nc(evo, p, region_name="测试区")
+        back = load_evolution_nc(p)
+        np.testing.assert_allclose(back.lon, evo.lon)
+        np.testing.assert_allclose(back.lat, evo.lat)
+        np.testing.assert_allclose(back.time_h, evo.time_h)
+        np.testing.assert_allclose(back.prob, evo.prob)
+
+
+class TestConsoleEvolutionEndpoint:
+    @pytest.fixture()
+    def client(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+        from flotsam_pipeline.evolution import ProbabilityEvolution, save_evolution_nc
+
+        runs_dir = tmp_path / "runs"
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        run_dir = runs_dir / "evo-run"
+        run_dir.mkdir(parents=True)
+        lon = np.linspace(121, 123, 11)
+        lat = np.linspace(30, 32, 11)
+        prob = np.zeros((2, 11, 11))
+        prob[0, 5, 5] = 1.0
+        prob[1, 6, 6] = 1.0
+        evo = ProbabilityEvolution(
+            lon=lon, lat=lat, time_h=np.array([6.0, 12.0]), prob=prob,
+            meta={"duration_h": 12.0, "slice_h": 6.0},
+        )
+        save_evolution_nc(evo, run_dir / "evolution.nc", region_name="演化端点测试")
+
+        from fastapi.testclient import TestClient
+
+        return TestClient(wc.app)
+
+    def test_evolution_endpoint(self, client):
+        r = client.get("/api/run/evo-run/evolution")
+        assert r.status_code == 200
+        d = r.json()
+        assert len(d["lon"]) == 11 and len(d["lat"]) == 11
+        assert d["time_h"] == [6.0, 12.0]
+        assert len(d["prob"]) == 2
+        # 每帧归一化
+        for frame in d["prob"]:
+            assert abs(sum(sum(row) for row in frame) - 1.0) < 1e-6
+
+    def test_evolution_missing_404(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+
+        runs_dir = tmp_path / "runs"
+        (runs_dir / "old-run").mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        from fastapi.testclient import TestClient
+
+        client = TestClient(wc.app)
+        assert client.get("/api/run/old-run/evolution").status_code == 404

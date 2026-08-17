@@ -88,6 +88,17 @@
     </section>
 
     <section class="tl-section">
+      <div class="tl-head"><span class="tl-marker"></span>FORECAST EVOLUTION <span class="tl-cn">时间演化</span></div>
+      <div class="evo-controls">
+        <label class="layer-toggle"><input type="checkbox" id="evo-toggle" /><span class="lt-line"></span>启用预测演化（替代后验密度）</label>
+        <div class="evo-slider-row">
+          <input type="range" id="evo-slider" min="0" max="0" value="0" step="1" disabled />
+          <span class="evo-readout" id="evo-readout">t+—h</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="tl-section">
       <div class="tl-head"><span class="tl-marker"></span>COMPARE <span class="tl-cn">多运行对比</span></div>
       <div class="compare-controls">
         <div class="compare-row">

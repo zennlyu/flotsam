@@ -266,6 +266,47 @@ body { display: flex; flex-direction: column; }
 .layer-toggle input:checked ~ span:last-child,
 .layer-toggle:has(input:checked) { color: var(--ink); }
 
+/* 时间演化 */
+.evo-controls { display: flex; flex-direction: column; gap: 9px; }
+
+.evo-slider-row { display: flex; align-items: center; gap: 10px; }
+
+#evo-slider {
+  flex: 1 1 auto;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 2px;
+  background: var(--line-strong);
+  outline: none;
+  cursor: pointer;
+}
+#evo-slider:disabled { opacity: 0.35; cursor: default; }
+#evo-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 8px; height: 14px;
+  background: var(--cyan);
+  border: none;
+  cursor: pointer;
+}
+#evo-slider::-moz-range-thumb {
+  width: 8px; height: 14px;
+  background: var(--cyan);
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.evo-readout {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cyan-bright);
+  letter-spacing: 0.06em;
+  min-width: 48px;
+  text-align: right;
+}
+
 /* 多运行对比 */
 .compare-controls { display: flex; flex-direction: column; gap: 7px; }
 

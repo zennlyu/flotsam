@@ -134,6 +134,18 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       Note: the pipeline is deterministic (fixed seeds + cached currents), so
       identical inputs reproduce identical fields — meaningful diffs require
       different inputs (later near-real-time currents, different parameters).
+- [x] **Forecast evolution** (`evolution.py` → `evolution.nc` → console): the
+      probability field as a time series instead of a single end-of-window
+      frame. One advection pass saves snapshots every 6h (t+6h…t+48h), each
+      binned + normalized on the same grid as `build_probability_field` (last
+      frame ≡ the single-frame field, verified by test). Archived per run,
+      served at `/api/run/{key}/evolution`, and rendered in the Mission
+      Console's FORECAST EVOLUTION section: a toggle swaps the density contour
+      layer from the posterior field to the selected forecast frame, and a
+      slider steps through frames. Honest framing: snapshots are *predictions*
+      (Lagrangian particle positions given the current field), not
+      observations; old archived runs without `evolution.nc` get a 404 and
+      the toggle disables itself.
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

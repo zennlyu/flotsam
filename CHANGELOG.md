@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Forecast evolution** (`flotsam_pipeline/evolution.py`): the drift
+  probability field as a time series. `build_evolution()` runs the same
+  `advect_2d` pass once with `save_every` = slice interval and bins each
+  snapshot onto the probability grid — one advection yields all frames
+  (t+6h…t+48h at 6h spacing by default), each per-snapshot normalized
+  (sum=1). Same grid/spread/seed as `build_probability_field`, so the last
+  frame is bit-identical to the single-frame field (test-verified).
+  - Wired into `run_pipeline.py` (step 1b) → `evolution.nc` (CF NetCDF,
+    time × lat × lon), archived per run by `archive_run`.
+  - Console: `/api/run/{key}/evolution` endpoint + FORECAST EVOLUTION
+    section — a toggle swaps the density contour layer from the posterior
+    distribution field to the selected forecast frame; a slider steps
+    through frames with a `t+NNh` readout. Old runs without `evolution.nc`
+    return 404 and the toggle disables itself ("无演化数据").
+  - Honest framing: snapshots are predictions (particle positions given the
+    current field), not observations; accuracy inherits the prediction
+    subsystem (~15-25 km regional scale, 24-48h reliable window).
+  - NetCDF gotcha fixed: time coordinate uses plain `units: "hours"` (not
+    `"hours since forecast start"`, which xarray tries to CF-decode as a
+    date) + `decode_times=False` on read.
+  - Tests: +7 (shape/normalization, last-frame ≡ single field,
+    determinism, spreading support, save/load roundtrip, endpoint, 404).
+    Suite now **136 passed**.
 - **Multi-run comparison** (`web_console` `/api/compare?a=&b=`): compare two
   runs of the same region — Δ(B−A) density diff rendered as contour line-art
   (cyan solid = increase, amber dashed = decrease) plus honest numeric change

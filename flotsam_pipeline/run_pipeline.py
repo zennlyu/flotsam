@@ -63,6 +63,7 @@ def archive_run(out_dir: Path, region_key: str) -> str:
         "mission_plan.json",
         "recovery_plan.json",
         "distribution_field.nc",
+        "evolution.nc",
         "pollution_report.md",
     ):
         src = out_dir / name
@@ -161,6 +162,7 @@ def main():
         sys.exit(0 if ok else 1)
 
     t0 = time.time()
+    out_dir = REPO_ROOT / "pipeline_output"
     print("=" * 60)
     print(f"Flotsam Agentic Pipeline — {region.name}")
     print("=" * 60)
@@ -282,6 +284,27 @@ def main():
         f"(流场: {current_source}, 风源: {wind_source}, Stokes: {stokes_source})"
     )
 
+    # ---- 1b. 概率场时间演化 (t+Δh 快照序列, 控制台动画数据源) ----
+    from .evolution import build_evolution, save_evolution_nc
+
+    evo = build_evolution(
+        field,
+        sources,
+        duration_h=args.duration,
+        slice_h=6.0,
+        grid_res_deg=0.1,
+        bbox=bbox,
+        windage=0.02,
+        wind_uv_fn=wind_uv_fn,
+        stokes_uv_fn=stokes_uv_fn,
+    )
+    evo_path = out_dir / "evolution.nc"
+    save_evolution_nc(evo, evo_path, region_name=region.name)
+    print(
+        f"[1b] 概率场时间演化: {evo.nt} 帧 (t+{evo.time_h[0]:.0f}h → "
+        f"t+{evo.time_h[-1]:.0f}h, 间隔 {evo.meta['slice_h']:.0f}h) → {evo_path}"
+    )
+
     # ---- 2-4. 多轮自适应闭环: 规划 → 巡航 → 同化 → 重规划 ----
     # 默认 2 架机 + 小聚类半径: 每轮只能服务部分目标簇 → 逼出多轮自适应重规划
     spec = DroneSpec(
@@ -342,7 +365,6 @@ def main():
     )
 
     # ---- 5. 报告 ----
-    out_dir = REPO_ROOT / "pipeline_output"
     report = generate_report(
         dist,
         plan,

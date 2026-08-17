@@ -152,6 +152,28 @@ async def run_recovery(key: str):
     return json.loads(p.read_text("utf-8"))
 
 
+@app.get("/api/run/{key}/evolution")
+async def run_evolution(key: str):
+    """概率场时间演化 (evolution.nc → JSON); 旧版运行无此文件 → 404."""
+    import xarray as xr
+
+    d = _run_dir(key)
+    p = d / "evolution.nc"
+    if not p.exists():
+        raise HTTPException(404, f"运行 {key} 缺少 evolution.nc (旧版运行?)")
+    ds = xr.open_dataset(p, decode_times=False)
+    prob = np.asarray(ds["probability"].values, dtype=np.float64)
+    payload = {
+        "lon": np.round(ds["lon"].values, 6).tolist(),
+        "lat": np.round(ds["lat"].values, 6).tolist(),
+        "time_h": np.round(ds["time"].values, 3).tolist(),
+        "prob": np.round(prob, 8).tolist(),
+        "attrs": {k: str(v) for k, v in ds.attrs.items()},
+    }
+    ds.close()
+    return payload
+
+
 @app.get("/api/run/{key}/field")
 async def run_field(key: str):
     """后验分布场 NetCDF → JSON (网格 + 密度 + 置信度)."""

@@ -14,6 +14,9 @@ const S = {
   plan: null,
   field: null,
   recovery: null,
+  evolution: null,
+  evoEnabled: false,
+  evoFrame: 0,
   layers: {
     density: null,
     confidence: null,
@@ -285,10 +288,19 @@ async function loadRun(key) {
     } catch {
       recovery = null; // 旧版运行无回收规划
     }
+    let evolution = null;
+    try {
+      evolution = await getJSON(`/api/run/${key}/evolution`);
+    } catch {
+      evolution = null; // 旧版运行无预测演化
+    }
     S.plan = plan;
     S.field = field;
     S.manifest = manifest;
     S.recovery = recovery;
+    S.evolution = evolution;
+    S.evoEnabled = false;
+    S.evoFrame = 0;
     renderAll();
     toast(`RUN ${key} 已加载`);
   } catch (e) {
@@ -306,6 +318,7 @@ function renderAll() {
   renderSorties();
   renderWind();
   renderRecovery();
+  renderEvolutionControls();
   renderMapLayers();
   initTimeline();
 }
@@ -411,6 +424,38 @@ function renderRecovery() {
       S.map.setView([z.lat, z.lon], Math.max(S.map.getZoom(), 8), { animate: true });
     list.appendChild(row);
   }
+}
+
+// ------------------------------------------------------------
+// 预测演化 (FORECAST EVOLUTION): 概率场随时间扩散的帧序列
+// ------------------------------------------------------------
+function renderEvolutionControls() {
+  const toggle = $("evo-toggle");
+  const slider = $("evo-slider");
+  const readout = $("evo-readout");
+  const evo = S.evolution;
+  const nFrames = evo && evo.prob ? evo.prob.length : 0;
+  if (!nFrames) {
+    toggle.checked = false;
+    toggle.disabled = true;
+    slider.disabled = true;
+    slider.max = 0;
+    readout.textContent = "无演化数据";
+    return;
+  }
+  toggle.disabled = false;
+  slider.max = nFrames - 1;
+  slider.value = S.evoFrame;
+  slider.disabled = !S.evoEnabled;
+  updateEvoReadout();
+}
+
+function updateEvoReadout() {
+  const evo = S.evolution;
+  if (!evo || !evo.prob || !evo.prob.length) return;
+  const f = Math.min(S.evoFrame, evo.prob.length - 1);
+  const t = (evo.time_h || [])[f];
+  $("evo-readout").textContent = t != null ? `t+${t.toFixed(0)}h` : `帧 ${f + 1}/${evo.prob.length}`;
 }
 
 // ------------------------------------------------------------
@@ -575,6 +620,27 @@ function clearLayerGroup(name) {
   }
 }
 
+// ---- 密度等值线 (主线稿): 后验密度场 或 预测演化帧 ----
+function renderDensityContours() {
+  clearLayerGroup("density");
+  let lons = S.field.lon, lats = S.field.lat, values = S.field.density;
+  if (S.evoEnabled && S.evolution && (S.evolution.prob || []).length) {
+    const f = Math.min(S.evoFrame, S.evolution.prob.length - 1);
+    lons = S.evolution.lon;
+    lats = S.evolution.lat;
+    values = S.evolution.prob[f];
+  }
+  const levels = densityLevels(values);
+  const levelsData = levels.map((lv, i) => ({
+    level: lv,
+    segs: contourSegments(lons, lats, values, lv),
+    major: i % 2 === 1,
+  }));
+  S.layers.density = new ContourLayer({ color: "#53c8f0", width: 1.0, alpha: 0.85 });
+  S.layers.density.setData(levelsData);
+  S.layers.density.addTo(S.map);
+}
+
 function renderMapLayers() {
   const m = S.map;
   const field = S.field;
@@ -598,16 +664,7 @@ function renderMapLayers() {
   $("cell-size").textContent = `${(dlon * 111.32).toFixed(0)}×${(dlat * 111.32).toFixed(0)}km`;
 
   // ---- 密度等值线 (主线稿) ----
-  clearLayerGroup("density");
-  const levels = densityLevels(field.density);
-  const levelsData = levels.map((lv, i) => ({
-    level: lv,
-    segs: contourSegments(field.lon, field.lat, field.density, lv),
-    major: i % 2 === 1,
-  }));
-  S.layers.density = new ContourLayer({ color: "#53c8f0", width: 1.0, alpha: 0.85 });
-  S.layers.density.setData(levelsData);
-  S.layers.density.addTo(m);
+  renderDensityContours();
 
   // ---- 置信度等值线 (虚线) ----
   clearLayerGroup("confidence");
@@ -934,6 +991,20 @@ function bindControls() {
   $("compare-b").onchange = updateCompareBtn;
   $("compare-btn").onclick = runCompare;
   $("compare-clear").onclick = clearCompare;
+
+  // 预测演化: 开关切换后验/预测帧, 滑杆选帧
+  $("evo-toggle").onchange = (e) => {
+    S.evoEnabled = e.target.checked;
+    $("evo-slider").disabled = !S.evoEnabled;
+    updateEvoReadout();
+    renderDensityContours();
+    applyVisibility();
+  };
+  $("evo-slider").oninput = (e) => {
+    S.evoFrame = Number(e.target.value);
+    updateEvoReadout();
+    if (S.evoEnabled) renderDensityContours();
+  };
 }
 
 async function main() {

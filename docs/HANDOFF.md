@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`faf40f9`（main，已推送）｜ 测试：129 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`<pending>`（main，已推送）｜ 测试：136 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -37,7 +37,7 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/test_pipeline.py -q` → **117 passed**
+- 测试：`python -m pytest tests/ -q` → **136 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 27 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
@@ -52,6 +52,7 @@ predict → plan → survey → assimilate → report → adaptive_loop
 | 层 | 文件 | 说明 |
 |---|---|---|
 | ① 预测 | `flotsam_pipeline/probability_field.py` | 多源粒子释放 → 漂移概率场（默认 48h） |
+| ①b 演化 | `flotsam_pipeline/evolution.py` | 同一次平流的 t+6h…t+48h 概率场快照序列（`evolution.nc`） |
 | 平流内核 | `web_demo/numpy_advector.py` | `advect_2d`（Taylor-2）、`CurrentField2D` |
 | 洋流 | `flotsam_pipeline/hycom_currents.py` | HYCOM ESPC 近实时 + GLBy0.08 历史分析 |
 | 风 | ERA5（Open-Meteo） | 真实风优先，离线降级气候态 |
@@ -61,7 +62,7 @@ predict → plan → survey → assimilate → report → adaptive_loop
 | ⑤ 报告 | markdown + NetCDF + JSON + **run_manifest.json** | 控制台数据契约 |
 | ⑥ 自适应 | `flotsam_pipeline/adaptive_loop.py` | 瞄准"高密度×低置信"格重规划 |
 | ⑦ 回收 | `flotsam_pipeline/recovery.py` | 已确认分布场 → 回收区 → 下游被动拦截点 |
-| ⑧ 控制台 | `web_console/` | 蓝图风格 Web 查看器（分布场等值线 + 任务回放 + 回收规划） |
+| ⑧ 控制台 | `web_console/` | 蓝图风格 Web 查看器（分布场等值线 + 任务回放 + 回收规划 + 预测演化动画） |
 
 **关键入口**：
 
@@ -160,6 +161,9 @@ c8b6ef8  feat: 预报时长敏感性研究（可靠窗口 24-48h）
    （vm 沙箱数值断言）+ `curl` 检查 API JSON。浏览器 webview 在桌面空闲时可能
    不 attach（"browser guest not attached"），此时退回数值验证即可。
 7. **console.js 是纯浏览器脚本**（无模块导出）：测试用 Node `vm` 沙箱 + DOM/Leaflet/fetch 桩加载。
+8. **NetCDF 时间坐标**：`units` 写成 `"hours since forecast start"` 会让 xarray
+   按 CF datetime 编码并解析失败（"forecast start" 不是日期）。用纯 `"hours"`
+   + `long_name` 说明语义，读取端加 `decode_times=False`。
 
 ---
 
@@ -170,10 +174,17 @@ c8b6ef8  feat: 预报时长敏感性研究（可靠窗口 24-48h）
 3. **真实 Recovery Executor 适配器**——拦截装置硬件接入（recovery_plan.json
    已是机器可读契约, schema `flotsam.recovery-plan/v1`）
 4. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
-5. 控制台增强：分布场时间演化动画、导出汇报 PDF
+5. 控制台增强：导出汇报 PDF、演化帧自动播放（目前为手动滑杆选帧）
 
 > 已完成：多区域控制台运行（9 河口归档）+ 被动回收规划（第四阶段）
-> + 多运行对比（`/api/compare`，同区域 Δ(B−A) 等值线 + 数值统计）。
+> + 多运行对比（`/api/compare`，同区域 Δ(B−A) 等值线 + 数值统计）
+> + **分布场时间演化**（`evolution.py` → `evolution.nc` → 控制台
+> FORECAST EVOLUTION 开关 + 滑杆，t+6h…t+48h 逐帧切换预测概率场等值线）。
+>
+> **演化功能注意**：快照是**预测**（给定流场下的粒子位置），不是观测；
+> 每帧各自归一化（sum=1），展现的是空间展布随时间的演化。旧归档运行无
+> `evolution.nc`，端点返回 404，前端自动禁用开关（显示"无演化数据"）。
+> 重跑 `run_pipeline` 或 `batch_regions` 即可为历史区域补齐演化数据。
 >
 > **对比功能注意**：管线是确定性的（固定 seed + 缓存流场），同输入必复现
 > 同分布场（corr=1.0, moved=0.0 是正确结果，不是 bug）。对比要产生有意义的
@@ -184,6 +195,7 @@ c8b6ef8  feat: 预报时长敏感性研究（可靠窗口 24-48h）
 
 **一句话交接**：预测子系统已验证可用（区域尺度、24-48h 窗口、中位技巧 +0.23），
 北极星四阶段（预测→巡检→定位→被动回收）已全部有规划级实现并在蓝图风格控制台
-（`web_console/`，`python -m web_console.app`）可视化，支持多运行对比；9 河口
-分布场 + 回收规划已归档。代码干净、129 测试通过、文档诚实。
+（`web_console/`，`python -m web_console.app`）可视化，支持多运行对比与
+t+6h…t+48h 预测演化逐帧查看；9 河口分布场 + 回收规划已归档。代码干净、
+136 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**
