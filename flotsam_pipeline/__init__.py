@@ -53,6 +53,7 @@ from .drone_simulator import (
     ReplayExecutor,
     SurveyExecutor,
 )
+from .flight_briefing import briefing_from_plan_json, render_briefing
 from .hycom_currents import (
     fetch_hycom_currents,
     fetch_hycom_historical,
@@ -116,6 +117,7 @@ __all__ = [
     "ValidationResult",
     "Waypoint",
     "WindWindow",
+    "briefing_from_plan_json",
     "dynamic_release_times",
     "fetch_gdp_drifters",
     "fetch_hycom_currents",
@@ -140,6 +142,7 @@ __all__ = [
     "plan_to_json",
     "preflight_region",
     "predict_endpoint",
+    "render_briefing",
     "render_campaign_report",
     "run_adaptive_loop",
     "run_campaign",

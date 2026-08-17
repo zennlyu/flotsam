@@ -2722,3 +2722,198 @@ class TestOfflineReplay:
         )
         with pytest.raises(FileNotFoundError):
             rp.main()
+
+
+# ============================================================
+# ②b 飞行简报 (flight_briefing) — 模式 3 机组侧文档
+# ============================================================
+class TestFlightBriefing:
+    """mission_plan.json → 人工机组可读 Markdown 简报."""
+
+    def _plan(self):
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        return plan_mission(pf, spec, t_start=START_S, top_k=8)
+
+    def test_render_contains_waypoint_table(self):
+        from flotsam_pipeline.flight_briefing import render_briefing
+
+        plan = self._plan()
+        text = render_briefing(plan, region_name="长江口", run_key="yangtze_20260817T000000Z")
+        assert "# 飞行简报 — 长江口" in text
+        assert "| # | 纬度 | 经度 | 预计到达 (UTC) |" in text
+        # 每个架次都有起飞/返回基地标注
+        assert "(起飞/基地)" in text
+        assert "(返回基地)" in text
+        assert f"架次: {plan.n_sorties}" in text
+
+    def test_render_no_wind_constraint(self):
+        """无风场 → 规划器给全 horizon 哨兵窗口, 简报还原为"无风约束"."""
+        from flotsam_pipeline.flight_briefing import render_briefing
+
+        plan = self._plan()  # wind_uv_fn=None → 单个 max_wind_ms=0 哨兵窗口
+        assert len(plan.wind_windows) == 1
+        assert plan.wind_windows[0].max_wind_ms == 0.0
+        text = render_briefing(plan)
+        assert "无风约束" in text
+
+    def test_render_real_wind_windows_listed(self):
+        """真实风窗口 (max_wind_ms>0) → 逐条列出, 不当作哨兵."""
+        from flotsam_pipeline.flight_briefing import render_briefing
+        from flotsam_pipeline.models import MissionPlan, WindWindow
+
+        plan = self._plan()
+        plan.wind_windows = [
+            WindWindow(t_start=START_S, t_end=START_S + 6 * 3600, max_wind_ms=8.5),
+            WindWindow(t_start=START_S + 10 * 3600, t_end=START_S + 18 * 3600,
+                       max_wind_ms=6.0),
+        ]
+        text = render_briefing(plan)
+        assert "无风约束" not in text
+        assert "最大风速 8.5 m/s" in text
+        assert "最大风速 6.0 m/s" in text
+
+    def test_render_lat_lon_hemisphere_format(self):
+        from flotsam_pipeline.flight_briefing import render_briefing
+
+        text = render_briefing(self._plan())
+        # 东经北纬 → N/E 后缀, 4 位小数
+        assert "N" in text and "E" in text
+        # 航点坐标必须出现 (基地 121.8E/31.3N)
+        assert "121.8000E" in text
+        assert "31.3000N" in text
+
+    def test_render_offline_replay_command_with_prior(self):
+        """prior_relpath 给出 → 回放命令带 --prior (离线回放)."""
+        from flotsam_pipeline.flight_briefing import render_briefing
+
+        text = render_briefing(
+            self._plan(),
+            run_key="yangtze_20260817T000000Z",
+            prior_relpath="pipeline_output/runs/yangtze_20260817T000000Z/prior.nc",
+        )
+        assert "--prior pipeline_output/runs/yangtze_20260817T000000Z/prior.nc" in text
+        assert "--region yangtze" in text  # 区域键从 run_key 前缀推导
+
+    def test_render_online_replay_command_without_prior(self):
+        from flotsam_pipeline.flight_briefing import render_briefing
+
+        text = render_briefing(self._plan(), run_key="pearl_20260817T000000Z")
+        assert "--prior" not in text
+        assert "--region pearl" in text
+        assert "--observations obs.json" in text
+
+    def test_render_empty_plan_offline_mode(self):
+        """无架次 (离线回放运行) → 明示观测来自真实飞行."""
+        from flotsam_pipeline.flight_briefing import render_briefing
+        from flotsam_pipeline.models import MissionPlan
+
+        text = render_briefing(MissionPlan(sorties=[], wind_windows=[]))
+        assert "离线回放模式" in text
+
+    def test_render_honest_boundaries(self):
+        from flotsam_pipeline.flight_briefing import render_briefing
+
+        text = render_briefing(self._plan())
+        assert "诚实边界" in text
+        assert "不是飞控指令" in text
+
+    def test_briefing_from_plan_json_infers_region(self, tmp_path):
+        """region_name 缺省 → 从 plan JSON 顶层 region 字段推断."""
+        from flotsam_pipeline.flight_briefing import briefing_from_plan_json
+
+        plan = self._plan()
+        p = tmp_path / "mission_plan.json"
+        plan_to_json(plan, p, region_name="珠江口")
+        text = briefing_from_plan_json(p)
+        assert "# 飞行简报 — 珠江口" in text
+
+    def test_cli_stdout_and_out_file(self, tmp_path, capsys):
+        from flotsam_pipeline.flight_briefing import main
+
+        plan = self._plan()
+        p = tmp_path / "mission_plan.json"
+        plan_to_json(plan, p, region_name="长江口")
+
+        assert main([str(p)]) == 0
+        out = capsys.readouterr().out
+        assert "# 飞行简报 — 长江口" in out
+
+        out_path = tmp_path / "briefing.md"
+        assert main([str(p), "--out", str(out_path), "--run-key", "yangtze_x"]) == 0
+        assert out_path.exists()
+        assert "飞行简报" in out_path.read_text(encoding="utf-8")
+
+    def test_cli_missing_plan_exit_1(self, tmp_path):
+        from flotsam_pipeline.flight_briefing import main
+
+        assert main([str(tmp_path / "nope.json")]) == 1
+
+    def test_cli_malformed_plan_exit_1(self, tmp_path):
+        from flotsam_pipeline.flight_briefing import main
+
+        p = tmp_path / "bad.json"
+        p.write_text("{not json", encoding="utf-8")
+        assert main([str(p)]) == 1
+
+    def test_cli_via_module_invocation(self, tmp_path):
+        """python -m flotsam_pipeline.flight_briefing 可执行 (机组入口)."""
+        import subprocess
+
+        plan = self._plan()
+        p = tmp_path / "mission_plan.json"
+        plan_to_json(plan, p, region_name="长江口")
+        r = subprocess.run(
+            [sys.executable, "-m", "flotsam_pipeline.flight_briefing", str(p)],
+            capture_output=True, text=True, cwd=str(REPO_ROOT),
+        )
+        assert r.returncode == 0, r.stderr
+        assert "飞行简报" in r.stdout
+
+
+class TestConsoleBriefingEndpoint:
+    """GET /api/run/{key}/briefing — 控制台按需渲染飞行简报."""
+
+    @pytest.fixture()
+    def client(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+
+        runs_dir = tmp_path / "runs"
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        run_dir = runs_dir / "test-run"
+        run_dir.mkdir(parents=True)
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        plan = plan_mission(pf, spec, t_start=START_S, top_k=8)
+        plan_to_json(plan, run_dir / "mission_plan.json", region_name="简报测试海域")
+
+        from fastapi.testclient import TestClient
+
+        return TestClient(wc.app)
+
+    def test_briefing_renders_markdown(self, client):
+        r = client.get("/api/run/test-run/briefing")
+        assert r.status_code == 200
+        assert "text/markdown" in r.headers["content-type"]
+        assert "# 飞行简报 — 简报测试海域" in r.text
+        assert "| # | 纬度 | 经度 | 预计到达 (UTC) |" in r.text
+
+    def test_briefing_without_prior_uses_online_replay(self, client):
+        r = client.get("/api/run/test-run/briefing")
+        assert r.status_code == 200
+        assert "--prior" not in r.text
+
+    def test_briefing_with_prior_uses_offline_replay(self, client, tmp_path):
+        """运行归档了 prior.nc → 回放命令自动带 --prior."""
+        (tmp_path / "runs" / "test-run" / "prior.nc").write_bytes(b"stub")
+        r = client.get("/api/run/test-run/briefing")
+        assert r.status_code == 200
+        assert "--prior" in r.text
+        assert "prior.nc" in r.text
+
+    def test_briefing_missing_plan_404(self, client, tmp_path):
+        (tmp_path / "runs" / "no-plan").mkdir()
+        r = client.get("/api/run/no-plan/briefing")
+        assert r.status_code == 404

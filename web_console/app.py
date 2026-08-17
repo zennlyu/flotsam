@@ -296,6 +296,32 @@ async def run_report(key: str):
     return p.read_text("utf-8")
 
 
+@app.get("/api/run/{key}/briefing")
+def run_briefing(key: str):
+    """人工机组飞行简报 (mission_plan.json 按需渲染 Markdown, 无缓存).
+
+    模式 3 机组侧文档: 风窗口 + 逐架次航点坐标 + 观测上传步骤.
+    若该运行归档了 prior.nc, 简报内的回放命令自动带 --prior (离线回放).
+    """
+    d = _run_dir(key)
+    p = d / "mission_plan.json"
+    if not p.exists():
+        raise HTTPException(404, f"运行 {key} 缺少 mission_plan.json")
+    from flotsam_pipeline.flight_briefing import briefing_from_plan_json
+
+    prior_relpath = ""
+    if (d / "prior.nc").exists():
+        try:
+            prior_relpath = str(d.relative_to(REPO_ROOT) / "prior.nc")
+        except ValueError:  # 运行目录不在仓库下 (测试/外部挂载) → 绝对路径
+            prior_relpath = str(d / "prior.nc")
+    try:
+        text = briefing_from_plan_json(p, run_key=key, prior_relpath=prior_relpath)
+    except Exception as e:  # noqa: BLE001 - 渲染失败不应 500 裸抛
+        raise HTTPException(500, f"飞行简报渲染失败: {e}") from e
+    return PlainTextResponse(text, media_type="text/markdown; charset=utf-8")
+
+
 @app.get("/api/run/{key}/report.pdf")
 def run_report_pdf(key: str):
     """蓝图风格 PDF 汇报 (按需渲染, 缓存到 run_dir/report.pdf).

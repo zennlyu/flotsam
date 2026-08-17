@@ -349,6 +349,7 @@ function renderHeader() {
   $("forcing-badges").textContent = badges.length ? badges.join(" · ") : "—";
   $("report-link").href = `/api/run/${S.runKey}/report`;
   $("report-pdf-link").href = `/api/run/${S.runKey}/report.pdf`;
+  $("briefing-link").href = `/api/run/${S.runKey}/briefing`;
   $("plan-link").href = `/api/run/${S.runKey}/plan`;
   $("recovery-link").href = `/api/run/${S.runKey}/recovery`;
 }
