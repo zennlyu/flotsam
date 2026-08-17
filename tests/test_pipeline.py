@@ -2601,3 +2601,124 @@ class TestObservationIOCLI:
         )
         assert r2.returncode == 0, r2.stderr
         assert "校验通过" in r2.stdout
+
+
+class TestProbabilityFieldNC:
+    """先验概率场持久化 (prior.nc) — 离线回放同化的前提."""
+
+    def test_round_trip_preserves_field(self, tmp_path):
+        from flotsam_pipeline.probability_field import (
+            load_probability_field_nc,
+            save_probability_field_nc,
+        )
+
+        pf = make_prob_field()
+        pf.meta = {"duration_h": 48.0, "region": "test",
+                   "sources": [{"label": "src", "lon": 122.0, "lat": 31.0,
+                                "strength": 1.0, "n_particles": 800}]}
+        path = tmp_path / "prior.nc"
+        save_probability_field_nc(pf, path, region_name="测试海域")
+        back = load_probability_field_nc(path)
+
+        np.testing.assert_array_equal(back.lon, pf.lon)
+        np.testing.assert_array_equal(back.lat, pf.lat)
+        np.testing.assert_allclose(back.prob, pf.prob)
+        np.testing.assert_allclose(back.uncertainty, pf.uncertainty)
+        assert back.meta["region"] == "test"
+        assert back.meta["sources"][0]["label"] == "src"
+        assert back.meta["sources"][0]["n_particles"] == 800
+
+    def test_uncertainty_shape_matches_prob(self):
+        """回归: _local_spread 曾返回 (H-1, W-1), 与概率场网格错位."""
+        field = make_current_field()
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=400, label="src")
+        pf = build_probability_field(
+            field, [src], duration_h=24.0, grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+        )
+        assert pf.uncertainty.shape == pf.prob.shape, (
+            f"uncertainty {pf.uncertainty.shape} != prob {pf.prob.shape}"
+        )
+
+    def test_local_spread_shape(self):
+        from flotsam_pipeline.probability_field import _local_spread
+
+        p = np.random.rand(36, 41)
+        assert _local_spread(p).shape == (36, 41)
+        assert _local_spread(np.zeros((4, 4))).shape == (4, 4)
+
+
+class TestOfflineReplay:
+    """--prior + --observations 离线回放: 对归档先验同化, 跳过预测."""
+
+    def test_offline_replay_full(self, tmp_path, monkeypatch):
+        """离线回放: 加载 prior.nc → 同化上传观测 → 报告/回收/归档, 不跑预测."""
+        import flotsam_pipeline.run_pipeline as rp
+        from flotsam_pipeline.observation_io import observations_to_json
+        from flotsam_pipeline.probability_field import (
+            save_probability_field_nc,
+        )
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+
+        # 造一个归档先验 (模拟先前运行产出的 prior.nc)
+        pf = make_prob_field()
+        pf.meta = {"current_source": "ecco", "region": "yangtze",
+                   "sources": [{"label": "长江口", "lon": 122.0, "lat": 31.0,
+                                "strength": 1.0, "n_particles": 800}]}
+        prior_path = tmp_path / "prior.nc"
+        save_probability_field_nc(pf, prior_path, region_name="长江口")
+
+        obs_path = tmp_path / "uploaded.json"
+        observations_to_json(_sample_observations(), obs_path, region_name="长江口")
+
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze",
+             "--prior", str(prior_path), "--observations", str(obs_path)],
+        )
+        rp.main()
+
+        po = tmp_path / "pipeline_output"
+        # 根 latest 布局: 有报告/分布场/回收/空计划/先验, 无演化 (离线模式)
+        for name in ("run_manifest.json", "mission_plan.json", "recovery_plan.json",
+                     "distribution_field.nc", "prior.nc", "pollution_report.md"):
+            assert (po / name).exists(), f"根 latest 缺 {name}"
+        assert not (po / "evolution.nc").exists(), "离线模式不应产演化"
+        # 归档存在且含 prior.nc
+        runs = list((po / "runs").glob("yangtze_*"))
+        assert runs and (runs[0] / "prior.nc").exists()
+        # staging 已清理
+        assert not list((po / ".staging").glob("yangtze_*"))
+        # manifest 标注离线回放
+        import json as _json
+        m = _json.loads((po / "run_manifest.json").read_text())
+        assert m["summary"]["n_observations"] == 3  # 上传观测被同化
+        assert m["summary"]["n_sorties"] == 0  # 离线模式无仿真架次
+
+    def test_prior_requires_observations(self, tmp_path, monkeypatch):
+        """--prior 单独使用应报错 (必须与 --observations 联用)."""
+        import flotsam_pipeline.run_pipeline as rp
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze", "--prior", "/tmp/x.nc"],
+        )
+        with pytest.raises(SystemExit):
+            rp.main()
+
+    def test_missing_prior_raises(self, tmp_path, monkeypatch):
+        import flotsam_pipeline.run_pipeline as rp
+        from flotsam_pipeline.observation_io import observations_to_json
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        obs_path = tmp_path / "o.json"
+        observations_to_json(_sample_observations(), obs_path)
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze",
+             "--prior", str(tmp_path / "nope.nc"), "--observations", str(obs_path)],
+        )
+        with pytest.raises(FileNotFoundError):
+            rp.main()

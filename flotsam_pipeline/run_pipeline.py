@@ -39,7 +39,7 @@ sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 from .adaptive_loop import run_adaptive_loop  # noqa: E402
 from .drone_simulator import DroneSimulator, GroundTruthField  # noqa: E402
 from .hycom_currents import load_current_field  # noqa: E402
-from .models import DroneSpec, MissionPlan  # noqa: E402
+from .models import DroneSpec, MissionPlan, ReleaseSource  # noqa: E402
 from .plan_io import plan_to_json  # noqa: E402
 from .probability_field import build_probability_field  # noqa: E402
 from .regions import get_region, list_regions  # noqa: E402
@@ -53,6 +53,7 @@ LATEST_ARTIFACTS = (
     "recovery_plan.json",
     "distribution_field.nc",
     "evolution.nc",
+    "prior.nc",
     "pollution_report.md",
     "distribution_map.png",
 )
@@ -81,8 +82,17 @@ def promote_run_to_root(run_dir: Path, root: Path) -> None:
 
     只在运行全程成功 (已归档) 后调用 — 中断的运行只留下 staging 目录,
     根目录永远是一次完整、自洽的运行.
+
+    根目录被**精确镜像**为本次运行: 先删除根上所有已知产物, 再复制本次
+    运行实际产出的文件. 这保证根不会残留上一次运行的产物 (如离线回放无
+    evolution.nc/mission_plan.json 时, 不能留着旧运行的同名文件造成区域
+    不一致).
     """
     root.mkdir(parents=True, exist_ok=True)
+    for name in LATEST_ARTIFACTS:
+        stale = root / name
+        if stale.exists():
+            stale.unlink()
     for name in LATEST_ARTIFACTS:
         src = run_dir / name
         if src.exists():
@@ -114,6 +124,137 @@ def archive_run(out_dir: Path, region_key: str, runs_dir: Path | None = None) ->
         if src.exists():
             shutil.copy2(src, run_dir / name)
     return run_key
+
+
+def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> None:
+    """离线回放: 对归档先验 (prior.nc) 同化上传观测, 跳过预测阶段.
+
+    RFC 0002 模式 3 的事后上传路径: 机组按 mission_plan.json 飞行后,
+    隔数小时/数天才上传观测. 此时流场已更新, 重跑预测会得到不同先验;
+    正确做法是对**产出该计划的那个先验**做同化 — 即归档的 prior.nc.
+
+    与在线模式的差异 (诚实边界):
+    - 无流场 → 回收拦截点退回回收区质心 (不前向平流)
+    - 无风场 → 风窗口为空 (报告如实标注)
+    - 无演化 → 不产 evolution.nc (控制台自动禁用演化开关)
+    """
+    from .assimilation import assimilate
+    from .drone_simulator import ReplayExecutor
+    from .observation_io import observations_from_json
+    from .probability_field import load_probability_field_nc
+
+    prior_path = Path(args.prior)
+    if not prior_path.exists():
+        raise FileNotFoundError(f"先验概率场不存在: {prior_path}")
+    pf = load_probability_field_nc(prior_path)
+
+    region = get_region(args.region)
+    bbox = region.bbox
+
+    out_dir = staging_root / f"{region.key}_replay_{os.getpid()}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    print("=" * 60)
+    print(f"Flotsam Agentic Pipeline — {region.name} (离线回放模式)")
+    print("=" * 60)
+    print(
+        f"[0] 先验概率场: {pf.nlat}x{pf.nlon} 网格 ← {prior_path} "
+        f"(跳过预测阶段: 不重拉流场/风场)"
+    )
+
+    # 观测回放
+    uploaded = observations_from_json(Path(args.observations))
+    executor = ReplayExecutor(uploaded)
+    print(f"[2-4] 人工机组模式: 回放 {len(uploaded)} 条上传观测")
+
+    # 同化: 直接对先验做单轮同化 (无巡航规划 — 观测已实际发生)
+    spec = DroneSpec(
+        n_drones=args.drones,
+        swath_width_m=500.0,
+        base_lon=region.base_lon,
+        base_lat=region.base_lat,
+    )
+    observations = executor.execute_plan(MissionPlan(sorties=[], wind_windows=[]))
+    dist = assimilate(pf, observations, alpha=2.0, swath_width_m=spec.swath_width_m)
+    total_detected = sum(o.count for o in observations)
+    print(
+        f"[2-4] 离线同化: {len(observations)} 次观测, 累计检出 {total_detected} 处聚集"
+    )
+
+    # 报告 (plan 为空 — 离线模式无巡航计划; 观测来自真实飞行)
+    empty_plan = MissionPlan(
+        sorties=[],
+        wind_windows=[],
+        meta={
+            "n_rounds": 0,
+            "wind_source": "offline-replay",
+            "current_source": pf.meta.get("current_source", ""),
+            "region": region.key,
+            "offline_replay": True,
+            "prior_path": str(prior_path),
+        },
+    )
+    sources = [
+        ReleaseSource(
+            lon=s["lon"],
+            lat=s["lat"],
+            strength=s.get("strength", 1.0),
+            n_particles=s.get("n_particles", 0),
+            label=s.get("label", ""),
+        )
+        for s in pf.meta.get("sources", [])
+    ]
+    report = generate_report(
+        dist,
+        empty_plan,
+        observations,
+        out_dir,
+        region_name=region.name,
+        sources=sources,
+        bbox=bbox,
+    )
+    print(f"[5] 报告生成: {report.meta['report_path']}")
+    print(f"    覆盖率: {report.coverage_percent:.1f}%")
+
+    # 任务计划 JSON (离线模式为空计划 — 观测来自真实飞行, 无仿真架次;
+    # 仍需写出, 控制台 loadRun 依赖 mission_plan.json 才能加载该运行)
+    plan_path = out_dir / "mission_plan.json"
+    plan_to_json(empty_plan, plan_path, region_name=region.name)
+    print(f"[6] 任务计划 JSON: {plan_path} (离线模式: 0 架次)")
+
+    # 回收规划 (无流场 → 拦截点退回质心, 诚实标注)
+    from .recovery import plan_recovery, recovery_to_json
+
+    recovery = plan_recovery(
+        dist,
+        current_field=None,
+        t_start=None,
+        horizon_h=0.0,
+        conf_threshold=0.7,
+        top_k=5,
+        cluster_radius_km=15.0,
+    )
+    recovery_path = out_dir / "recovery_plan.json"
+    recovery_to_json(recovery, recovery_path, region_name=region.name)
+    print(
+        f"[6b] 被动回收规划: {recovery.n_zones} 个回收区 "
+        f"(离线模式: 拦截点 = 回收区质心, 无前向平流)"
+    )
+
+    # 先验随本次运行归档 (保持 runs/ 自洽)
+    from .probability_field import save_probability_field_nc
+
+    save_probability_field_nc(pf, out_dir / "prior.nc", region_name=region.name)
+
+    # 归档 + 提升 + 清理 staging
+    run_key = archive_run(out_dir, region.key, runs_dir=root_dir / "runs")
+    print(f"[7] 运行归档: pipeline_output/runs/{run_key}/ (任务控制台可回放)")
+    promote_run_to_root(out_dir, root_dir)
+    shutil.rmtree(out_dir, ignore_errors=True)
+    print(f"[7b] 根 latest 布局已更新: {root_dir}")
+
+    print("=" * 60)
+    print(f"✅ 离线回放完成 ({region.name}), 耗时 {time.time() - t0:.1f}s")
+    print("=" * 60)
 
 
 def main():
@@ -193,6 +334,16 @@ def main():
         ),
     )
     parser.add_argument(
+        "--prior",
+        default=None,
+        metavar="NC",
+        help=(
+            "先验概率场 NetCDF 路径 (prior.nc, 由先前运行归档). 与 --observations "
+            "联用 = 离线回放: 直接对同一先验同化上传观测, 跳过整个预测阶段 "
+            "(不重拉流场/风场). 机组事后上传观测的标准路径."
+        ),
+    )
+    parser.add_argument(
         "--check",
         action="store_true",
         help="区域预检: 校验区域定义 + 探测数据源可用性后退出 (不跑管线)",
@@ -223,6 +374,16 @@ def main():
     # B 区域的 manifest).
     staging_root = root_dir / ".staging"
     _cleanup_stale_staging(staging_root)
+
+    # ---- 离线回放模式 (RFC 0002 模式 3 的事后上传路径) ----
+    # --prior + --observations: 对归档的先验概率场直接同化上传观测,
+    # 跳过整个预测阶段 (不重拉流场/风场).
+    if args.prior:
+        if not args.observations:
+            parser.error("--prior 需要与 --observations 联用 (离线回放上传观测)")
+        _run_offline_replay(args, staging_root, root_dir, t0)
+        return
+
     out_dir = staging_root / f"{region.key}_{os.getpid()}"
     out_dir.mkdir(parents=True, exist_ok=True)
     print("=" * 60)
@@ -345,6 +506,14 @@ def main():
         f"峰值概率 {pf.prob.max():.4f}, 非零格 {(pf.prob > 0).sum()} "
         f"(流场: {current_source}, 风源: {wind_source}, Stokes: {stokes_source})"
     )
+
+    # ---- 1a. 先验概率场持久化 (prior.nc) ----
+    # 归档先验, 使之后上传的观测可离线对同一先验同化 (--prior 回放).
+    from .probability_field import save_probability_field_nc
+
+    prior_path = out_dir / "prior.nc"
+    save_probability_field_nc(pf, prior_path, region_name=region.name)
+    print(f"[1a] 先验概率场已持久化 → {prior_path}")
 
     # ---- 1b. 概率场时间演化 (t+Δh 快照序列, 控制台动画数据源) ----
     from .evolution import build_evolution, save_evolution_nc

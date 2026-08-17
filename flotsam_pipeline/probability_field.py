@@ -171,7 +171,13 @@ def build_probability_field(
             "grid_res_deg": grid_res_deg,
             "n_sources": len(sources),
             "sources": [
-                {"label": s.label, "lon": s.lon, "lat": s.lat, "strength": s.strength}
+                {
+                    "label": s.label,
+                    "lon": s.lon,
+                    "lat": s.lat,
+                    "strength": s.strength,
+                    "n_particles": s.n_particles,
+                }
                 for s in sources
             ],
             "total_particles": sum(s.n_particles for s in sources),
@@ -181,15 +187,21 @@ def build_probability_field(
 
 
 def _local_spread(p: np.ndarray, radius: int = 2) -> np.ndarray:
-    """局部标准差 (滑动窗口), 作为不确定性代理. 纯 numpy 实现."""
+    """局部标准差 (滑动窗口), 作为不确定性代理. 纯 numpy 实现.
+
+    返回与输入同形状 (H, W). 用累积和 (积分图) 做 box filter:
+    在积分图顶部/左侧补一行/列零, 使 k×k 窗口和输出 (N-k+1) 个值
+    (而非 N-k), 保证与概率场网格对齐.
+    """
     if p.sum() == 0:
         return np.zeros_like(p)
     k = 2 * radius + 1
     pad = np.pad(p, radius, mode="constant", constant_values=0)
 
-    # 用累积和做 box filter
+    # 用累积和做 box filter (补零行/列 → 输出与 pad 的 (N-k+1) 对齐)
     def box_sum(a):
         c = a.cumsum(0).cumsum(1)
+        c = np.pad(c, ((1, 0), (1, 0)), mode="constant", constant_values=0)
         out = c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]
         return out
 
@@ -198,3 +210,67 @@ def _local_spread(p: np.ndarray, radius: int = 2) -> np.ndarray:
     m2 = box_sum(pad**2) / n
     var = np.clip(m2 - m1**2, 0, None)
     return np.sqrt(var)
+
+
+# ============================================================
+# NetCDF I/O — 先验概率场持久化 (离线回放同化的前提)
+# ============================================================
+def save_probability_field_nc(
+    pf: ProbabilityField, path: str | Path, region_name: str = ""
+):
+    """ProbabilityField → CF NetCDF (prior.nc).
+
+    把先验概率场随运行归档, 使之后上传的观测可以**离线**对同一先验做
+    同化 (run_pipeline --observations --prior), 无需重跑预测.
+    meta 以 JSON 字符串存全局属性 (含嵌套 sources 列表).
+    """
+    import json
+
+    ds = xr.Dataset(
+        {
+            "probability": (
+                ["lat", "lon"],
+                pf.prob,
+                {
+                    "long_name": "Drift probability density (normalized)",
+                    "units": "normalized (sum=1)",
+                },
+            ),
+            "uncertainty": (
+                ["lat", "lon"],
+                pf.uncertainty,
+                {
+                    "long_name": "Arrival-time uncertainty proxy",
+                    "units": "normalized local spread",
+                },
+            ),
+        },
+        coords={"lon": pf.lon, "lat": pf.lat},
+        attrs={
+            "title": f"Flotsam drift probability field (prior) — {region_name}",
+            "Conventions": "CF-1.6",
+            "source": "Flotsam agentic pipeline (probability_field)",
+            "meta_json": json.dumps(pf.meta, ensure_ascii=False),
+        },
+    )
+    ds.to_netcdf(path)
+
+
+def load_probability_field_nc(path: str | Path) -> ProbabilityField:
+    """CF NetCDF (prior.nc) → ProbabilityField."""
+    import json
+
+    ds = xr.open_dataset(path, decode_times=False)
+    try:
+        meta = json.loads(ds.attrs.get("meta_json", "{}"))
+    except (ValueError, TypeError):
+        meta = {}
+    pf = ProbabilityField(
+        lon=np.asarray(ds["lon"].values, dtype=np.float64),
+        lat=np.asarray(ds["lat"].values, dtype=np.float64),
+        prob=np.asarray(ds["probability"].values, dtype=np.float64),
+        uncertainty=np.asarray(ds["uncertainty"].values, dtype=np.float64),
+        meta=meta,
+    )
+    ds.close()
+    return pf

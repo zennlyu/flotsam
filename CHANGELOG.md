@@ -7,8 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Offline observation replay** (`run_pipeline --prior <prior.nc>
+  --observations <obs.json>`): the mode-3 crew's real workflow. A crew flies
+  a plan and uploads observations hours/days later — by then the currents
+  have changed, so re-running prediction would assimilate against a
+  *different* prior. This flag loads the **archived prior** that generated
+  the plan and assimilates the uploaded observations against it, skipping the
+  entire prediction stage (no current/wind re-fetch). Honest boundaries: no
+  current field → recovery intercept points fall back to zone centroids (no
+  forward advection); no wind windows; no `evolution.nc` (console disables
+  the evolution toggle). The run still archives + promotes like any other.
+  - **Prior persistence** (`probability_field.py`): `save_probability_field_nc`
+    / `load_probability_field_nc` round-trip the prior probability field to
+    `prior.nc` (CF NetCDF, meta as JSON attr). Every online run now archives
+    `prior.nc` (step 1a) so later uploads can replay against it.
+  - `promote_run_to_root` now **mirrors** the run exactly (deletes stale root
+    artifacts before copying), so an offline run with no `evolution.nc` can't
+    leave a previous run's file in the root.
+  - Tests: +6 (prior round-trip, `_local_spread` shape regression, offline
+    replay E2E, `--prior`-without-`--observations` error, missing-prior error).
+    Suite now **184 passed**.
+
 ### Fixed
 
+- **`_local_spread` shape bug** (`probability_field.py`): the uncertainty
+  proxy returned `(H-1, W-1)` instead of `(H, W)` — one row/col short of the
+  probability grid. Latent because nothing consumed `uncertainty` with shape
+  validation; the new `prior.nc` writer (first code to persist both arrays)
+  caught it. Fixed by padding the integral image with a leading zero row/col
+  so the box-filter output aligns with the grid.
 - **Atomic run promotion** (`run_pipeline.py`): pipeline artifacts are now
   written to a per-run staging dir (`pipeline_output/.staging/<region>_<pid>/`)
   and promoted to the root "latest" layout only after the full run succeeds

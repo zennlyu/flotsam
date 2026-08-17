@@ -100,6 +100,26 @@ CLI wiring: `run_pipeline.py --observations <file.json>` switches the loop to
 replay mode (skips the synthetic ground-truth simulation, forces a single
 round, since an uploaded batch is a one-time delivery).
 
+**Offline replay against the archived prior.** A crew typically uploads
+observations hours or days after flying — by then the currents have changed,
+so re-running prediction would assimilate against a *different* prior than
+the one that generated the plan. To replay against the correct prior, every
+run archives its prior probability field as `prior.nc`
+(`probability_field.save_probability_field_nc`, CF NetCDF with the field meta
+as a JSON attribute). Then:
+
+```
+python -m flotsam_pipeline.run_pipeline \
+    --region <key> --prior runs/<run>/prior.nc --observations obs.json
+```
+
+This skips the entire prediction stage (no current/wind re-fetch), loads the
+archived prior, assimilates the uploaded observations, and regenerates the
+report + recovery plan. Honest boundaries: with no current field the recovery
+intercept points fall back to zone centroids (no forward advection); there are
+no wind windows and no `evolution.nc` (the console disables the evolution
+toggle for such runs). The run archives and promotes like any other.
+
 Crew-side tooling (`python -m flotsam_pipeline.observation_io`):
 `--template` generates a ready-to-fill upload file (empty observations +
 inline field guide + the exact validate/replay commands); `--check
