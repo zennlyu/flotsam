@@ -186,6 +186,12 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       `--check <file.json>` (standalone validation, exit 0/1).
       Flow: export `mission_plan.json` → human/external crew flies it →
       upload observations → replay → assimilation/report/recovery update.
+- [x] **Atomic run promotion** (`run_pipeline.py` reliability): artifacts are
+      staged in `pipeline_output/.staging/<region>_<pid>/` and promoted to the
+      root "latest" layout only after the full run succeeds (archive → promote
+      → cleanup). Interrupted runs no longer leave a half-written,
+      region-inconsistent root that the console serves; stale staging dirs are
+      reclaimed on the next run.
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`fd21491`（main，已推送）｜ 测试：177 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`76fa96c`（main，已推送）｜ 测试：178 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -39,7 +39,7 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **177 passed**
+- 测试：`python -m pytest tests/ -q` → **178 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 65 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
@@ -150,7 +150,10 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+76fa96c  fix: atomic run promotion — stage artifacts, promote root only on success
+c9183bf  docs: observation upload CLI in README/ROADMAP/CHANGELOG/HANDOFF (177 tests)
 fd21491  feat: observation upload CLI — --template / --check for mode-3 crews
+cb032ad  docs: human-in-the-loop observation upload in README/HANDOFF (170 tests)
 ca647b9  feat: human-in-the-loop observation upload (RFC 0002 mode 3)
 ea091a8  docs: contour cross-dissolve in README/ROADMAP/CHANGELOG/HANDOFF (65 JS assertions)
 afcc13c  feat: evolution playback contour cross-dissolve — 帧间等值线淡入淡出
@@ -212,6 +215,14 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
     `-newermt "-2 hours"` 无命中再删），一次释放 ~33G。**不要**动
     用户个人文件（Pictures/Movies/Desktop）、模拟器运行时（58G，iOS 开发
     在用）、`~/.zcode`（harness 运行时数据）。
+13. **根 latest 布局曾被半截运行污染**（`evolution.nc` 反复出现 A 区域、
+    manifest 是 B 区域）。根因：`run_pipeline` 逐步直写根目录，任何中断
+    （kill/ENOSPC/Ctrl-C，**也包括测试里跑 `main()` 走到 step 1b**）都会
+    留下半截、区域不一致的根。已修复：产物先写
+    `pipeline_output/.staging/<region>_<pid>/`，全程成功后才归档 + 提升到
+    根（step 7b `promote_run_to_root`）+ 清理 staging；陈旧 staging（>1h）
+    下次运行自动回收；`.staging/` 已 gitignore。**测试里跑 `main()` 必须
+    `monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)`**，否则会写真实仓库根。
 
 ---
 
@@ -251,6 +262,10 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 > `--check <file.json>`（独立校验, 退出码 0/1）。无无人机条件下最接近
 > 真实运营的闭环：导出 mission_plan.json → 人工飞行 → 上传观测 → 回放 →
 > 报告/回收规划更新。
+> + **运行产物原子提升**（`run_pipeline` 可靠性修复）：产物先写
+> `pipeline_output/.staging/<region>_<pid>/`，全程成功后才归档 + 提升到根
+> latest 布局 + 清理 staging；中断的运行不再污染控制台 'latest' 视图
+> （此前会出现 A 区域 evolution.nc 配 B 区域 manifest 的半截根）。
 >
 > **演化功能注意**：快照是**预测**（给定流场下的粒子位置），不是观测；
 > 每帧各自归一化（sum=1），展现的是空间展布随时间的演化。旧归档运行无
@@ -272,5 +287,5 @@ t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度
 人工机组观测上传闭环已打通（RFC 0002 模式 3：`--observations` 回放真实观测，
 机组侧 `observation_io --template/--check` 工具配齐）；
 9 河口分布场 + 回收规划已归档。代码干净、
-177 测试通过、文档诚实。
+178 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**
