@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`aceeabf`（main，已推送）｜ 测试：201 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`3629eb9`（main，已推送）｜ 测试：210 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -39,8 +39,8 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **201 passed**
-- 前端逻辑测试：`node web_console/test_console_logic.mjs` → 65 项数值断言
+- 测试：`python -m pytest tests/ -q` → **210 passed**
+- 前端逻辑测试：`node web_console/test_console_logic.mjs` → 89 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
 ---
@@ -62,6 +62,7 @@ predict → plan → survey → assimilate → report → adaptive_loop
 | ③ 巡航 | `SurveyExecutor` 协议（`drone_simulator.py`） | 仿真 `DroneSimulator` / 人工机组回放 `ReplayExecutor`；真实硬件实现同协议 |
 | ③b 观测上传 | `flotsam_pipeline/observation_io.py` | 人工机组观测 JSON 契约（`flotsam.observations/v1`，RFC 0002 模式 3） |
 | ③c 飞行简报 | `flotsam_pipeline/flight_briefing.py` | mission_plan.json → 机组可读 Markdown（风窗口 + 航点表 + 上传步骤） |
+| ③d Web 上传 | `web_console/`（`/api/run/{key}/upload`） | 控制台弹窗校验+归档机组观测（同 `--check` 规则，不自动回放） |
 | ④ 同化 | 峰值归一 | 观测更新概率场 |
 | ⑤ 报告 | markdown + NetCDF + JSON + **run_manifest.json** + **report.pdf** | 控制台数据契约 + 蓝图风格 PDF 汇报 |
 | ⑥ 自适应 | `flotsam_pipeline/adaptive_loop.py` | 瞄准"高密度×低置信"格重规划 |
@@ -292,6 +293,15 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 > `--prior <run>/prior.nc`（离线回放）。入口：CLI
 > `python -m flotsam_pipeline.flight_briefing <mission_plan.json>` +
 > 控制台 `GET /api/run/{key}/briefing`（顶栏"飞行简报 FLIGHT BRIEFING"）。
+> + **Web 观测上传**（控制台模式 3 入口）：顶栏"上传观测 UPLOAD OBS"→
+> 蓝图风格弹窗，接受 CSV 行（时间ISO/unix,经度,纬度,数量,置信度；空行/#
+> 注释跳过）或整段契约 JSON；`POST /api/run/{key}/upload` 用与
+> `observation_io --check` 相同的规则校验，归档到
+> `runs/<key>/uploaded_obs.json`，返回摘要 + 精确回放命令（prior.nc 存在
+> 时自动带 `--prior`）。**不自动回放**：回放是重计算且改写根 latest 布局，
+> 保持为终端显式命令（弹窗内展示）。校验失败 → 422 带索引错误；latest
+> 伪运行拒绝归档（409）。`GET /api/run/{key}/upload-template` 提供预填
+> 区域名/计划引用的模板下载。
 >
 > **演化功能注意**：快照是**预测**（给定流场下的粒子位置），不是观测；
 > 每帧各自归一化（sum=1），展现的是空间展布随时间的演化。旧归档运行无
@@ -312,7 +322,7 @@ t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度
 （中文渲染用打包的 OFL Noto Sans SC 子集，跨平台一致，字汇扩充已脚本化）；
 人工机组观测上传闭环已打通（RFC 0002 模式 3：`--observations` 回放真实观测，
 机组侧 `observation_io --template/--check` 工具 + `flight_briefing` 飞行简报
-配齐，控制台顶栏可下载）；
++ 控制台 Web 上传弹窗"上传观测"配齐）；
 9 河口分布场 + 回收规划已归档。代码干净、
-201 测试通过、文档诚实。
+210 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**

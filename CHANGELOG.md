@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Web observation upload** (console, RFC 0002 mode 3): a browser path for
+  the same `flotsam.observations/v1` contract the CLI uses — no shell access
+  needed to validate and archive a crew's observations.
+  - `GET /api/run/{key}/upload-template` — template pre-filled with the run's
+    region name + plan reference.
+  - `POST /api/run/{key}/upload` — validates with the same
+    `observations_from_dict` rules as `observation_io --check`, archives to
+    `runs/<key>/uploaded_obs.json`, returns a summary + the exact replay
+    command (`--prior` auto-wired when the run archived `prior.nc`).
+    Validation failure → 422 with the indexed error; `latest` flat-layout
+    pseudo-run rejected (409, no archive dir).
+  - Blueprint-styled modal (topbar "上传观测 UPLOAD OBS"): accepts CSV lines
+    (`time, lon, lat, count, confidence`; ISO or unix time; blank/`#` lines
+    skipped) or pasted contract JSON; empty batch (no-detections flight) is
+    legal. **No auto-replay** — replay is heavy and rewrites the root layout,
+    so it stays an explicit terminal command (shown in the modal).
+  - Tests: +9 Python (template prefill, valid/invalid/bad-schema/malformed
+    uploads, empty batch, prior auto-wiring, latest-409, unknown-run-404) and
+    +24 JS assertions (`parseObservationLines` CSV/JSON/error paths,
+    `buildObservationPayload`). Suites now **210 passed** / 89 JS assertions.
 - **Flight briefing** (`flotsam_pipeline/flight_briefing.py`): the mode-3
   crew's readable counterpart to the machine-readable `mission_plan.json`.
   Renders restrained Markdown: wind windows, per-sortie waypoint tables

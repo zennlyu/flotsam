@@ -91,7 +91,10 @@ tooling: `python -m flotsam_pipeline.flight_briefing mission_plan.json`
 renders a readable briefing (wind windows, per-sortie waypoint tables,
 upload steps); `python -m flotsam_pipeline.observation_io --template`
 generates a ready-to-fill upload file; `--check obs.json` validates it
-before replay.
+before replay. The Mission Console also has a browser path: the topbar
+"上传观测 UPLOAD OBS" modal validates and archives observations
+(`POST /api/run/{key}/upload`, same rules as `--check`) and returns the
+exact replay command — replay itself stays a terminal step.
 Late uploads replay **offline** against the archived prior that generated the
 plan (`--prior runs/<run>/prior.nc`), skipping the prediction stage entirely.
 
@@ -154,7 +157,7 @@ diff contours + numeric change stats), one-click blueprint-styled report PDF
 export (`/api/run/{key}/report.pdf`, Chinese rendering via a bundled OFL
 Noto Sans SC subset — portable across platforms), run history
 (`pipeline_output/runs/<region>_<ts>/`).
-REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,evolution,report,report.pdf,briefing}`,
+REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,evolution,report,report.pdf,briefing,upload-template,upload}`,
 `/api/compare`, `/api/regions`.
 
 ### Validating the prediction against real drifters

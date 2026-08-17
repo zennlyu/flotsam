@@ -207,6 +207,13 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       `python -m flotsam_pipeline.flight_briefing <mission_plan.json>` +
       console `GET /api/run/{key}/briefing` (topbar "飞行简报 FLIGHT
       BRIEFING", `--prior` auto-wired).
+- [x] **Web observation upload** (console, mode 3): browser path for the
+      `flotsam.observations/v1` contract — topbar "上传观测 UPLOAD OBS" opens a
+      blueprint modal accepting CSV lines or pasted contract JSON;
+      `POST /api/run/{key}/upload` validates with the same rules as
+      `observation_io --check`, archives to `runs/<key>/uploaded_obs.json`,
+      and returns the exact replay command (`--prior` auto-wired). No
+      auto-replay (heavy + rewrites root layout → stays a terminal command).
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

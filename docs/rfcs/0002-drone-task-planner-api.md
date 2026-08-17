@@ -147,6 +147,25 @@ endpoint `GET /api/run/{key}/briefing` (rendered on demand, no cache; the
 `--prior` path is auto-wired when the run dir contains `prior.nc`). Topbar
 link: "飞行简报 FLIGHT BRIEFING".
 
+**Web observation upload (console).** The terminal tooling above assumes
+shell access; the console also offers a browser path for the same contract:
+
+- `GET /api/run/{key}/upload-template` — the `flotsam.observations/v1`
+  template pre-filled with the run's region name and plan reference.
+- `POST /api/run/{key}/upload` — validates the payload with the same
+  `observations_from_dict` rules as the CLI (`--check`), archives it to
+  `runs/<key>/uploaded_obs.json`, and returns a summary plus the exact
+  replay command (`--prior` auto-wired when the run archived `prior.nc`).
+  Validation failure → 422 with the indexed error; the `latest` flat-layout
+  pseudo-run is rejected (409) because it has no archive dir.
+
+The console **does not auto-replay**: replay is heavy (re-runs
+assimilation/report/recovery) and rewrites the root "latest" layout, so it
+stays an explicit terminal command. The modal accepts either CSV lines
+(`time, lon, lat, count, confidence`; ISO or unix time; blank/`#` lines
+skipped) or pasted contract JSON; an empty batch (a "no detections" flight)
+is legal. Topbar button: "上传观测 UPLOAD OBS".
+
 ### Planner guarantees (invariants)
 
 The planner MUST produce plans satisfying:
