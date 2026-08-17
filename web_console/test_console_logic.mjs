@@ -169,8 +169,9 @@ async function fakeFetch(url) {
 // ------------------------------------------------------------
 // 沙箱
 // ------------------------------------------------------------
-// setInterval/clearInterval 记录器: 手动触发回调以模拟演化播放 tick
+// setInterval/clearInterval 记录器 (保留备用) + rAF 捕获器 (演化播放引擎)
 const intervals = { active: new Map(), nextId: 1 };
+const raf = { cb: null, nextId: 1 };
 
 const sandbox = {
   console,
@@ -183,8 +184,8 @@ const sandbox = {
   fetch: fakeFetch,
   L,
   performance: { now: () => Date.now() },
-  requestAnimationFrame: () => 0,
-  cancelAnimationFrame: () => {},
+  requestAnimationFrame: (fn) => { raf.cb = fn; return raf.nextId++; },
+  cancelAnimationFrame: () => { raf.cb = null; },
   clearTimeout: () => {},
   setTimeout: (fn) => { return 0; },
   setInterval: (fn, ms) => {
@@ -305,7 +306,7 @@ console.log("\n[main bootstrap]");
   assert(getEl("conn-state").textContent === "LINK OK", "健康检查 → LINK OK");
 }
 
-// 7. 预测演化: 数据加载 + 自动播放
+// 7. 预测演化: 数据加载 + 自动播放 (rAF 连续插值引擎)
 console.log("\n[evo playback]");
 {
   // S 是 console.js 顶层 const — 通过同上下文脚本求值访问
@@ -315,77 +316,97 @@ console.log("\n[evo playback]");
   assert(getEl("evo-play").disabled === false, "播放按钮启用 (帧数 ≥ 2)");
   assert(getEl("evo-slider").max === 2, "滑杆 max = 帧数-1");
 
-  // 启动播放 → 隐含启用演化层 + 注册 interval
+  // 启动播放 → 隐含启用演化层 + 注册 rAF 回调
   ctx.startEvoPlayback();
   assert(S.evoPlaying === true, "startEvoPlayback → evoPlaying");
   assert(S.evoEnabled === true, "播放隐含启用演化层");
   assert(getEl("evo-toggle").checked === true, "evo-toggle 被勾选");
-  assert(intervals.active.size === 1, "注册 1 个 interval");
+  assert(raf.cb !== null, "注册 rAF 回调");
 
-  // 手动触发 tick: 帧 0→1, 滑杆与读数跟随
-  const { fn } = [...intervals.active.values()][0];
-  fn();
-  assert(S.evoFrame === 1, `tick 1 → 帧 1 (got ${S.evoFrame})`);
+  // 首个 rAF 回调只校时 (dt=0), 位置不变
+  raf.cb(0);
+  assert(S.evoPos === 0, "首回调 dt=0, 位置不变");
+
+  // 推进 450ms @1× (900ms/帧) → 半帧位置, 读数插值 t+9h (6→12 中点)
+  raf.cb(450);
+  assert(Math.abs(S.evoPos - 0.5) < 1e-9, `450ms → pos 0.5 (got ${S.evoPos})`);
+  assert(getEl("evo-readout").textContent === "t+9h",
+    `插值读数 t+9h (got ${getEl("evo-readout").textContent})`);
+
+  // 再推进 450ms → 帧 1, 读数 t+12h, 滑杆跟随
+  raf.cb(900);
+  assert(Math.abs(S.evoPos - 1.0) < 1e-9, `900ms → pos 1.0 (got ${S.evoPos})`);
   assert(Number(getEl("evo-slider").value) === 1, "滑杆跟随帧");
-  assert(getEl("evo-readout").textContent === "t+12h",
-    `读数 t+12h (got ${getEl("evo-readout").textContent})`);
+  assert(getEl("evo-readout").textContent === "t+12h", "读数 t+12h");
 
-  // 循环: 再 tick 2 次 → 2 → 回到 0
-  fn();
-  fn();
-  assert(S.evoFrame === 0, "末帧后回到帧 0 (循环)");
+  // 循环: 推进到 3 帧时长 → 回到 0
+  raf.cb(2700);
+  assert(S.evoPos < 1e-9, "末帧后回到 0 (循环)");
 
-  // 停止 → interval 清除
+  // 停止 → rAF 取消, 吸附整数帧
   ctx.stopEvoPlayback();
   assert(S.evoPlaying === false, "stopEvoPlayback → 停止");
-  assert(intervals.active.size === 0, "interval 已清除");
+  assert(raf.cb === null, "rAF 回调已取消");
+  assert(Number.isInteger(S.evoFrame), "停止后吸附整数帧");
 
-  // 手动拖帧 = 暂停播放
+  // 手动拖帧 = 暂停播放 + 同步连续位置
   ctx.startEvoPlayback();
   getEl("evo-slider").oninput({ target: { value: "2" } });
   assert(S.evoPlaying === false, "手动拖帧 → 暂停播放");
-  assert(S.evoFrame === 2, "拖帧设置帧号");
-  assert(intervals.active.size === 0, "拖帧后 interval 已清除");
+  assert(S.evoFrame === 2 && S.evoPos === 2, "拖帧设置帧号并同步 evoPos");
+  assert(raf.cb === null, "拖帧后 rAF 已取消");
 
   // 关闭演化开关 = 停止播放
   ctx.startEvoPlayback();
   getEl("evo-toggle").onchange({ target: { checked: false } });
   assert(S.evoPlaying === false, "关闭演化层 → 停止播放");
-  assert(intervals.active.size === 0, "关层后 interval 已清除");
+  assert(raf.cb === null, "关层后 rAF 已取消");
 }
 
-// 8. 演化播放速度档位
-console.log("\n[evo speed]");
+// 8. 演化播放速度档位 + 帧间插值
+console.log("\n[evo speed + interpolation]");
 {
   const S = new Script("S").runInContext(ctx);
 
-  // 2× → 帧间隔 900/2 = 450ms
+  // lerpField 纯函数: 中点混合
+  const a = [[0, 1], [2, 3]], b = [[2, 3], [4, 5]];
+  const mid = ctx.lerpField(a, b, 0.5);
+  assert(mid[0][0] === 1 && mid[0][1] === 2 && mid[1][0] === 3 && mid[1][1] === 4,
+    "lerpField t=0.5 → 逐格中点");
+  const t0 = ctx.lerpField(a, b, 0);
+  assert(t0[1][1] === 3, "lerpField t=0 → 帧 a");
+
+  // evoValues: 未播放 → 精确帧; 播放中 → 插值帧
+  S.evoPlaying = false;
+  S.evoFrame = 0;
+  assert(ctx.evoValues()[1][1] === 1, "未播放 → 精确帧 0");
+  S.evoPlaying = true;
+  S.evoPos = 0.5;
+  const interp = ctx.evoValues();
+  // 帧0 中心=1, 帧1 [1][1]=0.5,[1][2]=0.5 → 中点 0.75
+  assert(Math.abs(interp[1][1] - 0.75) < 1e-9, `播放中 pos=0.5 → 插值 0.75 (got ${interp[1][1]})`);
+  S.evoPlaying = false;
+
+  // 2× 速度: 450ms 推进一整帧 (900/2)
+  S.evoFrame = 0; // 复位 (上一节拖帧到 2)
   ctx.setEvoSpeed(2);
   assert(S.evoSpeed === 2, "setEvoSpeed(2) → evoSpeed=2");
   ctx.startEvoPlayback();
-  let ms = [...intervals.active.values()][0].ms;
-  assert(ms === 450, `2× 播放间隔 450ms (got ${ms})`);
+  raf.cb(0);
+  raf.cb(450);
+  assert(Math.abs(S.evoPos - 1.0) < 1e-9, `2×: 450ms → 一整帧 (got ${S.evoPos})`);
 
-  // 播放中换速 0.5×: 旧 interval 清除, 新 interval 1800ms, 帧位置不变
-  const frameBefore = S.evoFrame;
+  // 播放中换速 0.5×: 实时生效, 无需重建 (rAF 读取 S.evoSpeed)
   ctx.setEvoSpeed(0.5);
-  assert(intervals.active.size === 1, "换速后仍只有 1 个 interval");
-  ms = [...intervals.active.values()][0].ms;
-  assert(ms === 1800, `0.5× 播放间隔 1800ms (got ${ms})`);
-  assert(S.evoFrame === frameBefore, "换速不改变帧位置");
-  assert(S.evoPlaying === true, "换速不中断播放");
-
-  // 恢复 1× → 900ms
-  ctx.setEvoSpeed(1);
-  ms = [...intervals.active.values()][0].ms;
-  assert(ms === 900, `1× 播放间隔 900ms (got ${ms})`);
+  raf.cb(450 + 1800); // 1800ms @0.5× = 一整帧
+  assert(Math.abs(S.evoPos - 2.0) < 1e-9, `0.5×: 1800ms → 再一整帧 (got ${S.evoPos})`);
 
   ctx.stopEvoPlayback();
-  assert(intervals.active.size === 0, "停止后 interval 已清除");
+  assert(raf.cb === null, "停止后 rAF 已取消");
 
-  // 未播放时换速: 只记录速度, 不注册 interval
+  // 未播放时换速: 只记录速度
   ctx.setEvoSpeed(2);
-  assert(S.evoSpeed === 2 && intervals.active.size === 0, "未播放换速不注册 interval");
+  assert(S.evoSpeed === 2 && raf.cb === null, "未播放换速不启动循环");
   ctx.setEvoSpeed(1); // 复位
 }
 

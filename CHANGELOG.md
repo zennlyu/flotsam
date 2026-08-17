@@ -42,10 +42,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     distribution field to the selected forecast frame; a slider steps
     through frames with a `t+NNh` readout; a play button auto-plays the
     frames in a loop (900 ms/frame at 1×, wraps to the first frame; speed
-    tiers 0.5×/1×/2× rebuild the interval mid-playback without losing the
-    frame position; dragging the slider or disabling the layer pauses
-    playback). Old runs without `evolution.nc` return 404 and the controls
-    disable themselves ("无演化数据").
+    tiers 0.5×/1×/2× apply live). Playback is rAF-driven with per-cell
+    linear interpolation between frames (`lerpField`/`evoValues`), so
+    contours glide smoothly instead of jumping frame-to-frame, and the
+    readout shows the interpolated forecast time; stopping snaps to the
+    nearest integer frame. Dragging the slider or disabling the layer
+    pauses playback. Old runs without `evolution.nc` return 404 and the
+    controls disable themselves ("无演化数据").
   - Honest framing: snapshots are predictions (particle positions given the
     current field), not observations; accuracy inherits the prediction
     subsystem (~15-25 km regional scale, 24-48h reliable window).

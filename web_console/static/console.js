@@ -18,7 +18,9 @@ const S = {
   evoEnabled: false,
   evoFrame: 0,
   evoPlaying: false,
-  evoTimer: null,
+  evoRafId: null,
+  evoPos: 0, // 连续播放位置 (浮点帧号, 帧间线性插值)
+  evoLastTick: -1,
   evoSpeed: 1, // 播放速度倍率 (0.5× / 1× / 2×)
   layers: {
     density: null,
@@ -462,13 +464,50 @@ function renderEvolutionControls() {
 function updateEvoReadout() {
   const evo = S.evolution;
   if (!evo || !evo.prob || !evo.prob.length) return;
+  const times = evo.time_h || [];
+  if (S.evoPlaying && times.length) {
+    // 播放中: 显示插值时刻 (帧间线性)
+    const n = evo.prob.length;
+    const pos = ((S.evoPos % n) + n) % n;
+    const f0 = Math.floor(pos) % n;
+    const frac = pos - Math.floor(pos);
+    const t0 = times[f0], t1 = times[(f0 + 1) % n];
+    const t = t0 + (t1 - t0) * frac;
+    $("evo-readout").textContent = `t+${t.toFixed(0)}h`;
+    return;
+  }
   const f = Math.min(S.evoFrame, evo.prob.length - 1);
-  const t = (evo.time_h || [])[f];
+  const t = times[f];
   $("evo-readout").textContent = t != null ? `t+${t.toFixed(0)}h` : `帧 ${f + 1}/${evo.prob.length}`;
 }
 
-// 演化帧自动播放: 循环步进 evoFrame (基准 900ms/帧 ÷ 速度倍率, 末帧后回到首帧)
-const EVO_FRAME_MS = 900;
+// 演化帧自动播放: rAF 驱动连续插值 — 帧间线性混合, 等值线平滑滑动
+const EVO_FRAME_MS = 900; // 1× 速度下推进一帧所需毫秒
+
+// 两帧场线性混合 (纯函数): out = a + (b − a) * t
+function lerpField(a, b, t) {
+  const out = new Array(a.length);
+  for (let iy = 0; iy < a.length; iy++) {
+    const ra = a[iy], rb = b[iy], ro = new Array(ra.length);
+    for (let ix = 0; ix < ra.length; ix++) ro[ix] = ra[ix] + (rb[ix] - ra[ix]) * t;
+    out[iy] = ro;
+  }
+  return out;
+}
+
+// 当前应渲染的演化场: 播放中 = evoPos 处插值帧; 否则 = 精确 evoFrame
+function evoValues() {
+  const prob = S.evolution.prob;
+  const n = prob.length;
+  if (S.evoPlaying) {
+    const pos = ((S.evoPos % n) + n) % n;
+    const f0 = Math.floor(pos) % n;
+    const frac = pos - Math.floor(pos);
+    if (frac < 1e-6) return prob[f0];
+    return lerpField(prob[f0], prob[(f0 + 1) % n], frac);
+  }
+  return prob[Math.min(S.evoFrame, n - 1)];
+}
 
 function startEvoPlayback() {
   const nFrames = S.evolution && S.evolution.prob ? S.evolution.prob.length : 0;
@@ -480,15 +519,24 @@ function startEvoPlayback() {
     $("evo-slider").disabled = false;
   }
   S.evoPlaying = true;
+  S.evoPos = S.evoFrame % nFrames;
+  S.evoLastTick = -1; // 哨兵: 首个 rAF 回调只校时不推进
   $("evo-icon-play").style.display = "none";
   $("evo-icon-pause").style.display = "block";
-  const tick = () => {
-    S.evoFrame = (S.evoFrame + 1) % nFrames;
-    $("evo-slider").value = S.evoFrame;
-    updateEvoReadout();
-    renderDensityContours();
-  };
-  S.evoTimer = setInterval(tick, EVO_FRAME_MS / S.evoSpeed);
+  S.evoRafId = requestAnimationFrame(evoStep);
+}
+
+function evoStep(now) {
+  if (!S.evoPlaying) return;
+  if (S.evoLastTick < 0) S.evoLastTick = now; // 首帧 dt=0
+  const dt = now - S.evoLastTick;
+  S.evoLastTick = now;
+  const nFrames = S.evolution.prob.length;
+  S.evoPos = (S.evoPos + (dt / EVO_FRAME_MS) * S.evoSpeed) % nFrames;
+  $("evo-slider").value = Math.round(S.evoPos) % nFrames;
+  updateEvoReadout();
+  renderDensityContours();
+  S.evoRafId = requestAnimationFrame(evoStep);
 }
 
 function setEvoSpeed(speed) {
@@ -497,24 +545,24 @@ function setEvoSpeed(speed) {
   document.querySelectorAll(".evo-speed-btn").forEach((b) =>
     b.classList.toggle("speed-active", Number(b.dataset.evospeed) === speed)
   );
-  if (S.evoPlaying) {
-    // 播放中换速: 重建 interval (帧位置不变)
-    clearInterval(S.evoTimer);
-    const nFrames = S.evolution.prob.length;
-    S.evoTimer = setInterval(() => {
-      S.evoFrame = (S.evoFrame + 1) % nFrames;
-      $("evo-slider").value = S.evoFrame;
-      updateEvoReadout();
-      renderDensityContours();
-    }, EVO_FRAME_MS / S.evoSpeed);
-  }
+  // rAF 循环实时读取 S.evoSpeed, 无需重建
 }
 
 function stopEvoPlayback() {
   S.evoPlaying = false;
-  if (S.evoTimer) {
-    clearInterval(S.evoTimer);
-    S.evoTimer = null;
+  if (S.evoRafId) {
+    cancelAnimationFrame(S.evoRafId);
+    S.evoRafId = null;
+  }
+  // 吸附到最近整数帧 (渲染精确帧而非插值场)
+  if (S.evolution && S.evolution.prob && S.evolution.prob.length) {
+    const n = S.evolution.prob.length;
+    S.evoFrame = Math.round(((S.evoPos % n) + n) % n) % n;
+    if (S.evoEnabled) {
+      $("evo-slider").value = S.evoFrame;
+      updateEvoReadout();
+      renderDensityContours();
+    }
   }
   const ip = $("evo-icon-play"), iq = $("evo-icon-pause");
   if (ip) ip.style.display = "block";
@@ -683,15 +731,14 @@ function clearLayerGroup(name) {
   }
 }
 
-// ---- 密度等值线 (主线稿): 后验密度场 或 预测演化帧 ----
+// ---- 密度等值线 (主线稿): 后验密度场 或 预测演化帧 (播放中为插值帧) ----
 function renderDensityContours() {
   clearLayerGroup("density");
   let lons = S.field.lon, lats = S.field.lat, values = S.field.density;
   if (S.evoEnabled && S.evolution && (S.evolution.prob || []).length) {
-    const f = Math.min(S.evoFrame, S.evolution.prob.length - 1);
     lons = S.evolution.lon;
     lats = S.evolution.lat;
-    values = S.evolution.prob[f];
+    values = evoValues();
   }
   const levels = densityLevels(values);
   const levelsData = levels.map((lv, i) => ({
@@ -1067,6 +1114,7 @@ function bindControls() {
   $("evo-slider").oninput = (e) => {
     stopEvoPlayback(); // 手动拖帧 = 暂停播放
     S.evoFrame = Number(e.target.value);
+    S.evoPos = S.evoFrame; // 连续位置与帧号同步
     updateEvoReadout();
     if (S.evoEnabled) renderDensityContours();
   };
