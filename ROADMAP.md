@@ -254,8 +254,18 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       no fabricated hardware capability (needs real hardware).
 - [ ] Hardware-in-the-loop: a real `SurveyExecutor` adapter (flight control +
       onboard vision detections) — subclass `HardwareSurveyExecutor.fly_mission`
+- [x] **Recovery contract stack** (`recovery.py`, north-star stage 4): made
+      the recovery stage symmetric with the survey stage's contract stack —
+      `recovery_plan.json` is now a **two-way** versioned contract
+      (`recovery_from_dict`/`recovery_from_json` with per-zone validation,
+      schema `flotsam.recovery-plan/v1`), and a `RecoveryExecutor` protocol is
+      reserved (symmetric with `SurveyExecutor`; `execute(plan) -> dict`
+      returning recovery accounting). Honest boundary: the protocol is
+      reserved only — no implementation ships (not even simulated), so no
+      recovery capability is fabricated.
 - [ ] Hardware-in-the-loop: a real Recovery Executor adapter consuming
       `recovery_plan.json` (interceptor/boom deployment + recovery accounting)
+      — implement the reserved `RecoveryExecutor` protocol
 - [ ] Coastal high-resolution hydrodynamics (SCHISM / FVCOM integration for
       estuary-scale prediction)
 - [ ] Open Core split enforced in practice: science core stays open;

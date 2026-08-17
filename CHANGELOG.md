@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Recovery contract stack** (`flotsam_pipeline/recovery.py`, north-star
+  stage 4): the recovery stage was the only stage without the contract stack
+  the survey stage has — it had writers but no reader and no executor
+  boundary. Now symmetric with `plan_io` / `observation_io` / `SurveyExecutor`:
+  - **Two-way contract** — `recovery_from_dict` / `recovery_from_json` read
+    `recovery_plan.json` back with per-zone validation (indexed `ValueError`s:
+    missing fields, non-numeric/non-finite, `lat` outside `[-90, 90]`,
+    `mass_fraction`/`confidence` outside `[0, 1]`, negative `n_cells`,
+    booleans-as-numbers). Schema `flotsam.recovery-plan/v1` versioned.
+  - **`RecoveryExecutor` protocol** (boundary reservation, symmetric with
+    `SurveyExecutor`): `execute(plan) -> dict` returning recovery accounting
+    (`n_zones_attempted` / `recovered_mass` / per-zone results). Honest
+    boundary: the protocol is **reserved only** — the repo ships no
+    implementation (not even a simulated one), fabricating no recovery
+    capability; real interceptor/boom deployment is future hardware work.
+  - Exports: `RECOVERY_SCHEMA`, `RecoveryPlan`, `RecoveryZone`,
+    `RecoveryExecutor`, `recovery_to_dict/json`, `recovery_from_dict/json`.
+  - Tests: +7 (round-trip, schema versioning/rejection, per-zone validation,
+    empty-zones legal, archived-run round-trip, protocol runtime-checkable +
+    non-conformance). Suite now **235 passed**.
 - **Hardware adapter translation layer** (`flotsam_pipeline/hardware_adapter.py`,
   RFC 0002 mode 2): pre-standardizes the two translation seams every real
   flight-control adapter must cross, so a concrete driver (MavLink / DJI

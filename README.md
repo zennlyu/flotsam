@@ -83,7 +83,10 @@ translation layer pre-built in `hardware_adapter.py` — a concrete driver
 implements one method, `fly_mission`) → observation
 assimilation → regional pollution distribution report (markdown + NetCDF +
 mission-plan JSON) → **passive recovery plan** (confirmed zones →
-down-current intercept points, `recovery_plan.json`).
+down-current intercept points, `recovery_plan.json` — a two-way versioned
+contract, `flotsam.recovery-plan/v1`, with a reserved `RecoveryExecutor`
+protocol for real interceptor hardware; no implementation ships, so no
+recovery capability is implied).
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,

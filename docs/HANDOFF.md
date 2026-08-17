@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`4a5d469`（main，已推送）｜ 测试：228 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`1100403`（main，已推送）｜ 测试：235 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -41,7 +41,7 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **228 passed**
+- 测试：`python -m pytest tests/ -q` → **235 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 96 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
@@ -70,7 +70,7 @@ predict → plan → survey → assimilate → report → adaptive_loop
 | ④ 同化 | 峰值归一 | 观测更新概率场 |
 | ⑤ 报告 | markdown + NetCDF + JSON + **run_manifest.json** + **report.pdf** | 控制台数据契约 + 蓝图风格 PDF 汇报 |
 | ⑥ 自适应 | `flotsam_pipeline/adaptive_loop.py` | 瞄准"高密度×低置信"格重规划 |
-| ⑦ 回收 | `flotsam_pipeline/recovery.py` | 已确认分布场 → 回收区 → 下游被动拦截点 |
+| ⑦ 回收 | `flotsam_pipeline/recovery.py` | 已确认分布场 → 回收区 → 下游被动拦截点；双向契约 `flotsam.recovery-plan/v1` + `RecoveryExecutor` 协议预留（无实现） |
 | ⑧ 控制台 | `web_console/` | 蓝图风格 Web 查看器（分布场等值线 + 任务回放 + 回收规划 + 预测演化动画） |
 
 **关键入口**：
@@ -249,8 +249,10 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
    航点线格式 `flotsam.waypoints/v1` + 检出校验 + 抽象基类），等用户有
    无人机后只需实现 `fly_mission` 一个方法；在此之前**人工机组模式已可用**
    （`--observations` 回放上传观测，RFC 0002 模式 3）
-3. **真实 Recovery Executor 适配器**——拦截装置硬件接入（recovery_plan.json
-   已是机器可读契约, schema `flotsam.recovery-plan/v1`）
+3. **真实 Recovery Executor 适配器**——拦截装置硬件接入；契约已就绪
+   （recovery_plan.json 双向契约 schema `flotsam.recovery-plan/v1` +
+   `RecoveryExecutor` 协议预留, 实现 `execute(plan) -> 核算 dict` 即可；
+   仓库内暂无实现, 不虚构回收能力）
 4. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
 5. （HANDOFF §10 可执行项已全部交付；剩余项均需外部条件：CMEMS 账号 / 硬件 / 大型水动力模型）
 
@@ -341,7 +343,8 @@ t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度
 + 控制台 Web 上传弹窗"上传观测" + 浏览器回放"回放观测"配齐——模式 3 全流程
 可在浏览器内完成）；模式 2 硬件适配翻译层已就绪（`hardware_adapter.py`：
 航点线格式 + 检出校验 + 抽象基类，真实适配器只需实现 `fly_mission`，
-无具体驱动、不虚构硬件能力）；
+无具体驱动、不虚构硬件能力）；回收阶段契约栈已补齐（recovery_plan.json
+双向契约 + `RecoveryExecutor` 协议预留，与巡航层对称，无实现不虚构）；
 9 河口分布场 + 回收规划已归档。代码干净、
-228 测试通过、文档诚实。
+235 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**
