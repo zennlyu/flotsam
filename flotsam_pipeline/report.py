@@ -2,19 +2,27 @@
 ⑤ report — 后验分布场 → 区域污染分布场报告 (markdown + NetCDF)
 ==============================================================
 
-生成人类可读的汇报文档 + 机器可读的 CF-约定 NetCDF.
+生成人类可读的汇报文档 + 机器可读的 CF-约定 NetCDF +
+运行清单 run_manifest.json (web 任务控制台的数据契约).
 
 设计参考: docs/agentic_pipeline_architecture.md §2.⑤
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from .models import DistributionField, MissionPlan, Observation, SurveyReport
+from .models import (
+    DistributionField,
+    MissionPlan,
+    Observation,
+    ReleaseSource,
+    SurveyReport,
+)
 
 
 def generate_report(
@@ -24,6 +32,8 @@ def generate_report(
     out_dir: str | Path,
     region_name: str = "目标海域",
     top_n_hotspots: int = 5,
+    sources: list[ReleaseSource] | None = None,
+    bbox: tuple[float, float, float, float] | None = None,
 ) -> SurveyReport:
     """生成区域污染分布场报告.
 
@@ -34,6 +44,8 @@ def generate_report(
         out_dir: 输出目录
         region_name: 区域名称 (报告标题)
         top_n_hotspots: 热点数量
+        sources: 释放源列表 (写入 run_manifest.json, 供控制台标注河口)
+        bbox: 区域 bbox (lon_min, lon_max, lat_min, lat_max), 写入 manifest
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -65,6 +77,21 @@ def generate_report(
     md_path = out_dir / "pollution_report.md"
     md_path.write_text(md, encoding="utf-8")
 
+    # ---- 运行清单 (web 任务控制台数据契约) ----
+    manifest_path = out_dir / "run_manifest.json"
+    _write_manifest(
+        dist,
+        plan,
+        observations,
+        hotspots,
+        coverage,
+        total_estimated,
+        region_name,
+        sources,
+        bbox,
+        manifest_path,
+    )
+
     return SurveyReport(
         markdown=md,
         netcdf_path=str(nc_path),
@@ -74,6 +101,7 @@ def generate_report(
         meta={
             "report_path": str(md_path),
             "map_path": str(map_path),
+            "manifest_path": str(manifest_path),
             "region": region_name,
         },
     )
@@ -167,6 +195,102 @@ def _write_netcdf(dist: DistributionField, path: Path, region_name: str):
         },
     )
     ds.to_netcdf(path)
+
+
+def _write_manifest(
+    dist: DistributionField,
+    plan: MissionPlan,
+    observations: list[Observation],
+    hotspots: list[dict],
+    coverage: float,
+    total_estimated: float,
+    region_name: str,
+    sources: list[ReleaseSource] | None,
+    bbox: tuple[float, float, float, float] | None,
+    path: Path,
+):
+    """运行清单 run_manifest.json — web 任务控制台的数据契约.
+
+    控制台 (web_console) 用这份清单渲染: 区域元信息、热点、架次摘要、
+    观测统计、风窗口. 网格场本体走 /api/field (NetCDF → JSON).
+    """
+    meta = dist.meta or {}
+    plan_meta = plan.meta or {}
+    n_drones = len({s.drone_id for s in plan.sorties})
+    total_detected = sum(o.count for o in observations)
+
+    manifest = {
+        "schema": "flotsam.run-manifest/v1",
+        "generated_at": pd.Timestamp.now(tz="UTC").isoformat(),
+        "region": {
+            "key": plan_meta.get("region", meta.get("region", "")),
+            "name": region_name,
+            "bbox": list(bbox) if bbox is not None else None,
+        },
+        "forcing": {
+            "current_source": meta.get("current_source", plan_meta.get("current_source", "")),
+            "wind_source": meta.get("wind_source", plan_meta.get("wind_source", "")),
+            "stokes_source": meta.get("stokes_source", ""),
+            "river_source": meta.get("river_source", ""),
+        },
+        "sources": [
+            {
+                "label": s.label,
+                "lon": float(s.lon),
+                "lat": float(s.lat),
+                "strength": float(s.strength),
+                "n_particles": int(s.n_particles),
+            }
+            for s in (sources or [])
+        ],
+        "summary": {
+            "total_estimated": float(total_estimated),
+            "total_detected": int(total_detected),
+            "n_observations": len(observations),
+            "n_sorties": plan.n_sorties,
+            "n_drones": n_drones,
+            "total_distance_km": float(plan.total_distance_km),
+            "coverage_percent": float(coverage),
+            "n_rounds": plan_meta.get("n_rounds"),
+        },
+        "hotspots": hotspots,
+        "wind_windows": [
+            {
+                "t_start": w.t_start,
+                "t_end": w.t_end,
+                "start_iso": pd.Timestamp(w.t_start, unit="s").isoformat() + "Z",
+                "end_iso": pd.Timestamp(w.t_end, unit="s").isoformat() + "Z",
+                "max_wind_ms": float(w.max_wind_ms),
+            }
+            for w in plan.wind_windows
+        ],
+        "sorties": [
+            {
+                "drone_id": int(s.drone_id),
+                "t_start": s.t_start,
+                "t_end": s.t_end,
+                "duration_h": float(s.duration_h),
+                "distance_km": float(s.distance_km),
+                "n_waypoints": len(s.waypoints),
+                "n_observations": sum(1 for o in observations if o.drone_id == s.drone_id),
+            }
+            for s in plan.sorties
+        ],
+        "observations": [
+            {
+                "t": float(o.t),
+                "lon": float(o.lon),
+                "lat": float(o.lat),
+                "count": int(o.count),
+                "confidence": float(o.confidence),
+                "drone_id": int(o.drone_id),
+            }
+            for o in observations
+        ],
+    }
+    path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
 
 
 def _setup_cjk_font():

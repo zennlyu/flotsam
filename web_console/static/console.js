@@ -1,0 +1,762 @@
+/* ═══════════════════════════════════════════════════════════
+   FLOTSAM Mission Console — blueprint renderer
+   等值线线稿 (marching squares) + 航迹回放 + 遥测面板
+   ═══════════════════════════════════════════════════════════ */
+"use strict";
+
+// ------------------------------------------------------------
+// 全局状态
+// ------------------------------------------------------------
+const S = {
+  map: null,
+  runKey: null,
+  manifest: null,
+  plan: null,
+  field: null,
+  layers: {
+    density: null,
+    confidence: null,
+    tracks: null,
+    observations: null,
+    hotspots: null,
+    sources: null,
+    grid: null,
+  },
+  visible: {
+    density: true,
+    confidence: false,
+    tracks: true,
+    observations: true,
+    hotspots: true,
+    sources: true,
+    grid: true,
+  },
+  // 时间轴
+  tMin: 0,
+  tMax: 1,
+  tNow: 0,
+  playing: false,
+  speed: 8, // 倍速 (基准 60 仿真秒 / 真实秒)
+  rafId: null,
+  lastFrame: 0,
+  droneMarkers: [],
+  flownLines: [],
+  obsMarkers: [],
+};
+
+const BASE_RATE = 60; // 1× = 60 仿真秒 / 真实秒
+
+// ------------------------------------------------------------
+// 工具
+// ------------------------------------------------------------
+function $(id) { return document.getElementById(id); }
+
+function toast(msg, ms = 3200) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => { el.style.display = "none"; }, ms);
+}
+
+function fmtLon(lon) {
+  return `${Math.abs(lon).toFixed(3)}°${lon >= 0 ? "E" : "W"}`;
+}
+function fmtLat(lat) {
+  return `${Math.abs(lat).toFixed(3)}°${lat >= 0 ? "N" : "S"}`;
+}
+
+function fmtClock(tUnix, t0) {
+  const dt = Math.max(0, tUnix - t0);
+  const h = Math.floor(dt / 3600);
+  const m = Math.floor((dt % 3600) / 60);
+  return `T+${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function fmtUTC(tUnix) {
+  const d = new Date(tUnix * 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ` +
+    `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}Z`;
+}
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url} → HTTP ${r.status}`);
+  return r.json();
+}
+
+// ------------------------------------------------------------
+// Marching squares — 规则网格 → 等值线段 (lon/lat 空间)
+// values[iy][ix], lat/lon 均升序
+// ------------------------------------------------------------
+function contourSegments(lon, lat, values, level) {
+  const segs = [];
+  const nlat = lat.length, nlon = lon.length;
+  for (let iy = 0; iy < nlat - 1; iy++) {
+    const row0 = values[iy], row1 = values[iy + 1];
+    for (let ix = 0; ix < nlon - 1; ix++) {
+      const bl = row0[ix], br = row0[ix + 1];
+      const tr = row1[ix + 1], tl = row1[ix];
+      let idx = 0;
+      if (bl > level) idx |= 1;
+      if (br > level) idx |= 2;
+      if (tr > level) idx |= 4;
+      if (tl > level) idx |= 8;
+      if (idx === 0 || idx === 15) continue;
+
+      const x0 = lon[ix], x1 = lon[ix + 1];
+      const y0 = lat[iy], y1 = lat[iy + 1];
+      // 边上插值点
+      const bottom = () => [x0 + (x1 - x0) * (level - bl) / (br - bl), y0];
+      const right = () => [x1, y0 + (y1 - y0) * (level - br) / (tr - br)];
+      const top = () => [x0 + (x1 - x0) * (level - tl) / (tr - tl), y1];
+      const left = () => [x0, y0 + (y1 - y0) * (level - bl) / (tl - bl)];
+
+      const push = (a, b) => segs.push([a[0], a[1], b[0], b[1]]);
+      switch (idx) {
+        case 1: case 14: push(left(), bottom()); break;
+        case 2: case 13: push(bottom(), right()); break;
+        case 3: case 12: push(left(), right()); break;
+        case 4: case 11: push(top(), right()); break;
+        case 5: push(left(), top()); push(bottom(), right()); break;
+        case 6: case 9: push(bottom(), top()); break;
+        case 7: case 8: push(left(), top()); break;
+        case 10: push(left(), bottom()); push(top(), right()); break;
+      }
+    }
+  }
+  return segs;
+}
+
+// 对数间隔等值层级 (密度场跨量级)
+function densityLevels(values) {
+  let vmax = 0;
+  for (const row of values) for (const v of row) if (v > vmax) vmax = v;
+  if (vmax <= 0) return [];
+  const vmin = vmax * 1e-3;
+  const levels = [];
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    levels.push(vmin * Math.pow(vmax / vmin, i / (n - 1)));
+  }
+  return levels;
+}
+
+// ------------------------------------------------------------
+// Canvas 等值线图层 (线稿风格)
+// ------------------------------------------------------------
+const ContourLayer = L.Layer.extend({
+  initialize(options) {
+    L.setOptions(this, options); // {segments, color, width, dash, alphaScale}
+  },
+  setData(segmentsByLevel) {
+    this._levels = segmentsByLevel; // [{level, segs, major}]
+    if (this._map) this._redraw();
+  },
+  onAdd(map) {
+    this._map = map;
+    this._canvas = L.DomUtil.create("canvas", "leaflet-contour-layer");
+    this._canvas.style.position = "absolute";
+    this._canvas.style.zIndex = 350; // 瓦片(200)之上, 矢量(400)之下
+    this._canvas.style.pointerEvents = "none";
+    map.getContainer().appendChild(this._canvas);
+    map.on("move zoom viewreset resize", this._redraw, this);
+    this._redraw();
+  },
+  onRemove(map) {
+    L.DomUtil.remove(this._canvas);
+    map.off("move zoom viewreset resize", this._redraw, this);
+  },
+  _redraw() {
+    const map = this._map;
+    const size = map.getSize();
+    const canvas = this._canvas;
+    if (canvas.width !== size.x) canvas.width = size.x;
+    if (canvas.height !== size.y) canvas.height = size.y;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, size.x, size.y);
+    if (!this._levels) return;
+
+    const opts = this.options;
+    const margin = 80;
+    for (const { segs, major } of this._levels) {
+      ctx.beginPath();
+      ctx.strokeStyle = opts.color;
+      ctx.lineWidth = major ? opts.width * 1.4 : opts.width;
+      ctx.globalAlpha = major ? opts.alpha : opts.alpha * 0.55;
+      if (opts.dash) ctx.setLineDash(opts.dash); else ctx.setLineDash([]);
+      for (const s of segs) {
+        const a = map.latLngToContainerPoint([s[1], s[0]]);
+        const b = map.latLngToContainerPoint([s[3], s[2]]);
+        // 视口外裁剪
+        if ((a.x < -margin && b.x < -margin) || (a.x > size.x + margin && b.x > size.x + margin) ||
+            (a.y < -margin && b.y < -margin) || (a.y > size.y + margin && b.y > size.y + margin)) continue;
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  },
+});
+
+// ------------------------------------------------------------
+// 数据加载
+// ------------------------------------------------------------
+async function loadRuns() {
+  const { runs } = await getJSON("/api/runs");
+  const sel = $("run-select");
+  sel.innerHTML = "";
+  if (!runs.length) {
+    const opt = document.createElement("option");
+    opt.textContent = "无运行输出";
+    sel.appendChild(opt);
+    toast("尚无管线运行输出 — 先跑 python -m flotsam_pipeline.run_pipeline");
+    return;
+  }
+  for (const r of runs) {
+    const opt = document.createElement("option");
+    opt.value = r.key;
+    opt.textContent = `${r.key} · ${r.region}`;
+    sel.appendChild(opt);
+  }
+  sel.value = runs[0].key;
+  sel.onchange = () => loadRun(sel.value);
+  await loadRun(runs[0].key);
+}
+
+function synthesizeManifest(plan, field) {
+  // 旧版运行无 run_manifest.json 时的前端兜底
+  const sorties = plan.sorties || [];
+  return {
+    schema: "flotsam.run-manifest/v1 (synthesized)",
+    region: { key: "", name: plan.region || "目标海域", bbox: null },
+    forcing: (plan.meta) || {},
+    sources: [],
+    summary: {
+      total_estimated: null,
+      total_detected: null,
+      n_observations: null,
+      n_sorties: plan.n_sorties || sorties.length,
+      n_drones: new Set(sorties.map((s) => s.drone_id)).size,
+      total_distance_km: plan.total_distance_km || 0,
+      coverage_percent: null,
+      n_rounds: (plan.meta || {}).n_rounds,
+    },
+    hotspots: [],
+    wind_windows: plan.wind_windows || [],
+    sorties: sorties.map((s) => ({
+      drone_id: s.drone_id,
+      t_start: s.t_start,
+      t_end: s.t_end,
+      duration_h: s.duration_h,
+      distance_km: s.distance_km,
+      n_waypoints: (s.waypoints || []).length,
+      n_observations: null,
+    })),
+  };
+}
+
+async function loadRun(key) {
+  S.runKey = key;
+  stopPlayback();
+  try {
+    const [plan, field] = await Promise.all([
+      getJSON(`/api/run/${key}/plan`),
+      getJSON(`/api/run/${key}/field`),
+    ]);
+    let manifest;
+    try {
+      manifest = await getJSON(`/api/run/${key}/manifest`);
+    } catch {
+      manifest = synthesizeManifest(plan, field);
+    }
+    S.plan = plan;
+    S.field = field;
+    S.manifest = manifest;
+    renderAll();
+    toast(`RUN ${key} 已加载`);
+  } catch (e) {
+    toast(`加载失败: ${e.message}`);
+  }
+}
+
+// ------------------------------------------------------------
+// 渲染
+// ------------------------------------------------------------
+function renderAll() {
+  renderHeader();
+  renderStats();
+  renderHotspots();
+  renderSorties();
+  renderWind();
+  renderMapLayers();
+  initTimeline();
+}
+
+function renderHeader() {
+  const m = S.manifest;
+  $("region-name").textContent = (m.region && m.region.name) || "—";
+  const f = m.forcing || {};
+  const badges = [];
+  if (f.current_source) badges.push(f.current_source.toUpperCase());
+  if (f.wind_source) badges.push(`WIND:${f.wind_source.toUpperCase()}`);
+  if (f.stokes_source && f.stokes_source !== "off") badges.push("STOKES");
+  if (f.river_source && f.river_source !== "static") badges.push("RIVER:DYN");
+  $("forcing-badges").textContent = badges.length ? badges.join(" · ") : "—";
+  $("report-link").href = `/api/run/${S.runKey}/report`;
+  $("plan-link").href = `/api/run/${S.runKey}/plan`;
+}
+
+function renderStats() {
+  const s = S.manifest.summary || {};
+  const set = (id, v) => { $(id).textContent = v == null ? "—" : v; };
+  set("st-total", s.total_estimated != null ? Math.round(s.total_estimated) : null);
+  set("st-coverage", s.coverage_percent != null ? `${s.coverage_percent.toFixed(1)}%` : null);
+  set("st-sorties", s.n_sorties);
+  set("st-distance", s.total_distance_km != null ? s.total_distance_km.toFixed(0) : null);
+  set("st-obs", s.n_observations);
+  set("st-rounds", s.n_rounds);
+}
+
+function renderHotspots() {
+  const list = $("hotspot-list");
+  list.innerHTML = "";
+  const hs = S.manifest.hotspots || [];
+  if (!hs.length) {
+    list.innerHTML = '<div class="wind-row"><span class="wind-time">无热点数据</span></div>';
+    return;
+  }
+  for (const h of hs) {
+    const row = document.createElement("div");
+    row.className = "hotspot-row";
+    row.innerHTML = `
+      <span class="hotspot-rank">#${h.rank}</span>
+      <span class="hotspot-coord">${fmtLon(h.lon)} ${fmtLat(h.lat)}</span>
+      <span class="hotspot-density">${h.density.toFixed(4)}</span>`;
+    row.onclick = () => S.map.setView([h.lat, h.lon], Math.max(S.map.getZoom(), 8), { animate: true });
+    list.appendChild(row);
+  }
+}
+
+function renderSorties() {
+  const tbody = $("sortie-table").querySelector("tbody");
+  tbody.innerHTML = "";
+  for (const s of S.manifest.sorties || []) {
+    const tr = document.createElement("tr");
+    const obs = s.n_observations != null ? s.n_observations : "—";
+    tr.innerHTML = `<td>UAV-${String(s.drone_id).padStart(2, "0")}</td>
+      <td>${s.distance_km.toFixed(1)}</td>
+      <td>${s.duration_h.toFixed(2)}</td>
+      <td>${obs}</td>`;
+    tbody.appendChild(tr);
+  }
+}
+
+function renderWind() {
+  const list = $("wind-list");
+  list.innerHTML = "";
+  const ws = S.manifest.wind_windows || [];
+  if (!ws.length) {
+    list.innerHTML = '<div class="wind-row"><span class="wind-time">无风窗口数据</span></div>';
+    return;
+  }
+  for (const w of ws) {
+    const row = document.createElement("div");
+    row.className = "wind-row";
+    row.innerHTML = `<span class="wind-time">${fmtUTC(w.t_start)} → ${fmtUTC(w.t_end)}</span>
+      <span class="wind-max">≤ ${w.max_wind_ms.toFixed(1)} m/s</span>`;
+    list.appendChild(row);
+  }
+}
+
+// ------------------------------------------------------------
+// 地图图层
+// ------------------------------------------------------------
+function initMap() {
+  S.map = L.map("map", {
+    zoomControl: true,
+    attributionControl: true,
+    worldCopyJump: true,
+  }).setView([31.2, 122.5], 7);
+
+  // 暗色底图 (Carto Dark Matter) — 无网络时退回纯蓝底
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    subdomains: "abcd",
+    maxZoom: 19,
+  }).addTo(S.map);
+
+  // 光标读数
+  S.map.on("mousemove", (e) => {
+    const { lng, lat } = e.latlng;
+    let txt = `${fmtLon(lng)} ${fmtLat(lat)}`;
+    if (S.field) {
+      const d = sampleField(S.field, lng, lat);
+      if (d) txt += ` · ρ ${d.density.toExponential(2)} · conf ${d.confidence.toFixed(2)}`;
+    }
+    $("cursor-readout").textContent = txt;
+  });
+
+  // 图层开关
+  document.querySelectorAll("#layer-toggles input").forEach((cb) => {
+    cb.onchange = () => {
+      S.visible[cb.dataset.layer] = cb.checked;
+      applyVisibility();
+    };
+  });
+}
+
+function sampleField(field, lon, lat) {
+  const { lon: lons, lat: lats, density, confidence } = field;
+  if (lon < lons[0] || lon > lons[lons.length - 1] || lat < lats[0] || lat > lats[lats.length - 1]) return null;
+  const dlon = lons[1] - lons[0], dlat = lats[1] - lats[0];
+  const fx = (lon - lons[0]) / dlon, fy = (lat - lats[0]) / dlat;
+  const x0 = Math.min(Math.floor(fx), lons.length - 2), y0 = Math.min(Math.floor(fy), lats.length - 2);
+  const tx = Math.min(fx - x0, 1), ty = Math.min(fy - y0, 1);
+  const bil = (g) =>
+    g[y0][x0] * (1 - tx) * (1 - ty) + g[y0][x0 + 1] * tx * (1 - ty) +
+    g[y0 + 1][x0] * (1 - tx) * ty + g[y0 + 1][x0 + 1] * tx * ty;
+  return { density: bil(density), confidence: bil(confidence) };
+}
+
+function clearLayerGroup(name) {
+  if (S.layers[name]) {
+    S.map.removeLayer(S.layers[name]);
+    S.layers[name] = null;
+  }
+}
+
+function renderMapLayers() {
+  const m = S.map;
+  const field = S.field;
+  const plan = S.plan;
+
+  // ---- 视野: 区域 bbox 或场范围 ----
+  const bbox = (S.manifest.region && S.manifest.region.bbox) || null;
+  if (bbox) {
+    m.fitBounds([[bbox[2], bbox[0]], [bbox[3], bbox[1]]], { padding: [30, 30] });
+  } else {
+    m.fitBounds([
+      [field.lat[0], field.lon[0]],
+      [field.lat[field.lat.length - 1], field.lon[field.lon.length - 1]],
+    ], { padding: [30, 30] });
+  }
+
+  // ---- 网格标注 ----
+  const dlon = field.lon.length > 1 ? field.lon[1] - field.lon[0] : 0;
+  const dlat = field.lat.length > 1 ? field.lat[1] - field.lat[0] : 0;
+  $("grid-dims").textContent = `${field.lon.length}×${field.lat.length}`;
+  $("cell-size").textContent = `${(dlon * 111.32).toFixed(0)}×${(dlat * 111.32).toFixed(0)}km`;
+
+  // ---- 密度等值线 (主线稿) ----
+  clearLayerGroup("density");
+  const levels = densityLevels(field.density);
+  const levelsData = levels.map((lv, i) => ({
+    level: lv,
+    segs: contourSegments(field.lon, field.lat, field.density, lv),
+    major: i % 2 === 1,
+  }));
+  S.layers.density = new ContourLayer({ color: "#53c8f0", width: 1.0, alpha: 0.85 });
+  S.layers.density.setData(levelsData);
+  S.layers.density.addTo(m);
+
+  // ---- 置信度等值线 (虚线) ----
+  clearLayerGroup("confidence");
+  const confLevels = [0.25, 0.5, 0.75].map((lv) => ({
+    level: lv,
+    segs: contourSegments(field.lon, field.lat, field.confidence, lv),
+    major: lv === 0.5,
+  }));
+  S.layers.confidence = new ContourLayer({ color: "#f0b429", width: 1.0, alpha: 0.7, dash: [5, 4] });
+  S.layers.confidence.setData(confLevels);
+  S.layers.confidence.addTo(m);
+
+  // ---- 经纬网格 ----
+  clearLayerGroup("grid");
+  const gridGroup = L.layerGroup();
+  const lonMin = field.lon[0], lonMax = field.lon[field.lon.length - 1];
+  const latMin = field.lat[0], latMax = field.lat[field.lat.length - 1];
+  const pad = 1.0;
+  const step = (lonMax - lonMin) > 8 ? 2 : 1;
+  for (let lon = Math.ceil(lonMin - pad); lon <= lonMax + pad; lon += step) {
+    gridGroup.addLayer(L.polyline([[latMin - pad, lon], [latMax + pad, lon]], {
+      color: "#16283f", weight: 1, interactive: false,
+    }));
+  }
+  for (let lat = Math.ceil(latMin - pad); lat <= latMax + pad; lat += step) {
+    gridGroup.addLayer(L.polyline([[lat, lonMin - pad], [lat, lonMax + pad]], {
+      color: "#16283f", weight: 1, interactive: false,
+    }));
+  }
+  S.layers.grid = gridGroup.addTo(m);
+
+  // ---- 航迹 (规划全程虚线; 实线已飞段由回放驱动) ----
+  clearLayerGroup("tracks");
+  const trackGroup = L.layerGroup();
+  S.flownLines = [];
+  for (const s of plan.sorties || []) {
+    const pts = (s.waypoints || []).map((w) => [w.lat, w.lon]);
+    if (pts.length < 2) continue;
+    trackGroup.addLayer(L.polyline(pts, {
+      color: "#24405f", weight: 1, dashArray: "3 4", interactive: false,
+    }));
+    const flown = L.polyline([], { color: "#8fe3ff", weight: 1.4, interactive: false });
+    trackGroup.addLayer(flown);
+    S.flownLines.push({ droneId: s.drone_id, sortie: s, line: flown });
+  }
+  S.layers.tracks = trackGroup.addTo(m);
+
+  // ---- 观测点 (回放时按时间逐个显现) ----
+  clearLayerGroup("observations");
+  const obsGroup = L.layerGroup();
+  S.obsMarkers = [];
+  for (const o of S.manifest.observations || []) {
+    const icon = L.divIcon({
+      className: "",
+      html: '<div class="obs-marker"></div>',
+      iconSize: [7, 7],
+      iconAnchor: [3, 3],
+    });
+    const mk = L.marker([o.lat, o.lon], { icon, interactive: false });
+    obsGroup.addLayer(mk);
+    S.obsMarkers.push({ t: o.t, marker: mk });
+  }
+  S.layers.observations = obsGroup.addTo(m);
+
+  // ---- 热点 ----
+  clearLayerGroup("hotspots");
+  const hotGroup = L.layerGroup();
+  for (const h of S.manifest.hotspots || []) {
+    const icon = L.divIcon({
+      className: "",
+      html: `<div class="hotspot-marker"><span>${h.rank}</span></div>`,
+      iconSize: [22, 22],
+      iconAnchor: [11, 11],
+    });
+    hotGroup.addLayer(L.marker([h.lat, h.lon], { icon, interactive: false }));
+  }
+  S.layers.hotspots = hotGroup.addTo(m);
+
+  // ---- 释放源 + 基地 ----
+  clearLayerGroup("sources");
+  const srcGroup = L.layerGroup();
+  for (const src of S.manifest.sources || []) {
+    const icon = L.divIcon({
+      className: "",
+      html: `<div class="source-marker" title="${src.label}"></div>
+             <div class="source-label">${src.label}</div>`,
+      iconSize: [10, 10],
+      iconAnchor: [5, 5],
+    });
+    srcGroup.addLayer(L.marker([src.lat, src.lon], { icon, interactive: false }));
+  }
+  // 基地 (从航迹首点推断 — 每架次首航点即基地)
+  const bases = new Set();
+  for (const s of plan.sorties || []) {
+    if (s.waypoints && s.waypoints.length) {
+      const w0 = s.waypoints[0];
+      bases.add(`${w0.lon.toFixed(4)},${w0.lat.toFixed(4)}`);
+    }
+  }
+  for (const b of bases) {
+    const [lon, lat] = b.split(",").map(Number);
+    const icon = L.divIcon({
+      className: "",
+      html: '<div class="base-marker"></div><div class="base-label">BASE</div>',
+      iconSize: [14, 14],
+      iconAnchor: [7, 7],
+    });
+    srcGroup.addLayer(L.marker([lat, lon], { icon, interactive: false }));
+  }
+  S.layers.sources = srcGroup.addTo(m);
+
+  applyVisibility();
+}
+
+function applyVisibility() {
+  for (const [name, layer] of Object.entries(S.layers)) {
+    if (!layer) continue;
+    if (S.visible[name]) {
+      if (!S.map.hasLayer(layer)) layer.addTo(S.map);
+    } else if (S.map.hasLayer(layer)) {
+      S.map.removeLayer(layer);
+    }
+  }
+}
+
+// ------------------------------------------------------------
+// 时间轴 + 回放
+// ------------------------------------------------------------
+function initTimeline() {
+  const sorties = S.plan.sorties || [];
+  if (!sorties.length) return;
+  S.tMin = Math.min(...sorties.map((s) => s.t_start));
+  S.tMax = Math.max(...sorties.map((s) => s.t_end));
+  S.tNow = S.tMin;
+
+  const slider = $("tl-slider");
+  slider.value = 0;
+  slider.oninput = () => {
+    const f = slider.value / 1000;
+    S.tNow = S.tMin + f * (S.tMax - S.tMin);
+    renderFrame();
+  };
+
+  // 刻度
+  const ticks = $("tl-ticks");
+  ticks.innerHTML = "";
+  const nTicks = 5;
+  for (let i = 0; i < nTicks; i++) {
+    const t = S.tMin + (i / (nTicks - 1)) * (S.tMax - S.tMin);
+    const span = document.createElement("span");
+    span.textContent = fmtClock(t, S.tMin);
+    ticks.appendChild(span);
+  }
+
+  // 无人机标记
+  for (const mk of S.droneMarkers) S.map.removeLayer(mk.marker);
+  S.droneMarkers = sorties.map((s) => {
+    const icon = L.divIcon({
+      className: "",
+      html: `<div class="drone-marker" id="drone-${s.drone_id}">
+               <svg viewBox="0 0 16 16"><path d="M8 1 L14 14 L8 10.5 L2 14 Z" fill="currentColor"/></svg>
+             </div>`,
+      iconSize: [16, 16],
+      iconAnchor: [8, 8],
+    });
+    const marker = L.marker([0, 0], { icon, interactive: false, zIndexOffset: 1000 });
+    marker.addTo(S.map);
+    return { sortie: s, marker };
+  });
+
+  renderFrame();
+}
+
+// 沿航点按 t_arrive 插值位置; 返回 {lat, lon, heading, active, done}
+function positionAt(sortie, t) {
+  const wps = sortie.waypoints || [];
+  if (!wps.length) return null;
+  if (t <= sortie.t_start) return { lat: wps[0].lat, lon: wps[0].lon, heading: 0, active: false, done: false };
+  if (t >= sortie.t_end) {
+    const w = wps[wps.length - 1];
+    return { lat: w.lat, lon: w.lon, heading: 0, active: false, done: true };
+  }
+  for (let i = 0; i < wps.length - 1; i++) {
+    const a = wps[i], b = wps[i + 1];
+    if (t >= a.t_arrive && t <= b.t_arrive) {
+      const f = b.t_arrive > a.t_arrive ? (t - a.t_arrive) / (b.t_arrive - a.t_arrive) : 0;
+      const lat = a.lat + f * (b.lat - a.lat);
+      const lon = a.lon + f * (b.lon - a.lon);
+      const heading = Math.atan2(b.lon - a.lon, b.lat - a.lat) * 180 / Math.PI;
+      return { lat, lon, heading, active: true, done: false };
+    }
+  }
+  const w = wps[wps.length - 1];
+  return { lat: w.lat, lon: w.lon, heading: 0, active: false, done: true };
+}
+
+function renderFrame() {
+  const t = S.tNow;
+  $("tl-clock").textContent = fmtClock(t, S.tMin);
+  $("tl-date").textContent = fmtUTC(t);
+  const slider = $("tl-slider");
+  if (document.activeElement !== slider) {
+    slider.value = Math.round(((t - S.tMin) / (S.tMax - S.tMin)) * 1000);
+  }
+
+  for (const dm of S.droneMarkers) {
+    const pos = positionAt(dm.sortie, t);
+    if (!pos) continue;
+    dm.marker.setLatLng([pos.lat, pos.lon]);
+    const el = dm.marker.getElement();
+    if (el) {
+      const inner = el.querySelector(".drone-marker");
+      if (inner) {
+        inner.style.transform = `rotate(${pos.heading}deg)`;
+        inner.classList.toggle("drone-active", pos.active);
+        inner.classList.toggle("drone-done", pos.done);
+      }
+    }
+  }
+
+  // 已飞航段 (实线)
+  for (const fl of S.flownLines) {
+    const wps = fl.sortie.waypoints || [];
+    const pts = [];
+    for (const w of wps) {
+      if (w.t_arrive <= t) pts.push([w.lat, w.lon]);
+    }
+    const pos = positionAt(fl.sortie, t);
+    if (pos && pos.active) pts.push([pos.lat, pos.lon]);
+    fl.line.setLatLngs(pts);
+  }
+
+  // 观测点按时间显现
+  if (S.obsMarkers) {
+    for (const om of S.obsMarkers) {
+      const el = om.marker.getElement();
+      if (el) el.style.opacity = om.t <= t ? "1" : "0";
+    }
+  }
+}
+
+function startPlayback() {
+  if (S.playing) return;
+  S.playing = true;
+  S.lastFrame = performance.now();
+  $("icon-play").style.display = "none";
+  $("icon-pause").style.display = "block";
+  const step = (now) => {
+    if (!S.playing) return;
+    const dt = (now - S.lastFrame) / 1000;
+    S.lastFrame = now;
+    S.tNow += dt * BASE_RATE * S.speed;
+    if (S.tNow >= S.tMax) {
+      S.tNow = S.tMax;
+      renderFrame();
+      stopPlayback();
+      return;
+    }
+    renderFrame();
+    S.rafId = requestAnimationFrame(step);
+  };
+  S.rafId = requestAnimationFrame(step);
+}
+
+function stopPlayback() {
+  S.playing = false;
+  if (S.rafId) cancelAnimationFrame(S.rafId);
+  $("icon-play").style.display = "block";
+  $("icon-pause").style.display = "none";
+}
+
+// ------------------------------------------------------------
+// 事件绑定 + 启动
+// ------------------------------------------------------------
+function bindControls() {
+  $("play-btn").onclick = () => (S.playing ? stopPlayback() : startPlayback());
+
+  document.querySelectorAll(".speed-btn").forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll(".speed-btn").forEach((b) => b.classList.remove("speed-active"));
+      btn.classList.add("speed-active");
+      S.speed = Number(btn.dataset.speed);
+    };
+  });
+}
+
+async function main() {
+  initMap();
+  bindControls();
+  try {
+    await getJSON("/api/health");
+    $("conn-state").textContent = "LINK OK";
+  } catch {
+    $("conn-state").textContent = "LINK LOST";
+  }
+  await loadRuns();
+}
+
+main();

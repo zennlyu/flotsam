@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FLOTSAM · Mission Console</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+<link rel="stylesheet" href="/static/console.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2TZ9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+</head>
+<body>
+
+<!-- ═══ 顶栏 ═══ -->
+<header class="topbar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4" opacity="0.45"/>
+      <circle cx="12" cy="12" r="3.2"/>
+    </svg>
+    <div class="brand-text">
+      <div class="brand-name">FLOTSAM <span class="brand-sep">//</span> MISSION CONSOLE</div>
+      <div class="brand-sub">区域塑料污染分布场 · AGENTIC PIPELINE</div>
+    </div>
+  </div>
+  <div class="top-status">
+    <div class="status-item" id="status-run">
+      <span class="status-key">RUN</span>
+      <select id="run-select" class="run-select"><option>—</option></select>
+    </div>
+    <div class="status-item" id="status-region">
+      <span class="status-key">REGION</span>
+      <span class="status-val" id="region-name">—</span>
+    </div>
+    <div class="status-item" id="status-forcing">
+      <span class="status-key">FORCING</span>
+      <span class="status-val" id="forcing-badges">—</span>
+    </div>
+    <div class="status-item">
+      <span class="pulse-dot"></span>
+      <span class="status-val" id="conn-state">LINK</span>
+    </div>
+  </div>
+</header>
+
+<!-- ═══ 主区 ═══ -->
+<main class="main">
+
+  <!-- 地图 -->
+  <div class="map-wrap">
+    <div id="map"></div>
+    <!-- 蓝图图框标注 -->
+    <div class="map-frame-label tl" id="frame-label-tl">DISTRIBUTION FIELD · POSTERIOR</div>
+    <div class="map-frame-label br" id="frame-label-br">GRID <span id="grid-dims">—</span> · CELL <span id="cell-size">—</span></div>
+    <div class="cursor-readout" id="cursor-readout">—</div>
+  </div>
+
+  <!-- 右侧遥测面板 -->
+  <aside class="telemetry">
+
+    <section class="tl-section">
+      <div class="tl-head"><span class="tl-marker"></span>MISSION SUMMARY <span class="tl-cn">任务摘要</span></div>
+      <div class="stat-grid" id="stat-grid">
+        <div class="stat"><div class="stat-val" id="st-total">—</div><div class="stat-key">EST. TOTAL · 估计总量</div></div>
+        <div class="stat"><div class="stat-val" id="st-coverage">—</div><div class="stat-key">COVERAGE · 观测覆盖</div></div>
+        <div class="stat"><div class="stat-val" id="st-sorties">—</div><div class="stat-key">SORTIES · 架次</div></div>
+        <div class="stat"><div class="stat-val" id="st-distance">—</div><div class="stat-key">FLIGHT · 总航程 km</div></div>
+        <div class="stat"><div class="stat-val" id="st-obs">—</div><div class="stat-key">OBSERVATIONS · 观测</div></div>
+        <div class="stat"><div class="stat-val" id="st-rounds">—</div><div class="stat-key">ROUNDS · 自适应轮数</div></div>
+      </div>
+    </section>
+
+    <section class="tl-section">
+      <div class="tl-head"><span class="tl-marker"></span>LAYERS <span class="tl-cn">图层</span></div>
+      <div class="layer-toggles" id="layer-toggles">
+        <label class="layer-toggle"><input type="checkbox" data-layer="density" checked /><span class="lt-line"></span>密度等值线 DENSITY</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="confidence" /><span class="lt-line"></span>置信度 CONFIDENCE</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="tracks" checked /><span class="lt-line"></span>航迹 TRACKS</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="observations" checked /><span class="lt-line"></span>观测点 OBSERVATIONS</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="hotspots" checked /><span class="lt-line"></span>热点 HOTSPOTS</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="sources" checked /><span class="lt-line"></span>释放源 SOURCES</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="grid" checked /><span class="lt-line"></span>经纬网格 GRATICULE</label>
+      </div>
+    </section>
+
+    <section class="tl-section">
+      <div class="tl-head"><span class="tl-marker"></span>HOTSPOTS <span class="tl-cn">热点区域</span></div>
+      <div class="hotspot-list" id="hotspot-list"></div>
+    </section>
+
+    <section class="tl-section">
+      <div class="tl-head"><span class="tl-marker"></span>SORTIES <span class="tl-cn">出击架次</span></div>
+      <div class="sortie-table-wrap">
+        <table class="sortie-table" id="sortie-table">
+          <thead><tr><th>DRONE</th><th>DIST km</th><th>DUR h</th><th>OBS</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="tl-section">
+      <div class="tl-head"><span class="tl-marker"></span>WIND WINDOW <span class="tl-cn">风窗口</span></div>
+      <div class="wind-list" id="wind-list"></div>
+    </section>
+
+    <section class="tl-section tl-foot-actions">
+      <a class="bp-link" id="report-link" href="#" target="_blank" rel="noopener">▸ 污染报告 MARKDOWN REPORT</a>
+      <a class="bp-link" id="plan-link" href="#" target="_blank" rel="noopener">▸ 任务计划 JSON MISSION PLAN</a>
+    </section>
+
+  </aside>
+</main>
+
+<!-- ═══ 底部时间轴 ═══ -->
+<footer class="timeline">
+  <button class="play-btn" id="play-btn" title="播放/暂停">
+    <svg id="icon-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+    <svg id="icon-pause" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+  </button>
+  <div class="tl-time">
+    <div class="tl-time-main" id="tl-clock">T+00:00</div>
+    <div class="tl-time-sub" id="tl-date">—</div>
+  </div>
+  <div class="tl-slider-wrap">
+    <input type="range" id="tl-slider" min="0" max="1000" value="0" step="1" />
+    <div class="tl-ticks" id="tl-ticks"></div>
+  </div>
+  <div class="tl-speed">
+    <button class="speed-btn" data-speed="1">1×</button>
+    <button class="speed-btn speed-active" data-speed="8">8×</button>
+    <button class="speed-btn" data-speed="32">32×</button>
+  </div>
+  <div class="tl-legend">
+    <span class="legend-item"><span class="legend-swatch sw-contour"></span>密度等值线</span>
+    <span class="legend-item"><span class="legend-swatch sw-track"></span>航迹</span>
+    <span class="legend-item"><span class="legend-swatch sw-obs"></span>观测</span>
+    <span class="legend-item"><span class="legend-swatch sw-hot"></span>热点</span>
+  </div>
+</footer>
+
+<div class="toast" id="toast" style="display:none"></div>
+
+<script src="/static/console.js"></script>
+</body>
+</html>

@@ -45,6 +45,31 @@ from .report import generate_report  # noqa: E402
 from .wind import get_wind_uv_fn  # noqa: E402
 
 
+def archive_run(out_dir: Path, region_key: str) -> str:
+    """把本次运行的产出复制到 pipeline_output/runs/<region>_<UTC时间戳>/.
+
+    任务控制台 (web_console) 按 runs/ 目录列出可回放的历史运行.
+    复制而非移动: out_dir 根目录保留 "latest" 兼容布局.
+    """
+    import shutil
+    from datetime import datetime, timezone
+
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    run_key = f"{region_key}_{ts}"
+    run_dir = out_dir / "runs" / run_key
+    run_dir.mkdir(parents=True, exist_ok=True)
+    for name in (
+        "run_manifest.json",
+        "mission_plan.json",
+        "distribution_field.nc",
+        "pollution_report.md",
+    ):
+        src = out_dir / name
+        if src.exists():
+            shutil.copy2(src, run_dir / name)
+    return run_key
+
+
 def main():
     parser = argparse.ArgumentParser(description="Flotsam agentic pipeline demo")
     parser.add_argument(
@@ -317,7 +342,15 @@ def main():
 
     # ---- 5. 报告 ----
     out_dir = REPO_ROOT / "pipeline_output"
-    report = generate_report(dist, plan, observations, out_dir, region_name=region.name)
+    report = generate_report(
+        dist,
+        plan,
+        observations,
+        out_dir,
+        region_name=region.name,
+        sources=sources,
+        bbox=bbox,
+    )
     print(f"[5] 报告生成: {report.meta['report_path']}")
     print(f"    NetCDF: {report.netcdf_path}")
     print(f"    估计总量: {report.total_estimated:.0f} (相对单位)")
@@ -333,6 +366,10 @@ def main():
     plan_path = out_dir / "mission_plan.json"
     plan_to_json(plan, plan_path, region_name=region.name)
     print(f"[6] 任务计划 JSON: {plan_path}")
+
+    # ---- 7. 归档本次运行 → pipeline_output/runs/<region>_<ts>/ (任务控制台) ----
+    run_key = archive_run(out_dir, region.key)
+    print(f"[7] 运行归档: pipeline_output/runs/{run_key}/ (任务控制台可回放)")
 
     print("=" * 60)
     print(f"✅ 全流程闭环完成 ({region.name}), 耗时 {time.time() - t0:.1f}s")

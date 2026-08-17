@@ -1359,3 +1359,197 @@ class TestLeadtimeStudy:
         monkeypatch.setattr(vc, "fetch_gdp_drifters", lambda *a, **k: [])
         camp = vc.Campaign(key="e", name="空", bbox=(0, 1, 0, 1), start="2024-01-01")
         assert vc.run_leadtime_study(camp, verbose=False) == {}
+
+
+# ============================================================
+# 运行清单 (run_manifest.json) + 任务控制台 API
+# ============================================================
+class TestRunManifest:
+    def _make_report(self, tmp_path):
+        """跑一遍迷你管线, 返回 (report, plan, obs)."""
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        plan = plan_mission(pf, spec, t_start=START_S, top_k=8)
+        gt = GroundTruthField.from_probability_field(pf, n_particles=1500, seed=7)
+        sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
+        obs = sim.execute_plan(plan)
+        dist = assimilate(pf, obs)
+        sources = [ReleaseSource(lon=122.0, lat=31.0, label="测试源")]
+        report = generate_report(
+            dist, plan, obs, tmp_path, region_name="清单测试海域",
+            sources=sources, bbox=(121.0, 124.0, 30.0, 33.0),
+        )
+        return report, plan, obs
+
+    def test_manifest_written_with_schema(self, tmp_path):
+        import json
+
+        self._make_report(tmp_path)
+        p = tmp_path / "run_manifest.json"
+        assert p.exists()
+        m = json.loads(p.read_text("utf-8"))
+        assert m["schema"] == "flotsam.run-manifest/v1"
+        assert m["region"]["name"] == "清单测试海域"
+        assert m["region"]["bbox"] == [121.0, 124.0, 30.0, 33.0]
+
+    def test_manifest_summary_consistent(self, tmp_path):
+        import json
+
+        _, plan, obs = self._make_report(tmp_path)
+        m = json.loads((tmp_path / "run_manifest.json").read_text("utf-8"))
+        s = m["summary"]
+        assert s["n_sorties"] == plan.n_sorties
+        assert s["n_observations"] == len(obs)
+        assert s["total_detected"] == sum(o.count for o in obs)
+        assert 0 <= s["coverage_percent"] <= 100
+
+    def test_manifest_observations_carry_coordinates(self, tmp_path):
+        import json
+
+        _, _, obs = self._make_report(tmp_path)
+        m = json.loads((tmp_path / "run_manifest.json").read_text("utf-8"))
+        assert len(m["observations"]) == len(obs)
+        for o in m["observations"]:
+            assert {"t", "lon", "lat", "count", "confidence", "drone_id"} <= set(o)
+
+    def test_manifest_sources_and_hotspots(self, tmp_path):
+        import json
+
+        self._make_report(tmp_path)
+        m = json.loads((tmp_path / "run_manifest.json").read_text("utf-8"))
+        assert m["sources"][0]["label"] == "测试源"
+        assert len(m["hotspots"]) >= 1
+        assert m["hotspots"][0]["rank"] == 1
+
+    def test_manifest_path_in_report_meta(self, tmp_path):
+        report, _, _ = self._make_report(tmp_path)
+        assert "manifest_path" in report.meta
+        assert Path(report.meta["manifest_path"]).exists()
+
+
+class TestConsoleAPI:
+    """web_console FastAPI 端点 (TestClient, 临时运行目录)."""
+
+    @pytest.fixture()
+    def client(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+
+        runs_dir = tmp_path / "runs"
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        # 造一个运行: 迷你管线 → runs/test-run/
+        run_dir = runs_dir / "test-run"
+        run_dir.mkdir(parents=True)
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        plan = plan_mission(pf, spec, t_start=START_S, top_k=8)
+        gt = GroundTruthField.from_probability_field(pf, n_particles=1500, seed=7)
+        sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
+        obs = sim.execute_plan(plan)
+        dist = assimilate(pf, obs)
+        generate_report(
+            dist, plan, obs, run_dir, region_name="控制台测试海域",
+            sources=[ReleaseSource(lon=122.0, lat=31.0, label="测试源")],
+            bbox=(121.0, 124.0, 30.0, 33.0),
+        )
+        plan_to_json(plan, run_dir / "mission_plan.json", region_name="控制台测试海域")
+
+        from fastapi.testclient import TestClient
+
+        return TestClient(wc.app)
+
+    def test_health(self, client):
+        r = client.get("/api/health")
+        assert r.status_code == 200
+        assert r.json()["ok"] is True
+
+    def test_runs_lists_test_run(self, client):
+        r = client.get("/api/runs")
+        assert r.status_code == 200
+        keys = [x["key"] for x in r.json()["runs"]]
+        assert "test-run" in keys
+
+    def test_manifest_endpoint(self, client):
+        r = client.get("/api/run/test-run/manifest")
+        assert r.status_code == 200
+        m = r.json()
+        assert m["schema"] == "flotsam.run-manifest/v1"
+        assert m["region"]["name"] == "控制台测试海域"
+
+    def test_plan_endpoint(self, client):
+        r = client.get("/api/run/test-run/plan")
+        assert r.status_code == 200
+        p = r.json()
+        assert p["schema"] == SCHEMA
+        assert p["n_sorties"] >= 1
+
+    def test_field_endpoint_round_trips_netcdf(self, client):
+        r = client.get("/api/run/test-run/field")
+        assert r.status_code == 200
+        f = r.json()
+        assert len(f["lon"]) > 1 and len(f["lat"]) > 1
+        assert len(f["density"]) == len(f["lat"])
+        assert len(f["density"][0]) == len(f["lon"])
+        # 归一化密度场守恒
+        total = sum(sum(row) for row in f["density"])
+        assert abs(total - 1.0) < 1e-3
+
+    def test_report_endpoint_markdown(self, client):
+        r = client.get("/api/run/test-run/report")
+        assert r.status_code == 200
+        assert "控制台测试海域" in r.text
+
+    def test_unknown_run_404(self, client):
+        assert client.get("/api/run/nope/manifest").status_code == 404
+
+    def test_regions_endpoint(self, client):
+        r = client.get("/api/regions")
+        assert r.status_code == 200
+        keys = [x["key"] for x in r.json()["regions"]]
+        assert "yangtze" in keys and "pearl" in keys
+
+    def test_index_serves_html(self, client):
+        r = client.get("/")
+        assert r.status_code == 200
+        assert "MISSION CONSOLE" in r.text
+
+
+class TestArchiveRun:
+    def test_archive_copies_artifacts(self, tmp_path):
+        from flotsam_pipeline.run_pipeline import archive_run
+
+        out_dir = tmp_path / "pipeline_output"
+        out_dir.mkdir()
+        for name in (
+            "run_manifest.json",
+            "mission_plan.json",
+            "distribution_field.nc",
+            "pollution_report.md",
+        ):
+            (out_dir / name).write_text("x", encoding="utf-8")
+
+        key = archive_run(out_dir, "testregion")
+        assert key.startswith("testregion_")
+        run_dir = out_dir / "runs" / key
+        assert run_dir.is_dir()
+        for name in (
+            "run_manifest.json",
+            "mission_plan.json",
+            "distribution_field.nc",
+            "pollution_report.md",
+        ):
+            assert (run_dir / name).exists()
+        # 根目录保留 (latest 兼容布局)
+        assert (out_dir / "run_manifest.json").exists()
+
+    def test_archive_skips_missing_files(self, tmp_path):
+        from flotsam_pipeline.run_pipeline import archive_run
+
+        out_dir = tmp_path / "pipeline_output"
+        out_dir.mkdir()
+        (out_dir / "mission_plan.json").write_text("{}", encoding="utf-8")
+        key = archive_run(out_dir, "r")
+        run_dir = out_dir / "runs" / key
+        assert (run_dir / "mission_plan.json").exists()
+        assert not (run_dir / "distribution_field.nc").exists()
