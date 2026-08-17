@@ -83,10 +83,17 @@ from .plan_io import (
 )
 from .preflight import preflight_region, validate_region
 from .recovery import (
+    ACCOUNTING_SCHEMA,
     RECOVERY_SCHEMA,
+    RecoveryAccounting,
     RecoveryExecutor,
     RecoveryPlan,
     RecoveryZone,
+    ZoneAccounting,
+    accounting_from_dict,
+    accounting_from_json,
+    accounting_to_dict,
+    accounting_to_json,
     recovery_from_dict,
     recovery_from_json,
     recovery_to_dict,
@@ -110,6 +117,7 @@ from .validation_campaign import (
 from .wind import get_wind_uv_fn
 
 __all__ = [
+    "ACCOUNTING_SCHEMA",
     "AdaptiveSurveyResult",
     "CAMPAIGNS",
     "Campaign",
@@ -129,6 +137,7 @@ __all__ = [
     "RegionSpec",
     "ReleaseSource",
     "ReplayExecutor",
+    "RecoveryAccounting",
     "RecoveryExecutor",
     "RecoveryPlan",
     "RecoveryZone",
@@ -141,6 +150,11 @@ __all__ = [
     "ValidationResult",
     "Waypoint",
     "WindWindow",
+    "ZoneAccounting",
+    "accounting_from_dict",
+    "accounting_from_json",
+    "accounting_to_dict",
+    "accounting_to_json",
     "briefing_from_plan_json",
     "detections_to_observations",
     "dynamic_release_times",

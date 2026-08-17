@@ -3447,19 +3447,22 @@ class TestRecoveryExecutorProtocol:
     """RecoveryExecutor 协议边界预留 (与 SurveyExecutor 对称)."""
 
     def test_protocol_runtime_checkable(self):
-        from flotsam_pipeline.recovery import RecoveryExecutor, RecoveryPlan
+        from flotsam_pipeline.recovery import (
+            RecoveryAccounting,
+            RecoveryExecutor,
+            RecoveryPlan,
+        )
 
         class StubRecovery:
             def execute(self, plan):
-                return {"n_zones_attempted": plan.n_zones, "recovered_mass": 0.0,
-                        "zones": []}
+                return RecoveryAccounting(zones=[], recovered_mass=0.0)
 
         stub = StubRecovery()
         assert isinstance(stub, RecoveryExecutor)  # runtime_checkable
 
         plan = RecoveryPlan(zones=[], confirmed_mass_fraction=0.0)
         result = stub.execute(plan)
-        assert result["n_zones_attempted"] == 0
+        assert result.n_zones_attempted == 0
 
     def test_non_conforming_object_fails_check(self):
         from flotsam_pipeline.recovery import RecoveryExecutor
@@ -3697,3 +3700,223 @@ class TestConsolePipelineRun:
     def test_replay_status_compat_still_works(self, client):
         """旧 /api/replay-status 端点兼容 (共用任务槽)."""
         assert client.get("/api/replay-status").json()["status"] == "idle"
+
+
+class TestRecoveryAccounting:
+    """回收核算契约 flotsam.recovery-accounting/v1 (双向 + 校验)."""
+
+    def _make_accounting(self):
+        from flotsam_pipeline.recovery import RecoveryAccounting, ZoneAccounting
+
+        return RecoveryAccounting(
+            zones=[
+                ZoneAccounting(zone_id=0, deployed=True, recovered_mass=12.5, note="布设成功"),
+                ZoneAccounting(zone_id=1, deployed=False, recovered_mass=0.0, note="海况超限"),
+            ],
+            recovered_mass=12.5,
+            meta={"executor": "stub"},
+        )
+
+    def test_round_trip_preserves_accounting(self, tmp_path):
+        from flotsam_pipeline.recovery import accounting_from_json, accounting_to_json
+
+        acc = self._make_accounting()
+        path = tmp_path / "accounting.json"
+        accounting_to_json(acc, path, region_name="测试海域")
+        back = accounting_from_json(path)
+        assert back.n_zones_attempted == 2
+        assert back.n_zones_deployed == 1
+        assert abs(back.recovered_mass - 12.5) < 1e-9
+        assert back.zones[0].deployed is True
+        assert back.zones[1].note == "海况超限"
+        assert back.meta == {"executor": "stub"}
+
+    def test_schema_versioned(self):
+        from flotsam_pipeline.recovery import (
+            ACCOUNTING_SCHEMA,
+            accounting_from_dict,
+            accounting_to_dict,
+        )
+
+        d = accounting_to_dict(self._make_accounting())
+        assert d["schema"] == ACCOUNTING_SCHEMA
+        assert d["n_zones_attempted"] == 2 and d["n_zones_deployed"] == 1
+        with pytest.raises(ValueError):
+            accounting_from_dict({"schema": "other/v9"})
+        with pytest.raises(ValueError):
+            accounting_from_dict({"schema": "flotsam.recovery-accounting/v99"})
+
+    def test_zone_validation_rejects_invalid(self):
+        from flotsam_pipeline.recovery import accounting_from_dict, accounting_to_dict
+
+        base = accounting_to_dict(self._make_accounting())
+
+        def _mutate(**kw):
+            d = json.loads(json.dumps(base))
+            d["zones"][0].update(kw)
+            return d
+
+        with pytest.raises(ValueError):  # deployed 须为布尔 (拒绝 1)
+            accounting_from_dict(_mutate(deployed=1))
+        with pytest.raises(ValueError):  # 负回收量
+            accounting_from_dict(_mutate(recovered_mass=-1.0))
+        with pytest.raises(ValueError):  # 布尔冒充数字
+            accounting_from_dict(_mutate(recovered_mass=True))
+        with pytest.raises(ValueError):  # note 须为字符串
+            accounting_from_dict(_mutate(note=42))
+        # 缺字段
+        d = json.loads(json.dumps(base))
+        del d["zones"][0]["deployed"]
+        with pytest.raises(ValueError):
+            accounting_from_dict(d)
+        d = json.loads(json.dumps(base))
+        del d["zones"][1]["zone_id"]
+        with pytest.raises(ValueError):
+            accounting_from_dict(d)
+
+    def test_total_mass_validation(self):
+        from flotsam_pipeline.recovery import accounting_from_dict
+
+        with pytest.raises(ValueError):
+            accounting_from_dict(
+                {"schema": "flotsam.recovery-accounting/v1", "zones": [],
+                 "recovered_mass": -5.0}
+            )
+        with pytest.raises(ValueError):
+            accounting_from_dict(
+                {"schema": "flotsam.recovery-accounting/v1", "zones": [],
+                 "recovered_mass": "12"}
+            )
+
+    def test_empty_zones_legal_and_defaults(self):
+        """空核算合法; 缺省 recovered_mass=0, note=''."""
+        from flotsam_pipeline.recovery import accounting_from_dict
+
+        acc = accounting_from_dict(
+            {"schema": "flotsam.recovery-accounting/v1", "zones": [
+                {"zone_id": 0, "deployed": True}
+            ]}
+        )
+        assert acc.zones[0].recovered_mass == 0.0
+        assert acc.zones[0].note == ""
+        assert acc.n_zones_deployed == 1
+
+    def test_zone_sum_need_not_equal_total(self):
+        """逐区归因与总量口径可不同 (不做求和强制) — 契约如实保留两者."""
+        from flotsam_pipeline.recovery import accounting_from_dict, accounting_to_dict
+
+        acc = self._make_accounting()
+        acc.recovered_mass = 99.0  # 总量 (称重) ≠ 逐区和 (12.5)
+        back = accounting_from_dict(accounting_to_dict(acc))
+        assert back.recovered_mass == 99.0
+        assert sum(z.recovered_mass for z in back.zones) == 12.5
+
+
+class TestRecoveryAccounting:
+    """回收核算契约 flotsam.recovery-accounting/v1 (双向 + 校验)."""
+
+    def _make_accounting(self):
+        from flotsam_pipeline.recovery import RecoveryAccounting, ZoneAccounting
+
+        return RecoveryAccounting(
+            zones=[
+                ZoneAccounting(zone_id=0, deployed=True, recovered_mass=12.5, note="布设成功"),
+                ZoneAccounting(zone_id=1, deployed=False, recovered_mass=0.0, note="海况超限"),
+            ],
+            recovered_mass=12.5,
+            meta={"executor": "stub"},
+        )
+
+    def test_round_trip_preserves_accounting(self, tmp_path):
+        from flotsam_pipeline.recovery import accounting_from_json, accounting_to_json
+
+        acc = self._make_accounting()
+        path = tmp_path / "accounting.json"
+        accounting_to_json(acc, path, region_name="测试海域")
+        back = accounting_from_json(path)
+        assert back.n_zones_attempted == 2
+        assert back.n_zones_deployed == 1
+        assert abs(back.recovered_mass - 12.5) < 1e-9
+        assert back.zones[0].deployed is True
+        assert back.zones[1].note == "海况超限"
+        assert back.meta == {"executor": "stub"}
+
+    def test_schema_versioned(self):
+        from flotsam_pipeline.recovery import (
+            ACCOUNTING_SCHEMA,
+            accounting_from_dict,
+            accounting_to_dict,
+        )
+
+        d = accounting_to_dict(self._make_accounting())
+        assert d["schema"] == ACCOUNTING_SCHEMA
+        assert d["n_zones_attempted"] == 2 and d["n_zones_deployed"] == 1
+        with pytest.raises(ValueError):
+            accounting_from_dict({"schema": "other/v9"})
+        with pytest.raises(ValueError):
+            accounting_from_dict({"schema": "flotsam.recovery-accounting/v99"})
+
+    def test_zone_validation_rejects_invalid(self):
+        from flotsam_pipeline.recovery import accounting_from_dict, accounting_to_dict
+
+        base = accounting_to_dict(self._make_accounting())
+
+        def _mutate(**kw):
+            d = json.loads(json.dumps(base))
+            d["zones"][0].update(kw)
+            return d
+
+        with pytest.raises(ValueError):  # deployed 须为布尔 (拒绝 1)
+            accounting_from_dict(_mutate(deployed=1))
+        with pytest.raises(ValueError):  # 负回收量
+            accounting_from_dict(_mutate(recovered_mass=-1.0))
+        with pytest.raises(ValueError):  # 布尔冒充数字
+            accounting_from_dict(_mutate(recovered_mass=True))
+        with pytest.raises(ValueError):  # note 须为字符串
+            accounting_from_dict(_mutate(note=42))
+        # 缺字段
+        d = json.loads(json.dumps(base))
+        del d["zones"][0]["deployed"]
+        with pytest.raises(ValueError):
+            accounting_from_dict(d)
+        d = json.loads(json.dumps(base))
+        del d["zones"][1]["zone_id"]
+        with pytest.raises(ValueError):
+            accounting_from_dict(d)
+
+    def test_total_mass_validation(self):
+        from flotsam_pipeline.recovery import accounting_from_dict
+
+        with pytest.raises(ValueError):
+            accounting_from_dict(
+                {"schema": "flotsam.recovery-accounting/v1", "zones": [],
+                 "recovered_mass": -5.0}
+            )
+        with pytest.raises(ValueError):
+            accounting_from_dict(
+                {"schema": "flotsam.recovery-accounting/v1", "zones": [],
+                 "recovered_mass": "12"}
+            )
+
+    def test_empty_zones_legal_and_defaults(self):
+        """空核算合法; 缺省 recovered_mass=0, note=''."""
+        from flotsam_pipeline.recovery import accounting_from_dict
+
+        acc = accounting_from_dict(
+            {"schema": "flotsam.recovery-accounting/v1", "zones": [
+                {"zone_id": 0, "deployed": True}
+            ]}
+        )
+        assert acc.zones[0].recovered_mass == 0.0
+        assert acc.zones[0].note == ""
+        assert acc.n_zones_deployed == 1
+
+    def test_zone_sum_need_not_equal_total(self):
+        """逐区归因与总量口径可不同 (不做求和强制) — 契约如实保留两者."""
+        from flotsam_pipeline.recovery import accounting_from_dict, accounting_to_dict
+
+        acc = self._make_accounting()
+        acc.recovered_mass = 99.0  # 总量 (称重) ≠ 逐区和 (12.5)
+        back = accounting_from_dict(accounting_to_dict(acc))
+        assert back.recovered_mass == 99.0
+        assert sum(z.recovered_mass for z in back.zones) == 12.5

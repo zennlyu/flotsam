@@ -22,7 +22,9 @@
 
 JSON 契约是双向的 (与 plan_io / observation_io 对称): recovery_to_json
 导出, recovery_from_json 回读 (逐区校验). 真实回收执行器 / 外部消费方
-按 schema flotsam.recovery-plan/v1 消费.
+按 schema flotsam.recovery-plan/v1 消费. 执行侧的核算同样是版本化契约:
+RecoveryExecutor.execute() 返回 RecoveryAccounting, accounting_to_json /
+accounting_from_json 按 schema flotsam.recovery-accounting/v1 双向序列化.
 
 设计参考: docs/agentic_pipeline_architecture.md §2.⑦
 """
@@ -42,6 +44,7 @@ from .mission_planner import haversine_km
 from .models import DistributionField
 
 RECOVERY_SCHEMA = "flotsam.recovery-plan/v1"
+ACCOUNTING_SCHEMA = "flotsam.recovery-accounting/v1"
 
 
 # ============================================================
@@ -87,29 +90,61 @@ class RecoveryPlan:
         return len(self.zones)
 
 
+@dataclass
+class ZoneAccounting:
+    """单个回收区的执行核算.
+
+    Attributes:
+        zone_id: 对应 RecoveryZone.zone_id
+        deployed: 是否成功布设拦截
+        recovered_mass: 该区回收质量 (相对单位, 与分布场密度同口径)
+        note: 执行备注 (自由文本, 可为空)
+    """
+
+    zone_id: int
+    deployed: bool
+    recovered_mass: float = 0.0
+    note: str = ""
+
+
+@dataclass
+class RecoveryAccounting:
+    """回收执行核算 — RecoveryExecutor.execute() 的返回契约.
+
+    recovered_mass 是**权威总量** (如称重); 逐区 recovered_mass 是归因
+    拆分, 因测量口径差异允许与总量不完全相等 (不做求和一致性强制).
+    """
+
+    zones: list[ZoneAccounting]
+    recovered_mass: float  # 回收总质量 (相对单位)
+    meta: dict = field(default_factory=dict)
+
+    @property
+    def n_zones_attempted(self) -> int:
+        return len(self.zones)
+
+    @property
+    def n_zones_deployed(self) -> int:
+        return sum(1 for z in self.zones if z.deployed)
+
+
 @runtime_checkable
 class RecoveryExecutor(Protocol):
     """回收执行器协议 — 真实回收装置接入时实现此接口 (边界预留).
 
     与巡航层的 SurveyExecutor (RFC 0002) 对称: 规划层产出 RecoveryPlan
     (机器可读契约, schema flotsam.recovery-plan/v1), 执行层决定**如何执行**
-    回收. 当前无真实回收硬件, 本层只产出规划建议; 真实接入 (拦截器/围栏
+    回收, 并返回 RecoveryAccounting (机器可读核算, schema
+    flotsam.recovery-accounting/v1, 可经 accounting_to_json 归档).
+    当前无真实回收硬件, 本层只产出规划建议; 真实接入 (拦截器/围栏
     布设船、自动拦截装置) 实现本协议即可, 上下游 (规划/报告) 不感知差异.
 
     诚实边界: 协议是**预留**, 仓库内暂无任何实现 (含仿真实现) — 不虚构
-    回收执行能力. 真实执行还需回收量核算 (recovery accounting), 见
-    docs/HANDOFF.md §十.
+    回收执行能力.
     """
 
-    def execute(self, plan: RecoveryPlan) -> dict:
-        """执行回收计划, 返回回收核算结果.
-
-        Returns:
-            核算 dict, 至少含:
-            - n_zones_attempted: 尝试布设的回收区数
-            - recovered_mass: 回收质量 (相对单位, 与分布场密度同口径)
-            - zones: 逐区结果 [{zone_id, deployed: bool, note: str}]
-        """
+    def execute(self, plan: RecoveryPlan) -> RecoveryAccounting:
+        """执行回收计划, 返回回收核算 (类型化契约, 可序列化归档)."""
         ...
 
 
@@ -468,3 +503,96 @@ def recovery_from_json(text: str | Path) -> RecoveryPlan:
     ):
         text = Path(text).read_text(encoding="utf-8")
     return recovery_from_dict(json.loads(text))
+
+
+# ============================================================
+# 回收核算契约 (RecoveryExecutor.execute() 的返回, 双向)
+# ============================================================
+def accounting_to_dict(acc: RecoveryAccounting, region_name: str = "") -> dict:
+    """RecoveryAccounting → 可 JSON 序列化的 dict (schema v1)."""
+    return {
+        "schema": ACCOUNTING_SCHEMA,
+        "generated_at": pd.Timestamp.now(tz="UTC").isoformat(),
+        "region": region_name,
+        "n_zones_attempted": acc.n_zones_attempted,
+        "n_zones_deployed": acc.n_zones_deployed,
+        "recovered_mass": acc.recovered_mass,
+        "zones": [
+            {
+                "zone_id": z.zone_id,
+                "deployed": z.deployed,
+                "recovered_mass": z.recovered_mass,
+                "note": z.note,
+            }
+            for z in acc.zones
+        ],
+        "meta": acc.meta,
+    }
+
+
+def accounting_to_json(
+    acc: RecoveryAccounting, path: str | Path | None = None, **kwargs
+) -> str:
+    """RecoveryAccounting → JSON 字符串; 给定 path 时同时写文件."""
+    text = json.dumps(accounting_to_dict(acc, **kwargs), ensure_ascii=False, indent=2)
+    if path is not None:
+        Path(path).write_text(text, encoding="utf-8")
+    return text
+
+
+def _validate_zone_accounting(z: dict, idx: int) -> ZoneAccounting:
+    """单区核算 dict → ZoneAccounting, 越界即抛 ValueError (带索引定位)."""
+    if "zone_id" not in z:
+        raise ValueError(f"核算区 #{idx} 缺少字段 'zone_id'")
+    zid = z["zone_id"]
+    if isinstance(zid, bool) or not isinstance(zid, (int, float)):
+        raise ValueError(f"核算区 #{idx} 的 zone_id 不是数字: {zid!r}")
+    if "deployed" not in z:
+        raise ValueError(f"核算区 #{idx} 缺少字段 'deployed'")
+    dep = z["deployed"]
+    if not isinstance(dep, bool):
+        raise ValueError(f"核算区 #{idx} 的 deployed 须为布尔: {dep!r}")
+    mass = z.get("recovered_mass", 0.0)
+    if isinstance(mass, bool) or not isinstance(mass, (int, float)):
+        raise ValueError(f"核算区 #{idx} 的 recovered_mass 不是数字: {mass!r}")
+    mass = float(mass)
+    if not math.isfinite(mass) or mass < 0:
+        raise ValueError(f"核算区 #{idx} 的 recovered_mass 须为非负有限值: {mass}")
+    note = z.get("note", "")
+    if not isinstance(note, str):
+        raise ValueError(f"核算区 #{idx} 的 note 须为字符串: {note!r}")
+    return ZoneAccounting(
+        zone_id=int(zid), deployed=dep, recovered_mass=mass, note=note
+    )
+
+
+def accounting_from_dict(d: dict) -> RecoveryAccounting:
+    """dict (schema v1) → RecoveryAccounting, 逐区校验."""
+    schema = d.get("schema", "")
+    if not schema.startswith("flotsam.recovery-accounting/"):
+        raise ValueError(f"未知的回收核算 schema: {schema!r}")
+    version = schema.split("/", 1)[1]
+    if version != "v1":
+        raise ValueError(f"不支持的回收核算 schema 版本: {version} (本模块支持 v1)")
+
+    raw = d.get("zones", [])
+    if not isinstance(raw, list):
+        raise ValueError(f"zones 须为列表, 实为 {type(raw).__name__}")
+    zones = [_validate_zone_accounting(z, i) for i, z in enumerate(raw)]
+
+    mass = d.get("recovered_mass", 0.0)
+    if isinstance(mass, bool) or not isinstance(mass, (int, float)):
+        raise ValueError(f"recovered_mass 不是数字: {mass!r}")
+    mass = float(mass)
+    if not math.isfinite(mass) or mass < 0:
+        raise ValueError(f"recovered_mass 须为非负有限值: {mass}")
+    return RecoveryAccounting(zones=zones, recovered_mass=mass, meta=d.get("meta", {}))
+
+
+def accounting_from_json(text: str | Path) -> RecoveryAccounting:
+    """JSON 字符串或文件路径 → RecoveryAccounting."""
+    if isinstance(text, Path) or (
+        isinstance(text, str) and not text.lstrip().startswith("{")
+    ):
+        text = Path(text).read_text(encoding="utf-8")
+    return accounting_from_dict(json.loads(text))
