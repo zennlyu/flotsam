@@ -37,6 +37,9 @@ import numpy as np
 REPO_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 
+# --json 运行摘要契约 (stdout 末行单行 JSON, 见 docs/contracts.md)
+RUN_SUMMARY_SCHEMA = "flotsam.run-summary/v1"
+
 from .adaptive_loop import run_adaptive_loop  # noqa: E402
 from .drone_simulator import DroneSimulator, GroundTruthField  # noqa: E402
 from .hycom_currents import load_current_field  # noqa: E402
@@ -380,7 +383,9 @@ def _emit_run_json(payload: dict) -> None:
     人类可读的进度行照常打印到 stdout; 本函数把摘要作为**最后一行**
     JSON 打印 — 编排器取 stdout 最后一行 json.loads 即可, 无需解析
     中文进度文本. 失败路径不打印 (非零退出码即信号).
+    契约: flotsam.run-summary/v1 (见 docs/contracts.md).
     """
+    payload = {"schema": RUN_SUMMARY_SCHEMA, **payload}
     print(json.dumps(payload, ensure_ascii=False))
 
 

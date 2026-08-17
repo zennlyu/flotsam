@@ -1,0 +1,226 @@
+# Flotsam 数据契约参考（wire contracts）
+
+> 面向 agentic 编排器与外部集成方的单一参考文档。
+> 所有契约均为**版本化 JSON**：顶层 `schema` 字段标识契约名与版本，
+> 解析方应先校验 `schema` 再取字段。模块间唯一耦合点即这些契约
+> （见 `docs/agentic_pipeline_architecture.md` §3）。
+
+## 契约总览
+
+| 契约 | 方向 | 载体 | 定义模块 |
+|---|---|---|---|
+| `flotsam.mission-plan/v1` | 出站（规划 → 机组/飞控） | `mission_plan.json` | `plan_io.py` |
+| `flotsam.observations/v1` | 入站（机组/外部 → 同化层） | 上传 JSON | `observation_io.py` |
+| `flotsam.waypoints/v1` | 出站（规划 → 硬件适配器） | 航点线格式 | `hardware_adapter.py` |
+| `flotsam.recovery-plan/v1` | 出站（定位 → 回收执行器） | `recovery_plan.json` | `recovery.py` |
+| `flotsam.recovery-accounting/v1` | 入站（回收执行器 → 汇报） | 核算 JSON | `recovery.py` |
+| `flotsam.run-manifest/v1` | 出站（管线 → 控制台/PDF） | `run_manifest.json` | `report.py` |
+| `flotsam.run-summary/v1` | 出站（CLI → 编排器） | stdout 末行 | `run_pipeline.py` |
+| `flotsam.batch-summary/v1` | 出站（CLI → 编排器） | stdout 末行 | `batch_regions.py` |
+
+## 1. flotsam.mission-plan/v1（任务计划）
+
+规划层产物，供真实飞控 / 人工机组（RFC 0002）消费。
+
+```json
+{
+  "schema": "flotsam.mission-plan/v1",
+  "generated_at": "<ISO8601 UTC>",
+  "region": "<区域名>",
+  "n_sorties": 2,
+  "total_distance_km": 228.6,
+  "wind_windows": [
+    {"t_start": 1755388800.0, "t_end": 1755399600.0,
+     "start_iso": "...", "end_iso": "...", "max_wind_ms": 5.0}
+  ],
+  "sorties": [
+    {"drone_id": 0, "t_start": 1755388800.0, "t_end": 1755392400.0,
+     "start_iso": "...", "end_iso": "...", "duration_h": 1.0,
+     "distance_km": 120.0, "target_cells": 5,
+     "waypoints": [{"lon": 122.0, "lat": 31.5}, ...]}
+  ],
+  "meta": {"n_rounds": 3, "wind_source": "era5", "current_source": "hycom",
+           "region": "yangtze"}
+}
+```
+
+- 双向：`plan_to_json` / `plan_from_json`（`plan_io.py`）。
+- 无风约束时 `wind_windows` 含哨兵窗口（`max_wind_ms=0.0`，全时段）；
+  消费方见 `flight_briefing.py` 的 `_is_no_wind_sentinel` 处理。
+- 离线回放模式产出**空计划**（`sorties: []`）——观测来自真实飞行，
+  无仿真架次；控制台依赖该文件存在才能加载运行。
+
+## 2. flotsam.observations/v1（观测上传）
+
+机组/外部平台回传的观测批次，进同化层。
+
+```json
+{
+  "schema": "flotsam.observations/v1",
+  "generated_at": "<ISO8601 UTC>",
+  "region": "<区域名>",
+  "n_observations": 3,
+  "observations": [
+    {"t": 1755390000.0, "lon": 122.1, "lat": 31.4,
+     "count": 12, "confidence": 0.8}
+  ]
+}
+```
+
+- 双向 + 严格校验：`observations_to_json` / `observations_from_json`
+  （`observation_io.py`）；逐条校验 t/lon/lat/count/confidence
+  （数值、有限、范围），布尔拒作数字。
+- 工具：`python -m flotsam_pipeline.observation_io --template/--check`；
+  Web 上传 `POST /api/run/{key}/upload`（同规则）。
+- 消费：`run_pipeline --observations`（在线回放）或
+  `--prior <prior.nc> --observations`（离线回放）。
+
+## 3. flotsam.waypoints/v1（硬件航点线格式）
+
+规划 → 硬件适配器的翻译层出站格式（RFC 0002 模式 2）。
+
+- 定义：`hardware_adapter.py` `WAYPOINTS_SCHEMA` +
+  `waypoints_to_dict` / `waypoints_from_dict`。
+- 入站侧：`detections_to_observations` 把硬件检出翻译为
+  `flotsam.observations/v1`（含校验）。
+- 抽象基类 `HardwareSurveyExecutor.fly_mission` —— 真实适配器只需
+  实现这一个方法；仓库内无具体驱动（不虚构硬件能力）。
+
+## 4. flotsam.recovery-plan/v1（被动回收计划）
+
+定位层产物 → 回收执行器。
+
+```json
+{
+  "schema": "flotsam.recovery-plan/v1",
+  "generated_at": "<ISO8601 UTC>",
+  "region": "<区域名>",
+  "n_zones": 2,
+  "confirmed_mass_fraction": 0.7,
+  "zones": [
+    {"zone_id": 0, "lon": 122.0, "lat": 32.0, "mass_fraction": 0.7,
+     "confidence": 0.8, "n_cells": 3, "intercept_lon": 122.3,
+     "intercept_lat": 32.0, "drift_km": 15.0, "horizon_h": 24.0}
+  ],
+  "meta": {"horizon_h": 24.0, "conf_threshold": 0.7}
+}
+```
+
+- 双向 + 逐区校验：`recovery_to_json` / `recovery_from_json`。
+- 拦截点 = 回收区质心沿**同一套流场**前向平流 horizon 小时；
+  离线回放（无流场）时拦截点退回质心（诚实标注）。
+- 仅置信 ≥ 阈值的已确认格参与（先巡航确认，再谈回收）。
+
+## 5. flotsam.recovery-accounting/v1（回收核算）
+
+`RecoveryExecutor.execute(plan)` 的类型化返回值（协议预留，无实现）。
+
+```json
+{
+  "schema": "flotsam.recovery-accounting/v1",
+  "generated_at": "<ISO8601 UTC>",
+  "region": "<区域名>",
+  "n_zones_attempted": 2,
+  "n_zones_deployed": 1,
+  "recovered_mass": 12.5,
+  "zones": [
+    {"zone_id": 0, "deployed": true, "recovered_mass": 12.5, "note": "布设成功"},
+    {"zone_id": 1, "deployed": false, "recovered_mass": 0.0, "note": "海况超限"}
+  ],
+  "meta": {}
+}
+```
+
+- 双向 + 严格校验：`accounting_to_json` / `accounting_from_json`
+  （deployed 严格布尔、质量非负有限、布尔拒作数字）。
+- 逐区归因与总量口径**独立**（不做求和强制）：称重总量可合法 ≠ 逐区和。
+
+## 6. flotsam.run-manifest/v1（运行清单）
+
+管线 → 控制台 / PDF 的数据契约（`report.py` 生成，随运行归档）。
+
+```json
+{
+  "schema": "flotsam.run-manifest/v1",
+  "generated_at": "<ISO8601 UTC>",
+  "region": {"key": "yangtze", "name": "长江口", "bbox": [121, 124, 30, 33]},
+  "forcing": {"current_source": "hycom", "wind_source": "era5",
+              "stokes_source": "marine", "river_source": "dynamic"},
+  "sources": [{"label": "长江口", "lon": 122.0, "lat": 31.0,
+               "strength": 1.0, "n_particles": 1200}],
+  "summary": {"total_estimated": 240.0, "total_detected": 240,
+              "n_observations": 64, "n_sorties": 2, "n_drones": 2,
+              "total_distance_km": 228.6, "coverage_percent": 100.0,
+              "n_rounds": 1},
+  "hotspots": [{"rank": 1, "lon": 122.1, "lat": 31.4,
+                "density": 0.4, "confidence": 0.8}],
+  "wind_windows": [...], "sorties": [...], "observations": [...]
+}
+```
+
+- 消费方：`web_console`（`/api/run/{key}/manifest`）、`report_pdf.py`。
+
+## 7. flotsam.run-summary/v1（CLI 运行摘要）
+
+`run_pipeline --json`：成功时 stdout **最后一行**单行 JSON。
+编排器约定：`json.loads(stdout.splitlines()[-1])`。
+
+```json
+{
+  "schema": "flotsam.run-summary/v1",
+  "status": "ok",
+  "mode": "simulation | replay | offline-replay",
+  "region": "yangtze",
+  "run_key": "yangtze_20260817T063909Z",
+  "duration_s": 2.1,
+  "artifacts": {
+    "run_dir": "pipeline_output/runs/<run_key>",
+    "manifest": ".../run_manifest.json",
+    "report_md": ".../pollution_report.md",
+    "field_nc": ".../distribution_field.nc",
+    "evolution_nc": ".../evolution.nc",
+    "mission_plan": ".../mission_plan.json",
+    "recovery_plan": ".../recovery_plan.json",
+    "prior": ".../prior.nc"
+  },
+  "summary": {"n_rounds": 5, "n_sorties": 10, "n_observations": 64,
+              "total_detected": 240, "total_distance_km": 228.6,
+              "total_estimated": 240.0, "coverage_percent": 100.0},
+  "recovery": {"n_zones": 2, "confirmed_mass_fraction": 0.7}
+}
+```
+
+- 产物路径相对仓库根、真实存在；`summary` 与 `run_manifest.json`
+  交叉一致（单一事实源）。
+- 离线回放模式无 `evolution_nc` 字段；失败路径**不打印**
+  （非零退出码即信号）；`--dry-run --json` 不打印摘要。
+
+## 8. flotsam.batch-summary/v1（CLI 批量摘要）
+
+`batch_regions --json`：聚合各子进程 `run-summary` 的批量摘要，
+同样打印为 stdout 最后一行。
+
+```json
+{
+  "schema": "flotsam.batch-summary/v1",
+  "status": "ok | partial",
+  "n_ok": 9, "n_total": 9,
+  "duration_s": 120.5,
+  "runs": [
+    {"region": "yangtze", "ok": true, "duration_s": 2.1,
+     "run_key": "yangtze_...", "summary": {...}, "recovery": {...}},
+    {"region": "nile", "ok": false, "duration_s": 3.0,
+     "error": "<stderr 尾行或 timeout>"}
+  ]
+}
+```
+
+- 退出码语义不变：0 = 全成功，1 = 任一失败/超时。
+
+## 版本演进约定
+
+- 契约名形如 `flotsam.<name>/v<N>`；**破坏性变更必须升版本**
+  （新增可选字段不算破坏性）。
+- 解析方遇到未知版本应报错而非猜测字段（各 `*_from_dict` 已如此实现）。
+- 时间戳统一 Unix 秒（`t_start`/`t_end`）+ ISO8601 冗余字段（`*_iso`）。
+- 质量/密度均为**相对单位**（系统不换算绝对吨位，诚实边界）。

@@ -3634,6 +3634,7 @@ class TestRunJson:
         rp.main()
 
         payload = self._last_json(capsys)
+        assert payload["schema"] == "flotsam.run-summary/v1"
         assert payload["status"] == "ok"
         assert payload["mode"] == "simulation"
         assert payload["region"] == "yangtze"
@@ -3679,6 +3680,7 @@ class TestRunJson:
         rp.main()
 
         payload = self._last_json(capsys)
+        assert payload["schema"] == "flotsam.run-summary/v1"
         assert payload["status"] == "ok"
         assert payload["mode"] == "offline-replay"
         assert payload["summary"]["n_observations"] == 3
@@ -3781,6 +3783,7 @@ class TestBatchRegionsJson:
 
         lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
         payload = json.loads(lines[-1])
+        assert payload["schema"] == "flotsam.batch-summary/v1"
         assert payload["status"] == "ok"
         assert payload["n_ok"] == 2 and payload["n_total"] == 2
         assert [r["region"] for r in payload["runs"]] == ["yangtze", "pearl"]
@@ -3809,6 +3812,7 @@ class TestBatchRegionsJson:
 
         lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
         payload = json.loads(lines[-1])
+        assert payload["schema"] == "flotsam.batch-summary/v1"
         assert payload["status"] == "partial"
         assert payload["n_ok"] == 1 and payload["n_total"] == 2
         pearl = next(r for r in payload["runs"] if r["region"] == "pearl")

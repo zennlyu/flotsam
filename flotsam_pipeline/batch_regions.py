@@ -22,6 +22,9 @@ import time
 
 from .regions import list_regions
 
+# --json 批量摘要契约 (stdout 末行单行 JSON, 见 docs/contracts.md)
+BATCH_SUMMARY_SCHEMA = "flotsam.batch-summary/v1"
+
 
 def _parse_child_summary(stdout: str) -> dict | None:
     """从子进程 stdout 末行解析 run_pipeline --json 摘要 (失败返回 None)."""
@@ -120,6 +123,7 @@ def main():
 
     if args.json:
         print(json.dumps({
+            "schema": BATCH_SUMMARY_SCHEMA,
             "status": "ok" if n_ok == len(results) else "partial",
             "n_ok": n_ok,
             "n_total": len(results),
