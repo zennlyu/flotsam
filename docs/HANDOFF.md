@@ -1,7 +1,21 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`0846d1f`（main，已推送）｜ 测试：280 passed + 前端 115 项断言
+> 生成时间：2026-08-17 ｜ 最新提交：`c7aaeba`（main，已推送）｜ 测试：280 passed + 前端 115 项断言
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
+
+> **🌙 夜间自主会话收尾（2026-08-17 晨）**：20 分钟循环已按用户指令停止。
+> 本夜共交付 **9 个里程碑**（170 → 280 测试，前端 65 → 115 项断言，全部已推送 main）：
+> ① 回收核算契约 `flotsam.recovery-accounting/v1`（RecoveryExecutor 类型化返回）
+> ② `run_pipeline --json` 机器可读运行摘要（agentic 编排器末行解析）
+> ③ `batch_regions --json` 批量聚合摘要（status ok|partial）
+> ④ 汇报 PDF 被动回收专页（第 4 页：回收区地图 + 漂移箭头 + 分区清单；字体子集重建 161KB/420 字）
+> ⑤ `docs/contracts.md` 契约单一参考（9 个版本化 JSON 契约）+ CLI 摘要 schema 标识
+> ⑥ 自适应闭环决策轨迹契约 `flotsam.decision-trace/v1`（逐轮统计 + 停止原因，随运行归档）
+> ⑦ 控制台 DECISION TRACE 侧栏面板 + 决策轨迹 JSON 链接
+> ⑧ `observation_io --merge` 多机组观测合并（去重可选、region 冲突如实标注、stdout 纯 JSON）
+> ⑨ pearl 运行重跑带决策轨迹（默认视图 `pearl_20260817T091832Z`）
+> **待用户**：http://localhost:8300 目视确认（蓝图风格 / 演化动画 / 4 页 PDF / 决策轨迹面板）。
+> 控制台服务器保持运行（端口 8300）；20 分钟自动化已删除，如需继续请重新设定。
 
 ---
 
@@ -178,6 +192,41 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+c7aaeba  docs: observation_io --merge in README / ROADMAP / CHANGELOG / HANDOFF / contracts.md (280 tests)
+0846d1f  feat: observation_io --merge — combine multi-crew observation batches into one upload
+0d8fa81  docs: console decision-trace panel in README / ROADMAP / CHANGELOG / HANDOFF / contracts.md
+257c3d1  feat: console DECISION TRACE panel — adaptive-loop stop reason + per-round stats in the sidebar
+e843051  data: regenerate pearl run with decision trace (pearl_20260817T091832Z)
+884d3be  docs: decision-trace contract in contracts.md §9 / README / ROADMAP / CHANGELOG / HANDOFF (273 tests)
+c860002  feat: adaptive-loop decision trace — flotsam.decision-trace/v1 archived with each run
+f1ba326  docs: contracts reference cross-links in README / ROADMAP / CHANGELOG / HANDOFF / architecture
+283b732  feat: contracts reference (docs/contracts.md) + schema ids on CLI summary payloads
+3302cc0  docs: passive-recovery PDF page in README / ROADMAP / CHANGELOG / HANDOFF (265 tests)
+a213345  feat: report PDF gains a dedicated passive-recovery page (north-star stage 4)
+6a722b8  docs: batch_regions --json in README / ROADMAP / CHANGELOG / HANDOFF (264 tests)
+505bdf0  feat: batch_regions --json — aggregated machine-readable batch summary
+f74be0f  docs: run_pipeline --json in README / ROADMAP / CHANGELOG / HANDOFF (260 tests)
+c1f902f  feat: run_pipeline --json — machine-readable run summary for agentic orchestrators
+d5293e4  docs: recovery accounting contract in README / ROADMAP / CHANGELOG / HANDOFF / architecture (256 tests)
+d44bea6  feat: recovery accounting contract — flotsam.recovery-accounting/v1 (typed RecoveryExecutor result)
+a54a4a4  docs: console-triggered pipeline runs in README / ROADMAP / CHANGELOG / HANDOFF (250 tests)
+014b729  data: console-triggered run demo (pearl_20260817T063909Z)
+a6fd61f  feat: console-triggered pipeline runs — start the full agentic loop from the browser
+6854484  docs: pipeline --dry-run in README / ROADMAP / CHANGELOG / HANDOFF (242 tests)
+98f8b1c  feat: run_pipeline --dry-run — offline preview of a run (no network, no writes)
+5fdc7b4  docs: recovery contract stack in README / ROADMAP / CHANGELOG / HANDOFF (235 tests)
+1100403  feat: recovery contract stack — two-way recovery_plan.json + RecoveryExecutor protocol (north-star stage 4)
+e72e65c  docs: hardware adapter translation layer in RFC 0002 / README / ROADMAP / CHANGELOG / HANDOFF (228 tests)
+4a5d469  feat: hardware adapter translation layer (RFC 0002 mode 2)
+c7f7ca5  data: restore full-featured latest view (yangtze full run yangtze_20260817T055047Z)
+5d291e5  docs: browser replay in RFC 0002 / README / ROADMAP / CHANGELOG / HANDOFF (218 tests)
+a7b5e95  data: browser-replay demo — uploaded obs + replayed run (yangtze_20260817T054812Z)
+1de4a4c  feat: browser replay — close the mode-3 loop from the console
+e79ef8e  docs: web observation upload in RFC 0002 / README / ROADMAP / CHANGELOG / HANDOFF (210 tests)
+3629eb9  feat: web observation upload — mode-3 crews validate+archive obs from the console
+c2bcb27  docs: flight briefing in RFC 0002 / README / ROADMAP / CHANGELOG / HANDOFF (201 tests)
+aceeabf  feat: flight briefing for mode-3 crews (mission_plan.json → readable Markdown)
+03b034a  docs: offline observation replay (--prior) in README/ROADMAP/CHANGELOG/HANDOFF (184 tests)
 b11ca73  data: mode-3 demo pair — online run (prior.nc) + offline replay against it
 5548e76  feat: offline observation replay against archived prior (--prior)
 76fa96c  fix: atomic run promotion — stage artifacts, promote root only on success
