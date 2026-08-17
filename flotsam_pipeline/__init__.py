@@ -53,6 +53,17 @@ from .drone_simulator import (
     ReplayExecutor,
     SurveyExecutor,
 )
+from .decision_trace import (
+    DECISION_TRACE_SCHEMA,
+    DecisionTrace,
+    RoundTrace,
+    termination_from_rounds,
+    trace_from_dict,
+    trace_from_json,
+    trace_from_result,
+    trace_to_dict,
+    trace_to_json,
+)
 from .flight_briefing import briefing_from_plan_json, render_briefing
 from .hardware_adapter import (
     WAYPOINTS_SCHEMA,
@@ -122,6 +133,8 @@ __all__ = [
     "CAMPAIGNS",
     "Campaign",
     "CampaignResult",
+    "DECISION_TRACE_SCHEMA",
+    "DecisionTrace",
     "DistributionField",
     "DrifterTrack",
     "DroneSimulator",
@@ -142,6 +155,7 @@ __all__ = [
     "RecoveryPlan",
     "RecoveryZone",
     "RoundStats",
+    "RoundTrace",
     "SCHEMA",
     "Sortie",
     "SurveyExecutor",
@@ -193,6 +207,12 @@ __all__ = [
     "score_prediction",
     "stokes_speed_ms",
     "strength_multiplier",
+    "termination_from_rounds",
+    "trace_from_dict",
+    "trace_from_json",
+    "trace_from_result",
+    "trace_to_dict",
+    "trace_to_json",
     "validate_against_drifters",
     "validate_executor",
     "validate_region",

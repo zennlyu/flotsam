@@ -2520,6 +2520,7 @@ class TestReplayPipelineCLI:
         po = tmp_path / "pipeline_output"
         # 根 latest 布局已被提升 (自洽: 全部产物同区域)
         for name in ("run_manifest.json", "mission_plan.json", "recovery_plan.json",
+                     "decision_trace.json",
                      "distribution_field.nc", "evolution.nc", "pollution_report.md"):
             assert (po / name).exists(), f"根 latest 缺 {name}"
         # 归档存在
@@ -3643,8 +3644,14 @@ class TestRunJson:
         # 产物路径 (相对仓库根) 在 tmp REPO_ROOT 下真实存在
         arts = payload["artifacts"]
         for key in ("manifest", "report_md", "field_nc", "evolution_nc",
-                    "mission_plan", "recovery_plan", "prior"):
+                    "mission_plan", "recovery_plan", "decision_trace", "prior"):
             assert (tmp_path / arts[key]).exists(), f"产物缺失: {arts[key]}"
+        # 决策轨迹: 停止原因合法且与轨迹文件一致
+        assert payload["summary"]["termination"] in (
+            "converged", "plateau", "max_rounds")
+        tr = json.loads((tmp_path / arts["decision_trace"]).read_text())
+        assert tr["schema"] == "flotsam.decision-trace/v1"
+        assert tr["termination"] == payload["summary"]["termination"]
         # 关键数值与 manifest 一致 (单一事实源交叉验证)
         m = json.loads((tmp_path / arts["manifest"]).read_text())
         s = payload["summary"]
@@ -4056,111 +4063,160 @@ class TestRecoveryAccounting:
         assert sum(z.recovered_mass for z in back.zones) == 12.5
 
 
-class TestRecoveryAccounting:
-    """回收核算契约 flotsam.recovery-accounting/v1 (双向 + 校验)."""
 
-    def _make_accounting(self):
-        from flotsam_pipeline.recovery import RecoveryAccounting, ZoneAccounting
+class TestDecisionTrace:
+    """自适应闭环决策轨迹契约 flotsam.decision-trace/v1 (双向 + 校验)."""
 
-        return RecoveryAccounting(
-            zones=[
-                ZoneAccounting(zone_id=0, deployed=True, recovered_mass=12.5, note="布设成功"),
-                ZoneAccounting(zone_id=1, deployed=False, recovered_mass=0.0, note="海况超限"),
+    def _make_trace(self, termination="converged"):
+        from flotsam_pipeline.decision_trace import DecisionTrace, RoundTrace
+
+        return DecisionTrace(
+            rounds=[
+                RoundTrace(round=0, n_sorties=2, distance_km=120.5,
+                           n_observations=12, n_detected=8,
+                           mass_covered=0.4, converged=False),
+                RoundTrace(round=1, n_sorties=2, distance_km=90.0,
+                           n_observations=10, n_detected=6,
+                           mass_covered=0.8, converged=True),
             ],
-            recovered_mass=12.5,
-            meta={"executor": "stub"},
+            termination=termination,
+            mode="simulation",
+            meta={"conf_target": 0.7},
         )
 
-    def test_round_trip_preserves_accounting(self, tmp_path):
-        from flotsam_pipeline.recovery import accounting_from_json, accounting_to_json
+    def test_round_trip_preserves_trace(self, tmp_path):
+        from flotsam_pipeline.decision_trace import trace_from_json, trace_to_json
 
-        acc = self._make_accounting()
-        path = tmp_path / "accounting.json"
-        accounting_to_json(acc, path, region_name="测试海域")
-        back = accounting_from_json(path)
-        assert back.n_zones_attempted == 2
-        assert back.n_zones_deployed == 1
-        assert abs(back.recovered_mass - 12.5) < 1e-9
-        assert back.zones[0].deployed is True
-        assert back.zones[1].note == "海况超限"
-        assert back.meta == {"executor": "stub"}
+        tr = self._make_trace()
+        path = tmp_path / "decision_trace.json"
+        trace_to_json(tr, path, region_name="测试海域")
+        back = trace_from_json(path)
+        assert back.n_rounds == 2
+        assert back.termination == "converged"
+        assert back.mode == "simulation"
+        assert back.rounds[1].converged is True
+        assert abs(back.rounds[0].distance_km - 120.5) < 1e-9
+        assert back.meta == {"conf_target": 0.7}
 
-    def test_schema_versioned(self):
-        from flotsam_pipeline.recovery import (
-            ACCOUNTING_SCHEMA,
-            accounting_from_dict,
-            accounting_to_dict,
+    def test_schema_versioned_and_termination_validated(self):
+        from flotsam_pipeline.decision_trace import (
+            DECISION_TRACE_SCHEMA, trace_from_dict, trace_to_dict,
         )
 
-        d = accounting_to_dict(self._make_accounting())
-        assert d["schema"] == ACCOUNTING_SCHEMA
-        assert d["n_zones_attempted"] == 2 and d["n_zones_deployed"] == 1
+        d = trace_to_dict(self._make_trace())
+        assert d["schema"] == DECISION_TRACE_SCHEMA
+        assert d["n_rounds"] == 2
         with pytest.raises(ValueError):
-            accounting_from_dict({"schema": "other/v9"})
+            trace_from_dict({"schema": "other/v9"})
+        d2 = trace_to_dict(self._make_trace())
+        d2["termination"] = "exploded"
         with pytest.raises(ValueError):
-            accounting_from_dict({"schema": "flotsam.recovery-accounting/v99"})
+            trace_from_dict(d2)
 
-    def test_zone_validation_rejects_invalid(self):
-        from flotsam_pipeline.recovery import accounting_from_dict, accounting_to_dict
+    def test_round_validation_rejects_invalid(self):
+        from flotsam_pipeline.decision_trace import trace_from_dict, trace_to_dict
 
-        base = accounting_to_dict(self._make_accounting())
+        base = trace_to_dict(self._make_trace())
 
         def _mutate(**kw):
             d = json.loads(json.dumps(base))
-            d["zones"][0].update(kw)
+            d["rounds"][0].update(kw)
             return d
 
-        with pytest.raises(ValueError):  # deployed 须为布尔 (拒绝 1)
-            accounting_from_dict(_mutate(deployed=1))
-        with pytest.raises(ValueError):  # 负回收量
-            accounting_from_dict(_mutate(recovered_mass=-1.0))
+        with pytest.raises(ValueError):  # converged 须为布尔 (拒绝 1)
+            trace_from_dict(_mutate(converged=1))
+        with pytest.raises(ValueError):  # mass_covered ∈ [0,1]
+            trace_from_dict(_mutate(mass_covered=1.5))
+        with pytest.raises(ValueError):  # 负航程
+            trace_from_dict(_mutate(distance_km=-1.0))
         with pytest.raises(ValueError):  # 布尔冒充数字
-            accounting_from_dict(_mutate(recovered_mass=True))
-        with pytest.raises(ValueError):  # note 须为字符串
-            accounting_from_dict(_mutate(note=42))
-        # 缺字段
+            trace_from_dict(_mutate(n_sorties=True))
         d = json.loads(json.dumps(base))
-        del d["zones"][0]["deployed"]
+        del d["rounds"][0]["n_observations"]  # 缺字段
         with pytest.raises(ValueError):
-            accounting_from_dict(d)
-        d = json.loads(json.dumps(base))
-        del d["zones"][1]["zone_id"]
-        with pytest.raises(ValueError):
-            accounting_from_dict(d)
+            trace_from_dict(d)
 
-    def test_total_mass_validation(self):
-        from flotsam_pipeline.recovery import accounting_from_dict
+    def test_termination_from_rounds_inference(self):
+        from flotsam_pipeline.decision_trace import termination_from_rounds
 
-        with pytest.raises(ValueError):
-            accounting_from_dict(
-                {"schema": "flotsam.recovery-accounting/v1", "zones": [],
-                 "recovered_mass": -5.0}
-            )
-        with pytest.raises(ValueError):
-            accounting_from_dict(
-                {"schema": "flotsam.recovery-accounting/v1", "zones": [],
-                 "recovered_mass": "12"}
-            )
+        class R:
+            def __init__(self, converged, plateau):
+                self.converged = converged
+                self.plateau = plateau
 
-    def test_empty_zones_legal_and_defaults(self):
-        """空核算合法; 缺省 recovered_mass=0, note=''."""
-        from flotsam_pipeline.recovery import accounting_from_dict
+        assert termination_from_rounds([]) == "max_rounds"
+        assert termination_from_rounds([R(False, False)]) == "max_rounds"
+        assert termination_from_rounds([R(True, False)]) == "converged"
+        assert termination_from_rounds([R(False, True)]) == "plateau"
 
-        acc = accounting_from_dict(
-            {"schema": "flotsam.recovery-accounting/v1", "zones": [
-                {"zone_id": 0, "deployed": True}
-            ]}
+    def test_trace_from_result_maps_roundstats(self):
+        from flotsam_pipeline.adaptive_loop import RoundStats
+        from flotsam_pipeline.decision_trace import trace_from_result
+
+        class FakeResult:
+            rounds = [
+                RoundStats(round=0, n_sorties=2, distance_km=100.0,
+                           n_observations=5, n_detected=3,
+                           mass_covered=0.6, converged=False, plateau=True),
+            ]
+
+        tr = trace_from_result(FakeResult(), mode="replay")
+        assert tr.n_rounds == 1
+        assert tr.termination == "plateau"
+        assert tr.mode == "replay"
+        assert tr.rounds[0].n_detected == 3
+
+    def test_empty_rounds_legal(self):
+        from flotsam_pipeline.decision_trace import trace_from_dict
+
+        tr = trace_from_dict({
+            "schema": "flotsam.decision-trace/v1",
+            "rounds": [], "termination": "max_rounds",
+        })
+        assert tr.n_rounds == 0 and tr.mode == "simulation"
+
+
+class TestConsoleDecisionTraceEndpoint:
+    """GET /api/run/{key}/decision-trace — 决策轨迹 REST 出口."""
+
+    def test_decision_trace_endpoint(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+        from flotsam_pipeline.decision_trace import (
+            DecisionTrace, RoundTrace, trace_to_json,
         )
-        assert acc.zones[0].recovered_mass == 0.0
-        assert acc.zones[0].note == ""
-        assert acc.n_zones_deployed == 1
 
-    def test_zone_sum_need_not_equal_total(self):
-        """逐区归因与总量口径可不同 (不做求和强制) — 契约如实保留两者."""
-        from flotsam_pipeline.recovery import accounting_from_dict, accounting_to_dict
+        runs_dir = tmp_path / "runs"
+        run_dir = runs_dir / "trace-run"
+        run_dir.mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
 
-        acc = self._make_accounting()
-        acc.recovered_mass = 99.0  # 总量 (称重) ≠ 逐区和 (12.5)
-        back = accounting_from_dict(accounting_to_dict(acc))
-        assert back.recovered_mass == 99.0
-        assert sum(z.recovered_mass for z in back.zones) == 12.5
+        tr = DecisionTrace(
+            rounds=[RoundTrace(round=0, n_sorties=1, distance_km=50.0,
+                               n_observations=3, n_detected=2,
+                               mass_covered=0.5, converged=True)],
+            termination="converged",
+        )
+        trace_to_json(tr, run_dir / "decision_trace.json", region_name="测试")
+
+        from fastapi.testclient import TestClient
+
+        client = TestClient(wc.app)
+        r = client.get("/api/run/trace-run/decision-trace")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["schema"] == "flotsam.decision-trace/v1"
+        assert body["termination"] == "converged"
+        assert body["rounds"][0]["n_sorties"] == 1
+
+    def test_decision_trace_missing_404(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+
+        runs_dir = tmp_path / "runs"
+        (runs_dir / "old-run").mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        from fastapi.testclient import TestClient
+
+        client = TestClient(wc.app)
+        assert client.get("/api/run/old-run/decision-trace").status_code == 404

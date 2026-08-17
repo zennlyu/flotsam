@@ -55,6 +55,7 @@ LATEST_ARTIFACTS = (
     "run_manifest.json",
     "mission_plan.json",
     "recovery_plan.json",
+    "decision_trace.json",
     "distribution_field.nc",
     "evolution.nc",
     "prior.nc",
@@ -744,6 +745,18 @@ def main():
             f"{r.n_observations} 次观测 (检出 {r.n_detected}), "
             f"已确认质量 {r.mass_covered * 100:.1f}%{status}"
         )
+
+    # ---- 2b. 决策轨迹归档 (flotsam.decision-trace/v1) ----
+    # 循环为何停止 (收敛/平台期/轮数上限) + 逐轮统计, 供编排器复盘.
+    from .decision_trace import trace_from_result, trace_to_json
+
+    trace = trace_from_result(result, mode="replay" if replay_mode else "simulation")
+    trace_path = out_dir / "decision_trace.json"
+    trace_to_json(trace, trace_path, region_name=region.name)
+    print(
+        f"[2b] 决策轨迹: {trace.n_rounds} 轮, 停止原因 {trace.termination} "
+        f"→ {trace_path}"
+    )
     # 汇总计划供报告使用 (drone_id 已在循环内全局唯一)
     plan = MissionPlan(
         sorties=[s for p in result.plans for s in p.sorties],
@@ -844,6 +857,7 @@ def main():
                 "evolution_nc": f"{run_dir}/evolution.nc",
                 "mission_plan": f"{run_dir}/mission_plan.json",
                 "recovery_plan": f"{run_dir}/recovery_plan.json",
+                "decision_trace": f"{run_dir}/decision_trace.json",
                 "prior": f"{run_dir}/prior.nc",
             },
             "summary": {
@@ -854,6 +868,7 @@ def main():
                 "total_distance_km": round(result.total_distance_km, 1),
                 "total_estimated": float(report.total_estimated),
                 "coverage_percent": float(report.coverage_percent),
+                "termination": trace.termination,
             },
             "recovery": {
                 "n_zones": recovery.n_zones,

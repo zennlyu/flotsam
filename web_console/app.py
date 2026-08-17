@@ -220,6 +220,18 @@ async def run_recovery(key: str):
     return json.loads(p.read_text("utf-8"))
 
 
+@app.get("/api/run/{key}/decision-trace")
+async def run_decision_trace(key: str):
+    """自适应闭环决策轨迹 (decision_trace.json); 旧版运行无此文件 → 404."""
+    d = _run_dir(key)
+    p = d / "decision_trace.json"
+    if not p.exists():
+        raise HTTPException(
+            404, f"运行 {key} 缺少 decision_trace.json (旧版运行?)"
+        )
+    return json.loads(p.read_text("utf-8"))
+
+
 @app.get("/api/run/{key}/evolution")
 async def run_evolution(key: str):
     """概率场时间演化 (evolution.nc → JSON); 旧版运行无此文件 → 404."""
