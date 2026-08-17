@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`c9e14a2`（main，已推送）｜ 测试：117 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`e5959cb`（main，已推送）｜ 测试：125 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -60,7 +60,8 @@ predict → plan → survey → assimilate → report → adaptive_loop
 | ④ 同化 | 峰值归一 | 观测更新概率场 |
 | ⑤ 报告 | markdown + NetCDF + JSON + **run_manifest.json** | 控制台数据契约 |
 | ⑥ 自适应 | `flotsam_pipeline/adaptive_loop.py` | 瞄准"高密度×低置信"格重规划 |
-| ⑦ 控制台 | `web_console/` | 蓝图风格 Web 查看器（分布场等值线 + 任务回放） |
+| ⑦ 回收 | `flotsam_pipeline/recovery.py` | 已确认分布场 → 回收区 → 下游被动拦截点 |
+| ⑧ 控制台 | `web_console/` | 蓝图风格 Web 查看器（分布场等值线 + 任务回放 + 回收规划） |
 
 **关键入口**：
 
@@ -122,6 +123,9 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 七、生产就绪判定（已告知用户）
 
 - ✅ 预测子系统：**可作区域规划 / 参考工具**（绝对精度 ~15-25km），不能精确点对点定位
+- ✅ 被动回收规划：**规划建议级**（`recovery.py`）——只回收已观测确认
+  （conf≥0.7）的质量，拦截点 = 回收区质心沿流场前向平流（24h），精度继承
+  预测子系统；**无真实回收硬件**，真实执行 = 未来 Recovery Executor 层
 - ❌ 完整 agentic 闭环：**未生产就绪**（巡航层是仿真，无真实无人机）
 - 可靠窗口 24-48h
 
@@ -130,6 +134,7 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+e5959cb  feat: passive recovery planning — 北极星第四阶段 (回收区→下游拦截点)
 c9e14a2  feat: batch_regions runner + populate console with all 9 estuaries
 caf1ef9  docs: Mission Console in README/ROADMAP/CHANGELOG/HANDOFF
 71ac8f3  feat: Mission Console — 蓝图风格分布场 Web 查看器 (run_manifest + 回放)
@@ -139,7 +144,6 @@ c8b6ef8  feat: 预报时长敏感性研究（可靠窗口 24-48h）
 5399358  feat: 目标河口合成孪生自洽检查
 0acd81d  feat: 近岸验证战役（US East Shelf）
 cf891f9  feat: 多区域验证战役（诚实技巧评估）
-4e04ed3  feat: 真实浮标验证端到端跑通
 ```
 
 ---
@@ -163,16 +167,17 @@ cf891f9  feat: 多区域验证战役（诚实技巧评估）
 
 1. **CMEMS GLORYS12 洋流**（需 Copernicus 账号）——提升近岸分辨率
 2. **真实 SurveyExecutor 适配器**——等用户有无人机后接入
-3. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
-4. 控制台增强：多运行叠加对比、分布场时间演化、导出汇报 PDF
-5. 可选：把 demo 展示时长也统一到 24-48h 叙事
+3. **真实 Recovery Executor 适配器**——拦截装置硬件接入（recovery_plan.json
+   已是机器可读契约, schema `flotsam.recovery-plan/v1`）
+4. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
+5. 控制台增强：多运行叠加对比、分布场时间演化、导出汇报 PDF
 
-> 已完成：多区域控制台运行（9 个河口全部归档，`batch_regions.py`）。
+> 已完成：多区域控制台运行（9 河口归档）+ 被动回收规划（第四阶段）。
 
 ---
 
 **一句话交接**：预测子系统已验证可用（区域尺度、24-48h 窗口、中位技巧 +0.23），
-分布场已有蓝图风格任务控制台（`web_console/`，`python -m web_console.app`），
-9 个河口分布场已全部归档可在控制台切换对比；代码干净、117 测试通过、文档诚实。
-下一步是接入更高分辨率洋流（CMEMS）或等真实无人机后做硬件适配器。
+北极星四阶段（预测→巡检→定位→被动回收）已全部有规划级实现并在蓝图风格控制台
+（`web_console/`，`python -m web_console.app`）可视化；9 河口分布场 + 回收规划已归档。
+代码干净、125 测试通过、文档诚实。下一步：CMEMS 高分辨率洋流或真实硬件适配器。
 **切记不要读图。**

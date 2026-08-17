@@ -19,6 +19,10 @@
 │  ⑤ REPORT           ④ ASSIMILATE                              │
 │  分布场报告     ←   观测同化更新                                │
 │  (markdown+NC)      (后验概率场)                                │
+│                          │                                      │
+│                          ▼                                      │
+│                    ⑦ RECOVERY                                   │
+│                    已确认区 → 下游被动拦截点                     │
 │                                                                 │
 │  循环: 新观测 → 更新分布场 → 下一轮规划瞄准高不确定性区域         │
 └─────────────────────────────────────────────────────────────────┘
@@ -113,6 +117,22 @@ v0.2 采用轻量核密度同化：
 - **兜底停止**：本轮零观测（继续飞无增益）或达到 max_rounds
 - 跨轮 drone_id 全局唯一（观测继承，报告按 id 统计）
 
+### ⑦ recovery — 被动回收规划（北极星第四阶段）
+
+**输入**：后验分布场、流场、平流时长
+**输出**：`RecoveryPlan` — 回收区列表 + 每区被动拦截点
+
+被动回收原理（对齐 The Ocean Cleanup 拦截器模式）：拦截装置不主动追逐
+塑料，而是布设在下游汇聚通道，让洋流把漂浮物自然输送进收集口。
+
+1. **回收区识别**：只取 confidence ≥ 阈值（默认 0.7，观测确认过）的格，
+   密度加权贪心聚类 → 每区质心 / 质量份额 / 平均置信度
+2. **拦截点**：每区质心沿**同一套流场**前向平流 horizon 小时（默认 24h，
+   对齐可靠预测窗口），复用 `advect_2d` 内核（eddy_diffusivity=0 保证确定性）
+3. **诚实边界**：只产出规划建议（`recovery_plan.json`，schema
+   `flotsam.recovery-plan/v1`），不控制真实回收装置；未确认区不投入回收
+   资源（先巡航确认，再谈回收）；拦截点精度继承预测子系统（~15-25km）
+
 ## 3. 数据契约（模块间唯一耦合点）
 
 ```python
@@ -120,6 +140,8 @@ ProbabilityField:  lon, lat, prob (nlat, nlon), uncertainty, meta
 MissionPlan:       sorties: [{drone_id, waypoints: [(lon, lat)], t_start, t_end}]
 Observation:       t, lon, lat, count, confidence
 DistributionField: lon, lat, density (nlat, nlon), confidence, meta
+RecoveryPlan:      zones: [{zone_id, lon, lat, mass_fraction, confidence,
+                            intercept_lon, intercept_lat, drift_km, horizon_h}]
 ```
 
 所有契约定义在 `flotsam_pipeline/models.py`，各层只依赖契约不依赖彼此实现。
@@ -134,6 +156,7 @@ DistributionField: lon, lat, density (nlat, nlon), confidence, meta
 | ④ 同化 | 核密度同化基础版 | 高级数据同化（EnKF 等） |
 | ⑤ 报告 | markdown + NetCDF 生成 | 客户控制台、ESG 核算 |
 | ⑥ 自适应循环 | 信息增益贪心 + 质量收敛判据 | 生产级多轮调度（跨天任务、充电/维护约束） |
+| ⑦ 被动回收 | 回收区识别 + 下游拦截点规划 | 真实拦截装置控制、回收量核算、ESG 报告 |
 
 ## 5. 目录结构
 
@@ -157,9 +180,11 @@ flotsam_pipeline/
 ├── regions.py           # 河口区域注册表: bbox + 释放源 + 基地 (--region 参数化)
 ├── preflight.py         # 区域预检: 定义校验 + 数据源可用性探测 (--check)
 ├── plan_io.py           # MissionPlan JSON 导出/回读 (schema v1)
+├── recovery.py          # ⑦ 被动回收规划: 回收区 → 下游拦截点 (schema v1)
+├── batch_regions.py     # 批量跑多河口 → 归档到 pipeline_output/runs/
 └── run_pipeline.py      # 端到端编排 (任意注册区域, 默认长江口)
 tests/
-└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (78 tests)
+└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (125 tests)
 ```
 
 ## 6. 与 ROADMAP 的对应

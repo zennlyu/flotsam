@@ -35,7 +35,7 @@ the ocean over days to years. It supports:
 | Web demo | — | **+ FastAPI + Leaflet**: click a point on the map, watch 500 particles drift |
 | Data pipeline | Sample data downloader | **+ ECCO alignment pipeline** (time-interpolated 2D current fields) |
 | Wind forcing | Requires downloaded wind fields | **+ climatological wind approximation** for quick demos |
-| Agentic pipeline | — | **+ predict → drone-swarm survey → assimilate → report**, multi-round adaptive, any registered estuary |
+| Agentic pipeline | — | **+ predict → drone-swarm survey → assimilate → report → passive recovery plan**, multi-round adaptive, any registered estuary |
 | Docs | English only | English + 中文 |
 
 The NumPy kernel (`web_demo/numpy_advector.py`) is a faithful vectorized port
@@ -80,7 +80,8 @@ wave Stokes drift + precipitation-driven river input → 48 h drift
 probability field → multi-round adaptive drone-swarm survey (simulated;
 real-hardware `SurveyExecutor` interface reserved) → observation
 assimilation → regional pollution distribution report (markdown + NetCDF +
-mission-plan JSON).
+mission-plan JSON) → **passive recovery plan** (confirmed zones →
+down-current intercept points, `recovery_plan.json`).
 
 ```bash
 pip install xarray netCDF4 matplotlib pandas scipy requests
@@ -119,9 +120,10 @@ python -m web_console.app        # → http://localhost:8300
 
 Features: density/confidence contour line-art (canvas marching squares),
 mission timeline playback with per-drone tracks and observation reveal, layer
-toggles, hotspot/sortie/wind-window telemetry, run history
-(`pipeline_output/runs/<region>_<ts>/`). REST API: `/api/runs`,
-`/api/run/{key}/{manifest,plan,field,report}`, `/api/regions`.
+toggles, hotspot/sortie/wind-window telemetry, passive recovery zones +
+intercept points, run history (`pipeline_output/runs/<region>_<ts>/`).
+REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,report}`,
+`/api/regions`.
 
 ### Validating the prediction against real drifters
 

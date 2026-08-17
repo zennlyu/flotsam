@@ -118,6 +118,14 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       `pipeline_output/runs/<region>_<ts>/` for replay.
       Launch: `python -m web_console.app` → http://localhost:8300.
       All 9 registered estuaries populated via `batch_regions.py`.
+- [x] **Passive recovery planning** (`recovery.py`) — the north-star's fourth
+      stage (predict → survey → locate → **recover**): confirmed distribution
+      field (confidence ≥ 0.7) → density-weighted recovery zones → passive
+      intercept points by forward-advecting each zone centroid along the same
+      current field (interceptor philosophy: the current delivers plastic to a
+      fixed boom). JSON contract `flotsam.recovery-plan/v1`, rendered in the
+      Mission Console (zone circles + intercept diamonds + drift vectors).
+      Planning advice only — no real recovery hardware yet.
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input
@@ -140,6 +148,8 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
 - [ ] Pilot collaboration with a university lab or NGO
 - [ ] Hardware-in-the-loop: a real `SurveyExecutor` adapter (flight control +
       onboard vision detections)
+- [ ] Hardware-in-the-loop: a real Recovery Executor adapter consuming
+      `recovery_plan.json` (interceptor/boom deployment + recovery accounting)
 - [ ] Coastal high-resolution hydrodynamics (SCHISM / FVCOM integration for
       estuary-scale prediction)
 - [ ] Open Core split enforced in practice: science core stays open;

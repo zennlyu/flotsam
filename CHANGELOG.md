@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Passive recovery planning** (`flotsam_pipeline/recovery.py`) — the
+  north-star's fourth stage (predict → survey → locate → **recover**):
+  - Confirmed distribution field (cells with confidence ≥ 0.7) →
+    density-weighted recovery zones → **passive intercept points** computed by
+    forward-advecting each zone centroid along the same current field
+    (interceptor philosophy: a fixed boom doesn't chase plastic — the current
+    delivers it). JSON contract `flotsam.recovery-plan/v1`.
+  - Wired into `run_pipeline.py` (step 6b) and archived per run; the Mission
+    Console renders zones (dashed circles), intercept points (diamonds), and
+    drift vectors, with a PASSIVE RECOVERY telemetry section and
+    `/api/run/{key}/recovery` endpoint.
+  - Honest framing: planning advice only, no real recovery hardware; only
+    observation-confirmed mass is committed to recovery.
+  - Tests: +8. Suite now **125 passed**.
 - **Mission Console** (`web_console/`): a blueprint-style web viewer for the
   agentic pipeline's output — the "referenceable, reportable regional
   pollution distribution field" made interactive. SpaceX tech-blueprint
