@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`<pending>`（main，已推送）｜ 测试：150 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`b02f213`（main，已推送）｜ 测试：150 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -135,6 +135,9 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+b02f213  feat: script report CJK vocab maintenance — font_subset.py (--check/--rebuild)
+0b40730  docs: note bundled CJK font in README PDF feature line
+9eec565  docs: bundled CJK font in README/ROADMAP/CHANGELOG/HANDOFF (145 tests)
 9d90133  feat: bundle OFL Noto Sans SC subset for portable PDF CJK rendering
 752b8a0  docs: smooth evolution playback in README/ROADMAP/CHANGELOG/HANDOFF (61 JS assertions)
 cddc970  feat: smooth evolution playback — rAF 驱动帧间逐格插值
