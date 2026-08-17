@@ -153,7 +153,7 @@ flotsam_pipeline/
 ├── river_forcing.py     # 河流动态输入: 降水 → 径流 → 分批释放 + 时变源强
 ├── benchmark.py         # 预测验证基准: 6 个解析解标准案例 + 评分报告
 ├── external_validation.py # 外部验证: 真实 GDP 浮标 vs 预测 (分离距离 + 技巧评分)
-├── validation_campaign.py # 验证战役: 5 海域 × 64 浮标, 纯洋流 vs 加风对比
+├── validation_campaign.py # 验证战役: 6 海域 × 75 浮标, 纯洋流 vs 加风对比
 ├── regions.py           # 河口区域注册表: bbox + 释放源 + 基地 (--region 参数化)
 ├── preflight.py         # 区域预检: 定义校验 + 数据源可用性探测 (--check)
 ├── plan_io.py           # MissionPlan JSON 导出/回读 (schema v1)

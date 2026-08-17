@@ -77,6 +77,10 @@ CAMPAIGNS: dict[str, Campaign] = {
         key="california", name="加利福尼亚流 (东北太平洋)",
         bbox=(-135.0, -118.0, 28.0, 42.0), start="2024-07-01", days=14,
     ),
+    "us_east_shelf": Campaign(
+        key="us_east_shelf", name="美国东岸陆架 (近岸)",
+        bbox=(-76.0, -68.0, 35.0, 42.0), start="2024-05-01", days=30,
+    ),
 }
 
 

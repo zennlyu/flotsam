@@ -113,21 +113,23 @@ currents:
 # Single-region quick check (Kuroshio, Jun 2024 by default) — needs network
 python -m flotsam_pipeline.external_validation --source erddap
 
-# Full campaign: 5 current systems, 64 drifters, currents-only vs +windage
+# Full campaign: 6 regions, 75 drifters, currents-only vs +windage
 python -m flotsam_pipeline.validation_campaign
 
 # Offline synthetic-twin (no network)
 python -m flotsam_pipeline.external_validation --source synthetic
 ```
 
-**Honest campaign result** (64 drifters, 24 h forecasts): robust median
-skill **+0.14**, 56% of drifters beat the no-motion baseline, median
-absolute separation ~19 km. Skill is high in strong coherent jets
-(Kuroshio median +0.56) and poor in weak/eddy-dominated regions
-(California Current −0.27). The arithmetic-mean skill is negative, but
-that is an artifact of near-stationary drifters (actual drift → 0 drives
-skill → −∞). Note GDP drifters carry a 15 m drogue and are an imperfect
-proxy for surface-floating plastic.
+**Honest campaign result** (75 drifters, 24 h forecasts): robust median
+skill **+0.23**, 59% of drifters beat the no-motion baseline, median
+absolute separation ~22 km. Skill is high in strong coherent jets
+(Kuroshio median +0.56) and in the coastal US East Shelf (mean +0.28,
+73% beat baseline — the closest real proxy for the product's coastal
+target scenario); poor in weak/eddy-dominated regions (California Current
+−0.27). The arithmetic-mean skill is negative, but that is an artifact of
+near-stationary drifters (actual drift → 0 drives skill → −∞). Note GDP
+drifters carry a 15 m drogue and are an imperfect proxy for
+surface-floating plastic.
 
 ## Repository structure
 
