@@ -44,12 +44,43 @@ LINE = "#16283f"
 MONO = "DejaVu Sans Mono"
 CJK_FALLBACK = ["Arial Unicode MS", "Heiti TC", "Songti SC", "DejaVu Sans"]
 
+# 打包的 CJK 字体 (OFL Noto Sans SC 子集, 覆盖报告全部中文字汇,
+# 见 flotsam_pipeline/fonts/OFL.txt) — 保证无系统中文字体的机器
+# (如 Linux 服务器) 也能正确渲染中文.
+BUNDLED_CJK_PATH = Path(__file__).parent / "fonts" / "NotoSansSC-Subset.otf"
+
+_bundled_family: str | None = None
+
+
+def _register_bundled_cjk() -> str | None:
+    """注册打包字体并返回其家族名 (文件缺失/损坏时返回 None, 走系统回退)."""
+    global _bundled_family
+    if _bundled_family is not None:
+        return _bundled_family or None
+    try:
+        from matplotlib import font_manager
+
+        font_manager.fontManager.addfont(str(BUNDLED_CJK_PATH))
+        from fontTools.ttLib import TTFont
+
+        f = TTFont(BUNDLED_CJK_PATH)
+        family = f["name"].getDebugName(1) or "Noto Sans SC"
+        _bundled_family = family
+        return family
+    except Exception:
+        _bundled_family = ""  # 标记已尝试, 不再重试
+        return None
+
 # A4 横向 (英寸)
 PAGE_W, PAGE_H = 11.69, 8.27
 
 
 def _rc() -> dict:
     """渲染期 rcParams (作用域内生效, 不污染全局)."""
+    sans = list(CJK_FALLBACK)
+    bundled = _register_bundled_cjk()
+    if bundled:
+        sans.insert(0, bundled)  # 打包字体优先 → 跨平台一致渲染
     return {
         "figure.facecolor": BG,
         "axes.facecolor": BG,
@@ -60,7 +91,7 @@ def _rc() -> dict:
         "ytick.color": INK_DIM,
         "grid.color": GRID,
         "font.family": "sans-serif",
-        "font.sans-serif": CJK_FALLBACK,
+        "font.sans-serif": sans,
         "pdf.fonttype": 42,  # TrueType 嵌入, 便于后续编辑
     }
 

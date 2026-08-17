@@ -26,8 +26,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     suppressed in the render scope.
   - matplotlib 3.10 compat: per-level contour widths via `linewidths=[...]`
     (`QuadContourSet.collections` was removed).
-  - Tests: +6 (3/2/1-page renders, missing-manifest error, endpoint 200 +
-    cache + `%PDF` magic, 404). Suite now **142 passed**.
+  - CJK portability: an OFL-licensed Noto Sans SC subset (157 KB, covering
+    every CJK character used by the report + region registry) ships in
+    `flotsam_pipeline/fonts/` and is registered at render time, so Chinese
+    region names render identically on machines without system CJK fonts
+    (e.g. Linux servers). Tests assert the subset covers the full report
+    vocabulary and that the PDF text layer contains the Chinese strings.
+  - Tests: +9 (3/2/1-page renders, missing-manifest error, endpoint 200 +
+    cache + `%PDF` magic, 404, font validity/vocab/registration/CJK
+    extraction). Suite now **145 passed**.
 - **Forecast evolution** (`flotsam_pipeline/evolution.py`): the drift
   probability field as a time series. `build_evolution()` runs the same
   `advect_2d` pass once with `save_every` = slice interval and bins each

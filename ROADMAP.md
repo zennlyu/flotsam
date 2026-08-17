@@ -161,7 +161,9 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       confidence contours, sources/hotspots/recovery markers), and forecast
       evolution frame grid. Rendered on demand with matplotlib `PdfPages`
       (no new runtime deps), cached per run; console topbar link. CJK region
-      names render via system font fallback.
+      names render via a bundled OFL Noto Sans SC subset
+      (`flotsam_pipeline/fonts/`, 157 KB, covers the full report vocabulary)
+      with system-font fallback — portable to machines without CJK fonts.
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

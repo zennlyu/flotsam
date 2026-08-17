@@ -2075,3 +2075,54 @@ class TestConsolePdfEndpoint:
 
         client = TestClient(wc.app)
         assert client.get("/api/run/bare-run/report.pdf").status_code == 404
+
+
+# ============================================================
+# ⑤b-2 打包 CJK 字体 (report_pdf 中文化字体打包)
+# ============================================================
+class TestBundledCjkFont:
+    def test_font_file_valid_and_covers_report_vocab(self):
+        """打包字体是合法 OTF, 且覆盖 report_pdf + regions 的全部 CJK 字符."""
+        from fontTools.ttLib import TTFont
+
+        from flotsam_pipeline.report_pdf import BUNDLED_CJK_PATH
+
+        assert BUNDLED_CJK_PATH.exists(), "打包字体文件存在"
+        assert (BUNDLED_CJK_PATH.parent / "OFL.txt").exists(), "OFL 许可证随附"
+        f = TTFont(BUNDLED_CJK_PATH)
+        cmap = f.getBestCmap()
+
+        # 报告字汇 = report_pdf.py + regions.py 中的全部 CJK 字符
+        repo = Path(__file__).resolve().parent.parent
+        vocab = set()
+        for rel in ("flotsam_pipeline/report_pdf.py", "flotsam_pipeline/regions.py"):
+            src = (repo / rel).read_text("utf-8")
+            vocab.update(ch for ch in src if "\u4e00" <= ch <= "\u9fff")
+        assert len(vocab) > 100, f"字汇提取有效 ({len(vocab)} 字)"
+        missing = [ch for ch in vocab if ord(ch) not in cmap]
+        assert not missing, f"打包字体缺字: {missing[:10]}"
+
+    def test_register_bundled_cjk(self):
+        from flotsam_pipeline.report_pdf import _register_bundled_cjk
+
+        family = _register_bundled_cjk()
+        assert family == "Noto Sans SC"
+        # 注册后 matplotlib 能找到该字体
+        from matplotlib import font_manager
+
+        match = font_manager.findfont(
+            font_manager.FontProperties(family=[family])
+        )
+        assert "NotoSansSC-Subset" in match
+
+    def test_pdf_renders_cjk_with_bundled_font(self, tmp_path):
+        """渲染后 PDF 文本层含中文 (打包字体生效的数值证据)."""
+        from pypdf import PdfReader
+
+        from flotsam_pipeline.report_pdf import render_run_pdf
+
+        d = _make_pdf_run_dir(tmp_path)
+        out = render_run_pdf(d)
+        text = "".join(p.extract_text() or "" for p in PdfReader(out).pages)
+        for probe in ("任务摘要", "热点", "被动回收", "PDF测试海域"):
+            assert probe in text, f"PDF 文本层缺少中文 {probe!r}"
