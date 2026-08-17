@@ -38,7 +38,7 @@
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
 - 测试：`python -m pytest tests/ -q` → **136 passed**
-- 前端逻辑测试：`node web_console/test_console_logic.mjs` → 27 项数值断言
+- 前端逻辑测试：`node web_console/test_console_logic.mjs` → 46 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
 ---
@@ -174,12 +174,13 @@ c8b6ef8  feat: 预报时长敏感性研究（可靠窗口 24-48h）
 3. **真实 Recovery Executor 适配器**——拦截装置硬件接入（recovery_plan.json
    已是机器可读契约, schema `flotsam.recovery-plan/v1`）
 4. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
-5. 控制台增强：导出汇报 PDF、演化帧自动播放（目前为手动滑杆选帧）
+5. 控制台增强：导出汇报 PDF、演化帧播放速度档位
 
 > 已完成：多区域控制台运行（9 河口归档）+ 被动回收规划（第四阶段）
 > + 多运行对比（`/api/compare`，同区域 Δ(B−A) 等值线 + 数值统计）
 > + **分布场时间演化**（`evolution.py` → `evolution.nc` → 控制台
-> FORECAST EVOLUTION 开关 + 滑杆，t+6h…t+48h 逐帧切换预测概率场等值线）。
+> FORECAST EVOLUTION 开关 + 滑杆，t+6h…t+48h 逐帧切换预测概率场等值线）
+> + **演化帧自动播放**（播放按钮循环步进 8 帧，900ms/帧；拖帧/关层即暂停）。
 >
 > **演化功能注意**：快照是**预测**（给定流场下的粒子位置），不是观测；
 > 每帧各自归一化（sum=1），展现的是空间展布随时间的演化。旧归档运行无

@@ -92,6 +92,10 @@
       <div class="evo-controls">
         <label class="layer-toggle"><input type="checkbox" id="evo-toggle" /><span class="lt-line"></span>启用预测演化（替代后验密度）</label>
         <div class="evo-slider-row">
+          <button class="evo-play-btn" id="evo-play" title="播放/暂停演化帧" disabled>
+            <svg id="evo-icon-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="evo-icon-pause" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+          </button>
           <input type="range" id="evo-slider" min="0" max="0" value="0" step="1" disabled />
           <span class="evo-readout" id="evo-readout">t+—h</span>
         </div>

@@ -142,7 +142,9 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       served at `/api/run/{key}/evolution`, and rendered in the Mission
       Console's FORECAST EVOLUTION section: a toggle swaps the density contour
       layer from the posterior field to the selected forecast frame, and a
-      slider steps through frames. Honest framing: snapshots are *predictions*
+      slider steps through frames. A play button auto-plays the frames in a
+      loop (900 ms/frame); dragging the slider or disabling the layer pauses.
+      Honest framing: snapshots are *predictions*
       (Lagrangian particle positions given the current field), not
       observations; old archived runs without `evolution.nc` get a 404 and
       the toggle disables itself.

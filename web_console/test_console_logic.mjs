@@ -147,6 +147,17 @@ const FIXTURE = {
     sorties: [],
     observations: [],
   },
+  "/api/run/test/evolution": {
+    lon: [121, 122, 123],
+    lat: [31, 32, 33],
+    time_h: [6, 12, 18],
+    prob: [
+      [[0, 0, 0], [0, 1, 0], [0, 0, 0]],
+      [[0, 0, 0], [0, 0.5, 0.5], [0, 0, 0]],
+      [[0, 0, 0], [0, 0, 1], [0, 0, 0]],
+    ],
+    attrs: {},
+  },
 };
 
 async function fakeFetch(url) {
@@ -158,6 +169,9 @@ async function fakeFetch(url) {
 // ------------------------------------------------------------
 // 沙箱
 // ------------------------------------------------------------
+// setInterval/clearInterval 记录器: 手动触发回调以模拟演化播放 tick
+const intervals = { active: new Map(), nextId: 1 };
+
 const sandbox = {
   console,
   document: {
@@ -173,6 +187,12 @@ const sandbox = {
   cancelAnimationFrame: () => {},
   clearTimeout: () => {},
   setTimeout: (fn) => { return 0; },
+  setInterval: (fn, ms) => {
+    const id = intervals.nextId++;
+    intervals.active.set(id, { fn, ms });
+    return id;
+  },
+  clearInterval: (id) => { intervals.active.delete(id); },
   window: {},
 };
 sandbox.globalThis = sandbox;
@@ -283,6 +303,55 @@ console.log("\n[main bootstrap]");
   const sel = getEl("run-select");
   assert(sel.children.length >= 1, `运行选择器已填充 ${sel.children.length} 个选项`);
   assert(getEl("conn-state").textContent === "LINK OK", "健康检查 → LINK OK");
+}
+
+// 7. 预测演化: 数据加载 + 自动播放
+console.log("\n[evo playback]");
+{
+  // S 是 console.js 顶层 const — 通过同上下文脚本求值访问
+  const S = new Script("S").runInContext(ctx);
+  assert(S.evolution !== null, "evolution 数据已加载");
+  assert(S.evolution.prob.length === 3, `3 帧 (got ${S.evolution.prob.length})`);
+  assert(getEl("evo-play").disabled === false, "播放按钮启用 (帧数 ≥ 2)");
+  assert(getEl("evo-slider").max === 2, "滑杆 max = 帧数-1");
+
+  // 启动播放 → 隐含启用演化层 + 注册 interval
+  ctx.startEvoPlayback();
+  assert(S.evoPlaying === true, "startEvoPlayback → evoPlaying");
+  assert(S.evoEnabled === true, "播放隐含启用演化层");
+  assert(getEl("evo-toggle").checked === true, "evo-toggle 被勾选");
+  assert(intervals.active.size === 1, "注册 1 个 interval");
+
+  // 手动触发 tick: 帧 0→1, 滑杆与读数跟随
+  const { fn } = [...intervals.active.values()][0];
+  fn();
+  assert(S.evoFrame === 1, `tick 1 → 帧 1 (got ${S.evoFrame})`);
+  assert(Number(getEl("evo-slider").value) === 1, "滑杆跟随帧");
+  assert(getEl("evo-readout").textContent === "t+12h",
+    `读数 t+12h (got ${getEl("evo-readout").textContent})`);
+
+  // 循环: 再 tick 2 次 → 2 → 回到 0
+  fn();
+  fn();
+  assert(S.evoFrame === 0, "末帧后回到帧 0 (循环)");
+
+  // 停止 → interval 清除
+  ctx.stopEvoPlayback();
+  assert(S.evoPlaying === false, "stopEvoPlayback → 停止");
+  assert(intervals.active.size === 0, "interval 已清除");
+
+  // 手动拖帧 = 暂停播放
+  ctx.startEvoPlayback();
+  getEl("evo-slider").oninput({ target: { value: "2" } });
+  assert(S.evoPlaying === false, "手动拖帧 → 暂停播放");
+  assert(S.evoFrame === 2, "拖帧设置帧号");
+  assert(intervals.active.size === 0, "拖帧后 interval 已清除");
+
+  // 关闭演化开关 = 停止播放
+  ctx.startEvoPlayback();
+  getEl("evo-toggle").onchange({ target: { checked: false } });
+  assert(S.evoPlaying === false, "关闭演化层 → 停止播放");
+  assert(intervals.active.size === 0, "关层后 interval 已清除");
 }
 
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);

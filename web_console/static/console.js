@@ -17,6 +17,8 @@ const S = {
   evolution: null,
   evoEnabled: false,
   evoFrame: 0,
+  evoPlaying: false,
+  evoTimer: null,
   layers: {
     density: null,
     confidence: null,
@@ -270,6 +272,7 @@ function synthesizeManifest(plan, field) {
 async function loadRun(key) {
   S.runKey = key;
   stopPlayback();
+  stopEvoPlayback(); // 切换运行时停止上一运行的演化播放
   clearCompare(); // 切换运行时清除上一次对比 (差值场绑定特定运行对)
   try {
     const [plan, field] = await Promise.all([
@@ -433,13 +436,16 @@ function renderEvolutionControls() {
   const toggle = $("evo-toggle");
   const slider = $("evo-slider");
   const readout = $("evo-readout");
+  const playBtn = $("evo-play");
   const evo = S.evolution;
   const nFrames = evo && evo.prob ? evo.prob.length : 0;
   if (!nFrames) {
+    stopEvoPlayback();
     toggle.checked = false;
     toggle.disabled = true;
     slider.disabled = true;
     slider.max = 0;
+    playBtn.disabled = true;
     readout.textContent = "无演化数据";
     return;
   }
@@ -447,6 +453,7 @@ function renderEvolutionControls() {
   slider.max = nFrames - 1;
   slider.value = S.evoFrame;
   slider.disabled = !S.evoEnabled;
+  playBtn.disabled = nFrames < 2;
   updateEvoReadout();
 }
 
@@ -456,6 +463,40 @@ function updateEvoReadout() {
   const f = Math.min(S.evoFrame, evo.prob.length - 1);
   const t = (evo.time_h || [])[f];
   $("evo-readout").textContent = t != null ? `t+${t.toFixed(0)}h` : `帧 ${f + 1}/${evo.prob.length}`;
+}
+
+// 演化帧自动播放: 循环步进 evoFrame (每帧 900ms, 末帧后回到首帧)
+const EVO_FRAME_MS = 900;
+
+function startEvoPlayback() {
+  const nFrames = S.evolution && S.evolution.prob ? S.evolution.prob.length : 0;
+  if (nFrames < 2 || S.evoPlaying) return;
+  if (!S.evoEnabled) {
+    // 播放即隐含启用预测演化层
+    S.evoEnabled = true;
+    $("evo-toggle").checked = true;
+    $("evo-slider").disabled = false;
+  }
+  S.evoPlaying = true;
+  $("evo-icon-play").style.display = "none";
+  $("evo-icon-pause").style.display = "block";
+  S.evoTimer = setInterval(() => {
+    S.evoFrame = (S.evoFrame + 1) % nFrames;
+    $("evo-slider").value = S.evoFrame;
+    updateEvoReadout();
+    renderDensityContours();
+  }, EVO_FRAME_MS);
+}
+
+function stopEvoPlayback() {
+  S.evoPlaying = false;
+  if (S.evoTimer) {
+    clearInterval(S.evoTimer);
+    S.evoTimer = null;
+  }
+  const ip = $("evo-icon-play"), iq = $("evo-icon-pause");
+  if (ip) ip.style.display = "block";
+  if (iq) iq.style.display = "none";
 }
 
 // ------------------------------------------------------------
@@ -992,19 +1033,22 @@ function bindControls() {
   $("compare-btn").onclick = runCompare;
   $("compare-clear").onclick = clearCompare;
 
-  // 预测演化: 开关切换后验/预测帧, 滑杆选帧
+  // 预测演化: 开关切换后验/预测帧, 滑杆选帧, 播放按钮循环动画
   $("evo-toggle").onchange = (e) => {
     S.evoEnabled = e.target.checked;
+    if (!S.evoEnabled) stopEvoPlayback(); // 关闭演化层即停止播放
     $("evo-slider").disabled = !S.evoEnabled;
     updateEvoReadout();
     renderDensityContours();
     applyVisibility();
   };
   $("evo-slider").oninput = (e) => {
+    stopEvoPlayback(); // 手动拖帧 = 暂停播放
     S.evoFrame = Number(e.target.value);
     updateEvoReadout();
     if (S.evoEnabled) renderDensityContours();
   };
+  $("evo-play").onclick = () => (S.evoPlaying ? stopEvoPlayback() : startEvoPlayback());
 }
 
 async function main() {

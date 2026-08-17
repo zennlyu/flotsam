@@ -21,8 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Console: `/api/run/{key}/evolution` endpoint + FORECAST EVOLUTION
     section — a toggle swaps the density contour layer from the posterior
     distribution field to the selected forecast frame; a slider steps
-    through frames with a `t+NNh` readout. Old runs without `evolution.nc`
-    return 404 and the toggle disables itself ("无演化数据").
+    through frames with a `t+NNh` readout; a play button auto-plays the
+    frames in a loop (900 ms/frame, wraps to the first frame; dragging the
+    slider or disabling the layer pauses playback). Old runs without
+    `evolution.nc` return 404 and the controls disable themselves
+    ("无演化数据").
   - Honest framing: snapshots are predictions (particle positions given the
     current field), not observations; accuracy inherits the prediction
     subsystem (~15-25 km regional scale, 24-48h reliable window).

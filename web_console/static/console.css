@@ -271,6 +271,22 @@ body { display: flex; flex-direction: column; }
 
 .evo-slider-row { display: flex; align-items: center; gap: 10px; }
 
+.evo-play-btn {
+  width: 26px; height: 26px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  color: var(--cyan);
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.evo-play-btn:hover:not(:disabled) { border-color: var(--cyan); }
+.evo-play-btn:disabled { opacity: 0.35; cursor: default; }
+.evo-play-btn svg { width: 11px; height: 11px; }
+
 #evo-slider {
   flex: 1 1 auto;
   -webkit-appearance: none;
