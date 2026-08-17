@@ -761,6 +761,53 @@ body { display: flex; flex-direction: column; }
   color: var(--green);
 }
 
+/* 决策轨迹 (自适应闭环停止原因 + 逐轮统计) */
+.trace-summary {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink-dim);
+  letter-spacing: 0.06em;
+  margin-bottom: 8px;
+}
+.trace-summary b { color: var(--cyan); font-weight: 500; }
+
+.trace-list { display: flex; flex-direction: column; gap: 6px; }
+
+.trace-row {
+  display: grid;
+  grid-template-columns: 24px 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  background: var(--bg-raise);
+}
+
+.trace-id {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--cyan);
+}
+
+.trace-detail {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink);
+  letter-spacing: 0.04em;
+}
+
+.trace-mass {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--cyan);
+}
+
+.trace-status {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink-dim);
+}
+
 /* ═══ Toast ═══ */
 .toast {
   position: fixed;

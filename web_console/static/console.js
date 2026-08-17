@@ -14,6 +14,7 @@ const S = {
   plan: null,
   field: null,
   recovery: null,
+  trace: null,
   evolution: null,
   evoEnabled: false,
   evoFrame: 0,
@@ -301,6 +302,12 @@ async function loadRun(key) {
     } catch {
       recovery = null; // 旧版运行无回收规划
     }
+    let trace = null;
+    try {
+      trace = await getJSON(`/api/run/${key}/decision-trace`);
+    } catch {
+      trace = null; // 旧版运行无决策轨迹
+    }
     let evolution = null;
     try {
       evolution = await getJSON(`/api/run/${key}/evolution`);
@@ -311,6 +318,7 @@ async function loadRun(key) {
     S.field = field;
     S.manifest = manifest;
     S.recovery = recovery;
+    S.trace = trace;
     S.evolution = evolution;
     S.evoEnabled = false;
     S.evoFrame = 0;
@@ -332,6 +340,7 @@ function renderAll() {
   renderSorties();
   renderWind();
   renderRecovery();
+  renderDecisionTrace();
   renderEvolutionControls();
   renderMapLayers();
   initTimeline();
@@ -352,6 +361,7 @@ function renderHeader() {
   $("briefing-link").href = `/api/run/${S.runKey}/briefing`;
   $("plan-link").href = `/api/run/${S.runKey}/plan`;
   $("recovery-link").href = `/api/run/${S.runKey}/recovery`;
+  $("trace-link").href = `/api/run/${S.runKey}/decision-trace`;
 }
 
 function renderStats() {
@@ -438,6 +448,63 @@ function renderRecovery() {
       <span class="recovery-mass">${(z.mass_fraction * 100).toFixed(1)}%</span>`;
     row.onclick = () =>
       S.map.setView([z.lat, z.lon], Math.max(S.map.getZoom(), 8), { animate: true });
+    list.appendChild(row);
+  }
+}
+
+// ------------------------------------------------------------
+// 决策轨迹 (DECISION TRACE): 自适应闭环为何停止 + 逐轮统计
+// ------------------------------------------------------------
+// 纯函数: 决策轨迹 → 展示模型 (vm 可测; 停止原因标签与
+// flotsam.decision-trace/v1 的 termination 枚举一一对应)
+function describeDecisionTrace(trace) {
+  if (!trace || !Array.isArray(trace.rounds)) return null;
+  const labels = {
+    converged: "达标收敛 CONVERGED",
+    plateau: "平台期停止 PLATEAU",
+    max_rounds: "轮数上限 MAX ROUNDS",
+  };
+  const termination = labels[trace.termination] || trace.termination || "—";
+  const rounds = trace.rounds.map((r) => ({
+    round: r.round,
+    label: `R${r.round}`,
+    sorties: r.n_sorties,
+    distance: Number(r.distance_km || 0).toFixed(0),
+    obs: r.n_observations,
+    detected: r.n_detected,
+    mass: `${(Number(r.mass_covered || 0) * 100).toFixed(1)}%`,
+    status: r.converged ? "收敛" : r.plateau ? "平台期" : "继续",
+  }));
+  const last = trace.rounds[trace.rounds.length - 1];
+  return {
+    termination,
+    nRounds: trace.rounds.length,
+    mode: trace.mode || "simulation",
+    finalMass: last ? `${(Number(last.mass_covered || 0) * 100).toFixed(1)}%` : "—",
+    rounds,
+  };
+}
+
+function renderDecisionTrace() {
+  const summary = $("trace-summary");
+  const list = $("trace-list");
+  list.innerHTML = "";
+  const d = describeDecisionTrace(S.trace);
+  if (!d) {
+    summary.innerHTML = "无决策轨迹（旧版运行）";
+    return;
+  }
+  summary.innerHTML =
+    `停止原因 <b>${d.termination}</b> · 轮次 <b>${d.nRounds}</b> · ` +
+    `末轮已确认质量 <b>${d.finalMass}</b>`;
+  for (const r of d.rounds) {
+    const row = document.createElement("div");
+    row.className = "trace-row";
+    row.innerHTML = `
+      <span class="trace-id">${r.label}</span>
+      <span class="trace-detail">${r.sorties} 架次 · ${r.distance} km · 观测 ${r.obs} · 检出 ${r.detected}</span>
+      <span class="trace-mass">${r.mass}</span>
+      <span class="trace-status">${r.status}</span>`;
     list.appendChild(row);
   }
 }

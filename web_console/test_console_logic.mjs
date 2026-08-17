@@ -158,6 +158,18 @@ const FIXTURE = {
     ],
     attrs: {},
   },
+  "/api/run/test/decision-trace": {
+    schema: "flotsam.decision-trace/v1",
+    mode: "simulation",
+    termination: "converged",
+    n_rounds: 2,
+    rounds: [
+      { round: 0, n_sorties: 2, distance_km: 120.5, n_observations: 12,
+        n_detected: 8, mass_covered: 0.4, converged: false, plateau: false },
+      { round: 1, n_sorties: 2, distance_km: 90.0, n_observations: 10,
+        n_detected: 6, mass_covered: 0.8, converged: true, plateau: false },
+    ],
+  },
 };
 
 async function fakeFetch(url) {
@@ -304,6 +316,12 @@ console.log("\n[main bootstrap]");
   const sel = getEl("run-select");
   assert(sel.children.length >= 1, `运行选择器已填充 ${sel.children.length} 个选项`);
   assert(getEl("conn-state").textContent === "LINK OK", "健康检查 → LINK OK");
+  // 决策轨迹: loadRun 拉取 + 面板渲染
+  const S0 = new Script("S").runInContext(ctx);
+  assert(S0.trace !== null, "decision-trace 数据已加载");
+  assert(/达标收敛/.test(getEl("trace-summary").innerHTML), "决策轨迹摘要渲染 (达标收敛)");
+  assert(getEl("trace-list").children.length === 2, "决策轨迹逐轮行 = 2");
+  assert(getEl("trace-link").href === "/api/run/test/decision-trace", "决策轨迹 JSON 链接");
 }
 
 // 7. 预测演化: 数据加载 + 自动播放 (rAF 帧间淡入淡出引擎)
@@ -497,6 +515,47 @@ console.log("\n[describeJobStatus]");
   // 兼容: describeReplayStatus 对无 kind 的状态按回放处理
   const compat = ctx.describeReplayStatus({ status: "running", region: "x", elapsed_s: 1 });
   assert(/回放进行中/.test(compat.text), "兼容包装: 无 kind → 回放措辞");
+}
+
+console.log("\n[describeDecisionTrace]");
+{
+  const d = ctx.describeDecisionTrace;
+  // null / 无 rounds → null (旧版运行面板显示占位)
+  assert(d(null) === null, "null 轨迹 → null");
+  assert(d({ termination: "converged" }) === null, "缺 rounds → null");
+
+  const trace = {
+    schema: "flotsam.decision-trace/v1",
+    mode: "simulation",
+    termination: "converged",
+    rounds: [
+      { round: 0, n_sorties: 2, distance_km: 120.5, n_observations: 12,
+        n_detected: 8, mass_covered: 0.4, converged: false, plateau: false },
+      { round: 1, n_sorties: 2, distance_km: 90.0, n_observations: 10,
+        n_detected: 6, mass_covered: 0.8, converged: true, plateau: false },
+    ],
+  };
+  const r = d(trace);
+  assert(r.termination === "达标收敛 CONVERGED", "converged → 达标收敛标签");
+  assert(r.nRounds === 2, "轮次数 = 2");
+  assert(r.finalMass === "80.0%", "末轮已确认质量 80.0%");
+  assert(r.rounds[0].label === "R0" && r.rounds[1].label === "R1", "轮次标签 R0/R1");
+  assert(r.rounds[0].distance === "121", "航程四舍五入 120.5 → 121");
+  assert(r.rounds[0].status === "继续", "未收敛未平台期 → 继续");
+  assert(r.rounds[1].status === "收敛", "converged 轮 → 收敛");
+
+  // plateau / max_rounds 标签 + 轮次状态
+  const plateau = d({ termination: "plateau",
+    rounds: [{ round: 0, n_sorties: 1, distance_km: 50, n_observations: 3,
+               n_detected: 1, mass_covered: 0.3, converged: false, plateau: true }] });
+  assert(plateau.termination === "平台期停止 PLATEAU", "plateau → 平台期标签");
+  assert(plateau.rounds[0].status === "平台期", "plateau 轮 → 平台期状态");
+  const maxr = d({ termination: "max_rounds", rounds: [] });
+  assert(maxr.termination === "轮数上限 MAX ROUNDS", "max_rounds → 轮数上限标签");
+  assert(maxr.finalMass === "—", "空轮次 → 末轮质量 —");
+  // 未知 termination 原样透传 (不吞掉未来版本的新枚举)
+  const unknown = d({ termination: "budget_exhausted", rounds: [] });
+  assert(unknown.termination === "budget_exhausted", "未知 termination 原样透传");
 }
 
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
