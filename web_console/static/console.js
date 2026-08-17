@@ -1159,6 +1159,11 @@ function bindControls() {
   $("upload-download-template").onclick = downloadUploadTemplate;
   $("upload-submit").onclick = submitUpload;
   $("upload-replay-btn").onclick = startReplay;
+
+  // 新运行 (控制台触发完整管线闭环)
+  $("run-btn").onclick = () => { openRunModal(); loadRunRegions(); };
+  $("run-close").onclick = closeRunModal;
+  $("run-start").onclick = startPipelineRun;
 }
 
 // ------------------------------------------------------------
@@ -1308,36 +1313,78 @@ async function submitUpload() {
   }
 }
 
-// 回放观测: 后台离线回放已归档观测 → 轮询状态 → 完成后加载新运行
-let replayPollTimer = null;
+// 后台任务 (回放 / 管线运行): 轮询状态 → 完成后加载新运行
+let jobPollTimer = null;
 
 /**
- * 回放状态 → 用户可见消息. 纯函数, vm 可测.
+ * 后台任务状态 → 用户可见消息. 纯函数, vm 可测.
+ * kind: 'replay' (回放) | 'pipeline' (管线运行); 缺省按回放处理.
  * 返回 { text, cls } (cls ∈ "" | "ok" | "err").
  */
-function describeReplayStatus(st) {
+function describeJobStatus(st) {
   if (!st || typeof st !== "object") {
-    return { text: "回放任务状态未知", cls: "err" };
+    return { text: "任务状态未知", cls: "err" };
   }
+  const label = st.kind === "pipeline" ? "运行" : "回放";
   switch (st.status) {
     case "running":
       return {
-        text: `… 回放进行中 (${st.region || "?"}, 已 ${st.elapsed_s ?? 0}s)`,
+        text: `… ${label}进行中 (${st.region || "?"}, 已 ${st.elapsed_s ?? 0}s)`,
         cls: "",
       };
     case "done":
       return {
         text:
-          `✓ 回放完成 → 新运行 ${st.run_key || "(未检出)"} (${st.elapsed_s ?? 0}s)\n` +
+          `✓ ${label}完成 → 新运行 ${st.run_key || "(未检出)"} (${st.elapsed_s ?? 0}s)\n` +
           `正在加载新运行…`,
         cls: "ok",
       };
     case "failed":
-      return { text: `✗ ${st.error || "回放失败"}`, cls: "err" };
+      return { text: `✗ ${st.error || label + "失败"}`, cls: "err" };
     case "idle":
-      return { text: "当前无回放任务", cls: "" };
+      return { text: "当前无后台任务", cls: "" };
     default:
-      return { text: "回放任务状态未知 (服务可能重启过)", cls: "err" };
+      return { text: "任务状态未知 (服务可能重启过)", cls: "err" };
+  }
+}
+
+/** 兼容旧名: 回放状态 (无 kind 字段时按回放处理). */
+function describeReplayStatus(st) {
+  if (st && typeof st === "object" && !st.kind) st = { ...st, kind: "replay" };
+  return describeJobStatus(st);
+}
+
+/**
+ * 共享任务轮询 (回放与管线运行共用单任务槽, 故共用一个轮询器).
+ * statusEl/btnEl: 状态显示元素与触发按钮 (轮询中保持禁用).
+ */
+async function pollJobStatus(statusEl, btnEl) {
+  if (jobPollTimer) clearTimeout(jobPollTimer);
+  let keepDisabled = false;
+  try {
+    const st = await getJSON("/api/job-status");
+    const desc = describeJobStatus(st);
+    statusEl.textContent = desc.text;
+    statusEl.className = `upload-status ${desc.cls}`.trim();
+    if (st.status === "running") {
+      jobPollTimer = setTimeout(() => pollJobStatus(statusEl, btnEl), 1500);
+      keepDisabled = true; // 轮询中保持禁用
+      return;
+    }
+    if (st.status === "done") {
+      toast(`${st.kind === "pipeline" ? "运行" : "回放"}完成: ${st.run_key || "新运行"}`);
+      if (st.run_key) {
+        await loadRuns();
+        await loadRun(st.run_key);
+      }
+    } else if (st.status === "failed") {
+      toast("任务失败 — 见状态区日志路径");
+    }
+  } catch (e) {
+    statusEl.textContent = `✗ 状态查询失败: ${e.message}`;
+    statusEl.className = "upload-status err";
+  } finally {
+    if (!keepDisabled) btnEl.disabled = false;
   }
 }
 
@@ -1357,7 +1404,7 @@ async function startReplay() {
       return;
     }
     status.textContent = `… 回放进行中 (${data.region}, pid ${data.pid})`;
-    pollReplayStatus();
+    pollJobStatus($("upload-status"), $("upload-replay-btn"));
   } catch (e) {
     status.textContent = `✗ 回放启动失败: ${e.message}`;
     status.className = "upload-status err";
@@ -1365,35 +1412,73 @@ async function startReplay() {
   }
 }
 
-async function pollReplayStatus() {
-  if (replayPollTimer) clearTimeout(replayPollTimer);
-  const status = $("upload-status");
-  const btn = $("upload-replay-btn");
-  let keepDisabled = false;
+// ------------------------------------------------------------
+// 新运行 (控制台触发完整管线闭环)
+// ------------------------------------------------------------
+function openRunModal() {
+  $("run-overlay").style.display = "flex";
+  $("run-status").textContent = "";
+  $("run-status").className = "upload-status";
+  $("run-region").focus();
+}
+
+function closeRunModal() {
+  $("run-overlay").style.display = "none";
+}
+
+async function loadRunRegions() {
+  // 区域下拉: 从 /api/regions 拉取注册表 (失败保留已有选项)
   try {
-    const st = await getJSON("/api/replay-status");
-    const desc = describeReplayStatus(st);
-    status.textContent = desc.text;
-    status.className = `upload-status ${desc.cls}`.trim();
-    if (st.status === "running") {
-      replayPollTimer = setTimeout(pollReplayStatus, 1500);
-      keepDisabled = true; // 轮询中保持禁用
+    const data = await getJSON("/api/regions");
+    const sel = $("run-region");
+    sel.innerHTML = "";
+    for (const r of data.regions) {
+      const opt = document.createElement("option");
+      opt.value = r.key;
+      opt.textContent = `${r.key} — ${r.name}`;
+      sel.appendChild(opt);
+    }
+    // 默认选中当前运行的区域 (若在注册表内)
+    const cur = S.manifest && S.manifest.region ? S.manifest.region.key : "";
+    if (cur) sel.value = cur;
+  } catch {
+    /* 保留空下拉, 启动时后端会用默认区域 */
+  }
+}
+
+async function startPipelineRun() {
+  const status = $("run-status");
+  const btn = $("run-start");
+  const body = {
+    region: $("run-region").value || "yangtze",
+    duration: Number($("run-duration").value),
+    drones: Number($("run-drones").value),
+    rounds: Number($("run-rounds").value),
+  };
+  btn.disabled = true;
+  status.textContent = "… 启动管线运行 (后台子进程)";
+  status.className = "upload-status";
+  try {
+    const r = await fetch("/api/pipeline-run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      status.textContent = `✗ ${data.detail || `HTTP ${r.status}`}`;
+      status.className = "upload-status err";
+      btn.disabled = false;
       return;
     }
-    if (st.status === "done") {
-      toast(`回放完成: ${st.run_key || "新运行"}`);
-      if (st.run_key) {
-        await loadRuns();
-        await loadRun(st.run_key);
-      }
-    } else if (st.status === "failed") {
-      toast("回放失败 — 见状态区日志路径");
-    }
+    status.textContent =
+      `… 运行进行中 (${data.region_name || data.region}, pid ${data.pid}; ` +
+      `冷启动需拉流场/风场, 缓存命中秒级)`;
+    pollJobStatus($("run-status"), $("run-start"));
   } catch (e) {
-    status.textContent = `✗ 状态查询失败: ${e.message}`;
+    status.textContent = `✗ 运行启动失败: ${e.message}`;
     status.className = "upload-status err";
-  } finally {
-    if (!keepDisabled) btn.disabled = false;
+    btn.disabled = false;
   }
 }
 

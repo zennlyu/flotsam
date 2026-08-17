@@ -879,6 +879,22 @@ body { display: flex; flex-direction: column; }
   padding-top: 10px;
 }
 
+/* 新运行弹窗参数区 */
+.run-params {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.run-param { display: flex; flex-direction: column; gap: 4px; }
+.run-param-key {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--ink-faint);
+}
+.run-param .upload-input { min-height: 0; padding: 6px 10px; }
+.run-select-input { background: var(--bg); }
+
 /* 滚动条 */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: var(--bg-panel); }

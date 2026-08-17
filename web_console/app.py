@@ -47,13 +47,14 @@ app = FastAPI(
 
 
 # ------------------------------------------------------------
-# 回放任务管理 (模式 3: 上传观测 → 后台离线回放)
+# 后台任务管理 (模式 3 回放 / 管线运行)
 # ------------------------------------------------------------
-# 单任务锁: 回放会改写根 latest 布局, 并发回放会互相污染; 且离线回放
-# 是 CPU 轻载 (无网络), 串行足够. 任务状态存内存, 进程重启即清空 —
+# 单任务槽: 回放与管线运行都会改写根 latest 布局, 并发会互相污染, 故
+# 共享同一个任务槽串行执行. 离线回放秒级、全流程运行缓存命中时也是秒级
+# (冷启动需拉 HYCOM/ERA5), 串行足够. 任务状态存内存, 进程重启即清空 —
 # 运行产物本身已归档到 runs/, 不依赖此状态.
-_REPLAY_LOCK = threading.Lock()
-_REPLAY_JOB: dict | None = None
+_JOB_LOCK = threading.Lock()
+_JOB: dict | None = None
 
 
 def _snapshot_run_keys() -> set[str]:
@@ -62,26 +63,22 @@ def _snapshot_run_keys() -> set[str]:
     return {d.name for d in RUNS_DIR.iterdir() if d.is_dir()}
 
 
-def _start_replay_job(region_key: str, prior_path: Path, obs_path: Path) -> dict:
-    """后台启动离线回放子进程; 返回任务状态 dict."""
-    global _REPLAY_JOB
-    log_path = PIPELINE_OUTPUT / ".staging" / f"replay_{region_key}.log"
+def _start_job(kind: str, region: str, cmd: list[str], log_name: str) -> dict:
+    """后台启动子进程任务 (kind: 'replay' | 'pipeline'); 返回任务状态 dict."""
+    global _JOB
+    log_path = PIPELINE_OUTPUT / ".staging" / log_name
     log_path.parent.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(
-        [
-            sys.executable, "-m", "flotsam_pipeline.run_pipeline",
-            "--region", region_key,
-            "--prior", str(prior_path),
-            "--observations", str(obs_path),
-        ],
+        cmd,
         cwd=str(REPO_ROOT),
         stdout=log_path.open("wb"),
         stderr=subprocess.STDOUT,
         start_new_session=True,  # 脱离控制台进程组
     )
-    _REPLAY_JOB = {
+    _JOB = {
+        "kind": kind,
         "status": "running",
-        "region": region_key,
+        "region": region,
         "pid": proc.pid,
         "started_at": time.time(),
         "log": str(log_path),
@@ -91,10 +88,10 @@ def _start_replay_job(region_key: str, prior_path: Path, obs_path: Path) -> dict
         "_proc": proc,
         "_runs_before": _snapshot_run_keys(),
     }
-    return _REPLAY_JOB
+    return _JOB
 
 
-def _poll_replay_job(job: dict) -> dict:
+def _poll_job(job: dict) -> dict:
     """检查子进程状态; 结束时解析新 run key 与退出码."""
     proc = job.get("_proc")
     if proc is None or job["status"] != "running":
@@ -106,11 +103,11 @@ def _poll_replay_job(job: dict) -> dict:
     if rc == 0:
         job["status"] = "done"
         new_keys = _snapshot_run_keys() - job["_runs_before"]
-        # 离线回放归档键 = <region>_<UTC ts>; 取唯一新增 (防御性: 多个取最新)
+        # 归档键 = <region>_<UTC ts>; 取唯一新增 (防御性: 多个取最新)
         job["run_key"] = max(new_keys) if new_keys else None
     else:
         job["status"] = "failed"
-        job["error"] = f"回放进程退出码 {rc} (日志: {job['log']})"
+        job["error"] = f"进程退出码 {rc} (日志: {job['log']})"
     return job
 
 
@@ -487,15 +484,22 @@ def run_replay(key: str):
             409, f"运行 {key} 无 prior.nc — 离线回放需要归档先验; 请在终端用在线回放"
         )
 
-    with _REPLAY_LOCK:
-        if _REPLAY_JOB is not None and _poll_replay_job(_REPLAY_JOB)["status"] == "running":
+    with _JOB_LOCK:
+        if _JOB is not None and _poll_job(_JOB)["status"] == "running":
             raise HTTPException(
-                409, f"已有回放任务进行中 (区域 {_REPLAY_JOB['region']}); 请等待完成"
+                409, f"已有后台任务进行中 ({_JOB['kind']}: {_JOB['region']}); 请等待完成"
             )
         region_key = key.split("_")[0]
-        job = _start_replay_job(region_key, prior_path, obs_path)
+        cmd = [
+            sys.executable, "-m", "flotsam_pipeline.run_pipeline",
+            "--region", region_key,
+            "--prior", str(prior_path),
+            "--observations", str(obs_path),
+        ]
+        job = _start_job("replay", region_key, cmd, f"replay_{region_key}.log")
     return {
         "ok": True,
+        "kind": "replay",
         "status": "running",
         "region": region_key,
         "pid": job["pid"],
@@ -505,12 +509,97 @@ def run_replay(key: str):
 
 @app.get("/api/replay-status")
 def replay_status():
-    """回放任务状态 (无任务 → idle)."""
-    with _REPLAY_LOCK:
-        if _REPLAY_JOB is None:
+    """回放任务状态 (无任务 → idle). 兼容旧端点; 新代码用 /api/job-status."""
+    with _JOB_LOCK:
+        if _JOB is None:
             return {"status": "idle"}
-        job = _poll_replay_job(_REPLAY_JOB)
+        job = _poll_job(_JOB)
         return {
+            "status": job["status"],
+            "region": job["region"],
+            "run_key": job["run_key"],
+            "exit_code": job["exit_code"],
+            "error": job["error"],
+            "elapsed_s": round(time.time() - job["started_at"], 1),
+        }
+
+
+# ------------------------------------------------------------
+# 管线运行 (控制台触发完整 predict→survey→locate→recover 闭环)
+# ------------------------------------------------------------
+@app.post("/api/pipeline-run")
+async def pipeline_run(request: Request):
+    """后台启动一次完整管线运行 (predict → survey → assimilate → report → recovery).
+
+    请求体 (均可选): {"region": "yangtze", "duration": 48, "drones": 2,
+    "rounds": 5}. 区域键必须在注册表内; 数值参数做边界校验. 运行是独立
+    子进程 (不阻塞请求), 状态经 GET /api/job-status 轮询. 与回放共享单
+    任务槽 (都改写根 latest 布局). 冷启动需拉 HYCOM/ERA5 (网络), 缓存命中
+    时秒级完成.
+    """
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001 - 空/非法 body → 全默认
+        body = {}
+    if not isinstance(body, dict):
+        raise HTTPException(422, "请求体须为 JSON 对象")
+
+    from flotsam_pipeline.regions import get_region, list_regions
+
+    region_key = body.get("region", "yangtze")
+    if region_key not in list_regions():
+        raise HTTPException(
+            422, f"未知区域 {region_key!r}; 可选: {', '.join(list_regions())}"
+        )
+    region = get_region(region_key)
+
+    def _num(name: str, lo: float, hi: float, default: float, cast=float):
+        v = body.get(name, default)
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise HTTPException(422, f"{name} 须为数字, 实为 {v!r}")
+        v = cast(v)
+        if not (lo <= v <= hi):
+            raise HTTPException(422, f"{name} 超出 [{lo}, {hi}]: {v}")
+        return v
+
+    duration = _num("duration", 6.0, 120.0, 48.0)
+    drones = _num("drones", 1, 10, 2, int)
+    rounds = _num("rounds", 1, 10, 5, int)
+
+    with _JOB_LOCK:
+        if _JOB is not None and _poll_job(_JOB)["status"] == "running":
+            raise HTTPException(
+                409, f"已有后台任务进行中 ({_JOB['kind']}: {_JOB['region']}); 请等待完成"
+            )
+        cmd = [
+            sys.executable, "-m", "flotsam_pipeline.run_pipeline",
+            "--region", region_key,
+            "--duration", str(duration),
+            "--drones", str(drones),
+            "--rounds", str(rounds),
+        ]
+        job = _start_job("pipeline", region_key, cmd, f"pipeline_{region_key}.log")
+    return {
+        "ok": True,
+        "kind": "pipeline",
+        "status": "running",
+        "region": region_key,
+        "region_name": region.name,
+        "pid": job["pid"],
+        "params": {"duration": duration, "drones": drones, "rounds": rounds},
+        "message": f"管线运行已在后台启动 ({region.name})",
+    }
+
+
+@app.get("/api/job-status")
+def job_status():
+    """后台任务状态 (回放/管线运行共用; 无任务 → idle)."""
+    with _JOB_LOCK:
+        if _JOB is None:
+            return {"status": "idle"}
+        job = _poll_job(_JOB)
+        return {
+            "kind": job["kind"],
             "status": job["status"],
             "region": job["region"],
             "run_key": job["run_key"],

@@ -3065,7 +3065,7 @@ class TestConsoleReplayEndpoint:
         runs_dir = tmp_path / "runs"
         monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
         monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
-        monkeypatch.setattr(wc, "_REPLAY_JOB", None)
+        monkeypatch.setattr(wc, "_JOB", None)
 
         # 假 Popen: 捕获命令, 不真正启动子进程
         fake = self.FakeProc()
@@ -3592,3 +3592,108 @@ class TestDryRun:
         )
         assert pf.nlon == nlon and pf.nlat == nlat
         assert rp._dry_run_preview is not None  # 函数存在 (冒烟)
+
+
+class TestConsolePipelineRun:
+    """POST /api/pipeline-run + GET /api/job-status — 控制台触发完整管线运行.
+
+    与回放共享单任务槽; 用假 Popen 不真正启动子进程.
+    """
+
+    class FakeProc:
+        def __init__(self):
+            self.pid = 88888
+            self.rc = None
+
+        def poll(self):
+            return self.rc
+
+    @pytest.fixture()
+    def client(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+
+        runs_dir = tmp_path / "runs"
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        monkeypatch.setattr(wc, "_JOB", None)
+
+        fake = self.FakeProc()
+        captured = {}
+
+        class FakeSubprocess:
+            STDOUT = -1
+
+            @staticmethod
+            def Popen(cmd, **kwargs):
+                captured["cmd"] = cmd
+                captured["kwargs"] = kwargs
+                return fake
+
+        monkeypatch.setattr(wc, "subprocess", FakeSubprocess)
+
+        from fastapi.testclient import TestClient
+
+        client = TestClient(wc.app)
+        client._fake = fake
+        client._captured = captured
+        client._wc = wc
+        return client
+
+    def test_pipeline_run_defaults(self, client):
+        r = client.post("/api/pipeline-run", json={})
+        assert r.status_code == 200
+        data = r.json()
+        assert data["kind"] == "pipeline"
+        assert data["region"] == "yangtze"
+        assert data["params"] == {"duration": 48.0, "drones": 2, "rounds": 5}
+        cmd = client._captured["cmd"]
+        assert "--region" in cmd and "yangtze" in cmd
+        assert "--duration" in cmd and "48.0" in cmd
+
+    def test_pipeline_run_custom_params(self, client):
+        r = client.post(
+            "/api/pipeline-run",
+            json={"region": "pearl", "duration": 24, "drones": 3, "rounds": 2},
+        )
+        assert r.status_code == 200
+        assert r.json()["region"] == "pearl"
+        cmd = client._captured["cmd"]
+        assert "pearl" in cmd and "24.0" in cmd and "3" in cmd and "2" in cmd
+
+    def test_pipeline_run_unknown_region_422(self, client):
+        r = client.post("/api/pipeline-run", json={"region": "atlantis"})
+        assert r.status_code == 422
+        assert "atlantis" in r.json()["detail"]
+
+    def test_pipeline_run_bad_params_422(self, client):
+        assert client.post("/api/pipeline-run", json={"duration": 999}).status_code == 422
+        assert client.post("/api/pipeline-run", json={"drones": 0}).status_code == 422
+        assert client.post("/api/pipeline-run", json={"rounds": "x"}).status_code == 422
+        assert client.post("/api/pipeline-run", json={"duration": True}).status_code == 422
+
+    def test_pipeline_run_single_slot_lock_with_replay(self, client, tmp_path):
+        """管线运行与回放共享单任务槽: 进行中再触发 → 409."""
+        assert client.post("/api/pipeline-run", json={}).status_code == 200
+        r = client.post("/api/pipeline-run", json={})
+        assert r.status_code == 409
+        assert "进行中" in r.json()["detail"]
+
+    def test_job_status_reports_kind_and_run_key(self, client):
+        assert client.post("/api/pipeline-run", json={}).status_code == 200
+        st = client.get("/api/job-status").json()
+        assert st["status"] == "running" and st["kind"] == "pipeline"
+
+        client._fake.rc = 0
+        new_run = client._wc.RUNS_DIR / "yangtze_20260817T070000Z"
+        new_run.mkdir(parents=True)
+        st = client.get("/api/job-status").json()
+        assert st["status"] == "done"
+        assert st["run_key"] == "yangtze_20260817T070000Z"
+        assert st["kind"] == "pipeline"
+
+    def test_job_status_idle_without_job(self, client):
+        assert client.get("/api/job-status").json()["status"] == "idle"
+
+    def test_replay_status_compat_still_works(self, client):
+        """旧 /api/replay-status 端点兼容 (共用任务槽)."""
+        assert client.get("/api/replay-status").json()["status"] == "idle"

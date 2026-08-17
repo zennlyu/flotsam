@@ -40,6 +40,9 @@
       <span class="status-val" id="forcing-badges">—</span>
     </div>
     <div class="status-item">
+      <button class="upload-btn" id="run-btn" title="触发一次完整管线运行">▸ 新运行 NEW RUN</button>
+    </div>
+    <div class="status-item">
       <button class="upload-btn" id="upload-btn" title="上传机组观测 (模式 3)">▸ 上传观测 UPLOAD OBS</button>
     </div>
     <div class="status-item">
@@ -218,6 +221,49 @@
         回放 = 对归档先验同化已上传观测（离线模式，后台子进程，数秒级）；
         回放产生新运行并更新 latest 布局。也可在终端执行：
         <span class="upload-hint-code" id="upload-replay-hint">python -m flotsam_pipeline.run_pipeline --region &lt;key&gt; --observations &lt;file&gt;</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ 新运行弹窗 (控制台触发完整管线) ═══ -->
+<div class="upload-overlay" id="run-overlay" style="display:none">
+  <div class="upload-modal">
+    <div class="upload-head">
+      <span class="upload-title">▸ 新运行 NEW PIPELINE RUN</span>
+      <button class="upload-close" id="run-close" title="关闭">✕</button>
+    </div>
+    <div class="upload-body">
+      <div class="upload-hint">
+        触发一次完整 agentic 闭环：预测 → 巡航 → 同化 → 报告 → 回收规划。
+        后台子进程执行，完成后自动加载新运行。冷启动需拉取 HYCOM/ERA5
+        （网络），缓存命中时秒级完成。
+      </div>
+      <div class="run-params">
+        <label class="run-param">
+          <span class="run-param-key">REGION 区域</span>
+          <select class="upload-input run-select-input" id="run-region"></select>
+        </label>
+        <label class="run-param">
+          <span class="run-param-key">DURATION 预测时长 (h, 6-120)</span>
+          <input class="upload-input" id="run-duration" type="number" value="48" min="6" max="120" step="6" />
+        </label>
+        <label class="run-param">
+          <span class="run-param-key">DRONES 无人机数 (1-10)</span>
+          <input class="upload-input" id="run-drones" type="number" value="2" min="1" max="10" step="1" />
+        </label>
+        <label class="run-param">
+          <span class="run-param-key">ROUNDS 最大轮数 (1-10)</span>
+          <input class="upload-input" id="run-rounds" type="number" value="5" min="1" max="10" step="1" />
+        </label>
+      </div>
+      <div class="upload-status" id="run-status"></div>
+      <div class="upload-actions">
+        <button class="upload-act primary" id="run-start">启动运行 START RUN</button>
+      </div>
+      <div class="upload-note">
+        与回放共享单任务槽（都改写 latest 布局，串行执行）。等价终端命令：
+        <span class="upload-hint-code">python -m flotsam_pipeline.run_pipeline --region &lt;key&gt; [--duration N --drones N --rounds N]</span>
       </div>
     </div>
   </div>

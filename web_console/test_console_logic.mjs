@@ -474,11 +474,29 @@ console.log("\n[describeReplayStatus]");
   r = d({ status: "failed", error: "退出码 1" });
   assert(r.cls === "err" && /退出码 1/.test(r.text), "failed → err + 错误信息");
   r = d({ status: "idle" });
-  assert(/无回放任务/.test(r.text), "idle → 无任务");
+  assert(/无后台任务/.test(r.text), "idle → 无任务");
   r = d({ status: "weird" });
   assert(r.cls === "err" && /状态未知/.test(r.text), "未知状态 → err");
   r = d(null);
   assert(r.cls === "err", "null → err");
+}
+
+console.log("\n[describeJobStatus]");
+{
+  const d = ctx.describeJobStatus;
+  // pipeline kind → "运行" 措辞
+  let r = d({ kind: "pipeline", status: "running", region: "pearl", elapsed_s: 2.0 });
+  assert(/运行进行中/.test(r.text) && /pearl/.test(r.text), "pipeline running → 运行进行中");
+  r = d({ kind: "pipeline", status: "done", run_key: "pearl_20260817T080000Z", elapsed_s: 4.5 });
+  assert(r.cls === "ok" && /运行完成/.test(r.text), "pipeline done → 运行完成");
+  // replay kind → "回放" 措辞
+  r = d({ kind: "replay", status: "running", region: "yangtze", elapsed_s: 1.0 });
+  assert(/回放进行中/.test(r.text), "replay running → 回放进行中");
+  r = d({ kind: "replay", status: "failed", error: "进程退出码 3" });
+  assert(r.cls === "err" && /退出码 3/.test(r.text), "replay failed → err");
+  // 兼容: describeReplayStatus 对无 kind 的状态按回放处理
+  const compat = ctx.describeReplayStatus({ status: "running", region: "x", elapsed_s: 1 });
+  assert(/回放进行中/.test(compat.text), "兼容包装: 无 kind → 回放措辞");
 }
 
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
