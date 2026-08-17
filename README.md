@@ -125,7 +125,8 @@ intercept points, forecast evolution (t+6h…t+48h probability-field frames,
 toggle + slider + smooth auto-playback with 0.5×/1×/2× speed tiers), multi-run
 comparison (same-region Δ(B−A)
 diff contours + numeric change stats), one-click blueprint-styled report PDF
-export (`/api/run/{key}/report.pdf`), run history
+export (`/api/run/{key}/report.pdf`, Chinese rendering via a bundled OFL
+Noto Sans SC subset — portable across platforms), run history
 (`pipeline_output/runs/<region>_<ts>/`).
 REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,evolution,report,report.pdf}`,
 `/api/compare`, `/api/regions`.
