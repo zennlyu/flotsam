@@ -151,6 +151,7 @@ All data sources are free and zero-registration (HYCOM, Open-Meteo
 archive/forecast/marine); each degrades gracefully offline. Adding your own
 estuary = one `RegionSpec` entry in `flotsam_pipeline/regions.py`.
 Architecture: `docs/agentic_pipeline_architecture.md`.
+Wire contracts (all versioned JSON, single reference): `docs/contracts.md`.
 
 ### Option D: Mission Console (blueprint-style distribution-field viewer)
 

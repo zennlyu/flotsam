@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`a213345`（main，已推送）｜ 测试：265 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`283b732`（main，已推送）｜ 测试：265 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -41,9 +41,11 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **250 passed**
+- 测试：`python -m pytest tests/ -q` → **265 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 101 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
+- 数据契约单一参考：`docs/contracts.md`（8 个版本化 JSON 契约的形状/
+  方向/校验规则/版本演进约定）
 
 ---
 
@@ -375,7 +377,10 @@ t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度
 （成功后 stdout 最后一行单行 JSON：status/mode/run_key/产物路径/
 关键数值/回收区数，供 agentic 编排器 `json.loads` 末行解析，
 失败不打印、退出码即信号；`batch_regions --json` 同契约聚合
-多区域批量摘要：status ok|partial + 每区域 run_key/摘要/回收/error）；
+多区域批量摘要：status ok|partial + 每区域 run_key/摘要/回收/error；
+两个 CLI 摘要载荷已带 schema 标识 `flotsam.run-summary/v1` /
+`flotsam.batch-summary/v1`）；全部 8 个版本化 JSON 契约的形状/方向/
+校验/版本演进约定汇总于 `docs/contracts.md`；
 汇报 PDF 增加被动回收专页（回收区地图 + 质心→拦截点漂移箭头 +
 分区清单 + 已确认质量，有回收区才渲染；页面按数据可用性裁剪、
 页码动态编号，完整运行 4 页；字体子集已按新字汇重建 161KB/420 字）；

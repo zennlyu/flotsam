@@ -6,7 +6,8 @@ Where this project is going. Status as of 2026-08.
 river discharge predict where plastic goes; a drone swarm is automatically
 tasked to cruise and confirm; the result is a referenceable, reportable
 pollution distribution field for the whole region. Design:
-`docs/agentic_pipeline_architecture.md`.
+`docs/agentic_pipeline_architecture.md`. Wire contracts (all versioned
+JSON, single reference): `docs/contracts.md`.
 
 ## Phase 1 — Foundation (done ✅)
 
