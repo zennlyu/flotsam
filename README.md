@@ -130,6 +130,9 @@ python -m flotsam_pipeline.run_pipeline --region mekong --duration 48 --rounds 3
 # (json.loads(stdout.splitlines()[-1]) → status/mode/run_key/artifacts/summary/recovery)
 python -m flotsam_pipeline.run_pipeline --region pearl --json
 
+# Batch all 9 estuaries with an aggregated machine-readable summary
+python -m flotsam_pipeline.batch_regions --json
+
 # Human-in-the-loop: replay uploaded observations instead of simulating
 python -m flotsam_pipeline.run_pipeline --region yangtze --observations obs.json
 

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Machine-readable batch summary** (`batch_regions --json`, agentic
+  orchestration): the multi-region batch driver now passes `--json` to each
+  child `run_pipeline` and aggregates their last-line summaries into one
+  batch summary, printed as the last stdout line: `status` (`ok` |
+  `partial`), `n_ok`/`n_total`, total duration, and per-region entries
+  (`ok`/`duration_s`/`run_key`/`summary`/`recovery`, or `error` on
+  failure/timeout). Exit code semantics unchanged (0 = all ok, 1 = any
+  failure). Human-readable progress lines show `run_key=<key>` instead of
+  raw JSON when `--json` is on.
 - **Machine-readable run summary** (`run_pipeline --json`, CLI usability /
   agentic orchestration): on success the pipeline prints a one-line JSON
   summary as the **last stdout line** — an orchestrating agent takes

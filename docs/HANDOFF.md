@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`c1f902f`（main，已推送）｜ 测试：260 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`505bdf0`（main，已推送）｜ 测试：264 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -87,6 +87,9 @@ python -m flotsam_pipeline.run_pipeline --region yangtze --dry-run
 # agentic 编排: 成功后 stdout 最后一行打印机器可读 JSON 摘要
 # (status/mode/run_key/产物路径/关键数值/回收区数; 失败不打印, 退出码即信号)
 python -m flotsam_pipeline.run_pipeline --region yangtze --json
+
+# 批量多区域 + 聚合机器可读汇总 (每区域 run_key/摘要/回收, status ok|partial)
+python -m flotsam_pipeline.batch_regions --json
 
 # 人工机组模式（RFC 0002 模式 3）: 回放上传观测, 跳过仿真
 python -m flotsam_pipeline.run_pipeline --region yangtze \
@@ -369,7 +372,8 @@ t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度
 无网络不写文件，输入文件本地校验）与 `--json` 机器可读运行摘要
 （成功后 stdout 最后一行单行 JSON：status/mode/run_key/产物路径/
 关键数值/回收区数，供 agentic 编排器 `json.loads` 末行解析，
-失败不打印、退出码即信号）；
+失败不打印、退出码即信号；`batch_regions --json` 同契约聚合
+多区域批量摘要：status ok|partial + 每区域 run_key/摘要/回收/error）；
 9 河口分布场 + 回收规划已归档。代码干净、
-260 测试通过、文档诚实。
+264 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**

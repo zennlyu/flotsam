@@ -218,6 +218,10 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       `run_manifest.json`), and recovery zone count + confirmed mass
       fraction. Failure prints nothing (non-zero exit is the signal);
       `--dry-run --json` prints no summary. Human-readable output unchanged.
+      `batch_regions --json` extends the same contract to multi-region
+      batches: each child runs with `--json` and its summary is aggregated
+      into one last-line batch payload (`status: ok|partial`, per-region
+      `run_key`/summary/recovery or `error`).
 - [x] **Flight briefing** (`flotsam_pipeline/flight_briefing.py`): the mode-3
       crew's readable counterpart to `mission_plan.json` — restrained Markdown
       with wind windows, per-sortie waypoint tables (lat/lon/ETA,
