@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`fd08200`（main，已推送）｜ 测试：142 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`cddc970`（main，已推送）｜ 测试：142 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -135,6 +135,8 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+cddc970  feat: smooth evolution playback — rAF 驱动帧间逐格插值
+2fbcb96  docs: HANDOFF commit history + speed-tier note (55 JS assertions)
 fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 5d717a9  docs: report PDF export in README/ROADMAP/CHANGELOG/HANDOFF (142 tests)
 427cf5d  feat: blueprint-styled report PDF export — /api/run/{key}/report.pdf
@@ -143,8 +145,6 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 05b2286  data: backfill evolution.nc for all 9 estuaries (8 frames each)
 008434b  feat: forecast evolution — 概率场时间序列 (t+6h…t+48h) 管线+控制台
 9c01b3a  docs: multi-run comparison in README/ROADMAP/CHANGELOG/HANDOFF (129 tests)
-faf40f9  feat: multi-run comparison — 同区域 Δ(B−A) 密度差 + 数值变化统计
-e5959cb  feat: passive recovery planning — 北极星第四阶段 (回收区→下游拦截点)
 ```
 
 ---
@@ -207,7 +207,7 @@ e5959cb  feat: passive recovery planning — 北极星第四阶段 (回收区→
 **一句话交接**：预测子系统已验证可用（区域尺度、24-48h 窗口、中位技巧 +0.23），
 北极星四阶段（预测→巡检→定位→被动回收）已全部有规划级实现并在蓝图风格控制台
 （`web_console/`，`python -m web_console.app`）可视化，支持多运行对比与
-t+6h…t+48h 预测演化逐帧查看（含自动播放）、一键导出蓝图风格汇报 PDF；
+t+6h…t+48h 预测演化平滑动画（rAF 帧间插值 + 速度档位）、一键导出蓝图风格汇报 PDF；
 9 河口分布场 + 回收规划已归档。代码干净、
 142 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**
