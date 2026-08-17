@@ -186,6 +186,12 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       `--check <file.json>` (standalone validation, exit 0/1).
       Flow: export `mission_plan.json` → human/external crew flies it →
       upload observations → replay → assimilation/report/recovery update.
+      **Offline replay**: every run archives its prior probability field
+      (`prior.nc`); `run_pipeline --prior runs/<run>/prior.nc --observations
+      obs.json` assimilates a late upload against the exact prior that
+      generated the plan, skipping the prediction stage (no current/wind
+      re-fetch). Recovery intercepts fall back to zone centroids (no current
+      field); no wind windows / evolution for such runs.
 - [x] **Atomic run promotion** (`run_pipeline.py` reliability): artifacts are
       staged in `pipeline_output/.staging/<region>_<pid>/` and promoted to the
       root "latest" layout only after the full run succeeds (archive → promote

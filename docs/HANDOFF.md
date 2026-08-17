@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`76fa96c`（main，已推送）｜ 测试：178 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`5548e76`（main，已推送）｜ 测试：184 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -39,7 +39,7 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **178 passed**
+- 测试：`python -m pytest tests/ -q` → **184 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 65 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
@@ -81,6 +81,10 @@ python -m flotsam_pipeline.run_pipeline --region yangtze \
 # 机组侧观测上传工具: 生成模板 / 校验上传文件
 python -m flotsam_pipeline.observation_io --template --out obs.json
 python -m flotsam_pipeline.observation_io --check obs.json
+
+# 离线回放: 对归档先验 (prior.nc) 同化上传观测, 跳过预测阶段
+python -m flotsam_pipeline.run_pipeline --region yangtze \
+    --prior pipeline_output/runs/<run>/prior.nc --observations obs.json
 
 # 任务控制台（蓝图风格分布场查看器, http://localhost:8300）
 python -m web_console.app
@@ -141,6 +145,7 @@ python -m flotsam_pipeline.external_validation --source erddap
 - ✅ 人工机组闭环（RFC 0002 模式 3）：**已可用**——`mission_plan.json` 导出 →
   人工/外部平台飞行 → 观测按 `flotsam.observations/v1` 上传 →
   `run_pipeline --observations` 回放同化 → 报告/回收规划更新。
+  事后上传用 `--prior runs/<run>/prior.nc` 对归档先验离线同化（不重跑预测）。
   这是无无人机条件下最接近真实运营的闭环。
 - ❌ 完整 agentic 闭环：**未生产就绪**（巡航层是仿真，无真实无人机）
 - 可靠窗口 24-48h
@@ -150,6 +155,8 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+b11ca73  data: mode-3 demo pair — online run (prior.nc) + offline replay against it
+5548e76  feat: offline observation replay against archived prior (--prior)
 76fa96c  fix: atomic run promotion — stage artifacts, promote root only on success
 c9183bf  docs: observation upload CLI in README/ROADMAP/CHANGELOG/HANDOFF (177 tests)
 fd21491  feat: observation upload CLI — --template / --check for mode-3 crews
@@ -262,6 +269,13 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 > `--check <file.json>`（独立校验, 退出码 0/1）。无无人机条件下最接近
 > 真实运营的闭环：导出 mission_plan.json → 人工飞行 → 上传观测 → 回放 →
 > 报告/回收规划更新。
+> + **离线观测回放**（`--prior`）：每次运行归档先验概率场 `prior.nc`
+> （step 1a）；机组事后上传观测时用
+> `run_pipeline --prior runs/<run>/prior.nc --observations obs.json`
+> 对**产出该计划的那个先验**做同化, 跳过整个预测阶段（不重拉流场/风场）。
+> 诚实边界：无流场 → 回收拦截点退回质心；无风窗口；无 evolution.nc
+> （控制台自动禁用演化开关）。修复了 `_local_spread` 形状 bug
+> （曾返回 (H-1, W-1), 与概率场网格错位）。
 > + **运行产物原子提升**（`run_pipeline` 可靠性修复）：产物先写
 > `pipeline_output/.staging/<region>_<pid>/`，全程成功后才归档 + 提升到根
 > latest 布局 + 清理 staging；中断的运行不再污染控制台 'latest' 视图
@@ -287,5 +301,5 @@ t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度
 人工机组观测上传闭环已打通（RFC 0002 模式 3：`--observations` 回放真实观测，
 机组侧 `observation_io --template/--check` 工具配齐）；
 9 河口分布场 + 回收规划已归档。代码干净、
-178 测试通过、文档诚实。
+184 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**

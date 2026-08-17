@@ -89,6 +89,8 @@ then replay the uploaded observations (`flotsam.observations/v1`) straight
 into assimilation — same report and recovery outputs, no simulation. Crew
 tooling: `python -m flotsam_pipeline.observation_io --template` generates a
 ready-to-fill upload file; `--check obs.json` validates it before replay.
+Late uploads replay **offline** against the archived prior that generated the
+plan (`--prior runs/<run>/prior.nc`), skipping the prediction stage entirely.
 
 ```bash
 pip install xarray netCDF4 matplotlib pandas scipy requests
@@ -111,6 +113,11 @@ python -m flotsam_pipeline.run_pipeline --region yangtze --observations obs.json
 # Crew tooling: generate an upload template / validate an upload
 python -m flotsam_pipeline.observation_io --template --out obs.json
 python -m flotsam_pipeline.observation_io --check obs.json
+
+# Offline replay: assimilate a late upload against the archived prior
+# (skips prediction — no current/wind re-fetch)
+python -m flotsam_pipeline.run_pipeline --region yangtze \
+    --prior pipeline_output/runs/<run>/prior.nc --observations obs.json
 ```
 
 All data sources are free and zero-registration (HYCOM, Open-Meteo
