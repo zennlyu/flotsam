@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Flight briefing** (`flotsam_pipeline/flight_briefing.py`): the mode-3
+  crew's readable counterpart to the machine-readable `mission_plan.json`.
+  Renders restrained Markdown: wind windows, per-sortie waypoint tables
+  (index / lat / lon / ETA with takeoff/return-base tags), and the
+  post-flight observation-upload steps (template → check → replay).
+  - Honesty details: the planner's no-wind sentinel (single full-horizon
+    window, `max_wind_ms=0.0`) is rendered as "无风约束" instead of a fake
+    window; if the run archived `prior.nc`, the replay command is pre-filled
+    with `--prior <run>/prior.nc` (offline replay), else the online
+    `--observations` form.
+  - Entry points: CLI `python -m flotsam_pipeline.flight_briefing
+    <mission_plan.json> [--out/--region/--run-key/--prior]`; console
+    `GET /api/run/{key}/briefing` (on-demand render, `--prior` auto-wired
+    when the run dir has `prior.nc`) + topbar link "飞行简报 FLIGHT
+    BRIEFING".
+  - Tests: +17 (waypoint table, sentinel vs real wind windows, hemisphere
+    formatting, offline/online replay commands, empty-plan offline mode,
+    honest boundaries, region inference, CLI exit codes, `python -m`
+    invocation, console endpoint incl. prior auto-wiring and 404s). Suite
+    now **201 passed**.
 - **Offline observation replay** (`run_pipeline --prior <prior.nc>
   --observations <obs.json>`): the mode-3 crew's real workflow. A crew flies
   a plan and uploads observations hours/days later — by then the currents

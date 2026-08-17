@@ -127,6 +127,26 @@ inline field guide + the exact validate/replay commands); `--check
 plus the replay command, so crews catch schema errors before running the
 pipeline.
 
+**Flight briefing (`flight_briefing.py`).** `mission_plan.json` is the
+machine-readable contract (for flight controllers / replay); a human crew
+additionally needs a readable briefing to fly from. `render_briefing` turns a
+`MissionPlan` into restrained Markdown: wind windows, per-sortie waypoint
+tables (index / lat / lon / ETA, with takeoff/return-base tags), and the
+post-flight observation-upload steps. Two honesty details:
+
+- The planner emits a single full-horizon sentinel window
+  (`max_wind_ms=0.0`) when no wind field was supplied; the briefing detects
+  this sentinel and renders "无风约束" instead of listing a fake window.
+- If the run archived `prior.nc`, the briefing's replay command is
+  pre-filled with `--prior <run>/prior.nc` (offline replay); otherwise it
+  falls back to the online `--observations` form.
+
+Entry points: CLI `python -m flotsam_pipeline.flight_briefing
+<mission_plan.json> [--out/--region/--run-key/--prior]`, and the console
+endpoint `GET /api/run/{key}/briefing` (rendered on demand, no cache; the
+`--prior` path is auto-wired when the run dir contains `prior.nc`). Topbar
+link: "飞行简报 FLIGHT BRIEFING".
+
 ### Planner guarantees (invariants)
 
 The planner MUST produce plans satisfying:

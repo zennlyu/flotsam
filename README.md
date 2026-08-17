@@ -87,8 +87,11 @@ No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,
 then replay the uploaded observations (`flotsam.observations/v1`) straight
 into assimilation — same report and recovery outputs, no simulation. Crew
-tooling: `python -m flotsam_pipeline.observation_io --template` generates a
-ready-to-fill upload file; `--check obs.json` validates it before replay.
+tooling: `python -m flotsam_pipeline.flight_briefing mission_plan.json`
+renders a readable briefing (wind windows, per-sortie waypoint tables,
+upload steps); `python -m flotsam_pipeline.observation_io --template`
+generates a ready-to-fill upload file; `--check obs.json` validates it
+before replay.
 Late uploads replay **offline** against the archived prior that generated the
 plan (`--prior runs/<run>/prior.nc`), skipping the prediction stage entirely.
 
@@ -110,7 +113,8 @@ python -m flotsam_pipeline.run_pipeline --region mekong --duration 48 --rounds 3
 # Human-in-the-loop: replay uploaded observations instead of simulating
 python -m flotsam_pipeline.run_pipeline --region yangtze --observations obs.json
 
-# Crew tooling: generate an upload template / validate an upload
+# Crew tooling: flight briefing / upload template / validate an upload
+python -m flotsam_pipeline.flight_briefing pipeline_output/mission_plan.json
 python -m flotsam_pipeline.observation_io --template --out obs.json
 python -m flotsam_pipeline.observation_io --check obs.json
 
@@ -150,7 +154,7 @@ diff contours + numeric change stats), one-click blueprint-styled report PDF
 export (`/api/run/{key}/report.pdf`, Chinese rendering via a bundled OFL
 Noto Sans SC subset — portable across platforms), run history
 (`pipeline_output/runs/<region>_<ts>/`).
-REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,evolution,report,report.pdf}`,
+REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,evolution,report,report.pdf,briefing}`,
 `/api/compare`, `/api/regions`.
 
 ### Validating the prediction against real drifters

@@ -198,6 +198,15 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       → cleanup). Interrupted runs no longer leave a half-written,
       region-inconsistent root that the console serves; stale staging dirs are
       reclaimed on the next run.
+- [x] **Flight briefing** (`flotsam_pipeline/flight_briefing.py`): the mode-3
+      crew's readable counterpart to `mission_plan.json` — restrained Markdown
+      with wind windows, per-sortie waypoint tables (lat/lon/ETA,
+      takeoff/return-base tags), and the post-flight upload steps. The
+      planner's no-wind sentinel renders as "无风约束"; runs with an archived
+      `prior.nc` get a pre-filled `--prior` offline-replay command. CLI
+      `python -m flotsam_pipeline.flight_briefing <mission_plan.json>` +
+      console `GET /api/run/{key}/briefing` (topbar "飞行简报 FLIGHT
+      BRIEFING", `--prior` auto-wired).
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

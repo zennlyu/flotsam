@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`5548e76`（main，已推送）｜ 测试：184 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`aceeabf`（main，已推送）｜ 测试：201 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -39,7 +39,7 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **184 passed**
+- 测试：`python -m pytest tests/ -q` → **201 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 65 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
@@ -61,6 +61,7 @@ predict → plan → survey → assimilate → report → adaptive_loop
 | ② 规划 | `flotsam_pipeline/mission_planner.py` | boustrophedon 覆盖路径 + 风窗口 |
 | ③ 巡航 | `SurveyExecutor` 协议（`drone_simulator.py`） | 仿真 `DroneSimulator` / 人工机组回放 `ReplayExecutor`；真实硬件实现同协议 |
 | ③b 观测上传 | `flotsam_pipeline/observation_io.py` | 人工机组观测 JSON 契约（`flotsam.observations/v1`，RFC 0002 模式 3） |
+| ③c 飞行简报 | `flotsam_pipeline/flight_briefing.py` | mission_plan.json → 机组可读 Markdown（风窗口 + 航点表 + 上传步骤） |
 | ④ 同化 | 峰值归一 | 观测更新概率场 |
 | ⑤ 报告 | markdown + NetCDF + JSON + **run_manifest.json** + **report.pdf** | 控制台数据契约 + 蓝图风格 PDF 汇报 |
 | ⑥ 自适应 | `flotsam_pipeline/adaptive_loop.py` | 瞄准"高密度×低置信"格重规划 |
@@ -81,6 +82,9 @@ python -m flotsam_pipeline.run_pipeline --region yangtze \
 # 机组侧观测上传工具: 生成模板 / 校验上传文件
 python -m flotsam_pipeline.observation_io --template --out obs.json
 python -m flotsam_pipeline.observation_io --check obs.json
+
+# 机组侧飞行简报: mission_plan.json → 可读 Markdown (航点坐标/风窗口/上传步骤)
+python -m flotsam_pipeline.flight_briefing pipeline_output/mission_plan.json
 
 # 离线回放: 对归档先验 (prior.nc) 同化上传观测, 跳过预测阶段
 python -m flotsam_pipeline.run_pipeline --region yangtze \
@@ -280,6 +284,14 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 > `pipeline_output/.staging/<region>_<pid>/`，全程成功后才归档 + 提升到根
 > latest 布局 + 清理 staging；中断的运行不再污染控制台 'latest' 视图
 > （此前会出现 A 区域 evolution.nc 配 B 区域 manifest 的半截根）。
+> + **飞行简报**（`flight_briefing.py`）：模式 3 机组的可读文档——
+> mission_plan.json 是机器契约，机组需要能照着飞的简报：风窗口、逐架次
+> 航点表（纬度/经度/预计到达，起飞/返回基地标注）、飞行后上传步骤。
+> 诚实细节：无风场时规划器的哨兵窗口（全 horizon、max_wind_ms=0）渲染为
+> "无风约束"而非假窗口；运行归档了 prior.nc 时回放命令自动带
+> `--prior <run>/prior.nc`（离线回放）。入口：CLI
+> `python -m flotsam_pipeline.flight_briefing <mission_plan.json>` +
+> 控制台 `GET /api/run/{key}/briefing`（顶栏"飞行简报 FLIGHT BRIEFING"）。
 >
 > **演化功能注意**：快照是**预测**（给定流场下的粒子位置），不是观测；
 > 每帧各自归一化（sum=1），展现的是空间展布随时间的演化。旧归档运行无
@@ -299,7 +311,8 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度档位）、一键导出蓝图风格汇报 PDF
 （中文渲染用打包的 OFL Noto Sans SC 子集，跨平台一致，字汇扩充已脚本化）；
 人工机组观测上传闭环已打通（RFC 0002 模式 3：`--observations` 回放真实观测，
-机组侧 `observation_io --template/--check` 工具配齐）；
+机组侧 `observation_io --template/--check` 工具 + `flight_briefing` 飞行简报
+配齐，控制台顶栏可下载）；
 9 河口分布场 + 回收规划已归档。代码干净、
-184 测试通过、文档诚实。
+201 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**
