@@ -1,0 +1,126 @@
+{
+  "schema": "flotsam.run-manifest/v1",
+  "generated_at": "2026-08-17T04:54:29.065080+00:00",
+  "region": {
+    "key": "yangtze",
+    "name": "长江口—杭州湾海域",
+    "bbox": [
+      121.0,
+      125.0,
+      29.5,
+      33.0
+    ]
+  },
+  "forcing": {
+    "current_source": "ecco",
+    "wind_source": "offline-replay",
+    "stokes_source": "",
+    "river_source": ""
+  },
+  "sources": [
+    {
+      "label": "苏北口",
+      "lon": 121.9,
+      "lat": 32.0,
+      "strength": 0.53594789150715,
+      "n_particles": 1200
+    },
+    {
+      "label": "长江口",
+      "lon": 122.3,
+      "lat": 31.2,
+      "strength": 0.53594789150715,
+      "n_particles": 1200
+    },
+    {
+      "label": "杭州湾",
+      "lon": 121.8,
+      "lat": 30.2,
+      "strength": 0.53594789150715,
+      "n_particles": 1200
+    }
+  ],
+  "summary": {
+    "total_estimated": 45.0,
+    "total_detected": 20,
+    "n_observations": 4,
+    "n_sorties": 0,
+    "n_drones": 0,
+    "total_distance_km": 0.0,
+    "coverage_percent": 44.44444444444444,
+    "n_rounds": 0
+  },
+  "hotspots": [
+    {
+      "rank": 1,
+      "lon": 121.89999999999995,
+      "lat": 32.000000000000036,
+      "density": 0.27204943910794493,
+      "confidence": 0.3
+    },
+    {
+      "rank": 2,
+      "lon": 121.79999999999995,
+      "lat": 30.20000000000001,
+      "density": 0.27204943910794493,
+      "confidence": 0.3
+    },
+    {
+      "rank": 3,
+      "lon": 122.39999999999992,
+      "lat": 31.200000000000024,
+      "density": 0.12310237119634733,
+      "confidence": 0.3
+    },
+    {
+      "rank": 4,
+      "lon": 122.29999999999993,
+      "lat": 31.200000000000024,
+      "density": 0.11811479814603486,
+      "confidence": 0.1
+    },
+    {
+      "rank": 5,
+      "lon": 122.7999999999999,
+      "lat": 31.300000000000026,
+      "density": 0.08161483173238396,
+      "confidence": 0.8
+    }
+  ],
+  "wind_windows": [],
+  "sorties": [],
+  "observations": [
+    {
+      "t": 1786932628.6692648,
+      "lon": 122.4,
+      "lat": 31.1,
+      "count": 6,
+      "confidence": 0.85,
+      "drone_id": 0
+    },
+    {
+      "t": 1786933228.6692648,
+      "lon": 122.6,
+      "lat": 31.2,
+      "count": 3,
+      "confidence": 0.8,
+      "drone_id": 0
+    },
+    {
+      "t": 1786933828.6692648,
+      "lon": 122.8,
+      "lat": 31.3,
+      "count": 9,
+      "confidence": 0.9,
+      "drone_id": 1
+    },
+    {
+      "t": 1786934428.6692648,
+      "lon": 123.0,
+      "lat": 31.4,
+      "count": 2,
+      "confidence": 0.7,
+      "drone_id": 1
+    }
+  ]
+}
