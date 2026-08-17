@@ -78,7 +78,9 @@ source/config file specifications.
 The full closed loop: HYCOM 1/12° near-real-time currents + ERA5 wind +
 wave Stokes drift + precipitation-driven river input → 48 h drift
 probability field → multi-round adaptive drone-swarm survey (simulated;
-real-hardware `SurveyExecutor` interface reserved) → observation
+real-hardware `SurveyExecutor` interface reserved, with the mode-2
+translation layer pre-built in `hardware_adapter.py` — a concrete driver
+implements one method, `fly_mission`) → observation
 assimilation → regional pollution distribution report (markdown + NetCDF +
 mission-plan JSON) → **passive recovery plan** (confirmed zones →
 down-current intercept points, `recovery_plan.json`).

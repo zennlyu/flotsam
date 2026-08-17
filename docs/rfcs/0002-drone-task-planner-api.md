@@ -20,8 +20,10 @@ work in three modes with identical planner code:
 
 1. **Simulation** (now): `DroneSimulator` samples a synthetic ground-truth
    field along planned tracks.
-2. **Hardware-in-the-loop** (next): a real flight-control adapter executes
-   sorties and returns detections from onboard vision models.
+2. **Hardware-in-the-loop** (adapter layer ready, no hardware yet): a real
+   flight-control adapter executes sorties and returns detections from
+   onboard vision models. `hardware_adapter.py` provides the translation
+   layer (see below); a concrete driver is the remaining work.
 3. **Human-in-the-loop** (implemented): a planner emits a plan
    (`mission_plan.json`), a human crew flies it, and observations are
    uploaded afterwards as a versioned JSON contract
@@ -186,6 +188,37 @@ The modal's "回放观测 REPLAY OBS" button starts the job and polls every
 replay is network-free and seconds-fast, so it is safe to run from the
 console; the terminal command remains available and is shown in the modal.
 
+### Hardware adapter translation layer (mode 2)
+
+Mode 2 (hardware-in-the-loop) is promised as "a single class implementing
+one method." Every real adapter still has to cross **two translation seams**;
+`hardware_adapter.py` standardizes both so a real flight controller
+(MavLink / DJI Cloud API / in-house) implements only one method:
+
+- **Seam 1 (outbound)** — `waypoints_to_dict(plan, spec, region)` turns a
+  `MissionPlan` into a flight-controller wire format
+  (`flotsam.waypoints/v1`): per-sortie lon/lat/ETA waypoints with dual
+  unix + ISO-8601 timestamps plus the fleet parameters a controller needs
+  (cruise speed, swath, base). `waypoints_from_dict` round-trips it with
+  schema/structure validation.
+- **Seam 2 (inbound)** — `detections_to_observations(raw)` validates raw
+  onboard-vision detections with the **same** rules as
+  `observation_io._validate_observation`, so hardware observations enter
+  assimilation under exactly the same boundary constraints as simulated or
+  human-uploaded ones.
+- `HardwareSurveyExecutor` (abstract) implements the full `SurveyExecutor`
+  protocol; a subclass implements only `fly_mission(waypoints) -> list[dict]`
+  (send the wire format to the controller, return raw detections). The base
+  class does both translations. `validate_executor` runtime-checks the
+  protocol before handing an executor to `run_adaptive_loop`.
+
+Honest boundary: the module contains **no concrete driver and fabricates no
+hardware capability** — `fly_mission` is abstract and must be implemented by
+a real adapter. With no real drone today, the loop still runs via
+`DroneSimulator` (mode 1) or `ReplayExecutor` (mode 3); this module only
+pre-standardizes and tests the translation code a future hardware adapter
+will need.
+
 ### Planner guarantees (invariants)
 
 The planner MUST produce plans satisfying:
@@ -224,7 +257,9 @@ rounds) without changing the executor interface.
 
 **Positive**
 
-- Real-hardware integration is a single class implementing one method.
+- Real-hardware integration is a single class implementing one method
+  (`HardwareSurveyExecutor.fly_mission`; the outbound/inbound translation
+  seams are pre-built and tested in `hardware_adapter.py`).
 - Planner invariants are unit-testable without any hardware
   (`tests/test_pipeline.py::TestMissionPlanner`).
 - The same `MissionPlan` can be serialized (JSON/NetCDF) for human crews.
@@ -251,6 +286,10 @@ rounds) without changing the executor interface.
   `ReplayExecutor` (one-shot replay into `run_adaptive_loop`) +
   `run_pipeline.py --observations`.
 - Airspace / NOTAM constraints as planner inputs.
+- ~~Hardware adapter translation layer (mode 2)~~ — **implemented** in
+  `hardware_adapter.py` (outbound `flotsam.waypoints/v1` wire format +
+  inbound detection validation + abstract `HardwareSurveyExecutor`). A
+  concrete flight-controller driver remains future work (needs hardware).
 - ~~`MissionPlan` JSON schema for external consumers~~ — **implemented** in
   `plan_io.py` (schema `flotsam.mission-plan/v1`, versioned round-trip,
   dual unix + ISO-8601 timestamps).

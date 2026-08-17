@@ -243,8 +243,17 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
 - [ ] Community hackathon / issue sprint: "generate a drift probability map
       for your own city's estuary"
 - [ ] Pilot collaboration with a university lab or NGO
+- [x] **Hardware adapter translation layer** (`hardware_adapter.py`, RFC 0002
+      mode 2): the two seams every real flight-control adapter must cross,
+      pre-built and tested — outbound `waypoints_to_dict` (plan →
+      `flotsam.waypoints/v1` wire format, dual timestamps + fleet params) and
+      inbound `detections_to_observations` (raw onboard detections → validated
+      `Observation`s, same rules as `observation_io`). Abstract
+      `HardwareSurveyExecutor` implements the full `SurveyExecutor` protocol;
+      a concrete driver implements only `fly_mission`. No concrete driver /
+      no fabricated hardware capability (needs real hardware).
 - [ ] Hardware-in-the-loop: a real `SurveyExecutor` adapter (flight control +
-      onboard vision detections)
+      onboard vision detections) — subclass `HardwareSurveyExecutor.fly_mission`
 - [ ] Hardware-in-the-loop: a real Recovery Executor adapter consuming
       `recovery_plan.json` (interceptor/boom deployment + recovery accounting)
 - [ ] Coastal high-resolution hydrodynamics (SCHISM / FVCOM integration for

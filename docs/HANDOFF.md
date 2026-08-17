@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`1de4a4c`（main，已推送）｜ 测试：218 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`4a5d469`（main，已推送）｜ 测试：228 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -25,7 +25,9 @@
    所有渲染验证只能通过"消除警告"或数值检查，**绝不能**用视觉能力看
    `distribution_map.png` 等图片。前端验证用 `node web_console/test_console_logic.mjs`
    （数值断言）+ curl 检查 API JSON。
-2. **用户暂无无人机**：硬件接口（`SurveyExecutor`）已预留，**优先推进预测系统**。
+2. **用户暂无无人机**：硬件接口（`SurveyExecutor`）已预留，**翻译层已就绪**
+   （`hardware_adapter.py`：航点线格式 + 检出校验 + 抽象基类，真实适配器只需
+   实现 `fly_mission`；无具体驱动、不虚构硬件能力）。**优先推进预测系统**。
    无无人机时的真实观测路径 = 人工机组模式（`--observations`，见 §四/§七）。
 3. **推送已授权**：私有仓库 `zennlyu/flotsam`，可直接 push 到 main。
 4. **诚实报告**：不夸大能力。系统不预测洋流（HYCOM 预测），我们只预测
@@ -39,7 +41,7 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **218 passed**
+- 测试：`python -m pytest tests/ -q` → **228 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 96 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
@@ -64,6 +66,7 @@ predict → plan → survey → assimilate → report → adaptive_loop
 | ③c 飞行简报 | `flotsam_pipeline/flight_briefing.py` | mission_plan.json → 机组可读 Markdown（风窗口 + 航点表 + 上传步骤） |
 | ③d Web 上传 | `web_console/`（`/api/run/{key}/upload`） | 控制台弹窗校验+归档机组观测（同 `--check` 规则，不自动回放） |
 | ③e 浏览器回放 | `web_console/`（`/api/run/{key}/replay`） | 后台子进程离线回放已归档观测，轮询状态，完成后自动加载新运行 |
+| ③f 硬件适配层 | `flotsam_pipeline/hardware_adapter.py` | 模式 2 翻译层：航点线格式 `flotsam.waypoints/v1` + 检出校验 + 抽象 `HardwareSurveyExecutor`（无具体驱动） |
 | ④ 同化 | 峰值归一 | 观测更新概率场 |
 | ⑤ 报告 | markdown + NetCDF + JSON + **run_manifest.json** + **report.pdf** | 控制台数据契约 + 蓝图风格 PDF 汇报 |
 | ⑥ 自适应 | `flotsam_pipeline/adaptive_loop.py` | 瞄准"高密度×低置信"格重规划 |
@@ -242,8 +245,10 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 ## 十、下一步建议（ROADMAP v0.4，按优先级）
 
 1. **CMEMS GLORYS12 洋流**（需 Copernicus 账号）——提升近岸分辨率
-2. **真实 SurveyExecutor 适配器**——等用户有无人机后接入；在此之前
-   **人工机组模式已可用**（`--observations` 回放上传观测，RFC 0002 模式 3）
+2. **真实 SurveyExecutor 适配器**——翻译层已就绪（`hardware_adapter.py`：
+   航点线格式 `flotsam.waypoints/v1` + 检出校验 + 抽象基类），等用户有
+   无人机后只需实现 `fly_mission` 一个方法；在此之前**人工机组模式已可用**
+   （`--observations` 回放上传观测，RFC 0002 模式 3）
 3. **真实 Recovery Executor 适配器**——拦截装置硬件接入（recovery_plan.json
    已是机器可读契约, schema `flotsam.recovery-plan/v1`）
 4. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
@@ -334,7 +339,9 @@ t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度
 人工机组观测上传闭环已打通（RFC 0002 模式 3：`--observations` 回放真实观测，
 机组侧 `observation_io --template/--check` 工具 + `flight_briefing` 飞行简报
 + 控制台 Web 上传弹窗"上传观测" + 浏览器回放"回放观测"配齐——模式 3 全流程
-可在浏览器内完成）；
+可在浏览器内完成）；模式 2 硬件适配翻译层已就绪（`hardware_adapter.py`：
+航点线格式 + 检出校验 + 抽象基类，真实适配器只需实现 `fly_mission`，
+无具体驱动、不虚构硬件能力）；
 9 河口分布场 + 回收规划已归档。代码干净、
-218 测试通过、文档诚实。
+228 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**

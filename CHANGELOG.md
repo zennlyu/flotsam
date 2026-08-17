@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Hardware adapter translation layer** (`flotsam_pipeline/hardware_adapter.py`,
+  RFC 0002 mode 2): pre-standardizes the two translation seams every real
+  flight-control adapter must cross, so a concrete driver (MavLink / DJI
+  Cloud API / in-house) implements only one method.
+  - **Outbound** — `waypoints_to_dict(plan, spec, region)` → flight-controller
+    wire format (`flotsam.waypoints/v1`): per-sortie lon/lat/ETA waypoints,
+    dual unix + ISO-8601 timestamps, fleet params (cruise speed/swath/base).
+    `waypoints_from_dict` round-trips with schema/structure validation.
+  - **Inbound** — `detections_to_observations(raw)` validates raw onboard
+    detections with the **same** rules as `observation_io._validate_observation`,
+    so hardware observations enter assimilation under identical constraints.
+  - `HardwareSurveyExecutor` (abstract) implements the full `SurveyExecutor`
+    protocol; a subclass implements only `fly_mission(waypoints) -> list[dict]`.
+    `validate_executor` runtime-checks the protocol before `run_adaptive_loop`.
+  - Honest boundary: **no concrete driver, no fabricated hardware capability**
+    — `fly_mission` is abstract. The loop still runs via `DroneSimulator`
+    (mode 1) or `ReplayExecutor` (mode 3); this only pre-builds and tests the
+    translation code a future adapter needs.
+  - Tests: +10 (wire-format schema/structure/round-trip/rejection, detection
+    validation reuse + rejection, drop-in protocol conformance, single-sortie,
+    abstractness, in-adaptive-loop). Suite now **228 passed**.
 - **Browser replay** (console, RFC 0002 mode 3): the mode-3 loop now closes
   entirely in the browser — no terminal needed. After archiving observations,
   the modal's "回放观测 REPLAY OBS" button triggers an offline replay and
