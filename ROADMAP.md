@@ -158,13 +158,17 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
 - [x] **Report PDF export** (`report_pdf.py` → `/api/run/{key}/report.pdf`):
       the "reportable" deliverable as an offline, shareable document —
       blueprint-styled (deep navy, thin cyan contours, mono type) A4
-      landscape, up to 3 pages: mission summary (stats/hotspots/sorties/
+      landscape, up to 4 pages: mission summary (stats/hotspots/sorties/
       recovery/wind windows), posterior distribution field map (density +
-      confidence contours, sources/hotspots/recovery markers), and forecast
-      evolution frame grid. Rendered on demand with matplotlib `PdfPages`
+      confidence contours, sources/hotspots/recovery markers), forecast
+      evolution frame grid, and a dedicated passive-recovery page (zone map
+      with centroid→intercept drift arrows over a dimmed density backdrop,
+      zone manifest table, confirmed-mass figure; rendered only when the run
+      has recovery zones). Pages are conditionally composed with dynamic
+      "NN / LABEL" numbering. Rendered on demand with matplotlib `PdfPages`
       (no new runtime deps), cached per run; console topbar link. CJK region
       names render via a bundled OFL Noto Sans SC subset
-      (`flotsam_pipeline/fonts/`, 153 KB, covers the full report vocabulary)
+      (`flotsam_pipeline/fonts/`, 161 KB, covers the full report vocabulary)
       with system-font fallback — portable to machines without CJK fonts.
       Vocab maintenance is scripted: `python -m flotsam_pipeline.font_subset
       --check` (coverage invariant) / `--rebuild` (regenerate subset +

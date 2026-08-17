@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Passive-recovery PDF page** (`report_pdf.py`): the blueprint report now
+  dedicates a page to north-star stage 4 — a zone map (recovery-zone circles
+  with R-labels, centroid→intercept drift arrows over a dimmed density
+  backdrop, estuary source markers), a zone-manifest table (centroid/mass/
+  confidence/drift), and a confirmed-mass figure, plus the honest-boundary
+  note (planning advice only, no real recovery hardware). The page renders
+  only when the run has recovery zones; page composition is now a data-driven
+  sequence with dynamic "NN / LABEL" numbering (full run = 4 pages:
+  summary/field/evolution/recovery). Bundled CJK subset rebuilt for the new
+  vocabulary (161 KB, 420 CJK chars, `font_subset --check` green).
 - **Machine-readable batch summary** (`batch_regions --json`, agentic
   orchestration): the multi-region batch driver now passes `--json` to each
   child `run_pipeline` and aggregates their last-line summaries into one
