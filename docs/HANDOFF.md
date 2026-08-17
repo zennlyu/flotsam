@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`b02f213`（main，已推送）｜ 测试：150 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`afcc13c`（main，已推送）｜ 测试：150 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -135,6 +135,8 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+afcc13c  feat: evolution playback contour cross-dissolve — 帧间等值线淡入淡出
+4b50f74  docs: font_subset tooling in HANDOFF/ROADMAP/CHANGELOG (150 tests)
 b02f213  feat: script report CJK vocab maintenance — font_subset.py (--check/--rebuild)
 0b40730  docs: note bundled CJK font in README PDF feature line
 9eec565  docs: bundled CJK font in README/ROADMAP/CHANGELOG/HANDOFF (145 tests)
