@@ -1,28 +1,52 @@
 {
   "schema": "flotsam.recovery-plan/v1",
-  "generated_at": "2026-08-17T05:48:12.859215+00:00",
+  "generated_at": "2026-08-17T05:50:47.320012+00:00",
   "region": "长江口—杭州湾海域",
-  "n_zones": 1,
-  "confirmed_mass_fraction": 0.0909090909088729,
+  "n_zones": 3,
+  "confirmed_mass_fraction": 0.8680250731724372,
   "zones": [
     {
       "zone_id": 0,
-      "lon": 122.49999999999993,
-      "lat": 31.100000000000023,
-      "mass_fraction": 1.0,
-      "confidence": 0.7999999999999999,
+      "lon": 121.8016725703989,
+      "lat": 32.063420459197005,
+      "mass_fraction": 0.5424595653951636,
+      "confidence": 0.8,
+      "n_cells": 5,
+      "intercept_lon": 121.7737705765154,
+      "intercept_lat": 32.07949926798799,
+      "drift_km": 3.1793896391051755,
+      "horizon_h": 24.0
+    },
+    {
+      "zone_id": 1,
+      "lon": 121.74669728002117,
+      "lat": 30.265033243920513,
+      "mass_fraction": 0.45207657002504487,
+      "confidence": 0.8000000000000002,
+      "n_cells": 6,
+      "intercept_lon": 121.74963136891654,
+      "intercept_lat": 30.29873860346186,
+      "drift_km": 3.758439736018632,
+      "horizon_h": 24.0
+    },
+    {
+      "zone_id": 2,
+      "lon": 121.79999999999994,
+      "lat": 30.10000000000001,
+      "mass_fraction": 0.005463864579791496,
+      "confidence": 0.8,
       "n_cells": 1,
-      "intercept_lon": 122.49999999999993,
-      "intercept_lat": 31.100000000000023,
-      "drift_km": 0.0,
-      "horizon_h": 0.0
+      "intercept_lon": 121.87939774322228,
+      "intercept_lat": 30.10004800100712,
+      "drift_km": 7.638098383961605,
+      "horizon_h": 24.0
     }
   ],
   "meta": {
     "conf_threshold": 0.7,
-    "horizon_h": 0.0,
+    "horizon_h": 24.0,
     "cluster_radius_km": 15.0,
     "windage": 0.0,
-    "advection": "none"
+    "advection": "forward"
   }
 }
