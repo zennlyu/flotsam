@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`afcc13c`（main，已推送）｜ 测试：150 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`ca647b9`（main，已推送）｜ 测试：170 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -13,8 +13,9 @@
 产出**可引用、可报告的区域污染分布场模型**。
 
 **当前阶段定位**：预测子系统已可用（区域规划工具）；分布场已有
-**可交互的蓝图风格任务控制台**（`web_console/`，见下）；巡航层仍是仿真，
-无真实无人机。
+**可交互的蓝图风格任务控制台**（`web_console/`，见下）；巡航层默认仿真、
+无真实无人机，但**人工机组观测上传闭环已打通**（RFC 0002 模式 3，
+`run_pipeline --observations`）——无无人机也能跑真实观测的同化与汇报。
 
 ---
 
@@ -25,6 +26,7 @@
    `distribution_map.png` 等图片。前端验证用 `node web_console/test_console_logic.mjs`
    （数值断言）+ curl 检查 API JSON。
 2. **用户暂无无人机**：硬件接口（`SurveyExecutor`）已预留，**优先推进预测系统**。
+   无无人机时的真实观测路径 = 人工机组模式（`--observations`，见 §四/§七）。
 3. **推送已授权**：私有仓库 `zennlyu/flotsam`，可直接 push 到 main。
 4. **诚实报告**：不夸大能力。系统不预测洋流（HYCOM 预测），我们只预测
    "给定洋流下垃圾去哪"。
@@ -37,7 +39,7 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **150 passed**
+- 测试：`python -m pytest tests/ -q` → **170 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 65 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
@@ -57,7 +59,8 @@ predict → plan → survey → assimilate → report → adaptive_loop
 | 洋流 | `flotsam_pipeline/hycom_currents.py` | HYCOM ESPC 近实时 + GLBy0.08 历史分析 |
 | 风 | ERA5（Open-Meteo） | 真实风优先，离线降级气候态 |
 | ② 规划 | `flotsam_pipeline/mission_planner.py` | boustrophedon 覆盖路径 + 风窗口 |
-| ③ 巡航 | `SurveyExecutor`（仿真） | 真实硬件接口已预留 |
+| ③ 巡航 | `SurveyExecutor` 协议（`drone_simulator.py`） | 仿真 `DroneSimulator` / 人工机组回放 `ReplayExecutor`；真实硬件实现同协议 |
+| ③b 观测上传 | `flotsam_pipeline/observation_io.py` | 人工机组观测 JSON 契约（`flotsam.observations/v1`，RFC 0002 模式 3） |
 | ④ 同化 | 峰值归一 | 观测更新概率场 |
 | ⑤ 报告 | markdown + NetCDF + JSON + **run_manifest.json** + **report.pdf** | 控制台数据契约 + 蓝图风格 PDF 汇报 |
 | ⑥ 自适应 | `flotsam_pipeline/adaptive_loop.py` | 瞄准"高密度×低置信"格重规划 |
@@ -70,6 +73,10 @@ predict → plan → survey → assimilate → report → adaptive_loop
 # 端到端闭环（9 个河口可选）
 python -m flotsam_pipeline.run_pipeline --region yangtze
 python -m flotsam_pipeline.run_pipeline --list-regions
+
+# 人工机组模式（RFC 0002 模式 3）: 回放上传观测, 跳过仿真
+python -m flotsam_pipeline.run_pipeline --region yangtze \
+    --observations pipeline_output/uploaded_obs_demo.json
 
 # 任务控制台（蓝图风格分布场查看器, http://localhost:8300）
 python -m web_console.app
@@ -127,6 +134,10 @@ python -m flotsam_pipeline.external_validation --source erddap
 - ✅ 被动回收规划：**规划建议级**（`recovery.py`）——只回收已观测确认
   （conf≥0.7）的质量，拦截点 = 回收区质心沿流场前向平流（24h），精度继承
   预测子系统；**无真实回收硬件**，真实执行 = 未来 Recovery Executor 层
+- ✅ 人工机组闭环（RFC 0002 模式 3）：**已可用**——`mission_plan.json` 导出 →
+  人工/外部平台飞行 → 观测按 `flotsam.observations/v1` 上传 →
+  `run_pipeline --observations` 回放同化 → 报告/回收规划更新。
+  这是无无人机条件下最接近真实运营的闭环。
 - ❌ 完整 agentic 闭环：**未生产就绪**（巡航层是仿真，无真实无人机）
 - 可靠窗口 24-48h
 
@@ -135,6 +146,8 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+ca647b9  feat: human-in-the-loop observation upload (RFC 0002 mode 3)
+ea091a8  docs: contour cross-dissolve in README/ROADMAP/CHANGELOG/HANDOFF (65 JS assertions)
 afcc13c  feat: evolution playback contour cross-dissolve — 帧间等值线淡入淡出
 4b50f74  docs: font_subset tooling in HANDOFF/ROADMAP/CHANGELOG (150 tests)
 b02f213  feat: script report CJK vocab maintenance — font_subset.py (--check/--rebuild)
@@ -182,13 +195,19 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
     `python -m flotsam_pipeline.font_subset --rebuild --source <完整字体>`。
     测试 `TestBundledCjkFont` + `TestFontSubsetTool` 断言字汇覆盖，
     缺字会直接失败提醒。
+11. **重建字体子集后必须重启控制台**：运行中的 `web_console.app` 进程在
+    启动时把字体文件注册进 FreeType；若之后 `--rebuild` 覆盖了
+    `NotoSansSC-Subset.otf`，进程持有的旧文件句柄失效，PDF 首次渲染报
+    `Could not load glyph (invalid stream operation)`（第二次请求因缓存/
+    重注册而成功）。`pkill -f web_console.app` 后重启即可。
 
 ---
 
 ## 十、下一步建议（ROADMAP v0.4，按优先级）
 
 1. **CMEMS GLORYS12 洋流**（需 Copernicus 账号）——提升近岸分辨率
-2. **真实 SurveyExecutor 适配器**——等用户有无人机后接入
+2. **真实 SurveyExecutor 适配器**——等用户有无人机后接入；在此之前
+   **人工机组模式已可用**（`--observations` 回放上传观测，RFC 0002 模式 3）
 3. **真实 Recovery Executor 适配器**——拦截装置硬件接入（recovery_plan.json
    已是机器可读契约, schema `flotsam.recovery-plan/v1`）
 4. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
@@ -210,7 +229,13 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 > 392 个中文字符，随仓库分发 `flotsam_pipeline/fonts/`；无系统中文字体
 > 的机器也能渲染中文，测试断言字汇覆盖 + PDF 文本层含中文）
 > + **报告字汇扩充脚本化**（`font_subset.py`：`--check` 检查覆盖 /
-> `--rebuild` 重建子集 + 生成 vocab.txt；新增中文文案后一条命令更新）。
+> `--rebuild` 重建子集 + 生成 vocab.txt；新增中文文案后一条命令更新）
+> + **人工机组观测上传闭环**（RFC 0002 模式 3）：`observation_io.py`
+> 定义 `flotsam.observations/v1` 上传契约（版本化 schema、unix+ISO 双时间戳、
+> 逐条校验）；`ReplayExecutor` 把上传观测 one-shot 回放进自适应循环
+> （不重复计入证据）；`run_pipeline --observations <file.json>` 跳过仿真
+> 直接同化真实观测。无无人机条件下最接近真实运营的闭环：
+> 导出 mission_plan.json → 人工飞行 → 上传观测 → 回放 → 报告/回收规划更新。
 >
 > **演化功能注意**：快照是**预测**（给定流场下的粒子位置），不是观测；
 > 每帧各自归一化（sum=1），展现的是空间展布随时间的演化。旧归档运行无
@@ -229,6 +254,7 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 （`web_console/`，`python -m web_console.app`）可视化，支持多运行对比与
 t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度档位）、一键导出蓝图风格汇报 PDF
 （中文渲染用打包的 OFL Noto Sans SC 子集，跨平台一致，字汇扩充已脚本化）；
+人工机组观测上传闭环已打通（RFC 0002 模式 3：`--observations` 回放真实观测）；
 9 河口分布场 + 回收规划已归档。代码干净、
-150 测试通过、文档诚实。
+170 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**
