@@ -3597,6 +3597,117 @@ class TestDryRun:
         assert rp._dry_run_preview is not None  # 函数存在 (冒烟)
 
 
+class TestRunJson:
+    """run_pipeline --json: stdout 最后一行机器可读运行摘要 (agentic 编排器)."""
+
+    @staticmethod
+    def _last_json(capsys):
+        """编排器约定: 取 stdout 最后一行 json.loads."""
+        lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
+        assert lines, "stdout 不应为空"
+        return json.loads(lines[-1])
+
+    def test_json_full_run_last_line_parseable(self, tmp_path, monkeypatch, capsys):
+        """完整运行 + --json: 最后一行可解析, 字段齐全, 产物路径真实存在."""
+        import flotsam_pipeline.run_pipeline as rp
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze", "--currents", "ecco",
+             "--wind", "climate", "--rounds", "1", "--drones", "1", "--json"],
+        )
+        rp.main()
+
+        payload = self._last_json(capsys)
+        assert payload["status"] == "ok"
+        assert payload["mode"] == "simulation"
+        assert payload["region"] == "yangtze"
+        assert payload["run_key"].startswith("yangtze_")
+        assert payload["duration_s"] >= 0
+        # 产物路径 (相对仓库根) 在 tmp REPO_ROOT 下真实存在
+        arts = payload["artifacts"]
+        for key in ("manifest", "report_md", "field_nc", "evolution_nc",
+                    "mission_plan", "recovery_plan", "prior"):
+            assert (tmp_path / arts[key]).exists(), f"产物缺失: {arts[key]}"
+        # 关键数值与 manifest 一致 (单一事实源交叉验证)
+        m = json.loads((tmp_path / arts["manifest"]).read_text())
+        s = payload["summary"]
+        assert s["n_observations"] == m["summary"]["n_observations"]
+        assert s["n_sorties"] == m["summary"]["n_sorties"]
+        assert abs(s["total_estimated"] - m["summary"]["total_estimated"]) < 1e-6
+        assert abs(s["coverage_percent"] - m["summary"]["coverage_percent"]) < 1e-6
+        # 回收摘要与 recovery_plan.json 一致
+        rec = json.loads((tmp_path / arts["recovery_plan"]).read_text())
+        assert payload["recovery"]["n_zones"] == len(rec["zones"])
+
+    def test_json_offline_replay_mode(self, tmp_path, monkeypatch, capsys):
+        """离线回放 + --json: mode=offline-replay, 观测数如实."""
+        import flotsam_pipeline.run_pipeline as rp
+        from flotsam_pipeline.observation_io import observations_to_json
+        from flotsam_pipeline.probability_field import save_probability_field_nc
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        pf = make_prob_field()
+        pf.meta = {"current_source": "ecco", "region": "yangtze",
+                   "sources": [{"label": "长江口", "lon": 122.0, "lat": 31.0,
+                                "strength": 1.0, "n_particles": 800}]}
+        prior_path = tmp_path / "prior.nc"
+        save_probability_field_nc(pf, prior_path, region_name="长江口")
+        obs_path = tmp_path / "uploaded.json"
+        observations_to_json(_sample_observations(), obs_path, region_name="长江口")
+
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze",
+             "--prior", str(prior_path), "--observations", str(obs_path), "--json"],
+        )
+        rp.main()
+
+        payload = self._last_json(capsys)
+        assert payload["status"] == "ok"
+        assert payload["mode"] == "offline-replay"
+        assert payload["summary"]["n_observations"] == 3
+        assert "evolution_nc" not in payload["artifacts"]  # 离线模式无演化
+        assert (tmp_path / payload["artifacts"]["recovery_plan"]).exists()
+
+    def test_without_json_flag_no_summary_line(self, tmp_path, monkeypatch, capsys):
+        """不加 --json: stdout 最后一行仍是人类可读横幅, 无 JSON 摘要."""
+        import flotsam_pipeline.run_pipeline as rp
+        from flotsam_pipeline.observation_io import observations_to_json
+        from flotsam_pipeline.probability_field import save_probability_field_nc
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        pf = make_prob_field()
+        pf.meta = {"current_source": "ecco", "region": "yangtze", "sources": []}
+        prior_path = tmp_path / "prior.nc"
+        save_probability_field_nc(pf, prior_path, region_name="长江口")
+        obs_path = tmp_path / "uploaded.json"
+        observations_to_json(_sample_observations(), obs_path)
+
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze",
+             "--prior", str(prior_path), "--observations", str(obs_path)],
+        )
+        rp.main()
+        last = capsys.readouterr().out.splitlines()[-1]
+        assert last == "=" * 60  # 横幅收尾, 非 JSON
+
+    def test_json_with_dry_run_prints_no_summary(self, tmp_path, monkeypatch, capsys):
+        """--dry-run --json: 干跑不产生运行, 不打印摘要 (预览文本照常)."""
+        import flotsam_pipeline.run_pipeline as rp
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze", "--dry-run", "--json"],
+        )
+        rp.main()
+        out = capsys.readouterr().out
+        assert '"status": "ok"' not in out and '"run_key"' not in out
+
+
 class TestConsolePipelineRun:
     """POST /api/pipeline-run + GET /api/job-status — 控制台触发完整管线运行.
 

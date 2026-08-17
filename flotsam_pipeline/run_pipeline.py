@@ -257,6 +257,35 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
     print(f"✅ 离线回放完成 ({region.name}), 耗时 {time.time() - t0:.1f}s")
     print("=" * 60)
 
+    if args.json:
+        run_dir = f"pipeline_output/runs/{run_key}"
+        _emit_run_json({
+            "status": "ok",
+            "mode": "offline-replay",
+            "region": region.key,
+            "run_key": run_key,
+            "duration_s": round(time.time() - t0, 1),
+            "artifacts": {
+                "run_dir": run_dir,
+                "manifest": f"{run_dir}/run_manifest.json",
+                "report_md": f"{run_dir}/pollution_report.md",
+                "field_nc": f"{run_dir}/distribution_field.nc",
+                "mission_plan": f"{run_dir}/mission_plan.json",
+                "recovery_plan": f"{run_dir}/recovery_plan.json",
+                "prior": f"{run_dir}/prior.nc",
+            },
+            "summary": {
+                "n_observations": len(observations),
+                "total_detected": int(total_detected),
+                "total_estimated": float(report.total_estimated),
+                "coverage_percent": float(report.coverage_percent),
+            },
+            "recovery": {
+                "n_zones": recovery.n_zones,
+                "confirmed_mass_fraction": float(recovery.confirmed_mass_fraction),
+            },
+        })
+
 
 def _dry_run_preview(args, region) -> None:
     """干跑预览: 离线打印运行配置后退出 (无网络, 不写文件).
@@ -343,6 +372,16 @@ def _dry_run_preview(args, region) -> None:
           "mission_plan.json, recovery_plan.json, pollution_report.md, "
           "run_manifest.json → 归档 runs/ + 提升根 latest")
     print("=" * 60)
+
+
+def _emit_run_json(payload: dict) -> None:
+    """--json: 打印机器可读的运行摘要 (供 agentic 编排器解析).
+
+    人类可读的进度行照常打印到 stdout; 本函数把摘要作为**最后一行**
+    JSON 打印 — 编排器取 stdout 最后一行 json.loads 即可, 无需解析
+    中文进度文本. 失败路径不打印 (非零退出码即信号).
+    """
+    print(json.dumps(payload, ensure_ascii=False))
 
 
 def main():
@@ -443,6 +482,15 @@ def main():
             "干跑预览: 离线打印本次运行的配置/网格/模式/预期产物后退出. "
             "不拉取流场/风场 (无网络), 不写任何文件. 若给定 --observations/"
             "--prior 会本地校验文件存在与可解析."
+        ),
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help=(
+            "运行结束时在 stdout 最后一行打印机器可读的运行摘要 JSON "
+            "(run_key/产物路径/关键数值/回收区数), 供 agentic 编排器解析. "
+            "人类可读进度行不受影响; 失败时不打印 (非零退出码即信号)."
         ),
     )
     args = parser.parse_args()
@@ -774,6 +822,39 @@ def main():
     print("=" * 60)
     print(f"✅ 全流程闭环完成 ({region.name}), 耗时 {time.time() - t0:.1f}s")
     print("=" * 60)
+
+    if args.json:
+        run_dir = f"pipeline_output/runs/{run_key}"
+        _emit_run_json({
+            "status": "ok",
+            "mode": "replay" if replay_mode else "simulation",
+            "region": region.key,
+            "run_key": run_key,
+            "duration_s": round(time.time() - t0, 1),
+            "artifacts": {
+                "run_dir": run_dir,
+                "manifest": f"{run_dir}/run_manifest.json",
+                "report_md": f"{run_dir}/pollution_report.md",
+                "field_nc": f"{run_dir}/distribution_field.nc",
+                "evolution_nc": f"{run_dir}/evolution.nc",
+                "mission_plan": f"{run_dir}/mission_plan.json",
+                "recovery_plan": f"{run_dir}/recovery_plan.json",
+                "prior": f"{run_dir}/prior.nc",
+            },
+            "summary": {
+                "n_rounds": result.n_rounds,
+                "n_sorties": plan.n_sorties,
+                "n_observations": len(observations),
+                "total_detected": int(total_detected),
+                "total_distance_km": round(result.total_distance_km, 1),
+                "total_estimated": float(report.total_estimated),
+                "coverage_percent": float(report.coverage_percent),
+            },
+            "recovery": {
+                "n_zones": recovery.n_zones,
+                "confirmed_mass_fraction": float(recovery.confirmed_mass_fraction),
+            },
+        })
 
 
 if __name__ == "__main__":
