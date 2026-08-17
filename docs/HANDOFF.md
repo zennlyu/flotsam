@@ -1,0 +1,156 @@
+# Flotsam / ADVECT 项目交接文档
+
+> 生成时间：2026-08-16 ｜ 最新提交：`c4cec1f`（main，已推送）｜ 测试：78 passed
+> 本文档面向下一位接手的开发者/agent，读完即可独立推进。
+
+---
+
+## 一、最终目标（北极星）
+
+**海洋塑料追踪的全流程 agentic 系统**：
+
+洋流 + 风 + 河流 → 预测塑料去向 → 自动编排无人机蜂群巡航确认 →
+产出**可引用、可报告的区域污染分布场模型**。
+
+**当前阶段定位**：预测子系统已可用（区域规划工具），巡航层仍是仿真，无真实无人机。
+
+---
+
+## 二、硬性约束（接手必读）
+
+1. **⚠️ 不要直接读取图片**：当前模型不是多模态模型，之前有模型尝试读图导致卡死。
+   所有渲染验证只能通过"消除警告"或数值检查，**绝不能**用视觉能力看
+   `distribution_map.png` 等图片。
+2. **用户暂无无人机**：硬件接口（`SurveyExecutor`）已预留，**优先推进预测系统**。
+3. **推送已授权**：私有仓库 `zennlyu/flotsam`，可直接 push 到 main。
+4. **诚实报告**：不夸大能力。系统不预测洋流（HYCOM 预测），我们只预测
+   "给定洋流下垃圾去哪"。
+
+---
+
+## 三、仓库与环境
+
+- 路径：`/Users/zenn/Desktop/side.project/ADVECT-main/`
+- 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
+- 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy
+- 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
+- 测试：`python -m pytest tests/test_pipeline.py -q` → **78 passed**
+- 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
+
+---
+
+## 四、架构（6 层 agentic 管线）
+
+```
+predict → plan → survey → assimilate → report → adaptive_loop
+```
+
+| 层 | 文件 | 说明 |
+|---|---|---|
+| ① 预测 | `flotsam_pipeline/probability_field.py` | 多源粒子释放 → 漂移概率场（默认 48h） |
+| 平流内核 | `web_demo/numpy_advector.py` | `advect_2d`（Taylor-2）、`CurrentField2D` |
+| 洋流 | `flotsam_pipeline/hycom_currents.py` | HYCOM ESPC 近实时 + GLBy0.08 历史分析 |
+| 风 | ERA5（Open-Meteo） | 真实风优先，离线降级气候态 |
+| ② 规划 | `flotsam_pipeline/mission_planner.py` | boustrophedon 覆盖路径 + 风窗口 |
+| ③ 巡航 | `SurveyExecutor`（仿真） | 真实硬件接口已预留 |
+| ④ 同化 | 峰值归一 | 观测更新概率场 |
+| ⑤ 报告 | markdown + NetCDF + JSON | |
+| ⑥ 自适应 | `flotsam_pipeline/adaptive_loop.py` | 瞄准"高密度×低置信"格重规划 |
+
+**关键入口**：
+
+```bash
+# 端到端闭环（9 个河口可选）
+python -m flotsam_pipeline.run_pipeline --region yangtze
+python -m flotsam_pipeline.run_pipeline --list-regions
+
+# 验证战役（6 海区真实浮标）
+python -m flotsam_pipeline.validation_campaign
+python -m flotsam_pipeline.validation_campaign --leadtime-study
+python -m flotsam_pipeline.validation_campaign --estuary-selfcheck
+
+# 真实浮标验证（单区域）
+python -m flotsam_pipeline.external_validation --source erddap
+```
+
+---
+
+## 五、数据源（全部免费 / 零注册）
+
+| 数据 | 来源 | 用途 |
+|---|---|---|
+| 近实时洋流 | HYCOM ESPC-D-V02 1/12° | 业务预测 |
+| 历史洋流 | HYCOM GLBy0.08 GOFS 3.1（2018-12 ~ 2024-09） | 浮标验证配对 |
+| 风 | Open-Meteo ERA5（Archive + Forecast） | 风漂 / 风窗口 |
+| 漂流浮标 | NOAA/AOML GDP via ERDDAP | 真值验证 |
+
+---
+
+## 六、验证结论（诚实版，已写入 README/ROADMAP/CHANGELOG）
+
+**75 个真实 GDP 浮标、6 海区、24h**：
+
+- 稳健**中位技巧分 +0.23**，59% 浮标优于"原地不动"基线
+- 中位绝对分离 ~22 km / 24h
+- 强流区好：黑潮中位 +0.56；美东陆架（最接近目标场景）均值 +0.28、73% 优于基线
+- 弱流 / 涡旋区差：加州沿岸 −0.27
+- **均值技巧为负（−0.55）是统计假象**——近静止浮标使分母→0、skill→−∞，必须用中位数
+- 风漂对浮标技巧有害（GDP 浮标带 15m 拖曳伞跟随次表层流，非表面漂浮物的完美代理）
+
+**预报时长敏感性**（`--leadtime-study`）：
+
+- 技巧在 72h 衰减到接近零：Gulf Stream（n=29）+0.28→+0.13→−0.08；
+  US East Shelf（n=11）+0.31→+0.08→−0.02
+- **可靠规划窗口 = 24-48h**，因此默认时长已从 72h 改为 48h
+
+**目标河口（长江 / 珠江）无真实 GDP 浮标**，只有合成孪生自洽性检查
+（yangtze 中位 0.535、pearl 0.844，分离 2-3.5km 仅反映扩散展宽，**非真实技巧**）。
+
+---
+
+## 七、生产就绪判定（已告知用户）
+
+- ✅ 预测子系统：**可作区域规划 / 参考工具**（绝对精度 ~15-25km），不能精确点对点定位
+- ❌ 完整 agentic 闭环：**未生产就绪**（巡航层是仿真，无真实无人机）
+- 可靠窗口 24-48h
+
+---
+
+## 八、近期提交历史
+
+```
+c4cec1f  chore: 默认预报时长 72h→48h 对齐验证窗口
+c8b6ef8  feat: 预报时长敏感性研究（可靠窗口 24-48h）
+5399358  feat: 目标河口合成孪生自洽检查
+0acd81d  feat: 近岸验证战役（US East Shelf）
+cf891f9  feat: 多区域验证战役（诚实技巧评估）
+4e04ed3  feat: 真实浮标验证端到端跑通
+5f8eba2  feat: 区域预检 + 可调参数
+94a57fd  feat: boustrophedon 覆盖路径 + 跨运行可复现性修复
+```
+
+---
+
+## 九、踩过的坑（避免重蹈）
+
+1. **`region.center` 返回 `(lon, lat)`**，解包顺序别写反（`region_lon, region_lat = region.center`）。
+2. **boustrophedon 不能加半格外延**（会超 range 触发裁剪，降低检出率）。
+3. **可复现性**：禁用内置 `hash()`（PYTHONHASHSEED 每进程随机），用 `hashlib.sha256`。
+4. **ERDDAP 三坑**：运算符要 URL-encode；约束不能带括号；时间是 1970 起的**秒**；
+   响应时间是 ISO-8601 字符串。
+5. **时间窗错配**：GDP 数据止于 2025-06，需用历史流场（GLBy0.08）配对，不能用近实时。
+
+---
+
+## 十、下一步建议（ROADMAP v0.4，按优先级）
+
+1. **CMEMS GLORYS12 洋流**（需 Copernicus 账号）——提升近岸分辨率
+2. **真实 SurveyExecutor 适配器**——等用户有无人机后接入
+3. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
+4. 可选：把 demo 展示时长也统一到 24-48h 叙事
+
+---
+
+**一句话交接**：预测子系统已验证可用（区域尺度、24-48h 窗口、中位技巧 +0.23），
+代码干净、78 测试通过、文档诚实；下一步是接入更高分辨率洋流或等真实无人机后做
+硬件适配器。**切记不要读图。**
