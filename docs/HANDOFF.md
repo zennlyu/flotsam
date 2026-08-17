@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-16 ｜ 最新提交：`c4cec1f`（main，已推送）｜ 测试：78 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`71ac8f3`（main，已推送）｜ 测试：117 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -12,7 +12,9 @@
 洋流 + 风 + 河流 → 预测塑料去向 → 自动编排无人机蜂群巡航确认 →
 产出**可引用、可报告的区域污染分布场模型**。
 
-**当前阶段定位**：预测子系统已可用（区域规划工具），巡航层仍是仿真，无真实无人机。
+**当前阶段定位**：预测子系统已可用（区域规划工具）；分布场已有
+**可交互的蓝图风格任务控制台**（`web_console/`，见下）；巡航层仍是仿真，
+无真实无人机。
 
 ---
 
@@ -20,7 +22,8 @@
 
 1. **⚠️ 不要直接读取图片**：当前模型不是多模态模型，之前有模型尝试读图导致卡死。
    所有渲染验证只能通过"消除警告"或数值检查，**绝不能**用视觉能力看
-   `distribution_map.png` 等图片。
+   `distribution_map.png` 等图片。前端验证用 `node web_console/test_console_logic.mjs`
+   （数值断言）+ curl 检查 API JSON。
 2. **用户暂无无人机**：硬件接口（`SurveyExecutor`）已预留，**优先推进预测系统**。
 3. **推送已授权**：私有仓库 `zennlyu/flotsam`，可直接 push 到 main。
 4. **诚实报告**：不夸大能力。系统不预测洋流（HYCOM 预测），我们只预测
@@ -32,9 +35,10 @@
 
 - 路径：`/Users/zenn/Desktop/side.project/ADVECT-main/`
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
-- 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy
+- 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/test_pipeline.py -q` → **78 passed**
+- 测试：`python -m pytest tests/test_pipeline.py -q` → **117 passed**
+- 前端逻辑测试：`node web_console/test_console_logic.mjs` → 27 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
 ---
@@ -54,8 +58,9 @@ predict → plan → survey → assimilate → report → adaptive_loop
 | ② 规划 | `flotsam_pipeline/mission_planner.py` | boustrophedon 覆盖路径 + 风窗口 |
 | ③ 巡航 | `SurveyExecutor`（仿真） | 真实硬件接口已预留 |
 | ④ 同化 | 峰值归一 | 观测更新概率场 |
-| ⑤ 报告 | markdown + NetCDF + JSON | |
+| ⑤ 报告 | markdown + NetCDF + JSON + **run_manifest.json** | 控制台数据契约 |
 | ⑥ 自适应 | `flotsam_pipeline/adaptive_loop.py` | 瞄准"高密度×低置信"格重规划 |
+| ⑦ 控制台 | `web_console/` | 蓝图风格 Web 查看器（分布场等值线 + 任务回放） |
 
 **关键入口**：
 
@@ -63,6 +68,9 @@ predict → plan → survey → assimilate → report → adaptive_loop
 # 端到端闭环（9 个河口可选）
 python -m flotsam_pipeline.run_pipeline --region yangtze
 python -m flotsam_pipeline.run_pipeline --list-regions
+
+# 任务控制台（蓝图风格分布场查看器, http://localhost:8300）
+python -m web_console.app
 
 # 验证战役（6 海区真实浮标）
 python -m flotsam_pipeline.validation_campaign
@@ -119,6 +127,8 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+71ac8f3  feat: Mission Console — 蓝图风格分布场 Web 查看器 (run_manifest + 回放)
+ff300fd  docs: add HANDOFF.md — project handoff summary for next developer/agent
 c4cec1f  chore: 默认预报时长 72h→48h 对齐验证窗口
 c8b6ef8  feat: 预报时长敏感性研究（可靠窗口 24-48h）
 5399358  feat: 目标河口合成孪生自洽检查
@@ -139,18 +149,25 @@ cf891f9  feat: 多区域验证战役（诚实技巧评估）
 4. **ERDDAP 三坑**：运算符要 URL-encode；约束不能带括号；时间是 1970 起的**秒**；
    响应时间是 ISO-8601 字符串。
 5. **时间窗错配**：GDP 数据止于 2025-06，需用历史流场（GLBy0.08）配对，不能用近实时。
+6. **控制台前端验证**：不要读图/截图。用 `node web_console/test_console_logic.mjs`
+   （vm 沙箱数值断言）+ `curl` 检查 API JSON。浏览器 webview 在桌面空闲时可能
+   不 attach（"browser guest not attached"），此时退回数值验证即可。
+7. **console.js 是纯浏览器脚本**（无模块导出）：测试用 Node `vm` 沙箱 + DOM/Leaflet/fetch 桩加载。
 
 ---
 
 ## 十、下一步建议（ROADMAP v0.4，按优先级）
 
-1. **CMEMS GLORYS12 洋流**（需 Copernicus 账号）——提升近岸分辨率
-2. **真实 SurveyExecutor 适配器**——等用户有无人机后接入
-3. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
-4. 可选：把 demo 展示时长也统一到 24-48h 叙事
+1. **多区域控制台运行**：为其余 8 个注册河口各跑一次 `run_pipeline`，
+   让控制台可切换对比多个区域的分布场（数据源全免费，HYCOM 有缓存）。
+2. **CMEMS GLORYS12 洋流**（需 Copernicus 账号）——提升近岸分辨率
+3. **真实 SurveyExecutor 适配器**——等用户有无人机后接入
+4. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
+5. 可选：把 demo 展示时长也统一到 24-48h 叙事
 
 ---
 
 **一句话交接**：预测子系统已验证可用（区域尺度、24-48h 窗口、中位技巧 +0.23），
-代码干净、78 测试通过、文档诚实；下一步是接入更高分辨率洋流或等真实无人机后做
-硬件适配器。**切记不要读图。**
+分布场已有蓝图风格任务控制台（`web_console/`，`python -m web_console.app`），
+代码干净、117 测试通过、文档诚实；下一步是多区域控制台运行或接入更高分辨率洋流。
+**切记不要读图。**

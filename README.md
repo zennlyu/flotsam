@@ -103,6 +103,26 @@ archive/forecast/marine); each degrades gracefully offline. Adding your own
 estuary = one `RegionSpec` entry in `flotsam_pipeline/regions.py`.
 Architecture: `docs/agentic_pipeline_architecture.md`.
 
+### Option D: Mission Console (blueprint-style distribution-field viewer)
+
+An interactive web console for the pipeline's output — the regional pollution
+distribution field rendered as SpaceX tech-blueprint line art (thin contour
+lines, no raster heatmaps), with drone-swarm mission playback:
+
+```bash
+# 1. Run the pipeline for a region (produces pipeline_output/ + an archived run)
+python -m flotsam_pipeline.run_pipeline --region yangtze
+
+# 2. Launch the console
+python -m web_console.app        # → http://localhost:8300
+```
+
+Features: density/confidence contour line-art (canvas marching squares),
+mission timeline playback with per-drone tracks and observation reveal, layer
+toggles, hotspot/sortie/wind-window telemetry, run history
+(`pipeline_output/runs/<region>_<ts>/`). REST API: `/api/runs`,
+`/api/run/{key}/{manifest,plan,field,report}`, `/api/regions`.
+
 ### Validating the prediction against real drifters
 
 The prediction stack is validated against real NOAA/AOML Global Drifter
@@ -149,6 +169,10 @@ is **24-48 h**, not the 72 h used by the demo.
 │   ├── numpy_advector.py  #   GPU-free NumPy port of the 2D kernel
 │   ├── run_pipeline.py    #   ECCO → aligned 2D current field → trajectory
 │   └── web/               #   FastAPI backend + Leaflet frontend
+├── web_console/           # ★ Mission Console (blueprint-style distribution viewer)
+│   ├── app.py             #   FastAPI REST over pipeline_output
+│   └── static/            #   Leaflet + canvas contour line-art frontend
+├── flotsam_pipeline/      # ★ Agentic pipeline (predict → plan → survey → report)
 ├── documentation/         # Upstream NetCDF format specifications
 ├── docs/                  # Project strategy & research notes
 └── tests/                 # pytest suite (kernel unit tests + integration)

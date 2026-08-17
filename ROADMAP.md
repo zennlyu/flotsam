@@ -107,6 +107,16 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       zero by 72 h in the two largest samples (Gulf Stream n=29: +0.28 →
       −0.08; US East Shelf n=11: +0.31 → −0.02 across 24 → 72 h). Reliable
       planning window is 24-48 h, not the demo's 72 h.
+- [x] **Mission Console** (`web_console/`): blueprint-style (SpaceX
+      tech-blueprint line-art) web viewer for the pipeline output —
+      interactive regional pollution distribution field. FastAPI REST over
+      `pipeline_output` + Leaflet/canvas marching-squares contour rendering
+      (density + confidence line-art, no raster heatmap), drone-swarm mission
+      playback timeline, layer toggles, hotspot/sortie/wind telemetry.
+      `report.py` emits `run_manifest.json` (schema
+      `flotsam.run-manifest/v1`); each run archived to
+      `pipeline_output/runs/<region>_<ts>/` for replay.
+      Launch: `python -m web_console.app` → http://localhost:8300.
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

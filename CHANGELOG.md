@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Mission Console** (`web_console/`): a blueprint-style web viewer for the
+  agentic pipeline's output — the "referenceable, reportable regional
+  pollution distribution field" made interactive. SpaceX tech-blueprint
+  line-art aesthetic (deep navy, thin cyan contours, mono type, no heavy
+  shadows).
+  - `report.py` now emits `run_manifest.json` (schema
+    `flotsam.run-manifest/v1`) carrying region/forcing/sources/summary/
+    hotspots/wind-windows/sorties/per-observation coordinates.
+  - `run_pipeline.py` passes `sources`+`bbox` to the report and archives each
+    run to `pipeline_output/runs/<region>_<UTC ts>/` for console replay.
+  - Backend: FastAPI REST over `pipeline_output` (`/api/runs`,
+    `/api/run/{key}/{manifest,plan,field,report}`, `/api/regions`,
+    `/api/health`); NetCDF → JSON for the field.
+  - Frontend: Leaflet + a canvas **marching-squares contour renderer** for the
+    density/confidence fields (pure line-art, no raster heatmap), drone-swarm
+    mission playback timeline, layer toggles, hotspot/sortie/wind telemetry.
+  - `web_console/test_console_logic.mjs`: Node `vm` smoke test — 27 numerical
+    assertions on contour generation, playback interpolation, field sampling,
+    and formatters (no image reading, per project constraint).
+  - Launch: `python -m web_console.app` → http://localhost:8300.
+  - Tests: +16 (run-manifest schema/consistency, console API endpoints,
+    `archive_run`). Suite now **117 passed**.
+
 ### Changed
 
 - **Default forecast duration 72 h → 48 h** (`run_pipeline --duration`,
