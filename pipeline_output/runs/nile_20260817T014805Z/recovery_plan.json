@@ -1,0 +1,28 @@
+{
+  "schema": "flotsam.recovery-plan/v1",
+  "generated_at": "2026-08-17T01:48:05.968443+00:00",
+  "region": "尼罗河口—地中海东南部",
+  "n_zones": 1,
+  "confirmed_mass_fraction": 0.9999999999891105,
+  "zones": [
+    {
+      "zone_id": 0,
+      "lon": 31.089815208021637,
+      "lat": 31.399351556891364,
+      "mass_fraction": 1.0,
+      "confidence": 0.7999999999999999,
+      "n_cells": 4,
+      "intercept_lon": 31.089815208021637,
+      "intercept_lat": 31.399351556891364,
+      "drift_km": 0.0,
+      "horizon_h": 24.0
+    }
+  ],
+  "meta": {
+    "conf_threshold": 0.7,
+    "horizon_h": 24.0,
+    "cluster_radius_km": 15.0,
+    "windage": 0.0,
+    "advection": "forward"
+  }
+}

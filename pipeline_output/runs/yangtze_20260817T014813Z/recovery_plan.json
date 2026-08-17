@@ -1,0 +1,52 @@
+{
+  "schema": "flotsam.recovery-plan/v1",
+  "generated_at": "2026-08-17T01:48:13.387915+00:00",
+  "region": "长江口—杭州湾海域",
+  "n_zones": 3,
+  "confirmed_mass_fraction": 0.8681575334152223,
+  "zones": [
+    {
+      "zone_id": 0,
+      "lon": 121.80256146198927,
+      "lat": 32.06087187672285,
+      "mass_fraction": 0.546887674965517,
+      "confidence": 0.7999999999999998,
+      "n_cells": 5,
+      "intercept_lon": 121.79097678201208,
+      "intercept_lat": 32.06759641758481,
+      "drift_km": 1.3231836959022127,
+      "horizon_h": 24.0
+    },
+    {
+      "zone_id": 1,
+      "lon": 121.74884710447927,
+      "lat": 30.262033090988137,
+      "mass_fraction": 0.4429365472518541,
+      "confidence": 0.7999999999999999,
+      "n_cells": 6,
+      "intercept_lon": 121.75177864310098,
+      "intercept_lat": 30.295796357174922,
+      "drift_km": 3.7648428950824555,
+      "horizon_h": 24.0
+    },
+    {
+      "zone_id": 2,
+      "lon": 121.79999999999995,
+      "lat": 30.10000000000001,
+      "mass_fraction": 0.010175777782628877,
+      "confidence": 0.8,
+      "n_cells": 1,
+      "intercept_lon": 121.87939774322228,
+      "intercept_lat": 30.10004800100712,
+      "drift_km": 7.638098383960237,
+      "horizon_h": 24.0
+    }
+  ],
+  "meta": {
+    "conf_threshold": 0.7,
+    "horizon_h": 24.0,
+    "cluster_radius_km": 15.0,
+    "windage": 0.0,
+    "advection": "forward"
+  }
+}
