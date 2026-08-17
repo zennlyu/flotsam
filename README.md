@@ -170,7 +170,8 @@ python -m web_console.app        # → http://localhost:8300
 Features: density/confidence contour line-art (canvas marching squares),
 mission timeline playback with per-drone tracks and observation reveal, layer
 toggles, hotspot/sortie/wind-window telemetry, passive recovery zones +
-intercept points, forecast evolution (t+6h…t+48h probability-field frames,
+intercept points, adaptive-loop decision-trace panel (stop reason + per-round
+stats), forecast evolution (t+6h…t+48h probability-field frames,
 toggle + slider + smooth auto-playback with contour cross-dissolve and
 0.5×/1×/2× speed tiers), multi-run
 comparison (same-region Δ(B−A)

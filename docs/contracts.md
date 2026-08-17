@@ -251,7 +251,8 @@
 - 停止原因语义：`converged` = 末轮达标（置信/质量目标）；
   `plateau` = 连续无实质进展提前停止；`max_rounds` = 达到轮数上限。
 - 随运行归档（`runs/<key>/decision_trace.json` + 根 latest 布局）；
-  控制台 `GET /api/run/{key}/decision-trace`（旧版运行 404）；
+  控制台 `GET /api/run/{key}/decision-trace`（旧版运行 404）+ 侧栏
+  DECISION TRACE 面板（停止原因 + 逐轮统计）+ 底部"决策轨迹 JSON"链接；
   `run-summary` 的 `summary.termination` 与 `artifacts.decision_trace`
   与之交叉一致。
 - 诚实边界：记录的是**仿真/回放**闭环的决策，不是真实飞行日志。

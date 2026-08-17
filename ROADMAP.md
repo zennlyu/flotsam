@@ -233,7 +233,9 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       (`converged` | `plateau` | `max_rounds`), previously stdout-only.
       `decision_trace.json` ships through staging → archived run → root
       latest; console `GET /api/run/{key}/decision-trace` (404 for old
-      runs); `run-summary` cross-references it (`summary.termination` +
+      runs) + a sidebar DECISION TRACE panel (stop reason + per-round
+      stats) and a foot link to the raw contract; `run-summary`
+      cross-references it (`summary.termination` +
       `artifacts.decision_trace`). Honest boundary: records the
       simulation/replay loop's decisions, not a real flight log.
 - [x] **Flight briefing** (`flotsam_pipeline/flight_briefing.py`): the mode-3

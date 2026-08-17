@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Console decision-trace panel** (web console): the adaptive loop's
+  decision process is now visible in the blueprint console — a DECISION
+  TRACE sidebar panel (stop reason + round count + final confirmed mass,
+  per-round rows with sorties/distance/observations/detections/mass/
+  status) and a "决策轨迹 JSON DECISION TRACE" foot link to the raw
+  contract. Old runs without a trace show a placeholder (same graceful
+  pattern as recovery/evolution). The formatter is a pure function
+  (`describeDecisionTrace`) covered by the vm test suite (now 115
+  assertions); unknown termination values pass through verbatim.
 - **Adaptive-loop decision trace** (`flotsam_pipeline/decision_trace.py`,
   `flotsam.decision-trace/v1`): the multi-round adaptive loop's decision
   process is now archived with each run — per-round stats (sorties/
