@@ -103,6 +103,10 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       −0.27); mean skill negative is an artifact of near-stationary
       drifters. Windage hurts drifter skill (15 m drogue follows
       subsurface flow — imperfect proxy for surface plastic).
+- [x] **Lead-time sensitivity** (`--leadtime-study`): skill decays toward
+      zero by 72 h in the two largest samples (Gulf Stream n=29: +0.28 →
+      −0.08; US East Shelf n=11: +0.31 → −0.02 across 24 → 72 h). Reliable
+      planning window is 24-48 h, not the demo's 72 h.
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

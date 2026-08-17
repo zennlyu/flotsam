@@ -159,7 +159,7 @@ flotsam_pipeline/
 ├── plan_io.py           # MissionPlan JSON 导出/回读 (schema v1)
 └── run_pipeline.py      # 端到端编排 (任意注册区域, 默认长江口)
 tests/
-└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (76 tests)
+└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (78 tests)
 ```
 
 ## 6. 与 ROADMAP 的对应

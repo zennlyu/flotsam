@@ -131,6 +131,11 @@ near-stationary drifters (actual drift → 0 drives skill → −∞). Note GDP
 drifters carry a 15 m drogue and are an imperfect proxy for
 surface-floating plastic.
 
+**Lead-time finding** (`--leadtime-study`): skill decays toward zero by
+72 h in the two largest samples (Gulf Stream n=29: +0.28 → −0.08; US East
+Shelf n=11: +0.31 → −0.02 across 24 → 72 h). The reliable planning window
+is **24-48 h**, not the 72 h used by the demo.
+
 ## Repository structure
 
 ```

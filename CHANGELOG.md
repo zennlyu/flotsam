@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   separation ~22 km/24h. Windage *hurts* drifter skill (as expected: GDP
   drifters carry a 15 m drogue and follow subsurface flow, so they are an
   imperfect proxy for surface-floating plastic).
+- **Lead-time sensitivity study** (`run_leadtime_study`,
+  `--leadtime-study`): skill vs forecast lead time (24/48/72 h) on the same
+  drifters. **Key operational finding**: skill decays toward zero by 72 h in
+  the two largest samples — Gulf Stream (n=29): median skill +0.28 → +0.13
+  → −0.08; US East Shelf (n=11): +0.31 → +0.08 → −0.02. The reliable
+  planning window is **24-48 h, not the 72 h used by the demo**. (Kuroshio
+  n=4 stays positive to 72 h but the sample is too small to generalize.)
 - **Target-estuary self-check** (`run_estuary_selfcheck`,
   `--estuary-selfcheck`): synthetic-twin consistency check for the target
   estuaries (Yangtze/Pearl), which have **no real GDP drifters** (GDP is an
@@ -110,7 +117,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   external validation (scoring, twin generation, report rendering),
   the region registry, boustrophedon coverage paths, cross-process
   reproducibility, GDP drifter fetch, historical HYCOM currents, the
-  validation campaign, and the estuary self-check — suite now 76 tests.
+  validation campaign, the estuary self-check, and the lead-time study —
+  suite now 78 tests.
 
 ### Changed
 

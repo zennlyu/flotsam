@@ -210,6 +210,89 @@ def run_campaign(
     return result
 
 
+def run_leadtime_study(
+    campaign: Campaign,
+    lead_times_h: list[float] | None = None,
+    verbose: bool = True,
+) -> dict[float, list[ValidationResult]]:
+    """预报时长 (lead time) 敏感性研究: 同一批浮标在多个预报时长上的技巧.
+
+    回答运营关键问题: 技巧随预报时长如何衰减 → 能提前多久可靠地规划巡航.
+    产品 demo 用 72h 预报, 但默认战役只验证 24h; 本研究补齐 24/48/72h.
+
+    实现: 拉一次覆盖最长 lead time 的历史流场, 对每个 lead time 分别跑
+    validate_against_drifters (纯洋流). 短于某 lead time 的浮标轨迹会被
+    validate 自动跳过, 故各 lead time 的样本数可能不同.
+
+    Args:
+        campaign: 验证战役 (区域 + 时间窗)
+        lead_times_h: 预报时长列表 (默认 [24, 48, 72])
+
+    Returns:
+        {lead_h: [ValidationResult]}
+    """
+    import sys
+
+    if lead_times_h is None:
+        lead_times_h = [24.0, 48.0, 72.0]
+    max_lead = max(lead_times_h)
+
+    lon_min, lon_max, lat_min, lat_max = campaign.bbox
+    t_start = pd.Timestamp(campaign.start, tz="UTC").timestamp()
+    t_end = t_start + campaign.days * 86400
+
+    try:
+        tracks = fetch_gdp_drifters(
+            lon_min, lon_max, lat_min, lat_max, t_start, t_end,
+            min_track_points=campaign.min_track_points,
+        )
+    except RuntimeError:
+        return {}
+    if not tracks:
+        return {}
+    if verbose:
+        print(f"  [{campaign.key}] 浮标 {len(tracks)} 条")
+
+    # 流场覆盖最长 lead time
+    all_lon = np.concatenate([t.lon for t in tracks])
+    all_lat = np.concatenate([t.lat for t in tracks])
+    margin = 1.5
+    f_lon_min = float(all_lon.min()) - margin
+    f_lon_max = float(all_lon.max()) + margin
+    f_lat_min = float(all_lat.min()) - margin
+    f_lat_max = float(all_lat.max()) + margin
+    f_t0 = min(t.t_start for t in tracks)
+    f_t1 = max(t.t_start for t in tracks) + (max_lead + 6) * 3600
+    try:
+        ds = fetch_hycom_historical(
+            f_lon_min, f_lon_max, f_lat_min, f_lat_max,
+            f_t0, (f_t1 - f_t0) / 3600, cache_dir=CACHE_DIR, verbose=verbose,
+        )
+    except RuntimeError:
+        return {}
+
+    if str(REPO_ROOT / "web_demo") not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT / "web_demo"))
+    from numpy_advector import CurrentField2D  # noqa: E402
+
+    field_obj = CurrentField2D(ds)
+
+    out: dict[float, list[ValidationResult]] = {}
+    for lead in lead_times_h:
+        results = validate_against_drifters(
+            field_obj, tracks, forecast_h=lead, windage=0.0
+        )
+        out[lead] = results
+        if verbose and results:
+            seps = np.array([r.separation_km for r in results])
+            skills = np.array([r.skill for r in results])
+            print(
+                f"  lead {lead:.0f}h: n={len(results)} 分离中位 {np.median(seps):.1f}km "
+                f"技巧中位 {np.median(skills):.3f} (>0 {(skills > 0).mean() * 100:.0f}%)"
+            )
+    return out
+
+
 def render_campaign_report(
     results: list[CampaignResult], forecast_h: float = 24.0
 ) -> str:
@@ -383,6 +466,11 @@ def main():
         action="store_true",
         help="额外跑目标河口合成孪生自洽性检查 (非真实世界验证)",
     )
+    parser.add_argument(
+        "--leadtime-study",
+        action="store_true",
+        help="额外跑预报时长敏感性研究 (24/48/72h 技巧衰减)",
+    )
     args = parser.parse_args()
 
     print("=" * 60)
@@ -441,6 +529,36 @@ def main():
 
     (out_dir / "validation_campaign_report.md").write_text(md, encoding="utf-8")
     print(f"\n报告: {out_dir / 'validation_campaign_report.md'}")
+
+    # 预报时长敏感性研究 (可选)
+    if args.leadtime_study:
+        print("\n▶ 预报时长敏感性研究 (24/48/72h)")
+        lt_lines = [
+            "\n\n## 预报时长敏感性 (纯洋流)",
+            "",
+            "| 战役 | lead (h) | 浮标数 | 分离中位(km) | 技巧中位 | 技巧>0 |",
+            "|---|---|---|---|---|---|",
+        ]
+        for key in keys:
+            if key not in CAMPAIGNS:
+                continue
+            camp = CAMPAIGNS[key]
+            study = run_leadtime_study(camp)
+            for lead, res_list in study.items():
+                if not res_list:
+                    lt_lines.append(f"| {camp.name} | {lead:.0f} | 0 | — | — | — |")
+                    continue
+                seps = np.array([r.separation_km for r in res_list])
+                skills = np.array([r.skill for r in res_list])
+                lt_lines.append(
+                    f"| {camp.name} | {lead:.0f} | {len(res_list)} "
+                    f"| {np.median(seps):.1f} | {np.median(skills):.3f} "
+                    f"| {(skills > 0).mean() * 100:.0f}% |"
+                )
+        with open(out_dir / "validation_campaign_report.md", "a", encoding="utf-8") as f:
+            f.write("\n".join(lt_lines) + "\n")
+        print(f"已追加到: {out_dir / 'validation_campaign_report.md'}")
+
     print("=" * 60)
 
 

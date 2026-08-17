@@ -1301,3 +1301,61 @@ class TestEstuarySelfcheck:
 
         src = inspect.getsource(vc.run_estuary_selfcheck)
         assert "yangtze" in src and "pearl" in src
+
+
+class TestLeadtimeStudy:
+    """run_leadtime_study — 预报时长敏感性 (离线, monkeypatch 网络)"""
+
+    def test_leadtime_study_offline(self, monkeypatch):
+        """monkeypatch 浮标+流场后离线可跑, 返回各 lead time 结果."""
+        import flotsam_pipeline.validation_campaign as vc
+        from flotsam_pipeline.external_validation import DrifterTrack
+
+        # 合成一条 96h 轨迹 (足够 72h lead)
+        t0 = 1717200000.0
+        n = 49  # 每 2h 一个点
+        track = DrifterTrack(
+            drifter_id="lt1",
+            time=t0 + np.arange(n) * 7200.0,
+            lon=130.0 + np.arange(n) * 0.02,
+            lat=32.0 + np.arange(n) * 0.01,
+            meta={"source": "mock"},
+        )
+        monkeypatch.setattr(vc, "fetch_gdp_drifters", lambda *a, **k: [track])
+
+        field = make_current_field()
+        import flotsam_pipeline.hycom_currents as hc
+
+        # 构造覆盖轨迹的 mock 历史流场 Dataset
+        import xarray as xr
+
+        lon = np.linspace(128, 134, 31)
+        lat = np.linspace(30, 35, 31)
+        times = pd.date_range("2024-06-01", periods=49, freq="2h").values
+        U = np.full((49, 31, 31), 0.3)
+        V = np.full((49, 31, 31), 0.1)
+        ds = xr.Dataset(
+            {"U": (["time", "lat", "lon"], U), "V": (["time", "lat", "lon"], V)},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        monkeypatch.setattr(vc, "fetch_hycom_historical", lambda *a, **k: ds)
+
+        camp = vc.Campaign(key="lt", name="leadtime测试",
+                           bbox=(128.0, 134.0, 30.0, 35.0),
+                           start="2024-06-01", days=7)
+        out = vc.run_leadtime_study(camp, lead_times_h=[24.0, 48.0], verbose=False)
+        assert set(out.keys()) == {24.0, 48.0}
+        # 均匀流场下两个 lead time 都应有有效结果
+        assert len(out[24.0]) >= 1
+        assert len(out[48.0]) >= 1
+        # 更长 lead → 分离距离更大 (均匀流场下近似线性)
+        sep24 = out[24.0][0].separation_km
+        sep48 = out[48.0][0].separation_km
+        assert sep48 > sep24
+
+    def test_leadtime_study_no_drifters_returns_empty(self, monkeypatch):
+        import flotsam_pipeline.validation_campaign as vc
+
+        monkeypatch.setattr(vc, "fetch_gdp_drifters", lambda *a, **k: [])
+        camp = vc.Campaign(key="e", name="空", bbox=(0, 1, 0, 1), start="2024-01-01")
+        assert vc.run_leadtime_study(camp, verbose=False) == {}
