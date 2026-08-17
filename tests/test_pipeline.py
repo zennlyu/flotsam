@@ -3708,6 +3708,121 @@ class TestRunJson:
         assert '"status": "ok"' not in out and '"run_key"' not in out
 
 
+class TestBatchRegionsJson:
+    """batch_regions --json: 聚合子进程 --json 摘要的批量机器可读汇总."""
+
+    class _FakeProc:
+        def __init__(self, returncode=0, stdout="", stderr=""):
+            self.returncode = returncode
+            self.stdout = stdout
+            self.stderr = stderr
+
+    @staticmethod
+    def _child_stdout(run_key="yangtze_20260817T000000Z"):
+        """模拟 run_pipeline --json 子进程: 进度行 + 末行 JSON 摘要."""
+        summary = {
+            "status": "ok", "mode": "simulation", "region": "yangtze",
+            "run_key": run_key, "duration_s": 2.0,
+            "summary": {"n_rounds": 1, "n_sorties": 2, "n_observations": 3,
+                        "total_detected": 5, "total_distance_km": 100.0,
+                        "total_estimated": 240.0, "coverage_percent": 100.0},
+            "recovery": {"n_zones": 2, "confirmed_mass_fraction": 0.8},
+        }
+        return "[1] 概率场 ...\n" + json.dumps(summary, ensure_ascii=False)
+
+    def test_parse_child_summary_takes_last_line(self):
+        from flotsam_pipeline.batch_regions import _parse_child_summary
+
+        payload = _parse_child_summary(self._child_stdout())
+        assert payload is not None and payload["run_key"].startswith("yangtze_")
+        # 末行非 JSON / 空输出 / 无 status 键 → None
+        assert _parse_child_summary("进度行\n====") is None
+        assert _parse_child_summary("") is None
+        assert _parse_child_summary('{"foo": 1}') is None
+
+    def test_batch_json_aggregates_and_exits_0(self, monkeypatch, capsys):
+        """全成功: 末行批量 JSON, status=ok, 每区域 run_key/摘要聚合."""
+        import flotsam_pipeline.batch_regions as br
+
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            region = cmd[cmd.index("--region") + 1]
+            return self._FakeProc(
+                returncode=0,
+                stdout=self._child_stdout(f"{region}_20260817T000000Z"),
+            )
+
+        monkeypatch.setattr(br.subprocess, "run", fake_run)
+        monkeypatch.setattr(
+            br.sys, "argv",
+            ["batch_regions", "--regions", "yangtze,pearl", "--json"],
+        )
+        with pytest.raises(SystemExit) as exc:
+            br.main()
+        assert exc.value.code == 0
+        # 子进程都带了 --json
+        assert all("--json" in c for c in calls)
+
+        lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
+        payload = json.loads(lines[-1])
+        assert payload["status"] == "ok"
+        assert payload["n_ok"] == 2 and payload["n_total"] == 2
+        assert [r["region"] for r in payload["runs"]] == ["yangtze", "pearl"]
+        assert payload["runs"][0]["run_key"] == "yangtze_20260817T000000Z"
+        assert payload["runs"][1]["summary"]["n_sorties"] == 2
+        assert payload["runs"][0]["recovery"]["n_zones"] == 2
+
+    def test_batch_json_partial_failure_status_and_exit_1(self, monkeypatch, capsys):
+        """单区域失败: status=partial, 失败区域带 error, 退出码 1."""
+        import flotsam_pipeline.batch_regions as br
+
+        def fake_run(cmd, **kw):
+            region = cmd[cmd.index("--region") + 1]
+            if region == "pearl":
+                return self._FakeProc(returncode=1, stdout="", stderr="boom: 网络失败")
+            return self._FakeProc(returncode=0, stdout=self._child_stdout())
+
+        monkeypatch.setattr(br.subprocess, "run", fake_run)
+        monkeypatch.setattr(
+            br.sys, "argv",
+            ["batch_regions", "--regions", "yangtze,pearl", "--json"],
+        )
+        with pytest.raises(SystemExit) as exc:
+            br.main()
+        assert exc.value.code == 1
+
+        lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
+        payload = json.loads(lines[-1])
+        assert payload["status"] == "partial"
+        assert payload["n_ok"] == 1 and payload["n_total"] == 2
+        pearl = next(r for r in payload["runs"] if r["region"] == "pearl")
+        assert pearl["ok"] is False and "boom" in pearl["error"]
+        assert "run_key" not in pearl
+
+    def test_batch_without_json_no_summary_line(self, monkeypatch, capsys):
+        """不加 --json: 子进程不带 --json, 末行是人类汇总而非 JSON."""
+        import flotsam_pipeline.batch_regions as br
+
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            return self._FakeProc(returncode=0, stdout="✅ 完成\n====")
+
+        monkeypatch.setattr(br.subprocess, "run", fake_run)
+        monkeypatch.setattr(
+            br.sys, "argv", ["batch_regions", "--regions", "yangtze"]
+        )
+        with pytest.raises(SystemExit) as exc:
+            br.main()
+        assert exc.value.code == 0
+        assert all("--json" not in c for c in calls)
+        last = capsys.readouterr().out.splitlines()[-1]
+        assert "成功 1/1" in last
+
+
 class TestConsolePipelineRun:
     """POST /api/pipeline-run + GET /api/job-status — 控制台触发完整管线运行.
 
