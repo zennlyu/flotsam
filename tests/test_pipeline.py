@@ -3341,3 +3341,130 @@ class TestHardwareAdapter:
         )
         assert result.n_rounds >= 1
         assert len(result.observations) >= 1  # 硬件检出被同化
+
+
+# ============================================================
+# ⑦b 回收规划双向契约 + RecoveryExecutor 协议 (recovery)
+# ============================================================
+class TestRecoveryIO:
+    """recovery_plan.json 双向契约 (与 plan_io / observation_io 对称)."""
+
+    def _make_plan(self):
+        pf = make_prob_field()
+        obs = [
+            Observation(t=START_S, lon=122.5, lat=31.5, count=10, confidence=1.0),
+            Observation(t=START_S, lon=123.5, lat=30.5, count=6, confidence=1.0),
+        ]
+        dist = assimilate(pf, obs)
+        from flotsam_pipeline.recovery import plan_recovery
+
+        return plan_recovery(dist, current_field=None, t_start=None, horizon_h=0.0)
+
+    def test_round_trip_preserves_plan(self, tmp_path):
+        from flotsam_pipeline.recovery import recovery_from_json, recovery_to_json
+
+        plan = self._make_plan()
+        assert plan.n_zones >= 1
+        path = tmp_path / "recovery_plan.json"
+        recovery_to_json(plan, path, region_name="测试海域")
+        back = recovery_from_json(path)
+        assert back.n_zones == plan.n_zones
+        assert abs(back.confirmed_mass_fraction - plan.confirmed_mass_fraction) < 1e-9
+        for a, b in zip(plan.zones, back.zones):
+            assert a.zone_id == b.zone_id
+            assert abs(a.lon - b.lon) < 1e-9
+            assert abs(a.lat - b.lat) < 1e-9
+            assert abs(a.mass_fraction - b.mass_fraction) < 1e-9
+            assert abs(a.intercept_lon - b.intercept_lon) < 1e-9
+            assert a.n_cells == b.n_cells
+
+    def test_schema_versioned(self):
+        from flotsam_pipeline.recovery import (
+            RECOVERY_SCHEMA,
+            recovery_from_dict,
+            recovery_to_dict,
+        )
+
+        plan = self._make_plan()
+        d = recovery_to_dict(plan)
+        assert d["schema"] == RECOVERY_SCHEMA
+        assert d["schema"].startswith("flotsam.recovery-plan/")
+        with pytest.raises(ValueError):
+            recovery_from_dict({"schema": "other/v9"})
+        with pytest.raises(ValueError):
+            recovery_from_dict({"schema": "flotsam.recovery-plan/v99"})
+
+    def test_zone_validation_rejects_invalid(self):
+        from flotsam_pipeline.recovery import recovery_from_dict, recovery_to_dict
+
+        plan = self._make_plan()
+        base = recovery_to_dict(plan)
+
+        def _mutate(**kw):
+            d = json.loads(json.dumps(base))
+            d["zones"][0].update(kw)
+            return d
+
+        with pytest.raises(ValueError):  # 纬度越界
+            recovery_from_dict(_mutate(lat=95.0))
+        with pytest.raises(ValueError):  # 质量份额越界
+            recovery_from_dict(_mutate(mass_fraction=1.5))
+        with pytest.raises(ValueError):  # 置信度越界
+            recovery_from_dict(_mutate(confidence=-0.1))
+        with pytest.raises(ValueError):  # 负格数
+            recovery_from_dict(_mutate(n_cells=-1))
+        with pytest.raises(ValueError):  # 布尔冒充数字
+            recovery_from_dict(_mutate(lon=True))
+        # 缺字段
+        d = json.loads(json.dumps(base))
+        del d["zones"][0]["intercept_lon"]
+        with pytest.raises(ValueError):
+            recovery_from_dict(d)
+
+    def test_empty_zones_legal(self):
+        """无已确认区 → 空 zones 合法 (不回读报错)."""
+        from flotsam_pipeline.recovery import recovery_from_dict
+
+        plan = recovery_from_dict(
+            {"schema": "flotsam.recovery-plan/v1", "zones": [],
+             "confirmed_mass_fraction": 0.0}
+        )
+        assert plan.n_zones == 0
+
+    def test_archived_run_recovery_plan_round_trips(self):
+        """真实归档的 recovery_plan.json 可回读 (契约自洽)."""
+        from flotsam_pipeline.recovery import recovery_from_json
+
+        path = REPO_ROOT / "pipeline_output" / "recovery_plan.json"
+        if not path.exists():
+            pytest.skip("无归档 recovery_plan.json")
+        plan = recovery_from_json(path)
+        assert plan.n_zones >= 0
+        assert 0.0 <= plan.confirmed_mass_fraction <= 1.0
+
+
+class TestRecoveryExecutorProtocol:
+    """RecoveryExecutor 协议边界预留 (与 SurveyExecutor 对称)."""
+
+    def test_protocol_runtime_checkable(self):
+        from flotsam_pipeline.recovery import RecoveryExecutor, RecoveryPlan
+
+        class StubRecovery:
+            def execute(self, plan):
+                return {"n_zones_attempted": plan.n_zones, "recovered_mass": 0.0,
+                        "zones": []}
+
+        stub = StubRecovery()
+        assert isinstance(stub, RecoveryExecutor)  # runtime_checkable
+
+        plan = RecoveryPlan(zones=[], confirmed_mass_fraction=0.0)
+        result = stub.execute(plan)
+        assert result["n_zones_attempted"] == 0
+
+    def test_non_conforming_object_fails_check(self):
+        from flotsam_pipeline.recovery import RecoveryExecutor
+
+        class NotAnExecutor:
+            pass
+
+        assert not isinstance(NotAnExecutor(), RecoveryExecutor)

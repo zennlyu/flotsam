@@ -82,6 +82,16 @@ from .plan_io import (
     plan_to_json,
 )
 from .preflight import preflight_region, validate_region
+from .recovery import (
+    RECOVERY_SCHEMA,
+    RecoveryExecutor,
+    RecoveryPlan,
+    RecoveryZone,
+    recovery_from_dict,
+    recovery_from_json,
+    recovery_to_dict,
+    recovery_to_json,
+)
 from .regions import REGIONS, RegionSpec, get_region, list_regions
 from .river_forcing import (
     dynamic_release_times,
@@ -115,9 +125,13 @@ __all__ = [
     "Observation",
     "ProbabilityField",
     "REGIONS",
+    "RECOVERY_SCHEMA",
     "RegionSpec",
     "ReleaseSource",
     "ReplayExecutor",
+    "RecoveryExecutor",
+    "RecoveryPlan",
+    "RecoveryZone",
     "RoundStats",
     "SCHEMA",
     "Sortie",
@@ -153,6 +167,10 @@ __all__ = [
     "plan_to_json",
     "preflight_region",
     "predict_endpoint",
+    "recovery_from_dict",
+    "recovery_from_json",
+    "recovery_to_dict",
+    "recovery_to_json",
     "render_briefing",
     "render_campaign_report",
     "run_adaptive_loop",

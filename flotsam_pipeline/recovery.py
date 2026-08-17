@@ -13,10 +13,16 @@
 
 诚实边界:
 - 本层只产出**规划建议** (回收区 + 拦截点 + 预期汇聚质量份额),
-  不控制任何真实回收装置; 真实执行 = 未来 RecoveryExecutor 硬件层.
+  不控制任何真实回收装置; 真实执行 = 未来 RecoveryExecutor 硬件层
+  (协议已在本模块预留, 与巡航层 SurveyExecutor 对称; 仓库内暂无实现,
+  不虚构回收执行能力).
 - 拦截点精度继承预测子系统精度 (区域尺度 ~15-25 km, 可靠窗口 24-48h).
 - 回收区只取**已观测确认** (confidence ≥ 阈值) 的密度质量, 未确认区
   不投入回收资源 (先巡航确认, 再谈回收).
+
+JSON 契约是双向的 (与 plan_io / observation_io 对称): recovery_to_json
+导出, recovery_from_json 回读 (逐区校验). 真实回收执行器 / 外部消费方
+按 schema flotsam.recovery-plan/v1 消费.
 
 设计参考: docs/agentic_pipeline_architecture.md §2.⑦
 """
@@ -24,8 +30,10 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol, runtime_checkable
 
 import numpy as np
 import pandas as pd
@@ -77,6 +85,32 @@ class RecoveryPlan:
     @property
     def n_zones(self) -> int:
         return len(self.zones)
+
+
+@runtime_checkable
+class RecoveryExecutor(Protocol):
+    """回收执行器协议 — 真实回收装置接入时实现此接口 (边界预留).
+
+    与巡航层的 SurveyExecutor (RFC 0002) 对称: 规划层产出 RecoveryPlan
+    (机器可读契约, schema flotsam.recovery-plan/v1), 执行层决定**如何执行**
+    回收. 当前无真实回收硬件, 本层只产出规划建议; 真实接入 (拦截器/围栏
+    布设船、自动拦截装置) 实现本协议即可, 上下游 (规划/报告) 不感知差异.
+
+    诚实边界: 协议是**预留**, 仓库内暂无任何实现 (含仿真实现) — 不虚构
+    回收执行能力. 真实执行还需回收量核算 (recovery accounting), 见
+    docs/HANDOFF.md §十.
+    """
+
+    def execute(self, plan: RecoveryPlan) -> dict:
+        """执行回收计划, 返回回收核算结果.
+
+        Returns:
+            核算 dict, 至少含:
+            - n_zones_attempted: 尝试布设的回收区数
+            - recovered_mass: 回收质量 (相对单位, 与分布场密度同口径)
+            - zones: 逐区结果 [{zone_id, deployed: bool, note: str}]
+        """
+        ...
 
 
 # ============================================================
@@ -356,3 +390,81 @@ def recovery_to_json(
     if path is not None:
         Path(path).write_text(text, encoding="utf-8")
     return text
+
+
+# ============================================================
+# JSON 回读 (与 plan_io / observation_io 对称的双向契约)
+# ============================================================
+def _validate_zone(z: dict, idx: int) -> RecoveryZone:
+    """单区 dict → RecoveryZone, 越界即抛 ValueError (带索引定位)."""
+
+    def _finite_number(key: str) -> float:
+        if key not in z:
+            raise ValueError(f"回收区 #{idx} 缺少字段 {key!r}")
+        v = z[key]
+        if not isinstance(v, (int, float)) or isinstance(v, bool):
+            raise ValueError(f"回收区 #{idx} 的 {key!r} 不是数字: {v!r}")
+        v = float(v)
+        if not math.isfinite(v):
+            raise ValueError(f"回收区 #{idx} 的 {key!r} 非有限值: {v!r}")
+        return v
+
+    lon = _finite_number("lon")
+    lat = _finite_number("lat")
+    if not (-90.0 <= lat <= 90.0):
+        raise ValueError(f"回收区 #{idx} 的 lat 超出 [-90, 90]: {lat}")
+    mass_fraction = _finite_number("mass_fraction")
+    if not (0.0 <= mass_fraction <= 1.0):
+        raise ValueError(f"回收区 #{idx} 的 mass_fraction 超出 [0, 1]: {mass_fraction}")
+    confidence = _finite_number("confidence")
+    if not (0.0 <= confidence <= 1.0):
+        raise ValueError(f"回收区 #{idx} 的 confidence 超出 [0, 1]: {confidence}")
+    n_cells = int(_finite_number("n_cells"))
+    if n_cells < 0:
+        raise ValueError(f"回收区 #{idx} 的 n_cells 须非负: {n_cells}")
+
+    return RecoveryZone(
+        zone_id=int(_finite_number("zone_id")),
+        lon=lon,
+        lat=lat,
+        mass_fraction=mass_fraction,
+        confidence=confidence,
+        n_cells=n_cells,
+        intercept_lon=_finite_number("intercept_lon"),
+        intercept_lat=_finite_number("intercept_lat"),
+        drift_km=_finite_number("drift_km"),
+        horizon_h=_finite_number("horizon_h"),
+    )
+
+
+def recovery_from_dict(d: dict) -> RecoveryPlan:
+    """dict (schema v1) → RecoveryPlan, 逐区校验 (见 _validate_zone)."""
+    schema = d.get("schema", "")
+    if not schema.startswith("flotsam.recovery-plan/"):
+        raise ValueError(f"未知的回收规划 schema: {schema!r}")
+    version = schema.split("/", 1)[1]
+    if version != "v1":
+        raise ValueError(f"不支持的回收规划 schema 版本: {version} (本模块支持 v1)")
+
+    raw = d.get("zones", [])
+    if not isinstance(raw, list):
+        raise ValueError(f"zones 须为列表, 实为 {type(raw).__name__}")
+    zones = [_validate_zone(z, i) for i, z in enumerate(raw)]
+
+    cmf = d.get("confirmed_mass_fraction", 0.0)
+    if isinstance(cmf, bool) or not isinstance(cmf, (int, float)):
+        raise ValueError(f"confirmed_mass_fraction 不是数字: {cmf!r}")
+    return RecoveryPlan(
+        zones=zones,
+        confirmed_mass_fraction=float(cmf),
+        meta=d.get("meta", {}),
+    )
+
+
+def recovery_from_json(text: str | Path) -> RecoveryPlan:
+    """JSON 字符串或文件路径 → RecoveryPlan."""
+    if isinstance(text, Path) or (
+        isinstance(text, str) and not text.lstrip().startswith("{")
+    ):
+        text = Path(text).read_text(encoding="utf-8")
+    return recovery_from_dict(json.loads(text))
