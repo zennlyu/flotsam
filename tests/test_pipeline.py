@@ -1265,3 +1265,39 @@ class TestValidationCampaign:
             end = start + pd.Timedelta(days=c.days)
             assert start >= pd.Timestamp("2018-12-04"), f"{key}: 早于存档起点"
             assert end <= pd.Timestamp("2024-09-05"), f"{key}: 晚于存档终点"
+
+
+class TestEstuarySelfcheck:
+    """run_estuary_selfcheck — 目标河口合成孪生自洽性检查 (离线)"""
+
+    def test_selfcheck_runs_offline(self, monkeypatch):
+        """monkeypatch 流场后离线可跑, 返回每区域验证结果."""
+        import flotsam_pipeline.validation_campaign as vc
+
+        field = make_current_field()
+        monkeypatch.setattr(
+            vc, "CACHE_DIR", None
+        )
+        import flotsam_pipeline.hycom_currents as hc
+
+        monkeypatch.setattr(
+            hc, "load_current_field",
+            lambda source="hycom", bbox=None, **kw: (field, "mock"),
+        )
+        # 也 patch validation_campaign 内部 import 的 load_current_field
+        out = vc.run_estuary_selfcheck(
+            region_keys=["yangtze"], forecast_h=12.0, n_drifters=6, verbose=False
+        )
+        assert "yangtze" in out
+        # 均匀流场下合成孪生应产生有效验证结果
+        assert len(out["yangtze"]) > 0
+        for r in out["yangtze"]:
+            assert np.isfinite(r.separation_km)
+
+    def test_selfcheck_default_regions(self):
+        """默认检查 yangtze + pearl."""
+        import flotsam_pipeline.validation_campaign as vc
+        import inspect
+
+        src = inspect.getsource(vc.run_estuary_selfcheck)
+        assert "yangtze" in src and "pearl" in src

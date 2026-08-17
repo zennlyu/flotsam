@@ -303,6 +303,69 @@ def render_campaign_report(
     return "\n".join(lines)
 
 
+def run_estuary_selfcheck(
+    region_keys: list[str] | None = None,
+    forecast_h: float = 24.0,
+    n_drifters: int = 15,
+    verbose: bool = True,
+) -> dict[str, list[ValidationResult]]:
+    """目标河口合成孪生**自洽性检查** (非真实世界验证).
+
+    重要定位: 目标河口 (长江口/珠江口等) 在 GDP 数据集中**没有真实浮标**
+    (GDP 是开阔洋计划, 近岸稀疏). 故无法用真实浮标验证这些区域. 本检查用
+    合成孪生 — "真值"由同一平流内核以独立种子 + 扩散生成 — 验证的是
+    **管线在目标几何下自洽运行** (平流/落格/评分链路无 bug), 而**不是**
+    对真实塑料的预测技巧. 分离距离的下界即扩散散布, 故数值偏小, 不可与
+    真实浮标技巧直接比较.
+
+    Args:
+        region_keys: 要检查的区域键名 (None = yangtze + pearl)
+        forecast_h: 预报时长
+        n_drifters: 每区域合成浮标数
+
+    Returns:
+        {region_key: [ValidationResult]}
+    """
+    import sys
+
+    from .external_validation import make_synthetic_drifters
+    from .hycom_currents import load_current_field
+    from .regions import get_region
+
+    if str(REPO_ROOT / "web_demo") not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT / "web_demo"))
+
+    keys = region_keys or ["yangtze", "pearl"]
+    out: dict[str, list[ValidationResult]] = {}
+    for key in keys:
+        region = get_region(key)
+        try:
+            field, _ = load_current_field(
+                source="hycom", bbox=region.bbox, duration_h=96.0,
+                cache_dir=CACHE_DIR, verbose=False,
+            )
+        except RuntimeError:
+            field, _ = load_current_field(source="ecco", bbox=region.bbox)
+        lon_min, lon_max, lat_min, lat_max = region.bbox
+        tracks = make_synthetic_drifters(
+            field, n_drifters=n_drifters, duration_h=forecast_h * 2,
+            lon_range=(lon_min + 0.5, lon_max - 0.5),
+            lat_range=(lat_min + 0.5, lat_max - 0.5), seed=42,
+        )
+        results = validate_against_drifters(
+            field, tracks, forecast_h=forecast_h, windage=0.0
+        )
+        out[key] = results
+        if verbose and results:
+            seps = np.array([r.separation_km for r in results])
+            skills = np.array([r.skill for r in results])
+            print(
+                f"  [{key}] 自洽性: n={len(results)} 分离中位 {np.median(seps):.1f}km "
+                f"技巧中位 {np.median(skills):.3f} (>0 {(skills > 0).mean() * 100:.0f}%)"
+            )
+    return out
+
+
 def main():
     import argparse
 
@@ -315,6 +378,11 @@ def main():
         "--no-wind", action="store_true", help="跳过洋流+风对比 (只跑纯洋流)"
     )
     parser.add_argument("--forecast-h", type=float, default=24.0)
+    parser.add_argument(
+        "--estuary-selfcheck",
+        action="store_true",
+        help="额外跑目标河口合成孪生自洽性检查 (非真实世界验证)",
+    )
     args = parser.parse_args()
 
     print("=" * 60)
@@ -349,6 +417,28 @@ def main():
     out_dir = REPO_ROOT / "pipeline_output"
     out_dir.mkdir(parents=True, exist_ok=True)
     md = render_campaign_report(results, forecast_h=args.forecast_h)
+
+    # 目标河口合成孪生自洽性检查 (可选; 非真实世界验证)
+    if args.estuary_selfcheck:
+        print("\n▶ 目标河口合成孪生自洽性检查 (非真实世界验证)")
+        selfcheck = run_estuary_selfcheck(forecast_h=args.forecast_h)
+        md += "\n\n## 目标河口合成孪生自洽性检查\n\n"
+        md += (
+            "> ⚠️ 目标河口在 GDP 数据集中无真实浮标, 以下为合成孪生结果 — "
+            "验证管线在目标几何下自洽运行, **不是**对真实塑料的预测技巧.\n\n"
+        )
+        md += "| 区域 | 浮标数 | 分离中位(km) | 技巧中位 | 技巧>0 |\n|---|---|---|---|---|\n"
+        for key, res_list in selfcheck.items():
+            if not res_list:
+                md += f"| {key} | 0 | — | — | — |\n"
+                continue
+            seps = np.array([r.separation_km for r in res_list])
+            skills = np.array([r.skill for r in res_list])
+            md += (
+                f"| {key} | {len(res_list)} | {np.median(seps):.1f} "
+                f"| {np.median(skills):.3f} | {(skills > 0).mean() * 100:.0f}% |\n"
+            )
+
     (out_dir / "validation_campaign_report.md").write_text(md, encoding="utf-8")
     print(f"\n报告: {out_dir / 'validation_campaign_report.md'}")
     print("=" * 60)
