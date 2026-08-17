@@ -117,6 +117,7 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       `flotsam.run-manifest/v1`); each run archived to
       `pipeline_output/runs/<region>_<ts>/` for replay.
       Launch: `python -m web_console.app` → http://localhost:8300.
+      All 9 registered estuaries populated via `batch_regions.py`.
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

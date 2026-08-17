@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`71ac8f3`（main，已推送）｜ 测试：117 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`c9e14a2`（main，已推送）｜ 测试：117 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -72,6 +72,9 @@ python -m flotsam_pipeline.run_pipeline --list-regions
 # 任务控制台（蓝图风格分布场查看器, http://localhost:8300）
 python -m web_console.app
 
+# 批量跑所有注册河口 → 归档到 pipeline_output/runs/ (控制台多区域对比)
+python -m flotsam_pipeline.batch_regions
+
 # 验证战役（6 海区真实浮标）
 python -m flotsam_pipeline.validation_campaign
 python -m flotsam_pipeline.validation_campaign --leadtime-study
@@ -127,6 +130,8 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+c9e14a2  feat: batch_regions runner + populate console with all 9 estuaries
+caf1ef9  docs: Mission Console in README/ROADMAP/CHANGELOG/HANDOFF
 71ac8f3  feat: Mission Console — 蓝图风格分布场 Web 查看器 (run_manifest + 回放)
 ff300fd  docs: add HANDOFF.md — project handoff summary for next developer/agent
 c4cec1f  chore: 默认预报时长 72h→48h 对齐验证窗口
@@ -135,8 +140,6 @@ c8b6ef8  feat: 预报时长敏感性研究（可靠窗口 24-48h）
 0acd81d  feat: 近岸验证战役（US East Shelf）
 cf891f9  feat: 多区域验证战役（诚实技巧评估）
 4e04ed3  feat: 真实浮标验证端到端跑通
-5f8eba2  feat: 区域预检 + 可调参数
-94a57fd  feat: boustrophedon 覆盖路径 + 跨运行可复现性修复
 ```
 
 ---
@@ -158,16 +161,18 @@ cf891f9  feat: 多区域验证战役（诚实技巧评估）
 
 ## 十、下一步建议（ROADMAP v0.4，按优先级）
 
-1. **多区域控制台运行**：为其余 8 个注册河口各跑一次 `run_pipeline`，
-   让控制台可切换对比多个区域的分布场（数据源全免费，HYCOM 有缓存）。
-2. **CMEMS GLORYS12 洋流**（需 Copernicus 账号）——提升近岸分辨率
-3. **真实 SurveyExecutor 适配器**——等用户有无人机后接入
-4. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
+1. **CMEMS GLORYS12 洋流**（需 Copernicus 账号）——提升近岸分辨率
+2. **真实 SurveyExecutor 适配器**——等用户有无人机后接入
+3. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
+4. 控制台增强：多运行叠加对比、分布场时间演化、导出汇报 PDF
 5. 可选：把 demo 展示时长也统一到 24-48h 叙事
+
+> 已完成：多区域控制台运行（9 个河口全部归档，`batch_regions.py`）。
 
 ---
 
 **一句话交接**：预测子系统已验证可用（区域尺度、24-48h 窗口、中位技巧 +0.23），
 分布场已有蓝图风格任务控制台（`web_console/`，`python -m web_console.app`），
-代码干净、117 测试通过、文档诚实；下一步是多区域控制台运行或接入更高分辨率洋流。
+9 个河口分布场已全部归档可在控制台切换对比；代码干净、117 测试通过、文档诚实。
+下一步是接入更高分辨率洋流（CMEMS）或等真实无人机后做硬件适配器。
 **切记不要读图。**
