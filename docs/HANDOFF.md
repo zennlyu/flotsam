@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`<pending>`（main，已推送）｜ 测试：136 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`008434b`（main，已推送）｜ 测试：136 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -135,6 +135,8 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+008434b  feat: forecast evolution — 概率场时间序列 (t+6h…t+48h) 管线+控制台
+9c01b3a  docs: multi-run comparison in README/ROADMAP/CHANGELOG/HANDOFF (129 tests)
 faf40f9  feat: multi-run comparison — 同区域 Δ(B−A) 密度差 + 数值变化统计
 e5959cb  feat: passive recovery planning — 北极星第四阶段 (回收区→下游拦截点)
 c9e14a2  feat: batch_regions runner + populate console with all 9 estuaries
@@ -143,8 +145,6 @@ caf1ef9  docs: Mission Console in README/ROADMAP/CHANGELOG/HANDOFF
 ff300fd  docs: add HANDOFF.md — project handoff summary for next developer/agent
 c4cec1f  chore: 默认预报时长 72h→48h 对齐验证窗口
 c8b6ef8  feat: 预报时长敏感性研究（可靠窗口 24-48h）
-5399358  feat: 目标河口合成孪生自洽检查
-0acd81d  feat: 近岸验证战役（US East Shelf）
 ```
 
 ---
