@@ -25,6 +25,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import sys
@@ -257,6 +258,93 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
     print("=" * 60)
 
 
+def _dry_run_preview(args, region) -> None:
+    """干跑预览: 离线打印运行配置后退出 (无网络, 不写文件).
+
+    与真实运行读取同一批参数/区域定义, 网格维度用与
+    build_probability_field 相同的 arange 公式计算, 保证预览与实际一致.
+    若给定 --observations/--prior, 本地校验文件存在与可解析 (不拉网络).
+    """
+    bbox = region.bbox
+    lon_min, lon_max, lat_min, lat_max = bbox
+    grid_res = 0.1  # 与 main() 中 build_probability_field 的 grid_res_deg 一致
+    nlon = len(np.arange(lon_min, lon_max + grid_res / 2, grid_res))
+    nlat = len(np.arange(lat_min, lat_max + grid_res / 2, grid_res))
+    n_particles = sum(s.n_particles for s in region.sources)
+    evo_frames = int(args.duration / 6.0)  # slice_h=6.0, 与 build_evolution 一致
+
+    print("=" * 60)
+    print(f"Flotsam Agentic Pipeline — {region.name}  [DRY RUN 干跑预览]")
+    print("=" * 60)
+    print("不拉取流场/风场 (无网络), 不写任何文件; 以下为本次运行的配置预览.")
+    print()
+    print(f"[区域] {region.key}: bbox lon [{lon_min}, {lon_max}], "
+          f"lat [{lat_min}, {lat_max}]")
+    print(f"       中心 {region.center[0]:.2f}E, {region.center[1]:.2f}N; "
+          f"基地 {region.base_lon:.2f}E, {region.base_lat:.2f}N")
+    print(f"       释放源 {len(region.sources)} 个: "
+          + ", ".join(s.label or f"src{i}" for i, s in enumerate(region.sources)))
+
+    # ---- 模式判定 (与 main() 相同逻辑) ----
+    if args.prior:
+        if not args.observations:
+            print("\n✗ --prior 需要与 --observations 联用 (离线回放上传观测)")
+            sys.exit(2)
+        mode = "离线回放 (对归档先验同化上传观测, 跳过预测阶段)"
+    elif args.observations:
+        mode = "在线回放 (人工机组观测, 跳过仿真)"
+    else:
+        mode = "仿真闭环 (DroneSimulator + ground truth)"
+    print(f"\n[模式] {mode}")
+
+    # ---- 输入文件本地校验 (不拉网络) ----
+    if args.observations:
+        from .observation_io import observations_from_json
+
+        obs_path = Path(args.observations)
+        if not obs_path.exists():
+            print(f"\n✗ 观测文件不存在: {obs_path}")
+            sys.exit(2)
+        try:
+            uploaded = observations_from_json(obs_path)
+        except (ValueError, json.JSONDecodeError) as e:
+            print(f"\n✗ 观测文件解析失败: {e}")
+            sys.exit(2)
+        print(f"[输入] 观测 {len(uploaded)} 条 ← {obs_path} "
+              f"(累计检出 {sum(o.count for o in uploaded)})")
+    if args.prior:
+        from .probability_field import load_probability_field_nc
+
+        prior_path = Path(args.prior)
+        if not prior_path.exists():
+            print(f"\n✗ 先验概率场不存在: {prior_path}")
+            sys.exit(2)
+        pf = load_probability_field_nc(prior_path)
+        print(f"[输入] 先验概率场 {pf.nlat}x{pf.nlon} ← {prior_path}")
+        print("       (离线回放: 网格/源继承先验, 不重拉流场/风场, "
+              "无演化/风窗口, 回收拦截点退回质心)")
+        print("\n[预期产物] distribution_field.nc, pollution_report.md, "
+              "mission_plan.json (空), recovery_plan.json, prior.nc, "
+              "run_manifest.json → 归档 runs/ + 提升根 latest")
+        print("=" * 60)
+        return
+
+    # ---- 在线模式 (仿真 / 在线回放) 的预测与巡航配置 ----
+    print(f"\n[预测] 时长 {args.duration:.0f}h; 网格 {nlat}x{nlon} "
+          f"(分辨率 {grid_res}°); 粒子 {n_particles}")
+    print(f"       流场 {args.currents} (HYCOM 近实时优先, 失败降级 ECCO); "
+          f"风场 {args.wind} (ERA5 优先, 失败降级气候态)")
+    print(f"       Stokes 漂移 {'开' if args.stokes else '关'}; "
+          f"河流动态输入 {'开' if args.river_dynamic else '关'}")
+    print(f"[演化] {evo_frames} 帧快照 (t+6h → t+{int(args.duration)}h, 间隔 6h)")
+    print(f"[巡航] {args.drones} 架无人机, 最多 {args.rounds} 轮自适应; "
+          f"航程 360km, 巡航 20m/s, 幅宽 500m, 抗风 12m/s, 续航 3h")
+    print("\n[预期产物] prior.nc, distribution_field.nc, evolution.nc, "
+          "mission_plan.json, recovery_plan.json, pollution_report.md, "
+          "run_manifest.json → 归档 runs/ + 提升根 latest")
+    print("=" * 60)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Flotsam agentic pipeline demo")
     parser.add_argument(
@@ -348,6 +436,15 @@ def main():
         action="store_true",
         help="区域预检: 校验区域定义 + 探测数据源可用性后退出 (不跑管线)",
     )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=(
+            "干跑预览: 离线打印本次运行的配置/网格/模式/预期产物后退出. "
+            "不拉取流场/风场 (无网络), 不写任何文件. 若给定 --observations/"
+            "--prior 会本地校验文件存在与可解析."
+        ),
+    )
     args = parser.parse_args()
 
     if args.list_regions:
@@ -365,6 +462,10 @@ def main():
 
         ok = preflight_region(region)
         sys.exit(0 if ok else 1)
+
+    if args.dry_run:
+        _dry_run_preview(args, region)
+        return
 
     t0 = time.time()
     root_dir = REPO_ROOT / "pipeline_output"

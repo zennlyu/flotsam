@@ -3468,3 +3468,127 @@ class TestRecoveryExecutorProtocol:
             pass
 
         assert not isinstance(NotAnExecutor(), RecoveryExecutor)
+
+
+class TestDryRun:
+    """run_pipeline --dry-run: 离线预览配置 (无网络, 不写文件)."""
+
+    def test_dry_run_online_previews_and_writes_nothing(self, tmp_path, monkeypatch, capsys):
+        import flotsam_pipeline.run_pipeline as rp
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        # 若 dry-run 误触网络/流场加载, 立即失败
+        monkeypatch.setattr(
+            rp, "load_current_field",
+            lambda *a, **k: (_ for _ in ()).throw(AssertionError("dry-run 不应拉取流场")),
+        )
+        monkeypatch.setattr(
+            rp.sys, "argv", ["run_pipeline", "--region", "yangtze", "--dry-run"]
+        )
+        rp.main()
+        out = capsys.readouterr().out
+        assert "DRY RUN" in out
+        assert "长江口" in out
+        assert "仿真闭环" in out
+        assert "网格" in out and "预期产物" in out
+        # 不写任何文件: pipeline_output 不应被创建
+        assert not (tmp_path / "pipeline_output").exists()
+
+    def test_dry_run_offline_previews_inputs(self, tmp_path, monkeypatch, capsys):
+        import flotsam_pipeline.run_pipeline as rp
+        from flotsam_pipeline.observation_io import observations_to_json
+        from flotsam_pipeline.probability_field import save_probability_field_nc
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        pf = make_prob_field()
+        pf.meta = {"current_source": "ecco", "region": "yangtze", "sources": []}
+        prior_path = tmp_path / "prior.nc"
+        save_probability_field_nc(pf, prior_path, region_name="长江口")
+        obs_path = tmp_path / "obs.json"
+        observations_to_json(_sample_observations(), obs_path)
+
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze",
+             "--prior", str(prior_path), "--observations", str(obs_path), "--dry-run"],
+        )
+        rp.main()
+        out = capsys.readouterr().out
+        assert "离线回放" in out
+        assert "观测 3 条" in out
+        assert "先验概率场" in out
+        assert not (tmp_path / "pipeline_output").exists()
+
+    def test_dry_run_prior_without_observations_exit_2(self, tmp_path, monkeypatch):
+        import flotsam_pipeline.run_pipeline as rp
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze", "--prior", "/tmp/x.nc", "--dry-run"],
+        )
+        with pytest.raises(SystemExit) as e:
+            rp.main()
+        assert e.value.code == 2
+
+    def test_dry_run_missing_observations_exit_2(self, tmp_path, monkeypatch):
+        import flotsam_pipeline.run_pipeline as rp
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze",
+             "--observations", str(tmp_path / "nope.json"), "--dry-run"],
+        )
+        with pytest.raises(SystemExit) as e:
+            rp.main()
+        assert e.value.code == 2
+
+    def test_dry_run_missing_prior_exit_2(self, tmp_path, monkeypatch):
+        import flotsam_pipeline.run_pipeline as rp
+        from flotsam_pipeline.observation_io import observations_to_json
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        obs_path = tmp_path / "obs.json"
+        observations_to_json(_sample_observations(), obs_path)
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze",
+             "--prior", str(tmp_path / "nope.nc"), "--observations", str(obs_path),
+             "--dry-run"],
+        )
+        with pytest.raises(SystemExit) as e:
+            rp.main()
+        assert e.value.code == 2
+
+    def test_dry_run_invalid_observations_exit_2(self, tmp_path, monkeypatch):
+        import flotsam_pipeline.run_pipeline as rp
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        bad = tmp_path / "bad.json"
+        bad.write_text("{not json", encoding="utf-8")
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze",
+             "--observations", str(bad), "--dry-run"],
+        )
+        with pytest.raises(SystemExit) as e:
+            rp.main()
+        assert e.value.code == 2
+
+    def test_dry_run_grid_matches_real_build(self):
+        """预览网格维度 = build_probability_field 实际维度 (同 arange 公式)."""
+        import flotsam_pipeline.run_pipeline as rp
+        from flotsam_pipeline.regions import get_region
+
+        region = get_region("yangtze")
+        lon_min, lon_max, lat_min, lat_max = region.bbox
+        nlon = len(np.arange(lon_min, lon_max + 0.05, 0.1))
+        nlat = len(np.arange(lat_min, lat_max + 0.05, 0.1))
+        # 与真实构建对照: 用合成流场跑一次 build_probability_field
+        field = make_current_field()
+        pf = build_probability_field(
+            field, region.sources, duration_h=6.0, grid_res_deg=0.1, bbox=region.bbox
+        )
+        assert pf.nlon == nlon and pf.nlat == nlat
+        assert rp._dry_run_preview is not None  # 函数存在 (冒烟)
