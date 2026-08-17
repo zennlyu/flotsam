@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Report vocab tooling** (`flotsam_pipeline/font_subset.py`): the CJK
+  subset rebuild procedure, scripted and tested. `collect_vocab()` gathers
+  every character the report needs (CJK from `report_pdf.py` +
+  `regions.py`, ASCII, symbols); `--check` verifies the bundled subset
+  covers it (exit 1 on gaps — CI-ready invariant); `--rebuild --source
+  <full font>` regenerates the subset via pyftsubset and writes
+  `fonts/vocab.txt`. The first `--check` run caught a real gap (`∈`
+  added by recent comments) and the rebuild closed it. Tests: +5. Suite
+  now **150 passed**.
 - **Report PDF export** (`flotsam_pipeline/report_pdf.py`): the
   "referenceable, reportable" distribution field as an offline, shareable
   blueprint-styled PDF — A4 landscape, deep navy + thin cyan line-art (same

@@ -2126,3 +2126,56 @@ class TestBundledCjkFont:
         text = "".join(p.extract_text() or "" for p in PdfReader(out).pages)
         for probe in ("任务摘要", "热点", "被动回收", "PDF测试海域"):
             assert probe in text, f"PDF 文本层缺少中文 {probe!r}"
+
+
+# ============================================================
+# ⑤b-3 字汇扩充脚本化 (font_subset.py)
+# ============================================================
+class TestFontSubsetTool:
+    def test_collect_vocab(self):
+        from flotsam_pipeline.font_subset import collect_vocab
+
+        vocab = collect_vocab()
+        cjk = [ch for ch in vocab if "\u4e00" <= ch <= "\u9fff"]
+        assert len(cjk) > 300, f"字汇含 {len(cjk)} CJK 字符"
+        # ASCII 可打印字符全在
+        assert "A" in vocab and "0" in vocab and " " in vocab
+        # 报告文案中的代表字
+        for ch in "任务摘要热点被动回收预测演化":
+            assert ch in vocab
+
+    def test_check_coverage_bundled_subset_full(self):
+        """打包子集覆盖全部字汇 — CI 不变式 (新增中文文案忘了重建会失败)."""
+        from flotsam_pipeline.font_subset import check_coverage
+
+        assert check_coverage() == []
+
+    def test_check_cli_exit_code(self):
+        from flotsam_pipeline.font_subset import main
+
+        assert main(["--check"]) == 0
+
+    def test_rebuild_roundtrip_from_subset(self, tmp_path):
+        """用打包子集自身做源重建 (同字汇) → 仍全覆盖 + vocab.txt 更新."""
+        from flotsam_pipeline.font_subset import (
+            SUBSET_PATH,
+            check_coverage,
+            rebuild_subset,
+        )
+
+        out = tmp_path / "re-subset.otf"
+        vocab_out = tmp_path / "vocab.txt"
+        result = rebuild_subset(SUBSET_PATH, out, vocab_path=vocab_out)
+        assert result == out and out.exists()
+        assert check_coverage(out) == []
+        # vocab.txt 存在: 头部含字数统计, 正文为单字 (排序, 非词组)
+        text = vocab_out.read_text("utf-8")
+        assert "CJK vocab" in text.splitlines()[0]
+        for ch in "任务报告":
+            assert ch in text
+
+    def test_rebuild_missing_source_raises(self, tmp_path):
+        from flotsam_pipeline.font_subset import rebuild_subset
+
+        with pytest.raises(FileNotFoundError):
+            rebuild_subset(tmp_path / "nope.otf")

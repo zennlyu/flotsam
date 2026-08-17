@@ -162,8 +162,11 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       evolution frame grid. Rendered on demand with matplotlib `PdfPages`
       (no new runtime deps), cached per run; console topbar link. CJK region
       names render via a bundled OFL Noto Sans SC subset
-      (`flotsam_pipeline/fonts/`, 157 KB, covers the full report vocabulary)
+      (`flotsam_pipeline/fonts/`, 153 KB, covers the full report vocabulary)
       with system-font fallback — portable to machines without CJK fonts.
+      Vocab maintenance is scripted: `python -m flotsam_pipeline.font_subset
+      --check` (coverage invariant) / `--rebuild` (regenerate subset +
+      vocab.txt after adding Chinese copy).
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

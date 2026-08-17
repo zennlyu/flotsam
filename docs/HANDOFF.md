@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`9d90133`（main，已推送）｜ 测试：145 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`<pending>`（main，已推送）｜ 测试：150 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -37,7 +37,7 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **145 passed**
+- 测试：`python -m pytest tests/ -q` → **150 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 61 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
@@ -172,9 +172,11 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
    噪声，渲染作用域内 `filterwarnings("ignore", message="Glyph .* missing")`。
 10. **PDF 中文字体打包**：`flotsam_pipeline/fonts/NotoSansSC-Subset.otf`
     是 pyftsubset 按报告字汇裁剪的子集。**新增中文文案后必须重跑子集**
-    （否则新字缺字形）：提取 report_pdf.py + regions.py 的 CJK 字符 →
-    `python -m fontTools.subset NotoSansSC-Regular.otf --text-file=...`。
-    测试 `TestBundledCjkFont` 会断言字汇覆盖，缺字会直接失败提醒。
+    （否则新字缺字形）— 已脚本化：
+    `python -m flotsam_pipeline.font_subset --check`（检查覆盖，CI 可用）
+    `python -m flotsam_pipeline.font_subset --rebuild --source <完整字体>`。
+    测试 `TestBundledCjkFont` + `TestFontSubsetTool` 断言字汇覆盖，
+    缺字会直接失败提醒。
 
 ---
 
@@ -185,8 +187,7 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 3. **真实 Recovery Executor 适配器**——拦截装置硬件接入（recovery_plan.json
    已是机器可读契约, schema `flotsam.recovery-plan/v1`）
 4. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
-5. 控制台增强：演化帧间等值线淡入淡出（目前为逐格线性插值）、报告字汇扩充脚本化
-   （新增中文文案后需重跑 pyftsubset 更新 `flotsam_pipeline/fonts/` 子集）
+5. 控制台增强：演化帧间等值线淡入淡出（目前为逐格线性插值）
 
 > 已完成：多区域控制台运行（9 河口归档）+ 被动回收规划（第四阶段）
 > + 多运行对比（`/api/compare`，同区域 Δ(B−A) 等值线 + 数值统计）
@@ -199,9 +200,11 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 > + **汇报 PDF 导出**（`report_pdf.py` → `/api/run/{key}/report.pdf`，
 > 蓝图风格 3 页：任务摘要/分布场/预测演化，按需渲染并缓存到
 > `runs/<key>/report.pdf`；控制台顶栏"汇报 PDF"链接）
-> + **PDF 中文化字体打包**（OFL Noto Sans SC 子集 157KB，覆盖报告全部
+> + **PDF 中文化字体打包**（OFL Noto Sans SC 子集 153KB，覆盖报告全部
 > 392 个中文字符，随仓库分发 `flotsam_pipeline/fonts/`；无系统中文字体
-> 的机器也能渲染中文，测试断言字汇覆盖 + PDF 文本层含中文）。
+> 的机器也能渲染中文，测试断言字汇覆盖 + PDF 文本层含中文）
+> + **报告字汇扩充脚本化**（`font_subset.py`：`--check` 检查覆盖 /
+> `--rebuild` 重建子集 + 生成 vocab.txt；新增中文文案后一条命令更新）。
 >
 > **演化功能注意**：快照是**预测**（给定流场下的粒子位置），不是观测；
 > 每帧各自归一化（sum=1），展现的是空间展布随时间的演化。旧归档运行无
@@ -219,7 +222,7 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 北极星四阶段（预测→巡检→定位→被动回收）已全部有规划级实现并在蓝图风格控制台
 （`web_console/`，`python -m web_console.app`）可视化，支持多运行对比与
 t+6h…t+48h 预测演化平滑动画（rAF 帧间插值 + 速度档位）、一键导出蓝图风格汇报 PDF
-（中文渲染用打包的 OFL Noto Sans SC 子集，跨平台一致）；
+（中文渲染用打包的 OFL Noto Sans SC 子集，跨平台一致，字汇扩充已脚本化）；
 9 河口分布场 + 回收规划已归档。代码干净、
-145 测试通过、文档诚实。
+150 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**
