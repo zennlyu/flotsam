@@ -147,7 +147,7 @@ RecoveryAccounting: zones: [{zone_id, deployed, recovered_mass, note}],
 ```
 
 所有契约定义在 `flotsam_pipeline/models.py`，各层只依赖契约不依赖彼此实现。
-JSON 线格式契约（8 个 `flotsam.*/v1` schema 的形状/方向/校验/版本约定）
+JSON 线格式契约（9 个 `flotsam.*/v1` schema 的形状/方向/校验/版本约定）
 汇总于 `docs/contracts.md`。
 
 ## 4. Open Core 边界（对齐 docs/open_source_strategy.md §3）

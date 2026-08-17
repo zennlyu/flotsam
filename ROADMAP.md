@@ -227,6 +227,15 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       batches: each child runs with `--json` and its summary is aggregated
       into one last-line batch payload (`status: ok|partial`, per-region
       `run_key`/summary/recovery or `error`).
+- [x] **Adaptive-loop decision trace** (`decision_trace.py`,
+      `flotsam.decision-trace/v1`): the multi-round loop's decision process
+      is archived with each run — per-round stats plus why the loop stopped
+      (`converged` | `plateau` | `max_rounds`), previously stdout-only.
+      `decision_trace.json` ships through staging → archived run → root
+      latest; console `GET /api/run/{key}/decision-trace` (404 for old
+      runs); `run-summary` cross-references it (`summary.termination` +
+      `artifacts.decision_trace`). Honest boundary: records the
+      simulation/replay loop's decisions, not a real flight log.
 - [x] **Flight briefing** (`flotsam_pipeline/flight_briefing.py`): the mode-3
       crew's readable counterpart to `mission_plan.json` — restrained Markdown
       with wind windows, per-sortie waypoint tables (lat/lon/ETA,

@@ -179,7 +179,7 @@ export (`/api/run/{key}/report.pdf` — up to 4 pages: summary / distribution
 field / forecast evolution / passive recovery, Chinese rendering via a bundled OFL
 Noto Sans SC subset — portable across platforms), run history
 (`pipeline_output/runs/<region>_<ts>/`).
-REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,evolution,report,report.pdf,briefing,upload-template,upload,replay}`,
+REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,decision-trace,evolution,report,report.pdf,briefing,upload-template,upload,replay}`,
 `/api/pipeline-run`, `/api/job-status`, `/api/replay-status`, `/api/compare`,
 `/api/regions`.
 

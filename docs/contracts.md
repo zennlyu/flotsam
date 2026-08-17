@@ -14,6 +14,7 @@
 | `flotsam.waypoints/v1` | 出站（规划 → 硬件适配器） | 航点线格式 | `hardware_adapter.py` |
 | `flotsam.recovery-plan/v1` | 出站（定位 → 回收执行器） | `recovery_plan.json` | `recovery.py` |
 | `flotsam.recovery-accounting/v1` | 入站（回收执行器 → 汇报） | 核算 JSON | `recovery.py` |
+| `flotsam.decision-trace/v1` | 出站（自适应循环 → 编排器复盘） | `decision_trace.json` | `decision_trace.py` |
 | `flotsam.run-manifest/v1` | 出站（管线 → 控制台/PDF） | `run_manifest.json` | `report.py` |
 | `flotsam.run-summary/v1` | 出站（CLI → 编排器） | stdout 末行 | `run_pipeline.py` |
 | `flotsam.batch-summary/v1` | 出站（CLI → 编排器） | stdout 末行 | `batch_regions.py` |
@@ -181,11 +182,13 @@
     "evolution_nc": ".../evolution.nc",
     "mission_plan": ".../mission_plan.json",
     "recovery_plan": ".../recovery_plan.json",
+    "decision_trace": ".../decision_trace.json",
     "prior": ".../prior.nc"
   },
   "summary": {"n_rounds": 5, "n_sorties": 10, "n_observations": 64,
               "total_detected": 240, "total_distance_km": 228.6,
-              "total_estimated": 240.0, "coverage_percent": 100.0},
+              "total_estimated": 240.0, "coverage_percent": 100.0,
+              "termination": "converged"},
   "recovery": {"n_zones": 2, "confirmed_mass_fraction": 0.7}
 }
 ```
@@ -216,6 +219,42 @@
 ```
 
 - 退出码语义不变：0 = 全成功，1 = 任一失败/超时。
+
+## 9. flotsam.decision-trace/v1（自适应闭环决策轨迹）
+
+多轮自适应循环的**决策过程**归档：每轮统计 + 循环为何停止。
+此前只打印到 stdout，归档运行无法回答"这次循环为什么停了"。
+
+```json
+{
+  "schema": "flotsam.decision-trace/v1",
+  "generated_at": "<ISO8601 UTC>",
+  "region": "<区域名>",
+  "mode": "simulation | replay",
+  "n_rounds": 2,
+  "termination": "converged | plateau | max_rounds",
+  "rounds": [
+    {"round": 0, "n_sorties": 2, "distance_km": 120.5,
+     "n_observations": 12, "n_detected": 8, "mass_covered": 0.4,
+     "converged": false, "plateau": false},
+    {"round": 1, "n_sorties": 2, "distance_km": 90.0,
+     "n_observations": 10, "n_detected": 6, "mass_covered": 0.8,
+     "converged": true, "plateau": false}
+  ],
+  "meta": {}
+}
+```
+
+- 双向 + 严格校验：`trace_to_json` / `trace_from_json`
+  （`decision_trace.py`）；逐轮校验数值有限/非负、`mass_covered ∈ [0,1]`、
+  布尔严格、`termination` 枚举。
+- 停止原因语义：`converged` = 末轮达标（置信/质量目标）；
+  `plateau` = 连续无实质进展提前停止；`max_rounds` = 达到轮数上限。
+- 随运行归档（`runs/<key>/decision_trace.json` + 根 latest 布局）；
+  控制台 `GET /api/run/{key}/decision-trace`（旧版运行 404）；
+  `run-summary` 的 `summary.termination` 与 `artifacts.decision_trace`
+  与之交叉一致。
+- 诚实边界：记录的是**仿真/回放**闭环的决策，不是真实飞行日志。
 
 ## 版本演进约定
 

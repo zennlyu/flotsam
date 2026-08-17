@@ -9,16 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Adaptive-loop decision trace** (`flotsam_pipeline/decision_trace.py`,
+  `flotsam.decision-trace/v1`): the multi-round adaptive loop's decision
+  process is now archived with each run — per-round stats (sorties/
+  distance/observations/detections/mass covered) plus why the loop stopped
+  (`converged` | `plateau` | `max_rounds`), which previously lived only in
+  stdout. Written to `decision_trace.json` (staging → archived run → root
+  latest layout), exposed via `GET /api/run/{key}/decision-trace` (404 for
+  old runs), and cross-referenced by `run-summary` (`summary.termination`
+  + `artifacts.decision_trace`). Two-way contract with strict validation;
+  honest boundary: it records the simulation/replay loop's decisions, not a
+  real flight log.
 - **Contracts reference + versioned CLI summaries** (docs / agentic
   orchestration): `docs/contracts.md` is now the single reference for all
-  eight wire contracts (`mission-plan` / `observations` / `waypoints` /
-  `recovery-plan` / `recovery-accounting` / `run-manifest` / `run-summary`
-  / `batch-summary`), each with shape examples, direction, validation
-  rules, and a versioning policy (breaking change ⇒ version bump; unknown
-  versions must be rejected). The two CLI summary payloads gain `schema`
-  identifiers to match every other contract: `flotsam.run-summary/v1`
-  (`run_pipeline --json`) and `flotsam.batch-summary/v1`
-  (`batch_regions --json`).
+  nine wire contracts (`mission-plan` / `observations` / `waypoints` /
+  `recovery-plan` / `recovery-accounting` / `decision-trace` /
+  `run-manifest` / `run-summary` / `batch-summary`), each with shape
+  examples, direction, validation rules, and a versioning policy (breaking
+  change ⇒ version bump; unknown versions must be rejected). The two CLI
+  summary payloads gain `schema` identifiers to match every other contract:
+  `flotsam.run-summary/v1` (`run_pipeline --json`) and
+  `flotsam.batch-summary/v1` (`batch_regions --json`).
 - **Passive-recovery PDF page** (`report_pdf.py`): the blueprint report now
   dedicates a page to north-star stage 4 — a zone map (recovery-zone circles
   with R-labels, centroid→intercept drift arrows over a dimmed density

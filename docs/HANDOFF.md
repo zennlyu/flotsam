@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`283b732`（main，已推送）｜ 测试：265 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`c860002`（main，已推送）｜ 测试：273 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -44,7 +44,7 @@
 - 测试：`python -m pytest tests/ -q` → **265 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 101 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
-- 数据契约单一参考：`docs/contracts.md`（8 个版本化 JSON 契约的形状/
+- 数据契约单一参考：`docs/contracts.md`（9 个版本化 JSON 契约的形状/
   方向/校验规则/版本演进约定）
 
 ---
@@ -72,7 +72,7 @@ predict → plan → survey → assimilate → report → adaptive_loop
 | ③f 硬件适配层 | `flotsam_pipeline/hardware_adapter.py` | 模式 2 翻译层：航点线格式 `flotsam.waypoints/v1` + 检出校验 + 抽象 `HardwareSurveyExecutor`（无具体驱动） |
 | ④ 同化 | 峰值归一 | 观测更新概率场 |
 | ⑤ 报告 | markdown + NetCDF + JSON + **run_manifest.json** + **report.pdf** | 控制台数据契约 + 蓝图风格 PDF 汇报 |
-| ⑥ 自适应 | `flotsam_pipeline/adaptive_loop.py` | 瞄准"高密度×低置信"格重规划 |
+| ⑥ 自适应 | `flotsam_pipeline/adaptive_loop.py` + `decision_trace.py` | 瞄准"高密度×低置信"格重规划；决策轨迹归档 `decision_trace.json`（契约 `flotsam.decision-trace/v1`：逐轮统计 + 停止原因） |
 | ⑦ 回收 | `flotsam_pipeline/recovery.py` | 已确认分布场 → 回收区 → 下游被动拦截点；双向契约 `flotsam.recovery-plan/v1`（计划）+ `flotsam.recovery-accounting/v1`（核算，`RecoveryExecutor.execute()` 的类型化返回值）；协议预留，无实现 |
 | ⑧ 控制台 | `web_console/` | 蓝图风格 Web 查看器（分布场等值线 + 任务回放 + 回收规划 + 预测演化动画） |
 
@@ -379,11 +379,15 @@ t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度
 失败不打印、退出码即信号；`batch_regions --json` 同契约聚合
 多区域批量摘要：status ok|partial + 每区域 run_key/摘要/回收/error；
 两个 CLI 摘要载荷已带 schema 标识 `flotsam.run-summary/v1` /
-`flotsam.batch-summary/v1`）；全部 8 个版本化 JSON 契约的形状/方向/
+`flotsam.batch-summary/v1`）；自适应闭环决策轨迹已归档
+（`decision_trace.json`，契约 `flotsam.decision-trace/v1`：逐轮统计 +
+停止原因 converged/plateau/max_rounds，此前只打印到 stdout；
+随运行归档 + 根 latest + 控制台 `/api/run/{key}/decision-trace`，
+旧版运行 404）；全部 9 个版本化 JSON 契约的形状/方向/
 校验/版本演进约定汇总于 `docs/contracts.md`；
 汇报 PDF 增加被动回收专页（回收区地图 + 质心→拦截点漂移箭头 +
 分区清单 + 已确认质量，有回收区才渲染；页面按数据可用性裁剪、
 页码动态编号，完整运行 4 页；字体子集已按新字汇重建 161KB/420 字）；
 9 河口分布场 + 回收规划已归档。代码干净、
-265 测试通过、文档诚实。
+273 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**
