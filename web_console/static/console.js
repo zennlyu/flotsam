@@ -13,12 +13,14 @@ const S = {
   manifest: null,
   plan: null,
   field: null,
+  recovery: null,
   layers: {
     density: null,
     confidence: null,
     tracks: null,
     observations: null,
     hotspots: null,
+    recovery: null,
     sources: null,
     grid: null,
   },
@@ -28,6 +30,7 @@ const S = {
     tracks: true,
     observations: true,
     hotspots: true,
+    recovery: true,
     sources: true,
     grid: true,
   },
@@ -272,9 +275,16 @@ async function loadRun(key) {
     } catch {
       manifest = synthesizeManifest(plan, field);
     }
+    let recovery = null;
+    try {
+      recovery = await getJSON(`/api/run/${key}/recovery`);
+    } catch {
+      recovery = null; // 旧版运行无回收规划
+    }
     S.plan = plan;
     S.field = field;
     S.manifest = manifest;
+    S.recovery = recovery;
     renderAll();
     toast(`RUN ${key} 已加载`);
   } catch (e) {
@@ -291,6 +301,7 @@ function renderAll() {
   renderHotspots();
   renderSorties();
   renderWind();
+  renderRecovery();
   renderMapLayers();
   initTimeline();
 }
@@ -307,6 +318,7 @@ function renderHeader() {
   $("forcing-badges").textContent = badges.length ? badges.join(" · ") : "—";
   $("report-link").href = `/api/run/${S.runKey}/report`;
   $("plan-link").href = `/api/run/${S.runKey}/plan`;
+  $("recovery-link").href = `/api/run/${S.runKey}/recovery`;
 }
 
 function renderStats() {
@@ -367,6 +379,32 @@ function renderWind() {
     row.className = "wind-row";
     row.innerHTML = `<span class="wind-time">${fmtUTC(w.t_start)} → ${fmtUTC(w.t_end)}</span>
       <span class="wind-max">≤ ${w.max_wind_ms.toFixed(1)} m/s</span>`;
+    list.appendChild(row);
+  }
+}
+
+function renderRecovery() {
+  const summary = $("recovery-summary");
+  const list = $("recovery-list");
+  list.innerHTML = "";
+  const rec = S.recovery;
+  if (!rec || !(rec.zones || []).length) {
+    summary.innerHTML = "无回收规划（旧版运行或无已确认回收区）";
+    return;
+  }
+  const conf = rec.confirmed_mass_fraction;
+  summary.innerHTML =
+    `已确认质量 <b>${(conf * 100).toFixed(1)}%</b> · 回收区 <b>${rec.n_zones}</b> · ` +
+    `拦截点前向平流 <b>${(rec.meta && rec.meta.horizon_h) || 0}h</b>`;
+  for (const z of rec.zones) {
+    const row = document.createElement("div");
+    row.className = "recovery-row";
+    row.innerHTML = `
+      <span class="recovery-id">R${z.zone_id}</span>
+      <span class="recovery-coord">${fmtLon(z.lon)} ${fmtLat(z.lat)} → ${fmtLon(z.intercept_lon)}</span>
+      <span class="recovery-mass">${(z.mass_fraction * 100).toFixed(1)}%</span>`;
+    row.onclick = () =>
+      S.map.setView([z.lat, z.lon], Math.max(S.map.getZoom(), 8), { animate: true });
     list.appendChild(row);
   }
 }
@@ -538,6 +576,42 @@ function renderMapLayers() {
     hotGroup.addLayer(L.marker([h.lat, h.lon], { icon, interactive: false }));
   }
   S.layers.hotspots = hotGroup.addTo(m);
+
+  // ---- 被动回收: 回收区 (虚线圆) + 拦截点 (菱形) + 质心→拦截点漂移线 ----
+  clearLayerGroup("recovery");
+  const recGroup = L.layerGroup();
+  if (S.recovery && (S.recovery.zones || []).length) {
+    for (const z of S.recovery.zones) {
+      // 回收区质心 (虚线圆 + 编号)
+      const zoneIcon = L.divIcon({
+        className: "",
+        html: `<div class="recovery-zone-marker"><span>R${z.zone_id}</span></div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      });
+      recGroup.addLayer(L.marker([z.lat, z.lon], { icon: zoneIcon, interactive: false }));
+      // 拦截点 (菱形)
+      const intIcon = L.divIcon({
+        className: "",
+        html: '<div class="intercept-marker"></div>',
+        iconSize: [12, 12],
+        iconAnchor: [6, 6],
+      });
+      recGroup.addLayer(
+        L.marker([z.intercept_lat, z.intercept_lon], { icon: intIcon, interactive: false })
+      );
+      // 质心 → 拦截点 漂移线 (虚线, 洋流输送方向)
+      if (z.drift_km > 0.5) {
+        recGroup.addLayer(
+          L.polyline(
+            [[z.lat, z.lon], [z.intercept_lat, z.intercept_lon]],
+            { color: "#3ddc97", weight: 1, dashArray: "2 4", interactive: false }
+          )
+        );
+      }
+    }
+  }
+  S.layers.recovery = recGroup.addTo(m);
 
   // ---- 释放源 + 基地 ----
   clearLayerGroup("sources");

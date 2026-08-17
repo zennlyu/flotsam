@@ -81,6 +81,7 @@
         <label class="layer-toggle"><input type="checkbox" data-layer="tracks" checked /><span class="lt-line"></span>航迹 TRACKS</label>
         <label class="layer-toggle"><input type="checkbox" data-layer="observations" checked /><span class="lt-line"></span>观测点 OBSERVATIONS</label>
         <label class="layer-toggle"><input type="checkbox" data-layer="hotspots" checked /><span class="lt-line"></span>热点 HOTSPOTS</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="recovery" checked /><span class="lt-line"></span>回收区 RECOVERY</label>
         <label class="layer-toggle"><input type="checkbox" data-layer="sources" checked /><span class="lt-line"></span>释放源 SOURCES</label>
         <label class="layer-toggle"><input type="checkbox" data-layer="grid" checked /><span class="lt-line"></span>经纬网格 GRATICULE</label>
       </div>
@@ -106,9 +107,16 @@
       <div class="wind-list" id="wind-list"></div>
     </section>
 
+    <section class="tl-section">
+      <div class="tl-head"><span class="tl-marker"></span>PASSIVE RECOVERY <span class="tl-cn">被动回收</span></div>
+      <div class="recovery-summary" id="recovery-summary"></div>
+      <div class="recovery-list" id="recovery-list"></div>
+    </section>
+
     <section class="tl-section tl-foot-actions">
       <a class="bp-link" id="report-link" href="#" target="_blank" rel="noopener">▸ 污染报告 MARKDOWN REPORT</a>
       <a class="bp-link" id="plan-link" href="#" target="_blank" rel="noopener">▸ 任务计划 JSON MISSION PLAN</a>
+      <a class="bp-link" id="recovery-link" href="#" target="_blank" rel="noopener">▸ 回收规划 JSON RECOVERY PLAN</a>
     </section>
 
   </aside>

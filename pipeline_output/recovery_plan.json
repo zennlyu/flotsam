@@ -1,0 +1,40 @@
+{
+  "schema": "flotsam.recovery-plan/v1",
+  "generated_at": "2026-08-17T01:10:15.329902+00:00",
+  "region": "黄河口—莱州湾海域",
+  "n_zones": 2,
+  "confirmed_mass_fraction": 0.9742216132971397,
+  "zones": [
+    {
+      "zone_id": 0,
+      "lon": 119.18331863790402,
+      "lat": 37.707420286560925,
+      "mass_fraction": 0.5522185731265817,
+      "confidence": 0.8000000000000002,
+      "n_cells": 4,
+      "intercept_lon": 119.18522672567673,
+      "intercept_lat": 37.705781044842695,
+      "drift_km": 0.24779194778559108,
+      "horizon_h": 24.0
+    },
+    {
+      "zone_id": 1,
+      "lon": 118.89999999999995,
+      "lat": 37.00000000000001,
+      "mass_fraction": 0.4477814268734183,
+      "confidence": 0.8,
+      "n_cells": 1,
+      "intercept_lon": 118.89999999999995,
+      "intercept_lat": 37.00000000000001,
+      "drift_km": 0.0,
+      "horizon_h": 24.0
+    }
+  ],
+  "meta": {
+    "conf_threshold": 0.7,
+    "horizon_h": 24.0,
+    "cluster_radius_km": 15.0,
+    "windage": 0.0,
+    "advection": "forward"
+  }
+}

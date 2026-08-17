@@ -61,6 +61,7 @@ def archive_run(out_dir: Path, region_key: str) -> str:
     for name in (
         "run_manifest.json",
         "mission_plan.json",
+        "recovery_plan.json",
         "distribution_field.nc",
         "pollution_report.md",
     ):
@@ -366,6 +367,32 @@ def main():
     plan_path = out_dir / "mission_plan.json"
     plan_to_json(plan, plan_path, region_name=region.name)
     print(f"[6] 任务计划 JSON: {plan_path}")
+
+    # ---- 6b. 被动回收规划: 已确认分布场 → 回收区 → 下游拦截点 ----
+    from .recovery import plan_recovery, recovery_to_json
+
+    recovery = plan_recovery(
+        dist,
+        current_field=field,
+        t_start=start_unix,
+        horizon_h=min(24.0, args.duration / 2),
+        conf_threshold=0.7,
+        top_k=5,
+        cluster_radius_km=15.0,
+    )
+    recovery_path = out_dir / "recovery_plan.json"
+    recovery_to_json(recovery, recovery_path, region_name=region.name)
+    print(
+        f"[6b] 被动回收规划: {recovery.n_zones} 个回收区 "
+        f"(已确认质量 {recovery.confirmed_mass_fraction * 100:.1f}%), "
+        f"拦截点沿流场前向平流 {recovery.meta.get('horizon_h', 0):.0f}h → {recovery_path}"
+    )
+    for z in recovery.zones[:3]:
+        print(
+            f"      区#{z.zone_id} ({z.lon:.2f}E, {z.lat:.2f}N) "
+            f"质量份额 {z.mass_fraction * 100:.1f}% → 拦截点 "
+            f"({z.intercept_lon:.2f}E, {z.intercept_lat:.2f}N) 漂移 {z.drift_km:.1f}km"
+        )
 
     # ---- 7. 归档本次运行 → pipeline_output/runs/<region>_<ts>/ (任务控制台) ----
     run_key = archive_run(out_dir, region.key)

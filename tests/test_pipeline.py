@@ -1553,3 +1553,147 @@ class TestArchiveRun:
         run_dir = out_dir / "runs" / key
         assert (run_dir / "mission_plan.json").exists()
         assert not (run_dir / "distribution_field.nc").exists()
+
+
+# ============================================================
+# ⑦ 被动回收规划 (recovery.py)
+# ============================================================
+class TestRecovery:
+    def _make_dist(self):
+        """后验分布场: 两个已确认热点 + 一个未确认区."""
+        pf = make_prob_field()
+        obs = [
+            Observation(t=START_S, lon=122.5, lat=31.5, count=10, confidence=1.0),
+            Observation(t=START_S, lon=123.5, lat=30.5, count=6, confidence=1.0),
+        ]
+        return assimilate(pf, obs)
+
+    def test_identify_zones_only_confirmed(self):
+        from flotsam_pipeline.recovery import identify_recovery_zones
+
+        dist = self._make_dist()
+        zones = identify_recovery_zones(dist, conf_threshold=0.7, top_k=5)
+        assert len(zones) >= 1
+        # 质量份额归一 (相对已确认质量)
+        total = sum(z["mass_fraction"] for z in zones)
+        assert total <= 1.0 + 1e-9
+        # 每区置信度都 ≥ 阈值
+        for z in zones:
+            assert z["confidence"] >= 0.7
+
+    def test_identify_zones_empty_when_no_confirmed(self):
+        from flotsam_pipeline.recovery import identify_recovery_zones
+
+        dist = self._make_dist()
+        # 阈值设到 1.0 以上 → 无已确认格
+        zones = identify_recovery_zones(dist, conf_threshold=1.5)
+        assert zones == []
+
+    def test_plan_recovery_without_current_field(self):
+        from flotsam_pipeline.recovery import plan_recovery
+
+        dist = self._make_dist()
+        plan = plan_recovery(dist, current_field=None, horizon_h=24.0)
+        assert plan.n_zones >= 1
+        # 无流场 → 拦截点 = 质心, 漂移 0
+        for z in plan.zones:
+            assert z.drift_km < 1e-6
+            assert z.intercept_lon == z.lon
+        assert 0 <= plan.confirmed_mass_fraction <= 1
+
+    def test_plan_recovery_advects_downstream(self):
+        """均匀东向流场 → 拦截点应在质心东侧."""
+        from flotsam_pipeline.recovery import plan_recovery
+
+        dist = self._make_dist()
+        field = make_current_field(u_const=0.5, v_const=0.0)
+        plan = plan_recovery(
+            dist, current_field=field, t_start=START_S, horizon_h=12.0
+        )
+        assert plan.n_zones >= 1
+        assert plan.meta["advection"] == "forward"
+        for z in plan.zones:
+            # 0.5 m/s × 12h ≈ 21.6 km 向东 → 拦截点经度更大
+            assert z.intercept_lon > z.lon
+            assert z.drift_km > 5.0  # 明显位移
+
+    def test_recovery_json_round_trip(self, tmp_path):
+        import json
+
+        from flotsam_pipeline.recovery import plan_recovery, recovery_to_json
+
+        dist = self._make_dist()
+        plan = plan_recovery(dist, current_field=None)
+        p = tmp_path / "recovery_plan.json"
+        recovery_to_json(plan, p, region_name="回收测试海域")
+        d = json.loads(p.read_text("utf-8"))
+        assert d["schema"] == "flotsam.recovery-plan/v1"
+        assert d["region"] == "回收测试海域"
+        assert d["n_zones"] == plan.n_zones
+        for z in d["zones"]:
+            assert {"zone_id", "lon", "lat", "mass_fraction", "intercept_lon",
+                    "intercept_lat", "drift_km", "horizon_h"} <= set(z)
+
+    def test_empty_field_gives_empty_plan(self):
+        from flotsam_pipeline.recovery import plan_recovery
+
+        dist = self._make_dist()
+        dist.density[:] = 0.0  # 空场
+        plan = plan_recovery(dist)
+        assert plan.n_zones == 0
+        assert plan.confirmed_mass_fraction == 0.0
+
+
+class TestConsoleRecoveryEndpoint:
+    @pytest.fixture()
+    def client(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+
+        runs_dir = tmp_path / "runs"
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        run_dir = runs_dir / "rec-run"
+        run_dir.mkdir(parents=True)
+        # 最小 recovery_plan.json
+        import json
+
+        (run_dir / "recovery_plan.json").write_text(
+            json.dumps({
+                "schema": "flotsam.recovery-plan/v1",
+                "region": "回收端点测试",
+                "n_zones": 1,
+                "confirmed_mass_fraction": 0.8,
+                "zones": [{
+                    "zone_id": 0, "lon": 122.0, "lat": 31.0,
+                    "mass_fraction": 0.8, "confidence": 0.8, "n_cells": 3,
+                    "intercept_lon": 122.5, "intercept_lat": 31.0,
+                    "drift_km": 20.0, "horizon_h": 24.0,
+                }],
+                "meta": {},
+            }),
+            encoding="utf-8",
+        )
+
+        from fastapi.testclient import TestClient
+
+        return TestClient(wc.app)
+
+    def test_recovery_endpoint(self, client):
+        r = client.get("/api/run/rec-run/recovery")
+        assert r.status_code == 200
+        d = r.json()
+        assert d["schema"] == "flotsam.recovery-plan/v1"
+        assert d["n_zones"] == 1
+
+    def test_recovery_missing_404(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+
+        runs_dir = tmp_path / "runs"
+        (runs_dir / "empty-run").mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        from fastapi.testclient import TestClient
+
+        client = TestClient(wc.app)
+        assert client.get("/api/run/empty-run/recovery").status_code == 404

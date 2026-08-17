@@ -549,6 +549,86 @@ body { display: flex; flex-direction: column; }
   box-shadow: 0 0 5px rgba(61, 220, 151, 0.6);
 }
 
+/* 被动回收标记 */
+.recovery-zone-marker {
+  width: 26px; height: 26px;
+  border: 1px dashed var(--green);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(61, 220, 151, 0.06);
+}
+.recovery-zone-marker span {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--green);
+}
+
+.intercept-marker {
+  width: 12px; height: 12px;
+  position: relative;
+}
+.intercept-marker::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--green);
+  transform: rotate(45deg);
+}
+.intercept-marker::after {
+  content: "";
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 3px; height: 3px;
+  background: var(--green);
+  transform: translate(-50%, -50%);
+}
+
+/* 回收遥测 */
+.recovery-summary {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink-dim);
+  letter-spacing: 0.06em;
+  margin-bottom: 8px;
+}
+.recovery-summary b { color: var(--green); font-weight: 500; }
+
+.recovery-list { display: flex; flex-direction: column; gap: 6px; }
+
+.recovery-row {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  background: var(--bg-raise);
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.recovery-row:hover { border-color: var(--green); }
+
+.recovery-id {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--green);
+}
+
+.recovery-coord {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink);
+  letter-spacing: 0.04em;
+}
+
+.recovery-mass {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--green);
+}
+
 /* ═══ Toast ═══ */
 .toast {
   position: fixed;
