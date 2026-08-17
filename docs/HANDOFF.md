@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`e5959cb`（main，已推送）｜ 测试：125 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`faf40f9`（main，已推送）｜ 测试：129 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -134,6 +134,7 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+faf40f9  feat: multi-run comparison — 同区域 Δ(B−A) 密度差 + 数值变化统计
 e5959cb  feat: passive recovery planning — 北极星第四阶段 (回收区→下游拦截点)
 c9e14a2  feat: batch_regions runner + populate console with all 9 estuaries
 caf1ef9  docs: Mission Console in README/ROADMAP/CHANGELOG/HANDOFF
@@ -143,7 +144,6 @@ c4cec1f  chore: 默认预报时长 72h→48h 对齐验证窗口
 c8b6ef8  feat: 预报时长敏感性研究（可靠窗口 24-48h）
 5399358  feat: 目标河口合成孪生自洽检查
 0acd81d  feat: 近岸验证战役（US East Shelf）
-cf891f9  feat: 多区域验证战役（诚实技巧评估）
 ```
 
 ---
@@ -170,14 +170,20 @@ cf891f9  feat: 多区域验证战役（诚实技巧评估）
 3. **真实 Recovery Executor 适配器**——拦截装置硬件接入（recovery_plan.json
    已是机器可读契约, schema `flotsam.recovery-plan/v1`）
 4. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
-5. 控制台增强：多运行叠加对比、分布场时间演化、导出汇报 PDF
+5. 控制台增强：分布场时间演化动画、导出汇报 PDF
 
-> 已完成：多区域控制台运行（9 河口归档）+ 被动回收规划（第四阶段）。
+> 已完成：多区域控制台运行（9 河口归档）+ 被动回收规划（第四阶段）
+> + 多运行对比（`/api/compare`，同区域 Δ(B−A) 等值线 + 数值统计）。
+>
+> **对比功能注意**：管线是确定性的（固定 seed + 缓存流场），同输入必复现
+> 同分布场（corr=1.0, moved=0.0 是正确结果，不是 bug）。对比要产生有意义的
+> 差异，需要不同输入：不同时刻的近实时流场（HYCOM 更新后重跑）、不同
+> --duration/--drones/--rounds 参数、或未来接入实时数据后随时间自然变化。
 
 ---
 
 **一句话交接**：预测子系统已验证可用（区域尺度、24-48h 窗口、中位技巧 +0.23），
 北极星四阶段（预测→巡检→定位→被动回收）已全部有规划级实现并在蓝图风格控制台
-（`web_console/`，`python -m web_console.app`）可视化；9 河口分布场 + 回收规划已归档。
-代码干净、125 测试通过、文档诚实。下一步：CMEMS 高分辨率洋流或真实硬件适配器。
-**切记不要读图。**
+（`web_console/`，`python -m web_console.app`）可视化，支持多运行对比；9 河口
+分布场 + 回收规划已归档。代码干净、129 测试通过、文档诚实。
+下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**

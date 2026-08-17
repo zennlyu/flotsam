@@ -126,6 +126,14 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       fixed boom). JSON contract `flotsam.recovery-plan/v1`, rendered in the
       Mission Console (zone circles + intercept diamonds + drift vectors).
       Planning advice only — no real recovery hardware yet.
+- [x] **Multi-run comparison** (`/api/compare`): compare two runs of the same
+      region — Δ(B−A) density diff rendered as contour line-art (cyan solid =
+      increase, amber dashed = decrease) + honest numeric change stats
+      (Pearson correlation, redistributed-mass fraction Σ|Δρ|/2, top-1 hotspot
+      shift in km). Cross-region comparison rejected (no spatial meaning).
+      Note: the pipeline is deterministic (fixed seeds + cached currents), so
+      identical inputs reproduce identical fields — meaningful diffs require
+      different inputs (later near-real-time currents, different parameters).
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

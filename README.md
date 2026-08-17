@@ -121,9 +121,10 @@ python -m web_console.app        # → http://localhost:8300
 Features: density/confidence contour line-art (canvas marching squares),
 mission timeline playback with per-drone tracks and observation reveal, layer
 toggles, hotspot/sortie/wind-window telemetry, passive recovery zones +
-intercept points, run history (`pipeline_output/runs/<region>_<ts>/`).
+intercept points, multi-run comparison (same-region Δ(B−A) diff contours +
+numeric change stats), run history (`pipeline_output/runs/<region>_<ts>/`).
 REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,report}`,
-`/api/regions`.
+`/api/compare`, `/api/regions`.
 
 ### Validating the prediction against real drifters
 

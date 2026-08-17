@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Multi-run comparison** (`web_console` `/api/compare?a=&b=`): compare two
+  runs of the same region — Δ(B−A) density diff rendered as contour line-art
+  (cyan solid = increase, amber dashed = decrease) plus honest numeric change
+  stats: Pearson correlation, redistributed-mass fraction (Σ|Δρ|/2), and
+  top-1 hotspot shift in km. Cross-region comparison is rejected (no spatial
+  meaning). Note: the pipeline is deterministic (fixed seeds + cached
+  currents), so identical inputs reproduce identical fields — meaningful
+  diffs require different inputs. Tests: +4. Suite now **129 passed**.
 - **Passive recovery planning** (`flotsam_pipeline/recovery.py`) — the
   north-star's fourth stage (predict → survey → locate → **recover**):
   - Confirmed distribution field (cells with confidence ≥ 0.7) →
