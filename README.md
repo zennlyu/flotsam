@@ -76,7 +76,7 @@ source/config file specifications.
 ### Option C: Agentic pipeline (prediction → drone survey → report)
 
 The full closed loop: HYCOM 1/12° near-real-time currents + ERA5 wind +
-wave Stokes drift + precipitation-driven river input → 72 h drift
+wave Stokes drift + precipitation-driven river input → 48 h drift
 probability field → multi-round adaptive drone-swarm survey (simulated;
 real-hardware `SurveyExecutor` interface reserved) → observation
 assimilation → regional pollution distribution report (markdown + NetCDF +

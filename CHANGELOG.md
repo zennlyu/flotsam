@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Default forecast duration 72 h → 48 h** (`run_pipeline --duration`,
+  `build_probability_field(duration_h=)`): the lead-time study shows skill
+  decays toward zero by 72 h, so the demo default now sits inside the
+  validated 24-48 h planning window. Docs/docstrings updated to match.
+
 ### Added
 
 - **Validation campaign** (`flotsam_pipeline/validation_campaign.py`):

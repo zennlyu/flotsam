@@ -1,5 +1,5 @@
 """
-① probability_field — 多源粒子释放 → 72h 漂移概率场
+① probability_field — 多源粒子释放 → 漂移概率场 (默认 48h)
 ====================================================
 
 复用 web_demo/numpy_advector 的 advect_2d 内核:
@@ -30,7 +30,7 @@ from .models import ProbabilityField, ReleaseSource  # noqa: E402
 def build_probability_field(
     field: CurrentField2D,
     sources: list[ReleaseSource],
-    duration_h: float = 72.0,
+    duration_h: float = 48.0,
     grid_res_deg: float = 0.1,
     bbox: tuple[float, float, float, float] | None = None,
     dt_s: float = 1800.0,

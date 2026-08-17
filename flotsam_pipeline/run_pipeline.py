@@ -3,7 +3,7 @@
 ==========================================
 
 跑通完整闭环 (多轮自适应):
-    预测 (72h 概率场, 洋流+风+Stokes+河流动态) → [规划 (风窗口) → 巡航 → 同化] × N 轮 → 报告
+    预测 (48h 概率场, 洋流+风+Stokes+河流动态) → [规划 (风窗口) → 巡航 → 同化] × N 轮 → 报告
     每轮同化后瞄准"高密度 × 低置信"格重规划, 直到置信质量收敛.
 
 运行:
@@ -96,8 +96,8 @@ def main():
     parser.add_argument(
         "--duration",
         type=float,
-        default=72.0,
-        help="漂移预测时长 (小时, 默认 72)",
+        default=48.0,
+        help="漂移预测时长 (小时, 默认 48; 实测技巧在 72h 衰减到接近零, 可靠窗口 24-48h)",
     )
     parser.add_argument(
         "--rounds",
@@ -161,7 +161,7 @@ def main():
     )
 
     # ---- 0b. 风场: ERA5 真实风优先, 离线自动降级气候态 ----
-    # 覆盖 72h 漂移 + 多轮巡航 + 规划 horizon, 取 7 天窗口
+    # 覆盖 48h 漂移 + 多轮巡航 + 规划 horizon, 取 7 天窗口
     region_lon, region_lat = region.center
     wind_uv_fn, wind_source = get_wind_uv_fn(
         region_lat,
