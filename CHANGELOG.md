@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Atomic run promotion** (`run_pipeline.py`): pipeline artifacts are now
+  written to a per-run staging dir (`pipeline_output/.staging/<region>_<pid>/`)
+  and promoted to the root "latest" layout only after the full run succeeds
+  (archive → promote → staging cleanup). Previously each step wrote straight
+  to the root, so any interrupted run (kill / ENOSPC / Ctrl-C) left a
+  half-written, region-inconsistent "latest" layout (e.g. region A's
+  `evolution.nc` next to region B's manifest) that the console served.
+  Stale staging dirs (>1 h) are reclaimed on the next run; `.staging/` is
+  gitignored. Tests: +1 full-run staging→promote→cleanup E2E; the replay-CLI
+  test now asserts an interrupted run leaves the root untouched. Suite now
+  **178 passed**.
+
 ### Added
 
 - **Observation upload CLI** (`python -m flotsam_pipeline.observation_io`):

@@ -2422,13 +2422,21 @@ class TestReplayExecutor:
 
 class TestReplayPipelineCLI:
     def test_observations_flag_replays_not_simulates(self, tmp_path, monkeypatch):
-        """--observations 给定 → 用 ReplayExecutor, 跳过仿真 ground truth."""
+        """--observations 给定 → 用 ReplayExecutor, 跳过仿真 ground truth.
+
+        同时验证 staging 不变式: 产物写入 .staging/<region>_<pid>/, 根目录
+        在 promote (step 7b) 前保持干净 — 中断的运行不会污染根 latest 布局.
+        """
         import flotsam_pipeline.run_pipeline as rp
 
         obs_path = tmp_path / "uploaded.json"
         from flotsam_pipeline.observation_io import observations_to_json
 
         observations_to_json(_sample_observations(), obs_path, region_name="长江口")
+
+        # 把 REPO_ROOT 指到 tmp_path: staging/根产物都落在 tmp, 不碰真实仓库.
+        # (ECCO 流场由 hycom_currents 按自身 __file__ 解析, 不受影响.)
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
 
         captured = {}
 
@@ -2470,6 +2478,48 @@ class TestReplayPipelineCLI:
         assert captured["is_replay"] is True
         assert captured["executor_type"] == "ReplayExecutor"
         assert captured["max_rounds"] == 1  # 回放模式强制单轮
+
+        # staging 不变式: evolution.nc 落在 .staging/<region>_<pid>/, 根目录干净
+        po = tmp_path / "pipeline_output"
+        staging_dirs = list((po / ".staging").glob("yangtze_*"))
+        assert staging_dirs, "应有 staging 目录"
+        assert (staging_dirs[0] / "evolution.nc").exists()
+        # promote (step 7b) 未执行 (_Stop 提前退出) → 根目录无 evolution.nc
+        assert not (po / "evolution.nc").exists(), "中断运行不应写根 latest 布局"
+
+    def test_full_run_stages_then_promotes(self, tmp_path, monkeypatch):
+        """完整运行: 产物先入 staging, 成功后归档 + 提升根 latest + 清理 staging.
+
+        REPO_ROOT 指向 tmp_path, 全程不碰真实仓库; ECCO 流场由 hycom_currents
+        按自身 __file__ 解析 (只读), 不受影响.
+        """
+        import flotsam_pipeline.run_pipeline as rp
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze", "--currents", "ecco",
+             "--wind", "climate", "--rounds", "1", "--drones", "1"],
+        )
+        rp.main()
+
+        po = tmp_path / "pipeline_output"
+        # 根 latest 布局已被提升 (自洽: 全部产物同区域)
+        for name in ("run_manifest.json", "mission_plan.json", "recovery_plan.json",
+                     "distribution_field.nc", "evolution.nc", "pollution_report.md"):
+            assert (po / name).exists(), f"根 latest 缺 {name}"
+        # 归档存在
+        runs = list((po / "runs").glob("yangtze_*"))
+        assert runs, "应有归档运行"
+        assert (runs[0] / "run_manifest.json").exists()
+        # staging 已清理
+        staging_left = list((po / ".staging").glob("yangtze_*"))
+        assert not staging_left, f"staging 应被清理, 残留: {staging_left}"
+        # 根与归档同区域 (自洽性)
+        import json as _json
+        root_region = _json.loads((po / "run_manifest.json").read_text())["region"]["name"]
+        arch_region = _json.loads((runs[0] / "run_manifest.json").read_text())["region"]["name"]
+        assert root_region == arch_region
 
 
 class TestObservationIOCLI:

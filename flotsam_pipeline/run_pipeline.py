@@ -25,6 +25,8 @@
 from __future__ import annotations
 
 import argparse
+import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -44,28 +46,70 @@ from .regions import get_region, list_regions  # noqa: E402
 from .report import generate_report  # noqa: E402
 from .wind import get_wind_uv_fn  # noqa: E402
 
+# 根 "latest" 布局的产物清单 (控制台 'latest' 伪运行读取这些文件)
+LATEST_ARTIFACTS = (
+    "run_manifest.json",
+    "mission_plan.json",
+    "recovery_plan.json",
+    "distribution_field.nc",
+    "evolution.nc",
+    "pollution_report.md",
+    "distribution_map.png",
+)
 
-def archive_run(out_dir: Path, region_key: str) -> str:
-    """把本次运行的产出复制到 pipeline_output/runs/<region>_<UTC时间戳>/.
+
+def _cleanup_stale_staging(staging_root: Path, max_age_h: float = 1.0) -> None:
+    """清理崩溃运行遗留的 staging 目录 (超过 max_age_h 未更新才删).
+
+    每次运行有独立 staging 子目录 (<region>_<pid>), 并发运行互不影响;
+    只有陈旧遗留会被回收.
+    """
+    if not staging_root.exists():
+        return
+    now = time.time()
+    for d in staging_root.iterdir():
+        try:
+            stale = d.is_dir() and now - d.stat().st_mtime > max_age_h * 3600
+        except OSError:
+            continue
+        if stale:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def promote_run_to_root(run_dir: Path, root: Path) -> None:
+    """把完整运行的产物提升到根 "latest" 布局 (控制台兼容).
+
+    只在运行全程成功 (已归档) 后调用 — 中断的运行只留下 staging 目录,
+    根目录永远是一次完整、自洽的运行.
+    """
+    root.mkdir(parents=True, exist_ok=True)
+    for name in LATEST_ARTIFACTS:
+        src = run_dir / name
+        if src.exists():
+            shutil.copy2(src, root / name)
+
+
+def archive_run(out_dir: Path, region_key: str, runs_dir: Path | None = None) -> str:
+    """把本次运行的产出复制到 runs/<region>_<UTC时间戳>/.
 
     任务控制台 (web_console) 按 runs/ 目录列出可回放的历史运行.
-    复制而非移动: out_dir 根目录保留 "latest" 兼容布局.
+
+    Args:
+        out_dir: 产物所在目录 (staging 目录或旧版平铺根目录)
+        region_key: 区域键名 (run key 前缀)
+        runs_dir: 归档根目录; None = out_dir/runs (旧版平铺布局兼容)
     """
-    import shutil
     from datetime import datetime, timezone
 
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run_key = f"{region_key}_{ts}"
-    run_dir = out_dir / "runs" / run_key
+    if runs_dir is None:
+        runs_dir = out_dir / "runs"
+    run_dir = runs_dir / run_key
     run_dir.mkdir(parents=True, exist_ok=True)
-    for name in (
-        "run_manifest.json",
-        "mission_plan.json",
-        "recovery_plan.json",
-        "distribution_field.nc",
-        "evolution.nc",
-        "pollution_report.md",
-    ):
+    for name in LATEST_ARTIFACTS:
+        if name == "distribution_map.png":
+            continue  # 归档不含地图 PNG (根 latest 布局保留)
         src = out_dir / name
         if src.exists():
             shutil.copy2(src, run_dir / name)
@@ -172,7 +216,15 @@ def main():
         sys.exit(0 if ok else 1)
 
     t0 = time.time()
-    out_dir = REPO_ROOT / "pipeline_output"
+    root_dir = REPO_ROOT / "pipeline_output"
+    # 产物先写入独立 staging 目录, 全程成功后才归档 + 提升到根 "latest" 布局.
+    # 中断的运行 (kill/ENOSPC/Ctrl-C) 只留下 staging 目录, 根目录永远自洽 —
+    # 避免半截运行污染控制台 'latest' 视图 (如 A 区域的 evolution.nc 配
+    # B 区域的 manifest).
+    staging_root = root_dir / ".staging"
+    _cleanup_stale_staging(staging_root)
+    out_dir = staging_root / f"{region.key}_{os.getpid()}"
+    out_dir.mkdir(parents=True, exist_ok=True)
     print("=" * 60)
     print(f"Flotsam Agentic Pipeline — {region.name}")
     print("=" * 60)
@@ -441,8 +493,13 @@ def main():
         )
 
     # ---- 7. 归档本次运行 → pipeline_output/runs/<region>_<ts>/ (任务控制台) ----
-    run_key = archive_run(out_dir, region.key)
+    run_key = archive_run(out_dir, region.key, runs_dir=root_dir / "runs")
     print(f"[7] 运行归档: pipeline_output/runs/{run_key}/ (任务控制台可回放)")
+
+    # ---- 7b. 提升到根 "latest" 布局 (全程成功才执行, 根目录永远自洽) ----
+    promote_run_to_root(out_dir, root_dir)
+    shutil.rmtree(out_dir, ignore_errors=True)  # 清理 staging
+    print(f"[7b] 根 latest 布局已更新: {root_dir}")
 
     print("=" * 60)
     print(f"✅ 全流程闭环完成 ({region.name}), 耗时 {time.time() - t0:.1f}s")

@@ -45,3 +45,5 @@ Thumbs.db
 
 # On-demand rendered report PDFs (regenerable via /api/run/{key}/report.pdf)
 pipeline_output/**/report.pdf
+# Transient staging dirs for in-flight runs (promoted to root only on success)
+pipeline_output/.staging/
