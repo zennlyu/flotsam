@@ -173,6 +173,75 @@ def observations_from_json(text: str | Path) -> list[Observation]:
     return observations_from_dict(json.loads(text))
 
 
+def merge_observation_files(
+    paths: list[str | Path], dedupe: bool = False
+) -> tuple[list[Observation], dict]:
+    """合并多个观测上传文件 (多机组/多架次 → 单批回放).
+
+    每个输入都走 `observations_from_json` 的完整校验; 合并后按时间升序.
+    默认**保留全部**观测 (两架机在同一位置各自检出是真实数据, 不能静默
+    丢弃); `dedupe=True` 时剔除完全重复记录 (t/lon/lat/count/confidence/
+    drone_id 全同 — 通常是同一文件被重复上传).
+
+    Returns:
+        (合并后的观测列表, 合并信息 dict: 每文件条数/重复剔除数/region 决议)
+
+    Raises:
+        ValueError: 任一输入校验失败 (带文件名定位)
+    """
+    all_obs: list[Observation] = []
+    per_file: list[dict] = []
+    regions: list[str] = []
+    plan_refs: list[str] = []
+    for p in paths:
+        p = Path(p)
+        if not p.exists():
+            raise ValueError(f"观测文件不存在: {p}")
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            raise ValueError(f"观测文件 {p} 不是合法 JSON: {e}") from e
+        try:
+            obs = observations_from_dict(d)  # 完整校验, 失败抛 ValueError
+        except ValueError as e:
+            raise ValueError(f"观测文件 {p} 校验失败: {e}") from e
+        all_obs.extend(obs)
+        per_file.append({"file": str(p), "n_observations": len(obs)})
+        if d.get("region"):
+            regions.append(d["region"])
+        if d.get("mission_plan_ref"):
+            plan_refs.append(d["mission_plan_ref"])
+
+    all_obs.sort(key=lambda o: o.t)  # 跨文件全局时序
+
+    n_dupes = 0
+    if dedupe:
+        seen: set[tuple] = set()
+        kept: list[Observation] = []
+        for o in all_obs:
+            key = (o.t, o.lon, o.lat, o.count, o.confidence, o.drone_id)
+            if key in seen:
+                n_dupes += 1
+                continue
+            seen.add(key)
+            kept.append(o)
+        all_obs = kept
+
+    # region / plan_ref 决议: 各输入一致才保留, 否则留空 (不猜)
+    region = regions[0] if regions and len(set(regions)) == 1 else ""
+    plan_ref = plan_refs[0] if plan_refs and len(set(plan_refs)) == 1 else ""
+
+    info = {
+        "files": per_file,
+        "n_total": len(all_obs),
+        "n_duplicates_removed": n_dupes,
+        "region": region,
+        "region_conflict": len(set(regions)) > 1,
+        "mission_plan_ref": plan_ref,
+    }
+    return all_obs, info
+
+
 # ============================================================
 # CLI: 模板生成 / 上传校验 (RFC 0002 模式 3 的机组侧工具)
 # ============================================================
@@ -224,10 +293,25 @@ def main(argv: list[str] | None = None) -> int:
         metavar="JSON",
         help="校验上传文件 (schema/字段/边界), 合法退出码 0, 否则 1",
     )
-    ap.add_argument("--out", type=str, default=None, help="--template 的输出路径")
+    g.add_argument(
+        "--merge",
+        nargs="+",
+        metavar="JSON",
+        help=(
+            "合并多个观测上传文件为一个 (多机组/多架次 → 单批回放). "
+            "逐文件完整校验后按时间升序合并; 写到 --out 或打印到 stdout. "
+            "--dedupe 剔除完全重复记录 (默认保留全部, 不静默丢数据)"
+        ),
+    )
+    ap.add_argument("--out", type=str, default=None,
+                    help="--template/--merge 的输出路径 (缺省打印到 stdout)")
     ap.add_argument("--region", type=str, default="", help="模板区域名 (展示用)")
     ap.add_argument(
         "--plan-ref", type=str, default="", help="模板关联的 mission_plan 标识 (展示用)"
+    )
+    ap.add_argument(
+        "--dedupe", action="store_true",
+        help="--merge 时剔除完全重复的观测记录 (t/lon/lat/count/conf/drone_id 全同)",
     )
     args = ap.parse_args(argv)
 
@@ -246,6 +330,46 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             print(text)
+        return 0
+
+    if args.merge:
+        try:
+            obs, info = merge_observation_files(args.merge, dedupe=args.dedupe)
+        except ValueError as e:
+            print(f"✗ 合并失败: {e}", file=sys.stderr)
+            return 1
+        meta = {
+            "merged_from": [f["file"] for f in info["files"]],
+            "n_duplicates_removed": info["n_duplicates_removed"],
+        }
+        if info["region_conflict"]:
+            meta["region_conflict"] = True  # 各输入区域不一致, 如实标注
+        text = observations_to_json(
+            obs,
+            region_name=info["region"],
+            mission_plan_ref=info["mission_plan_ref"],
+            meta=meta,
+        )
+        if args.out:
+            Path(args.out).write_text(text + "\n", encoding="utf-8")
+            print(f"✓ 已合并 {len(info['files'])} 个文件 → {args.out}")
+        else:
+            # stdout 只放纯 JSON (可管道); 摘要走 stderr
+            print(text)
+        # 人类摘要一律 stderr, 保证 stdout 的 JSON 干净可解析
+        summary = f"{info['n_total']} 条观测" + (
+            f" (剔除重复 {info['n_duplicates_removed']} 条)"
+            if info["n_duplicates_removed"] else ""
+        )
+        print(f"  {summary}", file=sys.stderr)
+        if info["region_conflict"]:
+            print("  ⚠ 各输入文件的 region 不一致, 合并结果 region 留空",
+                  file=sys.stderr)
+        if args.out:
+            print(
+                "  校验: python -m flotsam_pipeline.observation_io "
+                f"--check {args.out}"
+            )
         return 0
 
     # --check

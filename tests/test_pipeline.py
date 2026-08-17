@@ -2618,6 +2618,120 @@ class TestObservationIOCLI:
         assert "校验通过" in r2.stdout
 
 
+class TestObservationMerge:
+    """observation_io --merge: 多机组/多架次观测文件合并 (模式 3 工具)."""
+
+    def _write_batch(self, tmp_path, name, obs, region="长江口", plan_ref=""):
+        from flotsam_pipeline.observation_io import observations_to_json
+
+        p = tmp_path / name
+        observations_to_json(obs, p, region_name=region,
+                             mission_plan_ref=plan_ref)
+        return p
+
+    def test_merge_sorts_across_files_and_keeps_all(self, tmp_path):
+        from flotsam_pipeline.observation_io import merge_observation_files
+
+        a = self._write_batch(tmp_path, "a.json", [
+            Observation(t=START_S + 3000, lon=122.0, lat=31.0, count=1,
+                        confidence=0.8, drone_id=0),
+        ])
+        b = self._write_batch(tmp_path, "b.json", [
+            Observation(t=START_S + 1000, lon=122.2, lat=31.1, count=2,
+                        confidence=0.7, drone_id=1),
+            Observation(t=START_S + 2000, lon=122.3, lat=31.2, count=3,
+                        confidence=0.6, drone_id=1),
+        ])
+        obs, info = merge_observation_files([a, b])
+        assert [o.t for o in obs] == [START_S + 1000, START_S + 2000,
+                                      START_S + 3000]  # 跨文件全局时序
+        assert info["n_total"] == 3
+        assert info["n_duplicates_removed"] == 0
+        assert info["region"] == "长江口" and not info["region_conflict"]
+
+    def test_merge_dedupe_removes_exact_duplicates_only(self, tmp_path):
+        from flotsam_pipeline.observation_io import merge_observation_files
+
+        dup = Observation(t=START_S, lon=122.0, lat=31.0, count=5,
+                          confidence=0.9, drone_id=0)
+        a = self._write_batch(tmp_path, "a.json", [dup])
+        b = self._write_batch(tmp_path, "b.json", [
+            Observation(t=START_S, lon=122.0, lat=31.0, count=5,
+                        confidence=0.9, drone_id=0),  # 完全重复
+            Observation(t=START_S, lon=122.0, lat=31.0, count=6,
+                        confidence=0.9, drone_id=0),  # count 不同 → 保留
+        ])
+        obs, info = merge_observation_files([a, b], dedupe=True)
+        assert info["n_total"] == 2 and info["n_duplicates_removed"] == 1
+        # 默认不去重: 保留全部 3 条 (不静默丢数据)
+        obs_all, info_all = merge_observation_files([a, b])
+        assert info_all["n_total"] == 3
+
+    def test_merge_region_conflict_left_blank(self, tmp_path):
+        from flotsam_pipeline.observation_io import merge_observation_files
+
+        a = self._write_batch(tmp_path, "a.json", _sample_observations()[:1],
+                              region="长江口")
+        b = self._write_batch(tmp_path, "b.json", _sample_observations()[1:2],
+                              region="珠江口")
+        obs, info = merge_observation_files([a, b])
+        assert info["region"] == "" and info["region_conflict"] is True
+
+    def test_merge_invalid_input_raises_with_filename(self, tmp_path):
+        from flotsam_pipeline.observation_io import merge_observation_files
+
+        good = self._write_batch(tmp_path, "good.json",
+                                 _sample_observations()[:1])
+        bad = tmp_path / "bad.json"
+        bad.write_text(json.dumps({
+            "schema": "flotsam.observations/v1",
+            "observations": [{"t": 1.0, "lon": 122.0, "lat": 999.0,
+                              "count": 1, "confidence": 0.5}],
+        }), encoding="utf-8")
+        with pytest.raises(ValueError, match="bad.json"):
+            merge_observation_files([good, bad])
+        with pytest.raises(ValueError, match="不存在"):
+            merge_observation_files([tmp_path / "nope.json"])
+
+    def test_cli_merge_to_file_then_check(self, tmp_path):
+        """CLI: --merge 写文件 → 产物自洽 (--check 通过) + meta 溯源."""
+        from flotsam_pipeline.observation_io import (
+            main,
+            observations_from_json,
+        )
+
+        a = self._write_batch(tmp_path, "a.json", _sample_observations()[:2],
+                              plan_ref="plan_x")
+        b = self._write_batch(tmp_path, "b.json", _sample_observations()[2:],
+                              plan_ref="plan_x")
+        out = tmp_path / "merged.json"
+        assert main(["--merge", str(a), str(b), "--out", str(out)]) == 0
+        assert out.exists()
+        assert main(["--check", str(out)]) == 0  # 产物自洽
+        d = json.loads(out.read_text(encoding="utf-8"))
+        assert d["n_observations"] == 3
+        assert d["meta"]["merged_from"] == [str(a), str(b)]
+        assert d["mission_plan_ref"] == "plan_x"  # 一致才保留
+        obs = observations_from_json(out)
+        assert [o.t for o in obs] == sorted(o.t for o in obs)
+
+    def test_cli_merge_stdout_is_pure_json(self, tmp_path, capsys):
+        """stdout 只放纯 JSON (可管道); 摘要走 stderr."""
+        from flotsam_pipeline.observation_io import main
+
+        a = self._write_batch(tmp_path, "a.json", _sample_observations())
+        assert main(["--merge", str(a)]) == 0
+        captured = capsys.readouterr()
+        payload = json.loads(captured.out)  # stdout 整体可解析
+        assert payload["schema"] == "flotsam.observations/v1"
+        assert "3 条观测" in captured.err  # 摘要在 stderr
+
+    def test_cli_merge_invalid_exit_1(self, tmp_path):
+        from flotsam_pipeline.observation_io import main
+
+        assert main(["--merge", str(tmp_path / "nope.json")]) == 1
+
+
 class TestProbabilityFieldNC:
     """先验概率场持久化 (prior.nc) — 离线回放同化的前提."""
 
