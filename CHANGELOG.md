@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Report PDF export** (`flotsam_pipeline/report_pdf.py`): the
+  "referenceable, reportable" distribution field as an offline, shareable
+  blueprint-styled PDF — A4 landscape, deep navy + thin cyan line-art (same
+  palette as the Mission Console), mono type, no raster heatmaps.
+  - Up to 3 pages: (1) mission summary — stats blocks, hotspots, sorties,
+    passive recovery zones, wind windows; (2) posterior distribution field
+    map — log-spaced density contours + dashed confidence contours +
+    source/hotspot/recovery markers; (3) forecast evolution frame grid
+    (t+6h…t+48h). Pages degrade gracefully when `distribution_field.nc` or
+    `evolution.nc` is absent.
+  - Console: `/api/run/{key}/report.pdf` renders on demand (matplotlib
+    `PdfPages`, no new runtime deps) and caches to `runs/<key>/report.pdf`;
+    topbar link "汇报 PDF REPORT PDF". CJK region names render via system
+    font fallback (Arial Unicode MS / Heiti TC); glyph-fallback warnings
+    suppressed in the render scope.
+  - matplotlib 3.10 compat: per-level contour widths via `linewidths=[...]`
+    (`QuadContourSet.collections` was removed).
+  - Tests: +6 (3/2/1-page renders, missing-manifest error, endpoint 200 +
+    cache + `%PDF` magic, 404). Suite now **142 passed**.
 - **Forecast evolution** (`flotsam_pipeline/evolution.py`): the drift
   probability field as a time series. `build_evolution()` runs the same
   `advect_2d` pass once with `save_every` = slice interval and bins each

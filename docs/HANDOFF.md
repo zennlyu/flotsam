@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`4b38817`（main，已推送）｜ 测试：136 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`<pending>`（main，已推送）｜ 测试：142 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -37,7 +37,7 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **136 passed**
+- 测试：`python -m pytest tests/ -q` → **142 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 46 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
@@ -59,7 +59,7 @@ predict → plan → survey → assimilate → report → adaptive_loop
 | ② 规划 | `flotsam_pipeline/mission_planner.py` | boustrophedon 覆盖路径 + 风窗口 |
 | ③ 巡航 | `SurveyExecutor`（仿真） | 真实硬件接口已预留 |
 | ④ 同化 | 峰值归一 | 观测更新概率场 |
-| ⑤ 报告 | markdown + NetCDF + JSON + **run_manifest.json** | 控制台数据契约 |
+| ⑤ 报告 | markdown + NetCDF + JSON + **run_manifest.json** + **report.pdf** | 控制台数据契约 + 蓝图风格 PDF 汇报 |
 | ⑥ 自适应 | `flotsam_pipeline/adaptive_loop.py` | 瞄准"高密度×低置信"格重规划 |
 | ⑦ 回收 | `flotsam_pipeline/recovery.py` | 已确认分布场 → 回收区 → 下游被动拦截点 |
 | ⑧ 控制台 | `web_console/` | 蓝图风格 Web 查看器（分布场等值线 + 任务回放 + 回收规划 + 预测演化动画） |
@@ -164,6 +164,10 @@ ff300fd  docs: add HANDOFF.md — project handoff summary for next developer/age
 8. **NetCDF 时间坐标**：`units` 写成 `"hours since forecast start"` 会让 xarray
    按 CF datetime 编码并解析失败（"forecast start" 不是日期）。用纯 `"hours"`
    + `long_name` 说明语义，读取端加 `decode_times=False`。
+9. **matplotlib 3.10 移除了 `QuadContourSet.collections`**：逐层改线宽要用
+   `contour(..., linewidths=[...])` 列表，不能再遍历 `cs.collections`。
+   CJK 字形走回退字体（Arial Unicode MS），主字体缺字形的 UserWarning 是
+   噪声，渲染作用域内 `filterwarnings("ignore", message="Glyph .* missing")`。
 
 ---
 
@@ -174,13 +178,16 @@ ff300fd  docs: add HANDOFF.md — project handoff summary for next developer/age
 3. **真实 Recovery Executor 适配器**——拦截装置硬件接入（recovery_plan.json
    已是机器可读契约, schema `flotsam.recovery-plan/v1`）
 4. **近岸高分辨率水动力**（SCHISM / FVCOM）——河口场景精度
-5. 控制台增强：导出汇报 PDF、演化帧播放速度档位
+5. 控制台增强：演化播放速度档位、汇报 PDF 中文化字体打包（目前依赖系统字体）
 
 > 已完成：多区域控制台运行（9 河口归档）+ 被动回收规划（第四阶段）
 > + 多运行对比（`/api/compare`，同区域 Δ(B−A) 等值线 + 数值统计）
 > + **分布场时间演化**（`evolution.py` → `evolution.nc` → 控制台
 > FORECAST EVOLUTION 开关 + 滑杆，t+6h…t+48h 逐帧切换预测概率场等值线）
-> + **演化帧自动播放**（播放按钮循环步进 8 帧，900ms/帧；拖帧/关层即暂停）。
+> + **演化帧自动播放**（播放按钮循环步进 8 帧，900ms/帧；拖帧/关层即暂停）
+> + **汇报 PDF 导出**（`report_pdf.py` → `/api/run/{key}/report.pdf`，
+> 蓝图风格 3 页：任务摘要/分布场/预测演化，按需渲染并缓存到
+> `runs/<key>/report.pdf`；控制台顶栏"汇报 PDF"链接）。
 >
 > **演化功能注意**：快照是**预测**（给定流场下的粒子位置），不是观测；
 > 每帧各自归一化（sum=1），展现的是空间展布随时间的演化。旧归档运行无
@@ -197,6 +204,7 @@ ff300fd  docs: add HANDOFF.md — project handoff summary for next developer/age
 **一句话交接**：预测子系统已验证可用（区域尺度、24-48h 窗口、中位技巧 +0.23），
 北极星四阶段（预测→巡检→定位→被动回收）已全部有规划级实现并在蓝图风格控制台
 （`web_console/`，`python -m web_console.app`）可视化，支持多运行对比与
-t+6h…t+48h 预测演化逐帧查看（含自动播放）；9 河口分布场 + 回收规划已归档。代码干净、
-136 测试通过、文档诚实。
+t+6h…t+48h 预测演化逐帧查看（含自动播放）、一键导出蓝图风格汇报 PDF；
+9 河口分布场 + 回收规划已归档。代码干净、
+142 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**

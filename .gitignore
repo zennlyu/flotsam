@@ -42,3 +42,6 @@ Thumbs.db
 # --- Local agent / tooling state ---
 .zcode/
 .workbuddy/
+
+# On-demand rendered report PDFs (regenerable via /api/run/{key}/report.pdf)
+pipeline_output/**/report.pdf

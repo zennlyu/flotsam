@@ -123,9 +123,10 @@ mission timeline playback with per-drone tracks and observation reveal, layer
 toggles, hotspot/sortie/wind-window telemetry, passive recovery zones +
 intercept points, forecast evolution (t+6h…t+48h probability-field frames,
 toggle + slider + auto-playback), multi-run comparison (same-region Δ(B−A)
-diff contours + numeric change stats), run history
+diff contours + numeric change stats), one-click blueprint-styled report PDF
+export (`/api/run/{key}/report.pdf`), run history
 (`pipeline_output/runs/<region>_<ts>/`).
-REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,evolution,report}`,
+REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,evolution,report,report.pdf}`,
 `/api/compare`, `/api/regions`.
 
 ### Validating the prediction against real drifters

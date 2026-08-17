@@ -1917,3 +1917,161 @@ class TestConsoleEvolutionEndpoint:
 
         client = TestClient(wc.app)
         assert client.get("/api/run/old-run/evolution").status_code == 404
+
+
+# ============================================================
+# ⑤b 汇报 PDF (report_pdf.py)
+# ============================================================
+def _make_pdf_run_dir(tmp_path, with_evolution=True, with_field=True):
+    """构造一个含全部汇报输入的最小运行目录."""
+    import json
+
+    import xarray as xr
+
+    d = tmp_path / "pdf-run"
+    d.mkdir(parents=True)
+    manifest = {
+        "schema": "flotsam.run-manifest/v1",
+        "region": {"key": "pdf", "name": "PDF测试海域", "bbox": [121, 123, 31, 33]},
+        "forcing": {"current_source": "hycom", "wind_source": "era5"},
+        "sources": [{"label": "河口A", "lon": 121.5, "lat": 31.5}],
+        "summary": {
+            "total_estimated": 100.0, "total_detected": 90,
+            "n_observations": 20, "n_sorties": 2, "n_drones": 2,
+            "total_distance_km": 250.0, "coverage_percent": 95.0,
+            "n_rounds": 3,
+        },
+        "hotspots": [
+            {"rank": 1, "lon": 122.0, "lat": 32.0, "density": 0.4, "confidence": 0.8},
+            {"rank": 2, "lon": 121.8, "lat": 31.8, "density": 0.2, "confidence": 0.8},
+        ],
+        "wind_windows": [
+            {"t_start": START_S, "t_end": START_S + 86400, "max_wind_ms": 5.0},
+        ],
+        "sorties": [
+            {"drone_id": 0, "t_start": START_S, "t_end": START_S + 3600,
+             "duration_h": 1.0, "distance_km": 120.0, "n_waypoints": 5,
+             "n_observations": 12},
+        ],
+        "observations": [],
+    }
+    (d / "run_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    lon = np.linspace(121, 123, 21)
+    lat = np.linspace(31, 33, 21)
+    if with_field:
+        density = np.zeros((21, 21))
+        density[10, 10] = 0.5
+        density[12, 8] = 0.2
+        conf = np.full((21, 21), 0.3)
+        conf[10, 10] = 0.8
+        ds = xr.Dataset(
+            {
+                "plastic_density": (["lat", "lon"], density),
+                "confidence": (["lat", "lon"], conf),
+            },
+            coords={"lon": lon, "lat": lat},
+        )
+        ds.to_netcdf(d / "distribution_field.nc")
+
+    (d / "recovery_plan.json").write_text(json.dumps({
+        "schema": "flotsam.recovery-plan/v1",
+        "region": "PDF测试海域",
+        "n_zones": 1,
+        "confirmed_mass_fraction": 0.7,
+        "zones": [{
+            "zone_id": 0, "lon": 122.0, "lat": 32.0, "mass_fraction": 0.7,
+            "confidence": 0.8, "n_cells": 3, "intercept_lon": 122.3,
+            "intercept_lat": 32.0, "drift_km": 15.0, "horizon_h": 24.0,
+        }],
+        "meta": {},
+    }), encoding="utf-8")
+
+    if with_evolution:
+        from flotsam_pipeline.evolution import ProbabilityEvolution, save_evolution_nc
+
+        prob = np.zeros((2, 21, 21))
+        prob[0, 10, 10] = 1.0
+        prob[1, 11, 11] = 1.0
+        evo = ProbabilityEvolution(
+            lon=lon, lat=lat, time_h=np.array([6.0, 12.0]), prob=prob,
+            meta={"duration_h": 12.0, "slice_h": 6.0},
+        )
+        save_evolution_nc(evo, d / "evolution.nc", region_name="PDF测试海域")
+    return d
+
+
+class TestReportPdf:
+    def test_render_full_run_three_pages(self, tmp_path):
+        from pypdf import PdfReader
+
+        from flotsam_pipeline.report_pdf import render_run_pdf
+
+        d = _make_pdf_run_dir(tmp_path)
+        out = render_run_pdf(d)
+        assert out == d / "report.pdf"
+        assert out.exists() and out.stat().st_size > 1000
+        reader = PdfReader(out)
+        # 摘要 + 分布场 + 演化 = 3 页
+        assert len(reader.pages) == 3
+        assert "PDF测试海域" in (reader.metadata.title or "")
+
+    def test_render_without_evolution_two_pages(self, tmp_path):
+        from pypdf import PdfReader
+
+        from flotsam_pipeline.report_pdf import render_run_pdf
+
+        d = _make_pdf_run_dir(tmp_path, with_evolution=False)
+        out = render_run_pdf(d)
+        assert len(PdfReader(out).pages) == 2
+
+    def test_render_without_field_one_page(self, tmp_path):
+        from pypdf import PdfReader
+
+        from flotsam_pipeline.report_pdf import render_run_pdf
+
+        d = _make_pdf_run_dir(tmp_path, with_evolution=False, with_field=False)
+        out = render_run_pdf(d)
+        assert len(PdfReader(out).pages) == 1
+
+    def test_missing_manifest_raises(self, tmp_path):
+        from flotsam_pipeline.report_pdf import render_run_pdf
+
+        d = tmp_path / "empty-run"
+        d.mkdir()
+        with pytest.raises(FileNotFoundError):
+            render_run_pdf(d)
+
+
+class TestConsolePdfEndpoint:
+    def test_pdf_endpoint(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+
+        runs_dir = tmp_path / "runs"
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        _make_pdf_run_dir(runs_dir)  # 目录名 pdf-run
+
+        from fastapi.testclient import TestClient
+
+        client = TestClient(wc.app)
+        r = client.get("/api/run/pdf-run/report.pdf")
+        assert r.status_code == 200
+        assert r.headers["content-type"].startswith("application/pdf")
+        assert r.content[:4] == b"%PDF"
+        # 缓存: 第二次请求命中已渲染文件
+        assert (runs_dir / "pdf-run" / "report.pdf").exists()
+        r2 = client.get("/api/run/pdf-run/report.pdf")
+        assert r2.status_code == 200 and r2.content[:4] == b"%PDF"
+
+    def test_pdf_missing_manifest_404(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+
+        runs_dir = tmp_path / "runs"
+        (runs_dir / "bare-run").mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        from fastapi.testclient import TestClient
+
+        client = TestClient(wc.app)
+        assert client.get("/api/run/bare-run/report.pdf").status_code == 404

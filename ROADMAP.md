@@ -148,6 +148,15 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       (Lagrangian particle positions given the current field), not
       observations; old archived runs without `evolution.nc` get a 404 and
       the toggle disables itself.
+- [x] **Report PDF export** (`report_pdf.py` → `/api/run/{key}/report.pdf`):
+      the "reportable" deliverable as an offline, shareable document —
+      blueprint-styled (deep navy, thin cyan contours, mono type) A4
+      landscape, up to 3 pages: mission summary (stats/hotspots/sorties/
+      recovery/wind windows), posterior distribution field map (density +
+      confidence contours, sources/hotspots/recovery markers), and forecast
+      evolution frame grid. Rendered on demand with matplotlib `PdfPages`
+      (no new runtime deps), cached per run; console topbar link. CJK region
+      names render via system font fallback.
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input

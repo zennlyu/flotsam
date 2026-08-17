@@ -337,6 +337,7 @@ function renderHeader() {
   if (f.river_source && f.river_source !== "static") badges.push("RIVER:DYN");
   $("forcing-badges").textContent = badges.length ? badges.join(" · ") : "—";
   $("report-link").href = `/api/run/${S.runKey}/report`;
+  $("report-pdf-link").href = `/api/run/${S.runKey}/report.pdf`;
   $("plan-link").href = `/api/run/${S.runKey}/plan`;
   $("recovery-link").href = `/api/run/${S.runKey}/recovery`;
 }

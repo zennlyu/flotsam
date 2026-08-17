@@ -296,6 +296,28 @@ async def run_report(key: str):
     return p.read_text("utf-8")
 
 
+@app.get("/api/run/{key}/report.pdf")
+def run_report_pdf(key: str):
+    """蓝图风格 PDF 汇报 (按需渲染, 缓存到 run_dir/report.pdf).
+
+    同步函数 → FastAPI 放入线程池执行 (matplotlib 渲染是阻塞的).
+    """
+    d = _run_dir(key)
+    if not (d / "run_manifest.json").exists():
+        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
+    out = d / "report.pdf"
+    if not out.exists():
+        from flotsam_pipeline.report_pdf import render_run_pdf
+
+        try:
+            render_run_pdf(d, out, run_key=key)
+        except Exception as e:  # 渲染失败不应 500 裸抛
+            raise HTTPException(500, f"PDF 渲染失败: {e}") from e
+    return FileResponse(
+        out, media_type="application/pdf", filename=f"{key}_report.pdf"
+    )
+
+
 # ------------------------------------------------------------
 # 静态前端
 # ------------------------------------------------------------
