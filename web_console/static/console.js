@@ -1152,6 +1152,159 @@ function bindControls() {
   document.querySelectorAll(".evo-speed-btn").forEach((btn) => {
     btn.onclick = () => setEvoSpeed(Number(btn.dataset.evospeed));
   });
+
+  // 观测上传 (模式 3)
+  $("upload-btn").onclick = openUploadModal;
+  $("upload-close").onclick = closeUploadModal;
+  $("upload-download-template").onclick = downloadUploadTemplate;
+  $("upload-submit").onclick = submitUpload;
+}
+
+// ------------------------------------------------------------
+// 观测上传 (模式 3 机组侧 Web 入口)
+// ------------------------------------------------------------
+const OBS_SCHEMA = "flotsam.observations/v1";
+
+/**
+ * 解析上传输入 → 观测数组. 两种格式:
+ *  1. CSV 行: "时间ISO或unix秒, 经度, 纬度, 数量, 置信度" (空行/#注释跳过)
+ *  2. 整段 JSON (以 { 开头) → 直接取其 observations (服务端权威校验)
+ * 出错即抛 Error (含 1 基行号). 纯函数, vm 可测.
+ */
+function parseObservationLines(text) {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith("{")) {
+    let d;
+    try {
+      d = JSON.parse(trimmed);
+    } catch (e) {
+      throw new Error(`JSON 解析失败: ${e.message}`);
+    }
+    if (!Array.isArray(d.observations)) {
+      throw new Error("JSON 缺少 observations 数组");
+    }
+    return d.observations;
+  }
+  const obs = [];
+  const lines = trimmed.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line || line.startsWith("#")) continue;
+    const parts = line.split(",").map((s) => s.trim());
+    if (parts.length !== 5) {
+      throw new Error(`第 ${i + 1} 行须为 5 列 (时间,经度,纬度,数量,置信度), 实得 ${parts.length} 列`);
+    }
+    const [tRaw, lonRaw, latRaw, countRaw, confRaw] = parts;
+    let t = Number(tRaw);
+    if (!Number.isFinite(t)) {
+      const ms = Date.parse(tRaw);
+      if (Number.isNaN(ms)) throw new Error(`第 ${i + 1} 行时间无法解析: ${tRaw}`);
+      t = ms / 1000;
+    }
+    const lon = Number(lonRaw);
+    const lat = Number(latRaw);
+    const count = Number(countRaw);
+    const confidence = Number(confRaw);
+    if (![lon, lat, count, confidence].every(Number.isFinite)) {
+      throw new Error(`第 ${i + 1} 行含非数字字段: ${line}`);
+    }
+    if (lat < -90 || lat > 90) throw new Error(`第 ${i + 1} 行纬度超出 [-90, 90]: ${lat}`);
+    if (count < 0 || !Number.isInteger(count)) {
+      throw new Error(`第 ${i + 1} 行数量须为非负整数: ${countRaw}`);
+    }
+    if (confidence < 0 || confidence > 1) {
+      throw new Error(`第 ${i + 1} 行置信度超出 [0, 1]: ${confRaw}`);
+    }
+    obs.push({ t, lon, lat, count, confidence });
+  }
+  return obs;
+}
+
+function buildObservationPayload(observations, regionName, planRef) {
+  return {
+    schema: OBS_SCHEMA,
+    uploaded_at: new Date().toISOString(),
+    region: regionName || "",
+    mission_plan_ref: planRef || "",
+    n_observations: observations.length,
+    observations,
+    meta: { source: "web_console" },
+  };
+}
+
+function openUploadModal() {
+  $("upload-overlay").style.display = "flex";
+  $("upload-status").textContent = "";
+  $("upload-status").className = "upload-status";
+  $("upload-replay-hint").textContent =
+    `python -m flotsam_pipeline.run_pipeline --region ` +
+    `${(S.manifest && S.manifest.region && S.manifest.region.key) || "<key>"} ` +
+    `--observations <uploaded_obs.json>`;
+  $("upload-input").focus();
+}
+
+function closeUploadModal() {
+  $("upload-overlay").style.display = "none";
+}
+
+async function downloadUploadTemplate() {
+  try {
+    const tpl = await getJSON(`/api/run/${S.runKey}/upload-template`);
+    const blob = new Blob([JSON.stringify(tpl, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `obs_template_${S.runKey}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast("模板已下载 — 填写后可粘贴回此处或直接回放");
+  } catch (e) {
+    toast(`模板下载失败: ${e.message}`);
+  }
+}
+
+async function submitUpload() {
+  const status = $("upload-status");
+  const btn = $("upload-submit");
+  let obs;
+  try {
+    obs = parseObservationLines($("upload-input").value);
+  } catch (e) {
+    status.textContent = `✗ ${e.message}`;
+    status.className = "upload-status err";
+    return;
+  }
+  btn.disabled = true;
+  status.textContent = obs.length
+    ? `… 校验并归档 ${obs.length} 条观测`
+    : "… 归档空观测批次 (无发现飞行)";
+  status.className = "upload-status";
+  const region = S.manifest && S.manifest.region ? S.manifest.region.name : "";
+  const payload = buildObservationPayload(obs, region, "mission_plan.json");
+  try {
+    const r = await fetch(`/api/run/${S.runKey}/upload`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const detail = data.detail || `HTTP ${r.status}`;
+      status.textContent = `✗ ${detail}`;
+      status.className = "upload-status err";
+      return;
+    }
+    status.textContent =
+      `✓ 已归档 ${data.n_observations} 条观测 (共 ${data.total_count} 件) → ${data.saved_to}\n` +
+      `回放 (终端): ${data.replay_command}`;
+    status.className = "upload-status ok";
+    toast(`观测已归档: ${data.n_observations} 条`);
+  } catch (e) {
+    status.textContent = `✗ 上传失败: ${e.message}`;
+    status.className = "upload-status err";
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function main() {

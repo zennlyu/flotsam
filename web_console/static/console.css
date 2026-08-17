@@ -97,6 +97,18 @@ body { display: flex; flex-direction: column; }
 }
 .run-select:hover { border-color: var(--cyan-dim); }
 
+.upload-btn {
+  background: none;
+  border: 1px solid var(--line-strong);
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.upload-btn:hover { border-color: var(--cyan-dim); color: var(--cyan-bright); }
+
 .pulse-dot {
   width: 7px; height: 7px;
   border-radius: 50%;
@@ -763,6 +775,108 @@ body { display: flex; flex-direction: column; }
   font-size: 11px;
   padding: 8px 16px;
   letter-spacing: 0.06em;
+}
+
+/* ═══ 观测上传弹窗 (模式 3) ═══ */
+.upload-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  background: rgba(3, 6, 12, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.upload-modal {
+  width: min(640px, 92vw);
+  max-height: 86vh;
+  overflow: auto;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  /* 蓝图角标: 四角细线框 (无重阴影) */
+  outline: 1px solid var(--line);
+  outline-offset: 4px;
+}
+.upload-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.upload-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--cyan);
+}
+.upload-close {
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--ink-dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+}
+.upload-close:hover { color: var(--cyan-bright); border-color: var(--cyan-dim); }
+.upload-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.upload-hint {
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.7;
+  color: var(--ink-dim);
+  letter-spacing: 0.04em;
+}
+.upload-hint-code { color: var(--cyan); }
+.upload-input {
+  width: 100%;
+  min-height: 160px;
+  resize: vertical;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.6;
+  padding: 10px 12px;
+  letter-spacing: 0.02em;
+}
+.upload-input:focus { outline: none; border-color: var(--cyan-dim); }
+.upload-status {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  min-height: 14px;
+  color: var(--ink-dim);
+  white-space: pre-wrap;
+}
+.upload-status.ok { color: var(--green); }
+.upload-status.err { color: var(--red); }
+.upload-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.upload-act {
+  background: none;
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.upload-act:hover { border-color: var(--cyan-dim); color: var(--cyan-bright); }
+.upload-act.primary { border-color: var(--cyan-dim); color: var(--cyan); }
+.upload-act.primary:hover { border-color: var(--cyan); color: var(--cyan-bright); }
+.upload-act:disabled { opacity: 0.4; cursor: default; }
+.upload-note {
+  font-family: var(--mono);
+  font-size: 9px;
+  line-height: 1.7;
+  color: var(--ink-faint);
+  letter-spacing: 0.04em;
+  border-top: 1px dashed var(--line);
+  padding-top: 10px;
 }
 
 /* 滚动条 */

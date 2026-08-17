@@ -2917,3 +2917,128 @@ class TestConsoleBriefingEndpoint:
         (tmp_path / "runs" / "no-plan").mkdir()
         r = client.get("/api/run/no-plan/briefing")
         assert r.status_code == 404
+
+
+class TestConsoleUploadEndpoint:
+    """POST /api/run/{key}/upload + GET upload-template — 模式 3 Web 上传."""
+
+    @pytest.fixture()
+    def client(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+
+        runs_dir = tmp_path / "runs"
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        run_dir = runs_dir / "test-run"
+        run_dir.mkdir(parents=True)
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=1, range_km=120.0, base_lon=121.5, base_lat=30.5)
+        plan = plan_mission(pf, spec, t_start=START_S, top_k=4)
+        plan_to_json(plan, run_dir / "mission_plan.json", region_name="上传测试海域")
+        # run_manifest.json (区域名来源)
+        (run_dir / "run_manifest.json").write_text(
+            json.dumps({"region": {"key": "test", "name": "上传测试海域"}}),
+            encoding="utf-8",
+        )
+
+        from fastapi.testclient import TestClient
+
+        return TestClient(wc.app)
+
+    def _payload(self, observations):
+        return {
+            "schema": "flotsam.observations/v1",
+            "observations": observations,
+        }
+
+    def test_template_prefills_region_and_plan_ref(self, client):
+        r = client.get("/api/run/test-run/upload-template")
+        assert r.status_code == 200
+        t = r.json()
+        assert t["schema"] == "flotsam.observations/v1"
+        assert t["region"] == "上传测试海域"
+        assert t["mission_plan_ref"] == "mission_plan.json"
+        assert t["observations"] == []
+
+    def test_upload_valid_archives_and_returns_replay_cmd(self, client, tmp_path):
+        obs = _sample_observations()
+        r = client.post(
+            "/api/run/test-run/upload",
+            json=self._payload(
+                [{"t": o.t, "lon": o.lon, "lat": o.lat,
+                  "count": o.count, "confidence": o.confidence} for o in obs]
+            ),
+        )
+        assert r.status_code == 201 or r.status_code == 200
+        data = r.json()
+        assert data["ok"] is True
+        assert data["n_observations"] == 3
+        assert data["total_count"] == sum(o.count for o in obs)
+        # 归档文件存在且可回读
+        saved = tmp_path / "runs" / "test-run" / "uploaded_obs.json"
+        assert saved.exists()
+        from flotsam_pipeline.observation_io import observations_from_json
+
+        back = observations_from_json(saved)
+        assert len(back) == 3
+        # 回放命令含区域键与归档路径 (无 prior → 不带 --prior)
+        assert "--region test" in data["replay_command"]
+        assert "uploaded_obs.json" in data["replay_command"]
+        assert "--prior" not in data["replay_command"]
+
+    def test_upload_with_prior_includes_prior_flag(self, client, tmp_path):
+        (tmp_path / "runs" / "test-run" / "prior.nc").write_bytes(b"stub")
+        r = client.post(
+            "/api/run/test-run/upload",
+            json=self._payload(
+                [{"t": 1.0, "lon": 122.0, "lat": 31.0, "count": 1, "confidence": 0.5}]
+            ),
+        )
+        assert r.status_code == 200
+        assert "--prior" in r.json()["replay_command"]
+        assert "prior.nc" in r.json()["replay_command"]
+
+    def test_upload_invalid_observations_422(self, client):
+        r = client.post(
+            "/api/run/test-run/upload",
+            json=self._payload(
+                [{"t": 1.0, "lon": 122.0, "lat": 95.0, "count": 1, "confidence": 0.5}]
+            ),
+        )
+        assert r.status_code == 422
+        assert "校验失败" in r.json()["detail"]
+
+    def test_upload_bad_schema_422(self, client):
+        r = client.post(
+            "/api/run/test-run/upload",
+            json={"schema": "other/v9", "observations": []},
+        )
+        assert r.status_code == 422
+
+    def test_upload_malformed_json_422(self, client):
+        r = client.post(
+            "/api/run/test-run/upload",
+            content=b"{not json",
+            headers={"Content-Type": "application/json"},
+        )
+        assert r.status_code == 422
+
+    def test_upload_empty_batch_legal(self, client, tmp_path):
+        """空观测批次 (无发现飞行) 合法归档."""
+        r = client.post(
+            "/api/run/test-run/upload", json=self._payload([])
+        )
+        assert r.status_code == 200
+        assert r.json()["n_observations"] == 0
+        assert (tmp_path / "runs" / "test-run" / "uploaded_obs.json").exists()
+
+    def test_upload_latest_rejected_409(self, client, tmp_path):
+        """latest 伪运行无法归档 (旧布局无 runs 目录)."""
+        (tmp_path / "distribution_field.nc").write_bytes(b"stub")
+        r = client.post("/api/run/latest/upload", json=self._payload([]))
+        assert r.status_code == 409
+
+    def test_upload_unknown_run_404(self, client):
+        r = client.post("/api/run/nope/upload", json=self._payload([]))
+        assert r.status_code == 404

@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -320,6 +320,80 @@ def run_briefing(key: str):
     except Exception as e:  # noqa: BLE001 - 渲染失败不应 500 裸抛
         raise HTTPException(500, f"飞行简报渲染失败: {e}") from e
     return PlainTextResponse(text, media_type="text/markdown; charset=utf-8")
+
+
+# ------------------------------------------------------------
+# 观测上传 (模式 3 机组侧 Web 入口)
+# ------------------------------------------------------------
+@app.get("/api/run/{key}/upload-template")
+def run_upload_template(key: str):
+    """观测上传模板 (flotsam.observations/v1), 预填区域与计划引用."""
+    d = _run_dir(key)
+    from flotsam_pipeline.observation_io import make_template
+
+    region_name = ""
+    manifest = d / "run_manifest.json"
+    if manifest.exists():
+        try:
+            m = json.loads(manifest.read_text("utf-8"))
+            region_name = (m.get("region") or {}).get("name", "")
+        except Exception:  # noqa: BLE001 - 损坏清单退回空区域名
+            pass
+    plan_ref = "mission_plan.json" if (d / "mission_plan.json").exists() else ""
+    return make_template(region_name=region_name, mission_plan_ref=plan_ref)
+
+
+@app.post("/api/run/{key}/upload")
+async def run_upload(key: str, request: Request):
+    """校验并归档机组上传的观测 JSON (不自动回放).
+
+    回放是重计算 (重跑同化/报告/回收), 且会改写根 latest 布局 — 由机组
+    在终端显式执行简报里的 replay 命令, 控制台只负责校验 + 落盘.
+    成功 → 201 + 摘要 + 回放命令; 校验失败 → 422 + 逐条错误.
+    """
+    d = _run_dir(key)
+    if key == "latest":
+        raise HTTPException(
+            409, "latest 是旧布局伪运行, 无法归档上传; 请选择具体运行"
+        )
+    try:
+        body = await request.json()
+    except Exception as e:  # noqa: BLE001 - 非法 JSON
+        raise HTTPException(422, f"请求体不是合法 JSON: {e}") from e
+
+    from flotsam_pipeline.observation_io import (
+        observations_from_dict,
+        observations_to_json,
+    )
+
+    try:
+        obs = observations_from_dict(body)
+    except ValueError as e:
+        raise HTTPException(422, f"观测校验失败: {e}") from e
+
+    # 归档: runs/<key>/uploaded_obs.json (覆盖旧上传)
+    out = d / "uploaded_obs.json"
+    observations_to_json(obs, out)
+
+    def _rel(p: Path) -> str:
+        try:
+            return str(p.relative_to(REPO_ROOT))
+        except ValueError:  # 运行目录不在仓库下 (测试/外部挂载) → 绝对路径
+            return str(p)
+
+    region_key = key.split("_")[0]
+    prior_arg = f"--prior {_rel(d / 'prior.nc')} " if (d / "prior.nc").exists() else ""
+    replay_cmd = (
+        f"python -m flotsam_pipeline.run_pipeline --region {region_key} "
+        f"{prior_arg}--observations {_rel(out)}"
+    )
+    return {
+        "ok": True,
+        "n_observations": len(obs),
+        "total_count": sum(o.count for o in obs),
+        "saved_to": _rel(out),
+        "replay_command": replay_cmd,
+    }
 
 
 @app.get("/api/run/{key}/report.pdf")

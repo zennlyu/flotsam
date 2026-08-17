@@ -40,6 +40,9 @@
       <span class="status-val" id="forcing-badges">—</span>
     </div>
     <div class="status-item">
+      <button class="upload-btn" id="upload-btn" title="上传机组观测 (模式 3)">▸ 上传观测 UPLOAD OBS</button>
+    </div>
+    <div class="status-item">
       <span class="pulse-dot"></span>
       <span class="status-val" id="conn-state">LINK</span>
     </div>
@@ -188,6 +191,35 @@
     <span class="legend-item"><span class="legend-swatch sw-hot"></span>热点</span>
   </div>
 </footer>
+
+<!-- ═══ 观测上传弹窗 (模式 3) ═══ -->
+<div class="upload-overlay" id="upload-overlay" style="display:none">
+  <div class="upload-modal">
+    <div class="upload-head">
+      <span class="upload-title">▸ 上传观测 UPLOAD OBSERVATIONS</span>
+      <button class="upload-close" id="upload-close" title="关闭">✕</button>
+    </div>
+    <div class="upload-body">
+      <div class="upload-hint">
+        每行一条观测：<span class="upload-hint-code">时间ISO, 经度, 纬度, 数量, 置信度</span>
+        （示例 <span class="upload-hint-code">2026-08-17T06:00:00Z, 122.10, 31.05, 12, 0.8</span>）；
+        或直接粘贴 <span class="upload-hint-code">flotsam.observations/v1</span> JSON。
+        空行 = 无发现飞行（合法）。
+      </div>
+      <textarea class="upload-input" id="upload-input" spellcheck="false"
+        placeholder="2026-08-17T06:00:00Z, 122.10, 31.05, 12, 0.8"></textarea>
+      <div class="upload-status" id="upload-status"></div>
+      <div class="upload-actions">
+        <button class="upload-act" id="upload-download-template">下载模板 TEMPLATE</button>
+        <button class="upload-act primary" id="upload-submit">校验并归档 VALIDATE &amp; ARCHIVE</button>
+      </div>
+      <div class="upload-note">
+        归档后不自动回放 — 回放在终端执行（重计算，改写 latest 布局）：
+        <span class="upload-hint-code" id="upload-replay-hint">python -m flotsam_pipeline.run_pipeline --region &lt;key&gt; --observations &lt;file&gt;</span>
+      </div>
+    </div>
+  </div>
+</div>
 
 <div class="toast" id="toast" style="display:none"></div>
 

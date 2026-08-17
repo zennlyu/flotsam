@@ -407,5 +407,60 @@ console.log("\n[evo speed + contour cache]");
   ctx.setEvoSpeed(1); // 复位
 }
 
+console.log("\n[parseObservationLines]");
+{
+  // CSV 行解析: ISO 时间 + 数值字段
+  const obs = ctx.parseObservationLines(
+    "2026-08-17T06:00:00Z, 122.10, 31.05, 12, 0.8\n" +
+    "# 注释行跳过\n\n" +
+    "2026-08-17T07:30:00Z, 122.30, 31.20, 0, 0.5"
+  );
+  assert(obs.length === 2, `2 条观测 (注释/空行跳过, got ${obs.length})`);
+  assert(obs[0].lon === 122.1 && obs[0].lat === 31.05, "第 1 条坐标正确");
+  assert(obs[0].count === 12 && obs[0].confidence === 0.8, "第 1 条 count/confidence 正确");
+  assert(Number.isFinite(obs[0].t) && obs[0].t > 1e9, "ISO 时间 → unix 秒");
+  assert(obs[1].count === 0, "count=0 合法 (无发现记录点)");
+
+  // unix 秒时间直通
+  const obs2 = ctx.parseObservationLines("1786000000, 122.0, 31.0, 3, 0.9");
+  assert(obs2[0].t === 1786000000, "unix 秒时间直通");
+
+  // 空输入 → 空批次 (无发现飞行合法)
+  assert(ctx.parseObservationLines("").length === 0, "空输入 → 空批次");
+  assert(ctx.parseObservationLines("  \n # only comment\n").length === 0, "纯注释 → 空批次");
+
+  // JSON 直通 (服务端权威校验)
+  const obsJson = ctx.parseObservationLines(JSON.stringify({
+    schema: "flotsam.observations/v1",
+    observations: [{ t: 1.0, lon: 122.0, lat: 31.0, count: 5, confidence: 0.7 }],
+  }));
+  assert(obsJson.length === 1 && obsJson[0].count === 5, "JSON 格式直通取 observations");
+
+  // 错误路径: 行号定位
+  const bad = (s) => {
+    try { ctx.parseObservationLines(s); return null; }
+    catch (e) { return e.message; }
+  };
+  assert(/第 2 行/.test(bad("1, 122, 31, 1, 0.5\n1, 122, 31")), "缺列 → 报第 2 行");
+  assert(/纬度超出/.test(bad("1, 122, 95, 1, 0.5")), "纬度越界拒绝");
+  assert(/非负整数/.test(bad("1, 122, 31, -2, 0.5")), "负 count 拒绝");
+  assert(/非负整数/.test(bad("1, 122, 31, 1.5, 0.5")), "小数 count 拒绝");
+  assert(/置信度超出/.test(bad("1, 122, 31, 1, 1.5")), "confidence 越界拒绝");
+  assert(/时间无法解析/.test(bad("not-a-time, 122, 31, 1, 0.5")), "坏时间拒绝");
+  assert(/observations 数组/.test(bad('{"schema": "x"}')), "JSON 缺 observations 拒绝");
+}
+
+console.log("\n[buildObservationPayload]");
+{
+  const p = ctx.buildObservationPayload(
+    [{ t: 1, lon: 122, lat: 31, count: 2, confidence: 0.6 }],
+    "长江口", "mission_plan.json"
+  );
+  assert(p.schema === "flotsam.observations/v1", "payload schema 正确");
+  assert(p.n_observations === 1 && p.observations.length === 1, "计数与数组一致");
+  assert(p.region === "长江口" && p.mission_plan_ref === "mission_plan.json", "区域/计划引用");
+  assert(p.meta.source === "web_console", "meta 标注来源");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);
