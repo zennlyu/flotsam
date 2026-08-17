@@ -3042,3 +3042,133 @@ class TestConsoleUploadEndpoint:
     def test_upload_unknown_run_404(self, client):
         r = client.post("/api/run/nope/upload", json=self._payload([]))
         assert r.status_code == 404
+
+
+class TestConsoleReplayEndpoint:
+    """POST /api/run/{key}/replay + GET /api/replay-status — 浏览器回放闭环.
+
+    用假 Popen 替代真实子进程 (测试不跑管线); 任务状态走真实轮询逻辑.
+    """
+
+    class FakeProc:
+        def __init__(self):
+            self.pid = 99999
+            self.rc = None  # None = 仍在运行
+
+        def poll(self):
+            return self.rc
+
+    @pytest.fixture()
+    def client(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+
+        runs_dir = tmp_path / "runs"
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        monkeypatch.setattr(wc, "_REPLAY_JOB", None)
+
+        # 假 Popen: 捕获命令, 不真正启动子进程
+        fake = self.FakeProc()
+        captured = {}
+
+        class FakeSubprocess:
+            STDOUT = -1  # app.py 用 subprocess.STDOUT 合并 stderr
+
+            @staticmethod
+            def Popen(cmd, **kwargs):
+                captured["cmd"] = cmd
+                captured["kwargs"] = kwargs
+                return fake
+
+        monkeypatch.setattr(wc, "subprocess", FakeSubprocess)
+
+        run_dir = runs_dir / "yangtze_20260817T000000Z"
+        run_dir.mkdir(parents=True)
+        (run_dir / "run_manifest.json").write_text(
+            json.dumps({"region": {"key": "yangtze", "name": "长江口"}}),
+            encoding="utf-8",
+        )
+
+        from fastapi.testclient import TestClient
+
+        client = TestClient(wc.app)
+        client._fake = fake
+        client._captured = captured
+        client._run_dir = run_dir
+        client._wc = wc
+        return client
+
+    def test_replay_requires_uploaded_obs(self, client):
+        r = client.post("/api/run/yangtze_20260817T000000Z/replay")
+        assert r.status_code == 404
+        assert "尚无归档观测" in r.json()["detail"]
+
+    def test_replay_requires_prior(self, client):
+        (client._run_dir / "uploaded_obs.json").write_text("{}", encoding="utf-8")
+        r = client.post("/api/run/yangtze_20260817T000000Z/replay")
+        assert r.status_code == 409
+        assert "prior.nc" in r.json()["detail"]
+
+    def test_replay_starts_job_and_polls_running(self, client):
+        (client._run_dir / "uploaded_obs.json").write_text("{}", encoding="utf-8")
+        (client._run_dir / "prior.nc").write_bytes(b"stub")
+
+        r = client.post("/api/run/yangtze_20260817T000000Z/replay")
+        assert r.status_code == 200
+        data = r.json()
+        assert data["status"] == "running"
+        assert data["region"] == "yangtze"
+        # 子进程命令: 离线回放 (region + prior + observations)
+        cmd = client._captured["cmd"]
+        assert "--prior" in cmd and "--observations" in cmd
+        assert "yangtze" in cmd
+
+        st = client.get("/api/replay-status").json()
+        assert st["status"] == "running"
+        assert st["region"] == "yangtze"
+
+    def test_replay_single_task_lock(self, client):
+        (client._run_dir / "uploaded_obs.json").write_text("{}", encoding="utf-8")
+        (client._run_dir / "prior.nc").write_bytes(b"stub")
+        assert client.post("/api/run/yangtze_20260817T000000Z/replay").status_code == 200
+        # 进行中再次触发 → 409
+        r = client.post("/api/run/yangtze_20260817T000000Z/replay")
+        assert r.status_code == 409
+        assert "进行中" in r.json()["detail"]
+
+    def test_replay_done_reports_new_run_key(self, client):
+        (client._run_dir / "uploaded_obs.json").write_text("{}", encoding="utf-8")
+        (client._run_dir / "prior.nc").write_bytes(b"stub")
+        assert client.post("/api/run/yangtze_20260817T000000Z/replay").status_code == 200
+
+        # 模拟回放完成: 子进程退出码 0 + 新运行目录出现
+        client._fake.rc = 0
+        new_run = client._wc.RUNS_DIR / "yangtze_20260817T060000Z"
+        new_run.mkdir(parents=True)
+
+        st = client.get("/api/replay-status").json()
+        assert st["status"] == "done"
+        assert st["run_key"] == "yangtze_20260817T060000Z"
+        assert st["exit_code"] == 0
+
+        # 完成后可再次启动新回放
+        client._fake.rc = None
+        assert client.post("/api/run/yangtze_20260817T000000Z/replay").status_code == 200
+
+    def test_replay_failed_reports_exit_code(self, client):
+        (client._run_dir / "uploaded_obs.json").write_text("{}", encoding="utf-8")
+        (client._run_dir / "prior.nc").write_bytes(b"stub")
+        assert client.post("/api/run/yangtze_20260817T000000Z/replay").status_code == 200
+        client._fake.rc = 2
+        st = client.get("/api/replay-status").json()
+        assert st["status"] == "failed"
+        assert "退出码 2" in st["error"]
+
+    def test_replay_status_idle_without_job(self, client):
+        st = client.get("/api/replay-status").json()
+        assert st["status"] == "idle"
+
+    def test_replay_latest_rejected(self, client, tmp_path):
+        (tmp_path / "distribution_field.nc").write_bytes(b"stub")
+        r = client.post("/api/run/latest/replay")
+        assert r.status_code == 409

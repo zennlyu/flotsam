@@ -462,5 +462,24 @@ console.log("\n[buildObservationPayload]");
   assert(p.meta.source === "web_console", "meta 标注来源");
 }
 
+console.log("\n[describeReplayStatus]");
+{
+  const d = ctx.describeReplayStatus;
+  let r = d({ status: "running", region: "yangtze", elapsed_s: 3.2 });
+  assert(r.cls === "" && /进行中/.test(r.text) && /yangtze/.test(r.text), "running → 进行中 + 区域");
+  r = d({ status: "done", run_key: "yangtze_20260817T060000Z", elapsed_s: 8.1 });
+  assert(r.cls === "ok" && /回放完成/.test(r.text) && /yangtze_20260817T060000Z/.test(r.text), "done → ok + 新运行键");
+  r = d({ status: "done", run_key: null, elapsed_s: 5 });
+  assert(/未检出/.test(r.text), "done 无 run_key → 未检出");
+  r = d({ status: "failed", error: "退出码 1" });
+  assert(r.cls === "err" && /退出码 1/.test(r.text), "failed → err + 错误信息");
+  r = d({ status: "idle" });
+  assert(/无回放任务/.test(r.text), "idle → 无任务");
+  r = d({ status: "weird" });
+  assert(r.cls === "err" && /状态未知/.test(r.text), "未知状态 → err");
+  r = d(null);
+  assert(r.cls === "err", "null → err");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);

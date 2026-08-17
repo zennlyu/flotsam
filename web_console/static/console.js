@@ -1158,6 +1158,7 @@ function bindControls() {
   $("upload-close").onclick = closeUploadModal;
   $("upload-download-template").onclick = downloadUploadTemplate;
   $("upload-submit").onclick = submitUpload;
+  $("upload-replay-btn").onclick = startReplay;
 }
 
 // ------------------------------------------------------------
@@ -1304,6 +1305,95 @@ async function submitUpload() {
     status.className = "upload-status err";
   } finally {
     btn.disabled = false;
+  }
+}
+
+// 回放观测: 后台离线回放已归档观测 → 轮询状态 → 完成后加载新运行
+let replayPollTimer = null;
+
+/**
+ * 回放状态 → 用户可见消息. 纯函数, vm 可测.
+ * 返回 { text, cls } (cls ∈ "" | "ok" | "err").
+ */
+function describeReplayStatus(st) {
+  if (!st || typeof st !== "object") {
+    return { text: "回放任务状态未知", cls: "err" };
+  }
+  switch (st.status) {
+    case "running":
+      return {
+        text: `… 回放进行中 (${st.region || "?"}, 已 ${st.elapsed_s ?? 0}s)`,
+        cls: "",
+      };
+    case "done":
+      return {
+        text:
+          `✓ 回放完成 → 新运行 ${st.run_key || "(未检出)"} (${st.elapsed_s ?? 0}s)\n` +
+          `正在加载新运行…`,
+        cls: "ok",
+      };
+    case "failed":
+      return { text: `✗ ${st.error || "回放失败"}`, cls: "err" };
+    case "idle":
+      return { text: "当前无回放任务", cls: "" };
+    default:
+      return { text: "回放任务状态未知 (服务可能重启过)", cls: "err" };
+  }
+}
+
+async function startReplay() {
+  const status = $("upload-status");
+  const btn = $("upload-replay-btn");
+  btn.disabled = true;
+  status.textContent = "… 启动离线回放 (后台子进程)";
+  status.className = "upload-status";
+  try {
+    const r = await fetch(`/api/run/${S.runKey}/replay`, { method: "POST" });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      status.textContent = `✗ ${data.detail || `HTTP ${r.status}`}`;
+      status.className = "upload-status err";
+      btn.disabled = false;
+      return;
+    }
+    status.textContent = `… 回放进行中 (${data.region}, pid ${data.pid})`;
+    pollReplayStatus();
+  } catch (e) {
+    status.textContent = `✗ 回放启动失败: ${e.message}`;
+    status.className = "upload-status err";
+    btn.disabled = false;
+  }
+}
+
+async function pollReplayStatus() {
+  if (replayPollTimer) clearTimeout(replayPollTimer);
+  const status = $("upload-status");
+  const btn = $("upload-replay-btn");
+  let keepDisabled = false;
+  try {
+    const st = await getJSON("/api/replay-status");
+    const desc = describeReplayStatus(st);
+    status.textContent = desc.text;
+    status.className = `upload-status ${desc.cls}`.trim();
+    if (st.status === "running") {
+      replayPollTimer = setTimeout(pollReplayStatus, 1500);
+      keepDisabled = true; // 轮询中保持禁用
+      return;
+    }
+    if (st.status === "done") {
+      toast(`回放完成: ${st.run_key || "新运行"}`);
+      if (st.run_key) {
+        await loadRuns();
+        await loadRun(st.run_key);
+      }
+    } else if (st.status === "failed") {
+      toast("回放失败 — 见状态区日志路径");
+    }
+  } catch (e) {
+    status.textContent = `✗ 状态查询失败: ${e.message}`;
+    status.className = "upload-status err";
+  } finally {
+    if (!keepDisabled) btn.disabled = false;
   }
 }
 

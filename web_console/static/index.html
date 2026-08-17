@@ -211,10 +211,12 @@
       <div class="upload-status" id="upload-status"></div>
       <div class="upload-actions">
         <button class="upload-act" id="upload-download-template">下载模板 TEMPLATE</button>
+        <button class="upload-act" id="upload-replay-btn">回放观测 REPLAY OBS</button>
         <button class="upload-act primary" id="upload-submit">校验并归档 VALIDATE &amp; ARCHIVE</button>
       </div>
       <div class="upload-note">
-        归档后不自动回放 — 回放在终端执行（重计算，改写 latest 布局）：
+        回放 = 对归档先验同化已上传观测（离线模式，后台子进程，数秒级）；
+        回放产生新运行并更新 latest 布局。也可在终端执行：
         <span class="upload-hint-code" id="upload-replay-hint">python -m flotsam_pipeline.run_pipeline --region &lt;key&gt; --observations &lt;file&gt;</span>
       </div>
     </div>

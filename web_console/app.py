@@ -21,7 +21,10 @@ REST API 提供给前端蓝图风格控制台渲染.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -41,6 +44,74 @@ app = FastAPI(
     description="区域塑料污染分布场 — agentic 管线任务控制台",
     version="0.1.0",
 )
+
+
+# ------------------------------------------------------------
+# 回放任务管理 (模式 3: 上传观测 → 后台离线回放)
+# ------------------------------------------------------------
+# 单任务锁: 回放会改写根 latest 布局, 并发回放会互相污染; 且离线回放
+# 是 CPU 轻载 (无网络), 串行足够. 任务状态存内存, 进程重启即清空 —
+# 运行产物本身已归档到 runs/, 不依赖此状态.
+_REPLAY_LOCK = threading.Lock()
+_REPLAY_JOB: dict | None = None
+
+
+def _snapshot_run_keys() -> set[str]:
+    if not RUNS_DIR.is_dir():
+        return set()
+    return {d.name for d in RUNS_DIR.iterdir() if d.is_dir()}
+
+
+def _start_replay_job(region_key: str, prior_path: Path, obs_path: Path) -> dict:
+    """后台启动离线回放子进程; 返回任务状态 dict."""
+    global _REPLAY_JOB
+    log_path = PIPELINE_OUTPUT / ".staging" / f"replay_{region_key}.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.Popen(
+        [
+            sys.executable, "-m", "flotsam_pipeline.run_pipeline",
+            "--region", region_key,
+            "--prior", str(prior_path),
+            "--observations", str(obs_path),
+        ],
+        cwd=str(REPO_ROOT),
+        stdout=log_path.open("wb"),
+        stderr=subprocess.STDOUT,
+        start_new_session=True,  # 脱离控制台进程组
+    )
+    _REPLAY_JOB = {
+        "status": "running",
+        "region": region_key,
+        "pid": proc.pid,
+        "started_at": time.time(),
+        "log": str(log_path),
+        "run_key": None,
+        "exit_code": None,
+        "error": None,
+        "_proc": proc,
+        "_runs_before": _snapshot_run_keys(),
+    }
+    return _REPLAY_JOB
+
+
+def _poll_replay_job(job: dict) -> dict:
+    """检查子进程状态; 结束时解析新 run key 与退出码."""
+    proc = job.get("_proc")
+    if proc is None or job["status"] != "running":
+        return job
+    rc = proc.poll()
+    if rc is None:
+        return job
+    job["exit_code"] = rc
+    if rc == 0:
+        job["status"] = "done"
+        new_keys = _snapshot_run_keys() - job["_runs_before"]
+        # 离线回放归档键 = <region>_<UTC ts>; 取唯一新增 (防御性: 多个取最新)
+        job["run_key"] = max(new_keys) if new_keys else None
+    else:
+        job["status"] = "failed"
+        job["error"] = f"回放进程退出码 {rc} (日志: {job['log']})"
+    return job
 
 
 # ------------------------------------------------------------
@@ -394,6 +465,59 @@ async def run_upload(key: str, request: Request):
         "saved_to": _rel(out),
         "replay_command": replay_cmd,
     }
+
+
+@app.post("/api/run/{key}/replay")
+def run_replay(key: str):
+    """后台离线回放已归档的上传观测 (模式 3 闭环的浏览器入口).
+
+    前提: 该运行已归档 uploaded_obs.json 且 prior.nc 存在 (离线回放对
+    产出计划的那个先验做同化). 回放是独立子进程 (不阻塞请求), 状态经
+    GET /api/replay-status 轮询. 单任务锁: 同时只允许一个回放.
+    """
+    d = _run_dir(key)
+    if key == "latest":
+        raise HTTPException(409, "latest 是旧布局伪运行, 无法回放; 请选择具体运行")
+    obs_path = d / "uploaded_obs.json"
+    prior_path = d / "prior.nc"
+    if not obs_path.exists():
+        raise HTTPException(404, f"运行 {key} 尚无归档观测 (先经上传观测)")
+    if not prior_path.exists():
+        raise HTTPException(
+            409, f"运行 {key} 无 prior.nc — 离线回放需要归档先验; 请在终端用在线回放"
+        )
+
+    with _REPLAY_LOCK:
+        if _REPLAY_JOB is not None and _poll_replay_job(_REPLAY_JOB)["status"] == "running":
+            raise HTTPException(
+                409, f"已有回放任务进行中 (区域 {_REPLAY_JOB['region']}); 请等待完成"
+            )
+        region_key = key.split("_")[0]
+        job = _start_replay_job(region_key, prior_path, obs_path)
+    return {
+        "ok": True,
+        "status": "running",
+        "region": region_key,
+        "pid": job["pid"],
+        "message": "离线回放已在后台启动 (对归档先验同化上传观测)",
+    }
+
+
+@app.get("/api/replay-status")
+def replay_status():
+    """回放任务状态 (无任务 → idle)."""
+    with _REPLAY_LOCK:
+        if _REPLAY_JOB is None:
+            return {"status": "idle"}
+        job = _poll_replay_job(_REPLAY_JOB)
+        return {
+            "status": job["status"],
+            "region": job["region"],
+            "run_key": job["run_key"],
+            "exit_code": job["exit_code"],
+            "error": job["error"],
+            "elapsed_s": round(time.time() - job["started_at"], 1),
+        }
 
 
 @app.get("/api/run/{key}/report.pdf")
