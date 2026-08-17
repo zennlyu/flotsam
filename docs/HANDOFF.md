@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`98f8b1c`（main，已推送）｜ 测试：242 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`a6fd61f`（main，已推送）｜ 测试：250 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -41,8 +41,8 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **242 passed**
-- 前端逻辑测试：`node web_console/test_console_logic.mjs` → 96 项数值断言
+- 测试：`python -m pytest tests/ -q` → **250 passed**
+- 前端逻辑测试：`node web_console/test_console_logic.mjs` → 101 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
 ---
@@ -66,6 +66,7 @@ predict → plan → survey → assimilate → report → adaptive_loop
 | ③c 飞行简报 | `flotsam_pipeline/flight_briefing.py` | mission_plan.json → 机组可读 Markdown（风窗口 + 航点表 + 上传步骤） |
 | ③d Web 上传 | `web_console/`（`/api/run/{key}/upload`） | 控制台弹窗校验+归档机组观测（同 `--check` 规则，不自动回放） |
 | ③e 浏览器回放 | `web_console/`（`/api/run/{key}/replay`） | 后台子进程离线回放已归档观测，轮询状态，完成后自动加载新运行 |
+| ③g 控制台运行 | `web_console/`（`/api/pipeline-run`） | 控制台触发完整管线闭环（后台子进程，与回放共享单任务槽，`/api/job-status` 轮询） |
 | ③f 硬件适配层 | `flotsam_pipeline/hardware_adapter.py` | 模式 2 翻译层：航点线格式 `flotsam.waypoints/v1` + 检出校验 + 抽象 `HardwareSurveyExecutor`（无具体驱动） |
 | ④ 同化 | 峰值归一 | 观测更新概率场 |
 | ⑤ 报告 | markdown + NetCDF + JSON + **run_manifest.json** + **report.pdf** | 控制台数据契约 + 蓝图风格 PDF 汇报 |
@@ -323,6 +324,14 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 > uploaded_obs.json 且有 prior.nc。离线回放无网络、秒级完成，故可安全在
 > 控制台触发；终端命令仍可用（弹窗内展示）。至此模式 3 全流程
 > （简报→飞行→上传→回放→新分布场）可完全在浏览器内完成。
+> + **控制台触发管线运行**（完整闭环进浏览器）：顶栏"新运行 NEW RUN"
+> 弹窗（区域下拉来自注册表 + 时长/机数/轮数参数）→ `POST /api/pipeline-run`
+> 以独立子进程后台跑完整 `run_pipeline`（日志 `.staging/pipeline_<region>.log`），
+> `GET /api/job-status` 统一轮询（回放/管线运行共用，`kind` 字段区分；
+> `/api/replay-status` 保留为兼容别名）。区域键按注册表校验、数值参数
+> 有界（越界 422）。回放任务管理器泛化为**共享单任务槽**（`_JOB`）：
+> 回放与管线运行都改写根 latest 布局，故串行执行。冷启动需拉 HYCOM/ERA5
+> （网络），缓存命中秒级（弹窗内如实标注）。完成后自动加载新运行。
 >
 > **演化功能注意**：快照是**预测**（给定流场下的粒子位置），不是观测；
 > 每帧各自归一化（sum=1），展现的是空间展布随时间的演化。旧归档运行无
@@ -343,13 +352,14 @@ t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度
 （中文渲染用打包的 OFL Noto Sans SC 子集，跨平台一致，字汇扩充已脚本化）；
 人工机组观测上传闭环已打通（RFC 0002 模式 3：`--observations` 回放真实观测，
 机组侧 `observation_io --template/--check` 工具 + `flight_briefing` 飞行简报
-+ 控制台 Web 上传弹窗"上传观测" + 浏览器回放"回放观测"配齐——模式 3 全流程
-可在浏览器内完成）；模式 2 硬件适配翻译层已就绪（`hardware_adapter.py`：
++ 控制台 Web 上传弹窗"上传观测" + 浏览器回放"回放观测" + 控制台触发
+"新运行 NEW RUN"（完整 predict→survey→locate→recover 闭环可在浏览器内
+发起与回放）配齐）；模式 2 硬件适配翻译层已就绪（`hardware_adapter.py`：
 航点线格式 + 检出校验 + 抽象基类，真实适配器只需实现 `fly_mission`，
 无具体驱动、不虚构硬件能力）；回收阶段契约栈已补齐（recovery_plan.json
 双向契约 + `RecoveryExecutor` 协议预留，与巡航层对称，无实现不虚构）；
 管线 CLI 增加 `--dry-run` 干跑预览（离线打印配置/网格/模式/预期产物，
 无网络不写文件，输入文件本地校验）；
 9 河口分布场 + 回收规划已归档。代码干净、
-242 测试通过、文档诚实。
+250 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**

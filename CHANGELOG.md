@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Console-triggered pipeline runs** (console): the whole agentic loop
+  (predict → survey → assimilate → report → recovery) can now be started
+  from the browser. Topbar "新运行 NEW RUN" opens a blueprint modal
+  (region dropdown from the registry, duration/drones/rounds inputs);
+  the run executes as a background subprocess and the console polls to
+  completion, then auto-loads the new run.
+  - `POST /api/pipeline-run` — body `{region, duration, drones, rounds}`
+    (all optional, defaults yangtze/48/2/5); region validated against the
+    registry, numeric params bounded (duration 6-120 h, drones 1-10, rounds
+    1-10; 422 on violations). Spawns `run_pipeline` detached (log →
+    `.staging/pipeline_<region>.log`).
+  - `GET /api/job-status` — unified status for background jobs
+    (`kind: replay | pipeline`, running/done/failed/idle, new run key on
+    success). `/api/replay-status` kept as a compatibility alias.
+  - The replay job manager was generalized to a single shared job slot
+    (`_JOB`): replays and pipeline runs both rewrite the root "latest"
+    layout, so they serialize; job state remains in-memory.
+  - Honest note surfaced in the modal: cold starts fetch HYCOM/ERA5
+    (network); cache hits complete in seconds.
+  - Tests: +8 Python (defaults, custom params, unknown-region/bad-param 422s,
+    shared single-slot lock with replay, job-status kind + run key, idle,
+    replay-status compat) and +5 JS assertions (`describeJobStatus` +
+    compat wrapper). Suites now **250 passed** / 101 JS assertions. Live E2E:
+    console-triggered pearl run completed in 11.2 s → new run archived,
+    console-loadable, root latest mirrored.
 - **Pipeline dry-run** (`run_pipeline --dry-run`, CLI usability): preview
   what a run will do **offline** — no current/wind fetch (no network), no
   files written. Prints region/sources, the resolved mode (simulation /

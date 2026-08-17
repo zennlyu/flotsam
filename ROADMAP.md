@@ -232,6 +232,17 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       replays (they rewrite the root layout); job state in-memory. On
       completion the console auto-loads the new run. Offline replay is
       network-free + seconds-fast, so it is safe from the console.
+- [x] **Console-triggered pipeline runs** (console): the whole agentic loop
+      (predict → survey → assimilate → report → recovery) starts from the
+      browser. Topbar "新运行 NEW RUN" modal (region dropdown from the
+      registry, duration/drones/rounds) → `POST /api/pipeline-run` spawns
+      `run_pipeline` detached; `GET /api/job-status` polls (unified for
+      replay + pipeline jobs, `kind` field; `/api/replay-status` kept as a
+      compat alias). Shared single job slot serializes both (both rewrite the
+      root layout). Region validated against the registry, numeric params
+      bounded (422 on violations). On completion the console auto-loads the
+      new run. Cold starts fetch HYCOM/ERA5 (network); cache hits are
+      seconds-fast (noted in the modal).
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input
