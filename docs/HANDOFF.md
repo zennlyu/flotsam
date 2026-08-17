@@ -1,6 +1,6 @@
 # Flotsam / ADVECT 项目交接文档
 
-> 生成时间：2026-08-17 ｜ 最新提交：`ca647b9`（main，已推送）｜ 测试：170 passed
+> 生成时间：2026-08-17 ｜ 最新提交：`fd21491`（main，已推送）｜ 测试：177 passed
 > 本文档面向下一位接手的开发者/agent，读完即可独立推进。
 
 ---
@@ -39,7 +39,7 @@
 - 远程：`https://github.com/zennlyu/flotsam.git`（main 分支）
 - 环境：miniconda3 Python 3.12.7；numpy / xarray / netCDF4 / matplotlib / pandas / scipy / fastapi / uvicorn
 - 平台：macOS（**无 `timeout` 命令**，长任务用 pytest 超时或后台运行）
-- 测试：`python -m pytest tests/ -q` → **170 passed**
+- 测试：`python -m pytest tests/ -q` → **177 passed**
 - 前端逻辑测试：`node web_console/test_console_logic.mjs` → 65 项数值断言
 - 版本：`flotsam_pipeline/__init__.py` 中 `__version__ = "0.2.0"`
 
@@ -77,6 +77,10 @@ python -m flotsam_pipeline.run_pipeline --list-regions
 # 人工机组模式（RFC 0002 模式 3）: 回放上传观测, 跳过仿真
 python -m flotsam_pipeline.run_pipeline --region yangtze \
     --observations pipeline_output/uploaded_obs_demo.json
+
+# 机组侧观测上传工具: 生成模板 / 校验上传文件
+python -m flotsam_pipeline.observation_io --template --out obs.json
+python -m flotsam_pipeline.observation_io --check obs.json
 
 # 任务控制台（蓝图风格分布场查看器, http://localhost:8300）
 python -m web_console.app
@@ -146,6 +150,7 @@ python -m flotsam_pipeline.external_validation --source erddap
 ## 八、近期提交历史
 
 ```
+fd21491  feat: observation upload CLI — --template / --check for mode-3 crews
 ca647b9  feat: human-in-the-loop observation upload (RFC 0002 mode 3)
 ea091a8  docs: contour cross-dissolve in README/ROADMAP/CHANGELOG/HANDOFF (65 JS assertions)
 afcc13c  feat: evolution playback contour cross-dissolve — 帧间等值线淡入淡出
@@ -200,6 +205,13 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
     `NotoSansSC-Subset.otf`，进程持有的旧文件句柄失效，PDF 首次渲染报
     `Could not load glyph (invalid stream operation)`（第二次请求因缓存/
     重注册而成功）。`pkill -f web_console.app` 后重启即可。
+12. **磁盘满（ENOSPC）会阻塞一切**（git/pytest/控制台日志全部失败）。
+    2026-08-17 曾发生：根分区 99%（仅剩 182Mi）。安全清理 = 只删
+    `/private/var/folders/*/*/T/` 下的**陈旧** Instruments `*.ktrace`
+    （性能分析临时产物）与 `iPad-Temporary-Files.noindex`（先确认
+    `-newermt "-2 hours"` 无命中再删），一次释放 ~33G。**不要**动
+    用户个人文件（Pictures/Movies/Desktop）、模拟器运行时（58G，iOS 开发
+    在用）、`~/.zcode`（harness 运行时数据）。
 
 ---
 
@@ -234,8 +246,11 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 > 定义 `flotsam.observations/v1` 上传契约（版本化 schema、unix+ISO 双时间戳、
 > 逐条校验）；`ReplayExecutor` 把上传观测 one-shot 回放进自适应循环
 > （不重复计入证据）；`run_pipeline --observations <file.json>` 跳过仿真
-> 直接同化真实观测。无无人机条件下最接近真实运营的闭环：
-> 导出 mission_plan.json → 人工飞行 → 上传观测 → 回放 → 报告/回收规划更新。
+> 直接同化真实观测。机组侧工具已配齐：
+> `python -m flotsam_pipeline.observation_io --template`（生成待填模板）/
+> `--check <file.json>`（独立校验, 退出码 0/1）。无无人机条件下最接近
+> 真实运营的闭环：导出 mission_plan.json → 人工飞行 → 上传观测 → 回放 →
+> 报告/回收规划更新。
 >
 > **演化功能注意**：快照是**预测**（给定流场下的粒子位置），不是观测；
 > 每帧各自归一化（sum=1），展现的是空间展布随时间的演化。旧归档运行无
@@ -254,7 +269,8 @@ fd08200  feat: evolution playback speed tiers (0.5×/1×/2×) + docs
 （`web_console/`，`python -m web_console.app`）可视化，支持多运行对比与
 t+6h…t+48h 预测演化平滑动画（rAF 帧间等值线淡入淡出 + 速度档位）、一键导出蓝图风格汇报 PDF
 （中文渲染用打包的 OFL Noto Sans SC 子集，跨平台一致，字汇扩充已脚本化）；
-人工机组观测上传闭环已打通（RFC 0002 模式 3：`--observations` 回放真实观测）；
+人工机组观测上传闭环已打通（RFC 0002 模式 3：`--observations` 回放真实观测，
+机组侧 `observation_io --template/--check` 工具配齐）；
 9 河口分布场 + 回收规划已归档。代码干净、
-170 测试通过、文档诚实。
+177 测试通过、文档诚实。
 下一步：CMEMS 高分辨率洋流或真实硬件适配器。**切记不要读图。**

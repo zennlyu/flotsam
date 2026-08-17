@@ -181,6 +181,9 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       mode (skips the synthetic ground-truth simulation, single round). The
       `SurveyExecutor` protocol is refined to declare `execute_plan` (the
       method `run_adaptive_loop` actually calls) and is `@runtime_checkable`.
+      Crew-side tooling: `python -m flotsam_pipeline.observation_io
+      --template` (ready-to-fill upload file with inline field guide) /
+      `--check <file.json>` (standalone validation, exit 0/1).
       Flow: export `mission_plan.json` → human/external crew flies it →
       upload observations → replay → assimilation/report/recovery update.
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,

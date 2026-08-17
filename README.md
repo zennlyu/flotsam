@@ -86,7 +86,9 @@ down-current intercept points, `recovery_plan.json`).
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,
 then replay the uploaded observations (`flotsam.observations/v1`) straight
-into assimilation — same report and recovery outputs, no simulation.
+into assimilation — same report and recovery outputs, no simulation. Crew
+tooling: `python -m flotsam_pipeline.observation_io --template` generates a
+ready-to-fill upload file; `--check obs.json` validates it before replay.
 
 ```bash
 pip install xarray netCDF4 matplotlib pandas scipy requests
@@ -105,6 +107,10 @@ python -m flotsam_pipeline.run_pipeline --region mekong --duration 48 --rounds 3
 
 # Human-in-the-loop: replay uploaded observations instead of simulating
 python -m flotsam_pipeline.run_pipeline --region yangtze --observations obs.json
+
+# Crew tooling: generate an upload template / validate an upload
+python -m flotsam_pipeline.observation_io --template --out obs.json
+python -m flotsam_pipeline.observation_io --check obs.json
 ```
 
 All data sources are free and zero-registration (HYCOM, Open-Meteo
