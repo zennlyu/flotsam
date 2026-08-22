@@ -51,7 +51,12 @@ import pandas as pd
 import xarray as xr
 
 from .beaching import BEACHED
-from .fate_stats import FateStatistics, basin_transport_matrix, run_long_term_fate
+from .fate_stats import (
+    FateStatistics,
+    _assign_basin,
+    basin_transport_matrix,
+    run_long_term_fate,
+)
 from .seasonal import SEASON_DEF, seasonal_wind_u_v
 
 
@@ -375,3 +380,188 @@ def seasonal_basin_transport(
             ),
         },
     }
+
+
+def coastal_beaching_flux(
+    scenarios: dict[int, FateStatistics],
+    segments: dict[str, tuple[float, float, float, float]],
+) -> dict:
+    """逐岸段年度搁浅通量 (G3: 岸线污染风险产品).
+
+    把岸线划分为命名岸段 (bbox), 统计各情景终态搁浅粒子落入各岸段的
+    计数, 并按情景覆盖的月数年化 (particles/year, 假设各月等代表).
+    回答"一年里哪段岸冲上的塑料最多, 哪个季节最严重".
+
+    守恒验证: 各岸段计数之和 + 段外计数 == 总搁浅粒子数 (不丢粒子).
+
+    Args:
+        scenarios: monthly_release_fate_scenarios 输出 {month: FateStatistics}
+        segments: {岸段名: (lon_min, lon_max, lat_min, lat_max)}
+
+    Returns:
+        {"season_counts": {季节: {岸段: 计数}},
+         "annual_flux": {岸段: particles/year},
+         "peak_season": {岸段: 计数最高的季节},
+         "total_beached": 总搁浅粒子数,
+         "outside_count": 段外搁浅粒子数,
+         "conserved": bool (段内 + 段外 == 总数),
+         "meta": {...}}
+    """
+    months = sorted(scenarios)
+    n_months = len(months)
+    if n_months == 0:
+        raise ValueError("scenarios 为空")
+
+    season_counts: dict[str, dict[str, int]] = {
+        s: {seg: 0 for seg in segments} for s in SEASON_DEF
+    }
+    outside_by_season: dict[str, int] = {s: 0 for s in SEASON_DEF}
+    total_beached = 0
+
+    for m in months:
+        season = next(s for s, ms in SEASON_DEF.items() if m in ms)
+        res = scenarios[m].result
+        mask = res.state[:, -1] == BEACHED
+        blon = res.lon[:, -1][mask]
+        blat = res.lat[:, -1][mask]
+        total_beached += int(mask.sum())
+        if len(blon) == 0:
+            continue
+        seg_names = _assign_basin(blon, blat, segments)
+        for name in seg_names:
+            if str(name) in segments:
+                season_counts[season][str(name)] += 1
+            else:
+                outside_by_season[season] += 1
+
+    inside_total = sum(
+        cnt for seg_d in season_counts.values() for cnt in seg_d.values()
+    )
+    outside_total = sum(outside_by_season.values())
+    conserved = inside_total + outside_total == total_beached
+
+    # 年化: 各月等代表 → 计数 / 覆盖月数 × 12
+    annual_flux = {
+        seg: sum(season_counts[s][seg] for s in season_counts) * 12.0 / n_months
+        for seg in segments
+    }
+    peak_season = {
+        seg: max(SEASON_DEF, key=lambda s: season_counts[s][seg])
+        for seg in segments
+    }
+
+    return {
+        "season_counts": season_counts,
+        "annual_flux": annual_flux,
+        "peak_season": peak_season,
+        "total_beached": total_beached,
+        "outside_count": outside_total,
+        "conserved": bool(conserved),
+        "meta": {
+            "months": months,
+            "n_months": n_months,
+            "segments": {k: list(v) for k, v in segments.items()},
+            "honest_boundary": (
+                "geometric bbox segments; annualization assumes each "
+                "simulated month is equally representative; constant "
+                "p_beach/p_resuspend; first-harmonic seasonal wind"
+            ),
+        },
+    }
+
+
+def format_beaching_flux_markdown(flux: dict, title: str = "季节岸线搁浅通量") -> str:
+    """把 coastal_beaching_flux 结果格式化为 markdown 段落 (报告层消费).
+
+    表格: 岸段 × 四季计数 + 年化通量 + 峰值季. 诚实边界一行附在末尾.
+    """
+    lines = [f"## {title}", ""]
+    lines.append("| 岸段 | 冬 | 春 | 夏 | 秋 | 年化通量 (粒/年) | 峰值季 |")
+    lines.append("|---|---|---|---|---|---|---|")
+    season_order = ["winter", "spring", "summer", "autumn"]
+    season_zh = {"winter": "冬", "spring": "春", "summer": "夏", "autumn": "秋"}
+    for seg in flux["annual_flux"]:
+        row = [seg]
+        for s in season_order:
+            row.append(str(flux["season_counts"].get(s, {}).get(seg, 0)))
+        row.append(f"{flux['annual_flux'][seg]:.0f}")
+        row.append(season_zh[flux["peak_season"][seg]])
+        lines.append("| " + " | ".join(row) + " |")
+    lines += [
+        "",
+        f"总搁浅粒子 {flux['total_beached']} 粒, 段外 {flux['outside_count']} 粒"
+        f" (守恒: {'是' if flux['conserved'] else '否'}).",
+        "",
+        "> 诚实边界: 几何岸段划分; 年化假设各模拟月等代表; 季节风为一阶"
+        "谐波参数化, 搁浅概率为常数假设 — 本产品是相对风险排序, 非绝对通量预报.",
+    ]
+    return "\n".join(lines)
+
+
+def _demo() -> int:
+    """季节化长期归趋 demo: 合成东海岸 + 季风, 12 月情景 → 季节输运 + 岸段通量.
+
+    回答的问题 (诚实边界): 季风参数化如何改变长期搁浅归宿与去向的季节
+    分布 — 不声称对真实海洋的季节归趋预报. 运行:
+        python -m flotsam_pipeline.seasonal_fate
+    """
+    import pandas as pd
+    import xarray as xr
+
+    from .models import ReleaseSource
+    from .numpy_advector import CurrentField2D
+
+    # 合成东海岸: lon>123 陆地, 弱东向背景流
+    lon = np.linspace(120, 125, 51)
+    lat = np.linspace(29, 34, 51)
+    U = np.full((len(lat), len(lon)), 0.03)
+    V = np.zeros_like(U)
+    land = lon > 123.0
+    U[:, land] = np.nan
+    V[:, land] = np.nan
+    times = pd.date_range("2000-01-01", periods=3, freq="D").values
+    ds = xr.Dataset(
+        {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+         "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+        coords={"lon": lon, "lat": lat, "time": times},
+    )
+    field = CurrentField2D(ds)
+    sources = [ReleaseSource(lon=122.0, lat=31.5, n_particles=200, label="demo")]
+
+    print("Flotsam 季节化长期归趋 demo (合成东海岸 + 一阶谐波季风)")
+    print("=" * 64)
+    sc = monthly_release_fate_scenarios(
+        field, sources, year=2000, horizon_days=60,
+        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+    )
+    agg = aggregate_seasonal_fate(sc)
+    print(f"情景数: {len(sc)} (逐月), 年度平均搁浅份额 {agg['annual_beached']:.2%}")
+    print(f"季节性搁浅指数 (月间变异系数): {agg['seasonality_index']:.3f}")
+    print(f"搁浅峰值月: {agg['peak_month']} 月")
+    for s in ("winter", "spring", "summer", "autumn"):
+        if s in agg["season_beached"]:
+            print(f"  {s:7s} 搁浅份额: {agg['season_beached'][s]:.2%}")
+
+    # 季节跨盆地输运
+    basins = {"nearshore": (122.0, 123.4, 29.0, 34.0),
+              "offshore": (120.0, 122.0, 29.0, 34.0)}
+    tr = seasonal_basin_transport(sc, basins)
+    print("\n季节跨盆地输运 (主导 dest):")
+    for s, dom in tr["dominant_dest"].items():
+        for o, d in dom.items():
+            print(f"  {s:7s} {o} → {d}")
+
+    # 岸段搁浅通量
+    segments = {"north_shore": (122.0, 123.4, 32.0, 34.5),
+                "south_shore": (122.0, 123.4, 28.5, 32.0)}
+    flux = coastal_beaching_flux(sc, segments)
+    print("\n" + format_beaching_flux_markdown(flux))
+    print("=" * 64)
+    print("诚实边界: 季节风为一阶谐波参数化 + 海流稳态 + 搁浅常数假设;")
+    print("本产品度量季风参数对长期归宿的影响, 非真实海洋季节归趋预报.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_demo())

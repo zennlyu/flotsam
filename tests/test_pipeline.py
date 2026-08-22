@@ -8040,3 +8040,100 @@ class TestSeasonalBasinTransport:
         summer_total = sum(out["season_counts"]["summer"].values())
         tm7 = basin_transport_matrix(sc[7], basins)
         assert summer_total == sum(tm7["matrix"].values())
+
+
+class TestCoastalBeachingFlux:
+    """G3: 逐岸段年度搁浅通量 (岸线污染风险产品) + markdown 报告段."""
+
+    def _coast_field(self, u_const=0.0):
+        """东海岸 lon>123 陆地; u_const=0 → 纯风驱."""
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _scenarios(self, field, months):
+        from flotsam_pipeline.models import ReleaseSource
+        from flotsam_pipeline.seasonal_fate import monthly_release_fate_scenarios
+        sources = [ReleaseSource(lon=122.5, lat=31.5, n_particles=40,
+                                 label="g3_src")]
+        return monthly_release_fate_scenarios(
+            field, sources, year=2000, horizon_days=60, months=months,
+            windage=0.03, monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
+            dt_s=6 * 3600, save_every=24, p_beach=1.0, p_resuspend=0.0,
+            eddy_diffusivity=0.0, seed=11)
+
+    def test_flux_conservation(self):
+        """守恒: 各岸段计数 + 段外 == 总搁浅粒子数."""
+        from flotsam_pipeline.seasonal_fate import coastal_beaching_flux
+
+        field = self._coast_field()
+        sc = self._scenarios(field, months=[1, 4, 7, 10])
+        segments = {"north_shore": (122.0, 123.4, 32.0, 34.5),
+                    "south_shore": (122.0, 123.4, 28.5, 32.0)}
+        out = coastal_beaching_flux(sc, segments)
+        assert out["conserved"] is True
+        inside = sum(cnt for d in out["season_counts"].values()
+                     for cnt in d.values())
+        assert inside + out["outside_count"] == out["total_beached"]
+        expected_total = sum(fs.result.n_beached_final for fs in sc.values())
+        assert out["total_beached"] == expected_total
+
+    def test_summer_flux_dominates_onshore(self):
+        """方向性: 夏季向岸风 → 夏季岸段计数 > 冬季 (冬季离岸无搁浅)."""
+        from flotsam_pipeline.seasonal_fate import coastal_beaching_flux
+
+        field = self._coast_field()
+        sc = self._scenarios(field, months=[1, 7])
+        segments = {"shore": (122.0, 123.4, 28.5, 34.5)}
+        out = coastal_beaching_flux(sc, segments)
+        assert out["season_counts"]["summer"]["shore"] > 0
+        assert out["season_counts"]["winter"]["shore"] == 0
+        assert out["peak_season"]["shore"] == "summer"
+
+    def test_annualization_scaling(self):
+        """年化: annual_flux = 计数 × 12 / 覆盖月数 (2 月情景 → ×6)."""
+        from flotsam_pipeline.seasonal_fate import coastal_beaching_flux
+
+        field = self._coast_field()
+        sc = self._scenarios(field, months=[6, 7])
+        segments = {"shore": (122.0, 123.4, 28.5, 34.5)}
+        out = coastal_beaching_flux(sc, segments)
+        raw = (out["season_counts"]["summer"]["shore"])
+        assert out["annual_flux"]["shore"] == pytest.approx(raw * 12.0 / 2)
+
+    def test_empty_scenarios_raises(self):
+        from flotsam_pipeline.seasonal_fate import coastal_beaching_flux
+        with pytest.raises(ValueError):
+            coastal_beaching_flux({}, {"s": (0, 1, 0, 1)})
+
+    def test_markdown_format(self):
+        """markdown 段: 表头/岸段行/守恒行/诚实边界齐全."""
+        from flotsam_pipeline.seasonal_fate import (
+            coastal_beaching_flux,
+            format_beaching_flux_markdown,
+        )
+
+        field = self._coast_field()
+        sc = self._scenarios(field, months=[1, 4, 7, 10])
+        segments = {"north_shore": (122.0, 123.4, 32.0, 34.5),
+                    "south_shore": (122.0, 123.4, 28.5, 32.0)}
+        out = coastal_beaching_flux(sc, segments)
+        md = format_beaching_flux_markdown(out)
+        assert "## 季节岸线搁浅通量" in md
+        assert "| 岸段 | 冬 | 春 | 夏 | 秋 |" in md
+        assert "north_shore" in md and "south_shore" in md
+        assert "守恒: 是" in md
+        assert "诚实边界" in md
+        # 行数 = 表头 2 + 岸段 2 + 空行/守恒/边界
+        assert md.count("\n| ") >= 2
