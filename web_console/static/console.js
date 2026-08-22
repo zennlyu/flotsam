@@ -1079,6 +1079,91 @@ function renderTrendBasinSlope(j) {
 }
 
 // ------------------------------------------------------------
+// 重现期风险 (RETURN PERIOD RISK, X2): T 年一遇搁浅水平 (Wave X 产品)
+// ------------------------------------------------------------
+/**
+ * 把 /api/run/{key}/return-period-risk 载荷整理成面板渲染数据.
+ * 纯函数, vm 可测. 载荷缺失/非法 → null (面板显示占位).
+ */
+function describeReturnPeriodRisk(f) {
+  if (!f || !f.return_levels) return null;
+  const ts = Object.keys(f.return_levels).sort(
+    (a, b) => Number(a) - Number(b));
+  const rows = ts.map((t) => {
+    const lvl = Number(f.return_levels[t] || 0);
+    const extrap = !!(f.extrapolated && f.extrapolated[t]);
+    return {
+      t,
+      label: `${t} 年一遇`,
+      level: (lvl * 100).toFixed(1),
+      extrap,
+      tag: extrap ? "外推" : "样本内",
+    };
+  });
+  const years = Object.keys(f.exceedance_prob_by_year || {}).sort(
+    (a, b) => Number(a) - Number(b));
+  const exceed = years.map((y) => ({
+    year: y,
+    prob: Number(f.exceedance_prob_by_year[y] || 0).toFixed(2),
+    worst: Number(y) === Number(f.worst_year),
+  }));
+  return {
+    rows,
+    exceed,
+    observedMax: f.observed_max != null
+      ? (Number(f.observed_max) * 100).toFixed(1) : "—",
+    worstYear: f.worst_year != null ? String(f.worst_year) : "—",
+    nYears: Number(f.n_years || 0),
+    note: (f.meta && f.meta.honest_boundary) || "",
+  };
+}
+
+async function runReturnPeriodRisk() {
+  if (!S.runKey) return;
+  const btn = $("rpr-run");
+  const status = $("rpr-status");
+  btn.disabled = true;
+  status.textContent = "重现期风险计算中（按需 ~数秒）…";
+  try {
+    const j = await getJSON(`/api/run/${S.runKey}/return-period-risk`);
+    renderReturnPeriodRisk(j);
+    status.textContent = "";
+  } catch (err) {
+    status.textContent = `不可用: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderReturnPeriodRisk(j) {
+  const body = $("rpr-body");
+  const d = describeReturnPeriodRisk(j);
+  if (!d) {
+    body.innerHTML = "无重现期风险数据";
+    return;
+  }
+  let html = `<div class="bt-attr-head">重现期搁浅水平 RETURN LEVEL (% 份额)</div>`;
+  for (const r of d.rows) {
+    html += `<div class="bt-attr-row">
+      <span class="bt-attr-label">${r.label}${r.extrap ? " ⚠" : ""} ${r.tag}</span>
+      <span class="bt-attr-pct">${r.level}%</span>
+    </div>`;
+  }
+  html += `<div class="sf-summary">观测最大 <b>${d.observedMax}%</b>（${d.worstYear} 年）· 样本 ${d.nYears} 年</div>`;
+  if (d.exceed.length) {
+    html += `<div class="bt-attr-head">逐年超越概率（Weibull 绘图位置）</div>`;
+    for (const e of d.exceed) {
+      html += `<div class="bt-attr-row">
+        <span class="bt-attr-label">${e.year}${e.worst ? " ⚠" : ""}</span>
+        <span class="bt-attr-pct">${e.prob}</span>
+      </div>`;
+    }
+  }
+  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
+  body.innerHTML = html;
+}
+
+// ------------------------------------------------------------
 // 预测演化 (FORECAST EVOLUTION): 概率场随时间扩散的帧序列
 // ------------------------------------------------------------
 function renderEvolutionControls() {
@@ -1974,6 +2059,7 @@ function bindControls() {
   $("ts-run").onclick = runTrendSlopeMap;
   $("tfs-run").onclick = runTrendFluxSlope;
   $("tbs-run").onclick = runTrendBasinSlope;
+  $("rpr-run").onclick = runReturnPeriodRisk;
 }
 
 // ------------------------------------------------------------

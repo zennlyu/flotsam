@@ -10705,3 +10705,99 @@ class TestReturnPeriodRisk:
         assert out["extrapolated"][10] is True
         assert len(out["exceedance_prob_by_year"]) == 6
         assert "quantile" in out["meta"]["honest_boundary"]
+
+
+class TestConsoleReturnPeriodRiskEndpoint:
+    """X2: GET /api/run/{key}/return-period-risk — 重现期风险数据源."""
+
+    def _make_run(self, tmp_path, monkeypatch, key="rpr-run"):
+        import web_console.app as wc
+        from flotsam_pipeline.hycom_currents import save_current_field_nc
+
+        runs_dir = tmp_path / "runs"
+        run_dir = runs_dir / key
+        run_dir.mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.zeros((len(lat), len(lon)))
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
+                              region_name="测试海域")
+        manifest = {
+            "schema": "flotsam.run-manifest/v1",
+            "region": {"key": "test", "name": "测试海域",
+                       "bbox": [120.0, 125.0, 29.0, 34.0]},
+            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
+                         "strength": 1.0, "n_particles": 1200}],
+        }
+        (run_dir / "run_manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False), "utf-8")
+        return wc
+
+    def test_return_period_risk_endpoint_200(self, tmp_path, monkeypatch):
+        """200: 重现期水平 + 外推标记 + 超越概率 + 诚实边界齐全."""
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        r = client.get("/api/run/rpr-run/return-period-risk",
+                       params={"n_years": 5, "eps": 0.5, "months": "1",
+                               "horizon_days": 10,
+                               "return_periods": "2,5,10"})
+        assert r.status_code == 200
+        body = r.json()
+        assert set(body["return_levels"]) == {"2", "5", "10"}
+        assert set(body["extrapolated"]) == {"2", "5", "10"}
+        assert body["extrapolated"]["10"] is True  # T=10 > N=5
+        assert body["extrapolated"]["2"] is False
+        assert len(body["exceedance_prob_by_year"]) == 5
+        assert body["n_years"] == 5
+        assert body["worst_year"] is not None
+        assert "quantile" in body["meta"]["honest_boundary"]
+        # 单调性: 水平随 T 非降
+        lv = body["return_levels"]
+        assert lv["5"] >= lv["2"]
+        assert lv["10"] >= lv["5"]
+
+    def test_return_period_risk_missing_currents_404(self, tmp_path,
+                                                     monkeypatch):
+        import web_console.app as wc
+        from fastapi.testclient import TestClient
+
+        runs_dir = tmp_path / "runs"
+        (runs_dir / "old-run").mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        client = TestClient(wc.app)
+        assert client.get(
+            "/api/run/old-run/return-period-risk").status_code == 404
+
+    def test_return_period_risk_bad_params_422(self, tmp_path, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        assert client.get("/api/run/rpr-run/return-period-risk",
+                          params={"n_years": 0}).status_code == 422
+        assert client.get("/api/run/rpr-run/return-period-risk",
+                          params={"eps": 1.5}).status_code == 422
+        assert client.get("/api/run/rpr-run/return-period-risk",
+                          params={"return_periods": "0.5"}).status_code == 422
+        assert client.get("/api/run/rpr-run/return-period-risk",
+                          params={"return_periods": "abc"}).status_code == 422
+        assert client.get("/api/run/rpr-run/return-period-risk",
+                          params={"months": "abc"}).status_code == 422
+        assert client.get("/api/run/rpr-run/return-period-risk",
+                          params={"horizon_days": 3}).status_code == 422

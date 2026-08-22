@@ -42,7 +42,7 @@
 | T | 趋势岸段通量斜率（循环自动选取 2026-08-23） | T1 | done ✅ |
 | U | 趋势岸段通量斜率控制台接入（循环自动选取 2026-08-23） | U1 | done ✅ |
 | V | 趋势跨盆地输运斜率（循环自动选取 2026-08-23） | V1 V2 | done ✅ |
-| X | 极值统计·重现期风险（循环自动选取 2026-08-23） | X1 X2 | X1 done ✅ / X2 pending |
+| X | 极值统计·重现期风险（循环自动选取 2026-08-23） | X1 X2 | done ✅ |
 
 ---
 
@@ -1095,12 +1095,22 @@
   multiyear_seasonal_fate（6 年一月释放）结构齐全 + 诚实边界含
   "quantile"。全量回归 **604 passed**（596 + 8）。
 
-### X2 · 重现期风险控制台接入（X1 全栈）— `pending`
+### X2 · 重现期风险控制台接入（X1 全栈）— `done` ✅
 - **方案**：`GET /api/run/{key}/return-period-risk`（复用 multiyear-fate
   参数族 + return_periods 逗号列表校验）+ 前端 RETURN PERIOD RISK 面板 +
   describeReturnPeriodRisk 纯函数 + mjs 断言。
 - **验证方案**：端点 200/404/422 全路径；mjs 数值断言全绿；回归只增不减。
-- **Evidence**：待填。
+- **Evidence**（2026-08-23）：`TestConsoleReturnPeriodRiskEndpoint` 3 项全绿：
+  200 载荷齐全（return_levels/extrapolated 键为 "2"/"5"/"10" 字符串、
+  T=10 > N=5 → extrapolated True、exceedance_prob_by_year 逐年 5 项、
+  单调性 lv[5]≥lv[2]、诚实边界含 "quantile"）；缺 currents 404；
+  n_years=0/eps=1.5/return_periods=0.5/return_periods=abc/months=abc/
+  horizon=3 → 422。前端 describeReturnPeriodRisk + RETURN PERIOD RISK
+  面板（重现期水平 % + 样本内/外推标签 + 外推 ⚠ 标记 + 逐年 Weibull
+  超越概率 + 观测最大/最差年）；mjs 断言 240→**264 全绿**（+24：
+  null/缺字段、行按 T 升序、水平百分比格式 42.0/71.0、样本内/外推标签、
+  超越概率行按年升序、最差年标记、observedMax/worstYear 格式、占位 —、
+  诚实边界透传）。全量回归 **607 passed**（604 + 3）。
 
 ---
 
@@ -1160,6 +1170,7 @@
 - **2026-08-23 03:30** Wave V 建立（趋势跨盆地输运斜率，M1 × P1 融合，趋势交叉产品矩阵最后一块）。V1 完成：trend_basin_transport_slope 库层（逐 (origin,dest) 份额最小二乘斜率 + 增强/减弱对排序 + worst_pair + 首尾年主导去向翻转）。593 passed（+6）。诚实记录两处实现偏差（label 参与逐源种子致方向性数值 ±0.145238→±0.128571；polyfit 浮点噪声加 1e-12 平带容差）。
 - **2026-08-23 04:00** V2 完成：GET /api/run/{key}/trend-basin-slope 端点（盆地自动四分 nw/ne/sw/se）+ TREND BASIN SLOPE 前端面板（describeTrendBasinSlope 纯函数 + 逐对斜率降序 + ↑增强/↓减弱/·平三态标签 + 主导去向翻转首年→末年）。596 passed（+3），mjs 断言 214→240 全绿（+26）。端点 200/404/422 全路径（含 trend=1.5 越界）。**Wave V（V1+V2）全部完成。**
 - **2026-08-23 04:30** Wave X 建立（极值统计·重现期风险，编号 X 跳过 W 避免与历史 W1-W20 冲突）。X1 完成：return_period_risk 库层（T 年一遇搁浅份额 = 年样本 (1−1/T) 经验分位 + Weibull 绘图位置超越概率 + T>N 外推标记）。604 passed（+8）。
+- **2026-08-23 05:00** X2 完成：GET /api/run/{key}/return-period-risk 端点（return_periods 逗号列表校验，默认 2,5,10,20）+ RETURN PERIOD RISK 前端面板（describeReturnPeriodRisk 纯函数 + 重现期水平 % + 样本内/外推标签 + 逐年 Weibull 超越概率 + 观测最大/最差年）。607 passed（+3），mjs 断言 240→264 全绿（+24）。端点 200/404/422 全路径（含 return_periods=0.5/abc 越界）。**Wave X（X1+X2）全部完成。**
 
 ---
 

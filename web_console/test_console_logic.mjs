@@ -876,5 +876,52 @@ console.log("\n[describeTrendBasinSlope]");
   assert(none.rows[0].tag === "·平", "零斜率 → 平");
 }
 
+console.log("\n[describeReturnPeriodRisk]");
+{
+  const d = ctx.describeReturnPeriodRisk;
+  // null / 缺字段 → null (面板占位)
+  assert(d(null) === null, "null 载荷 → null");
+  assert(d({}) === null, "缺 return_levels → null");
+
+  const f = {
+    return_levels: { "2": 0.42, "5": 0.58, "10": 0.66, "20": 0.71 },
+    extrapolated: { "2": false, "5": false, "10": true, "20": true },
+    exceedance_prob_by_year: { "2000": 0.5, "2001": 0.83, "2002": 0.17 },
+    observed_max: 0.63,
+    worst_year: 2001,
+    n_years: 6,
+    meta: { honest_boundary: "empirical quantiles of the deterministic sample" },
+  };
+  const r = d(f);
+  assert(r.rows.length === 4, "重现期行 = 4");
+  // 行按 T 升序
+  assert(r.rows[0].t === "2", "首行 T=2");
+  assert(r.rows[0].label === "2 年一遇", "T=2 标签");
+  assert(r.rows[0].level === "42.0", "T=2 水平 42.0%");
+  assert(r.rows[0].extrap === false, "T=2 样本内");
+  assert(r.rows[0].tag === "样本内", "T=2 标签文本");
+  assert(r.rows[2].t === "10", "第三行 T=10");
+  assert(r.rows[2].extrap === true, "T=10 外推");
+  assert(r.rows[2].tag === "外推", "T=10 标签文本");
+  assert(r.rows[3].level === "71.0", "T=20 水平 71.0%");
+  assert(r.exceed.length === 3, "超越概率行 = 3");
+  // 超越概率行按年份升序
+  assert(r.exceed[0].year === "2000", "超越首年 2000");
+  assert(r.exceed[0].prob === "0.50", "2000 超越概率 0.50");
+  assert(r.exceed[1].worst === true, "2001 为最差年");
+  assert(r.exceed[0].worst === false, "2000 非最差年");
+  assert(r.observedMax === "63.0", "观测最大 63.0%");
+  assert(r.worstYear === "2001", "最差年 2001");
+  assert(r.nYears === 6, "样本 6 年");
+  assert(/quantiles/.test(r.note), "诚实边界透传");
+
+  // 缺 worst_year / observed_max → 占位
+  const none = d({ return_levels: { "2": 0.1 }, extrapolated: {},
+                   exceedance_prob_by_year: {}, n_years: 1 });
+  assert(none.observedMax === "—", "无观测最大 → —");
+  assert(none.worstYear === "—", "无最差年 → —");
+  assert(none.exceed.length === 0, "无超越概率行");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);
