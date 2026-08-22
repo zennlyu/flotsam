@@ -6326,3 +6326,215 @@ class TestNesting:
         end_lon = float(out.lon.values[0, -1])
         end_lat = float(out.lat.values[0, -1])
         assert np.isfinite(end_lon) and np.isfinite(end_lat)
+
+
+# ============================================================
+# ⑯ 季节/季风预报模式 (W16)
+# ============================================================
+class TestSeasonal:
+    """季节风函数 + 月度情景 + 季节聚合 + 浮标自洽性."""
+
+    @staticmethod
+    def _monsoon_field():
+        """稳态弱东向流场, 覆盖季风带 (20-35N)."""
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(20, 35, 51)
+        U = np.full((len(lat), len(lon)), 0.15)
+        V = np.zeros_like(U)
+        times = pd.date_range("2025-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def test_seasonal_factor_phase(self):
+        """季节谐波: 1 月中 ≈ +1 (冬), 7 月中 ≈ −1 (夏), 春秋分附近 ≈ 0."""
+        from flotsam_pipeline.seasonal import seasonal_factor
+
+        s_jan = seasonal_factor(np.array([pd.Timestamp("2025-01-20").timestamp()]))[0]
+        s_jul = seasonal_factor(np.array([pd.Timestamp("2025-07-20").timestamp()]))[0]
+        assert s_jan > 0.99
+        assert s_jul < -0.99
+        # 春秋分附近接近 0
+        s_apr = seasonal_factor(np.array([pd.Timestamp("2025-04-25").timestamp()]))[0]
+        s_oct = seasonal_factor(np.array([pd.Timestamp("2025-10-25").timestamp()]))[0]
+        assert abs(s_apr) < 0.15 and abs(s_oct) < 0.15
+
+    def test_seasonal_wind_reversal(self):
+        """季风带内 (25N): 冬季风比稳态更偏西南, 夏季更偏东北."""
+        from flotsam_pipeline.seasonal import seasonal_wind_u_v
+        from flotsam_pipeline.wind import climate_wind_u_v
+
+        lat = np.array([25.0])
+        lon = np.array([122.0])
+        tw = pd.Timestamp("2025-01-15").timestamp()
+        ts = pd.Timestamp("2025-07-15").timestamp()
+        u0, v0 = climate_wind_u_v(lat, lon)
+        uw, vw = seasonal_wind_u_v(lat, lon, np.array([tw]))
+        us, vs = seasonal_wind_u_v(lat, lon, np.array([ts]))
+        assert uw[0] < u0[0] and vw[0] < v0[0]  # 冬季偏西南
+        assert us[0] > u0[0] and vs[0] > v0[0]  # 夏季偏东北
+
+    def test_seasonal_wind_none_is_steady(self):
+        """t=None 退化为稳态气候风 (与 climate_wind_u_v 一致)."""
+        from flotsam_pipeline.seasonal import seasonal_wind_u_v
+        from flotsam_pipeline.wind import climate_wind_u_v
+
+        lat = np.array([25.0, 30.0])
+        lon = np.array([122.0, 123.0])
+        un, vn = seasonal_wind_u_v(lat, lon, None)
+        u0, v0 = climate_wind_u_v(lat, lon)
+        np.testing.assert_allclose(un, u0)
+        np.testing.assert_allclose(vn, v0)
+
+    def test_southern_hemisphere_monsoon_negligible(self):
+        """季风带中心 25N → 南半球 (-25S) 季风扰动趋零."""
+        from flotsam_pipeline.seasonal import seasonal_wind_u_v
+        from flotsam_pipeline.wind import climate_wind_u_v
+
+        lat = np.array([-25.0])
+        lon = np.array([122.0])
+        tw = pd.Timestamp("2025-01-15").timestamp()
+        uws, vws = seasonal_wind_u_v(lat, lon, np.array([tw]))
+        u0s, v0s = climate_wind_u_v(lat, lon)
+        assert abs(uws[0] - u0s[0]) < 1e-3
+        assert abs(vws[0] - v0s[0]) < 1e-3
+
+    def test_monthly_scenarios_normalized(self):
+        """12 个月情景各自归一化, 且月份键完整."""
+        from flotsam_pipeline.seasonal import monthly_release_scenarios
+
+        field = self._monsoon_field()
+        src = ReleaseSource(lon=122.0, lat=27.0, n_particles=400, label="季风带源")
+        scen = monthly_release_scenarios(
+            field, [src], year=2025, duration_h=24 * 10,
+            grid_res_deg=0.25, dt_s=3600.0, windage=0.03, seed=42,
+        )
+        assert set(scen) == set(range(1, 13))
+        for m, pf in scen.items():
+            assert abs(pf.prob.sum() - 1.0) < 1e-6, f"month {m} not normalized"
+
+    def test_seasonal_centroid_separation(self):
+        """季风反转驱动季节分离: 冬季质心在夏季质心的西南."""
+        from flotsam_pipeline.seasonal import (
+            aggregate_seasonal,
+            monthly_release_scenarios,
+        )
+
+        field = self._monsoon_field()
+        src = ReleaseSource(lon=122.0, lat=27.0, n_particles=600, label="源")
+        scen = monthly_release_scenarios(
+            field, [src], year=2025, duration_h=24 * 15,
+            grid_res_deg=0.25, dt_s=3600.0, windage=0.03, seed=42,
+        )
+        sm = aggregate_seasonal(scen)
+
+        def centroid(p):
+            LON, LAT = np.meshgrid(sm.lon, sm.lat)
+            return (LON * p).sum(), (LAT * p).sum()
+
+        cw = centroid(sm.season_prob["winter"])
+        cs = centroid(sm.season_prob["summer"])
+        assert cw[0] < cs[0] and cw[1] < cs[1]
+
+    def test_aggregate_normalization_and_shape(self):
+        """季节/年度场归一化, 季节性指数与峰值月形状正确."""
+        from flotsam_pipeline.seasonal import (
+            aggregate_seasonal,
+            monthly_release_scenarios,
+        )
+
+        field = self._monsoon_field()
+        src = ReleaseSource(lon=122.0, lat=27.0, n_particles=400, label="源")
+        scen = monthly_release_scenarios(
+            field, [src], year=2025, duration_h=24 * 10,
+            grid_res_deg=0.25, dt_s=3600.0, windage=0.03, seed=42,
+        )
+        sm = aggregate_seasonal(scen)
+        assert set(sm.season_prob) == {"winter", "spring", "summer", "autumn"}
+        for p in sm.season_prob.values():
+            assert abs(p.sum() - 1.0) < 1e-6
+        assert abs(sm.annual_prob.sum() - 1.0) < 1e-6
+        assert sm.seasonality_index.shape == sm.annual_prob.shape
+        assert sm.peak_month.shape == sm.annual_prob.shape
+        assert sm.seasonality_index.min() >= 0.0
+
+    def test_aggregate_grid_mismatch_raises(self):
+        """不同网格的月度场聚合应报错."""
+        from flotsam_pipeline.seasonal import aggregate_seasonal
+
+        lon1 = np.linspace(120, 125, 31)
+        lon2 = np.linspace(120, 126, 31)  # 不同范围
+        lat = np.linspace(20, 35, 31)
+        p = np.zeros((31, 31)); p[15, 15] = 1.0
+        f1 = ProbabilityField(lon=lon1, lat=lat, prob=p, uncertainty=np.zeros_like(p))
+        f2 = ProbabilityField(lon=lon2, lat=lat, prob=p, uncertainty=np.zeros_like(p))
+        with pytest.raises(ValueError):
+            aggregate_seasonal({1: f1, 2: f2})
+
+    def test_season_hotspots_sorted(self):
+        """季节热点按概率降序."""
+        from flotsam_pipeline.seasonal import (
+            aggregate_seasonal,
+            monthly_release_scenarios,
+            season_hotspots,
+        )
+
+        field = self._monsoon_field()
+        src = ReleaseSource(lon=122.0, lat=27.0, n_particles=400, label="源")
+        scen = monthly_release_scenarios(
+            field, [src], year=2025, duration_h=24 * 10,
+            grid_res_deg=0.25, dt_s=3600.0, windage=0.03, seed=42,
+        )
+        sm = aggregate_seasonal(scen)
+        hs = season_hotspots(sm, "winter", top_k=5)
+        assert len(hs) == 5
+        probs = [h["prob"] for h in hs]
+        assert probs == sorted(probs, reverse=True)
+        with pytest.raises(KeyError):
+            season_hotspots(sm, "nonexistent", top_k=3)
+
+    def test_drifter_self_consistency(self):
+        """同模型独立种子的'浮标'样本与预报季节图空间相关 > 0.9."""
+        from flotsam_pipeline.seasonal import (
+            aggregate_seasonal,
+            monthly_release_scenarios,
+            validate_seasonal_with_drifters,
+        )
+
+        field = self._monsoon_field()
+        src = ReleaseSource(lon=122.0, lat=27.0, n_particles=800, label="源")
+        kw = dict(year=2025, duration_h=24 * 15, grid_res_deg=0.25,
+                  dt_s=3600.0, windage=0.03)
+        fc = aggregate_seasonal(monthly_release_scenarios(field, [src], seed=42, **kw))
+        ob = aggregate_seasonal(monthly_release_scenarios(field, [src], seed=777, **kw))
+        res = validate_seasonal_with_drifters(
+            fc, {s: ob.season_prob[s] for s in ob.season_prob}
+        )
+        assert set(res) == {"winter", "spring", "summer", "autumn"}
+        for s, r in res.items():
+            assert r["spatial_correlation"] > 0.9, f"{s} self-consistency too low"
+
+    def test_drifter_shape_mismatch_raises(self):
+        """浮标密度场形状与概率图不一致应报错."""
+        from flotsam_pipeline.seasonal import (
+            aggregate_seasonal,
+            monthly_release_scenarios,
+            validate_seasonal_with_drifters,
+        )
+
+        field = self._monsoon_field()
+        src = ReleaseSource(lon=122.0, lat=27.0, n_particles=300, label="源")
+        sm = aggregate_seasonal(
+            monthly_release_scenarios(
+                field, [src], year=2025, duration_h=24 * 5,
+                grid_res_deg=0.5, dt_s=3600.0, windage=0.03, seed=42,
+            )
+        )
+        bad = np.zeros((5, 5))
+        with pytest.raises(ValueError):
+            validate_seasonal_with_drifters(sm, {"winter": bad})

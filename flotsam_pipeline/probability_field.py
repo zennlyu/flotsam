@@ -39,6 +39,7 @@ def build_probability_field(
     wind_uv_fn=None,
     stokes_uv_fn=None,
     seed: int = 42,
+    start_unix: float | None = None,
 ) -> ProbabilityField:
     """从多个释放源生成漂移概率场.
 
@@ -52,11 +53,15 @@ def build_probability_field(
         windage, wind_uv_fn: 风漂参数 (透传给 advect_2d)
         stokes_uv_fn: Stokes 漂移速度函数 fn(lat, lon, t) -> (u, v) (透传)
         seed: 随机种子
+        start_unix: 释放/模拟起始时刻 (unix seconds); None = field.time[0]
+            (默认行为). 季节情景 (W16) 用它把释放锚定到指定月份, 配合
+            时变 (季节) 风函数; 流场按内核时间 clamp 处理 (视为稳态背景).
 
     Returns:
         ProbabilityField (prob 归一化, sum==1)
     """
-    start_unix = float(field.time[0])
+    if start_unix is None:
+        start_unix = float(field.time[0])
     num_timesteps = int(duration_h * 3600 / dt_s)
 
     # ---- 确定概率场网格范围 ----
