@@ -7759,3 +7759,185 @@ class TestEmulator:
 
         with pytest.raises(RuntimeError):
             EndpointEmulator().predict_displacement(np.zeros((1, 9)))
+
+
+class TestSeasonalFate:
+    """G1: 季节化长期归趋 (W16 季风风 × W17 长期搁浅引擎耦合)."""
+
+    def _coast_field(self, u_const=0.0):
+        """合成海岸: 东侧 lon>123 陆地; u_const=0 → 纯风驱场景."""
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _particles(self, field, n=40, lon0=122.5, lat0=31.5):
+        t0 = float(field.time[0])
+        return xr.Dataset(
+            {"lon": ("p_id", np.full(n, lon0)),
+             "lat": ("p_id", np.linspace(lat0 - 0.5, lat0 + 0.5, n)),
+             "release_date": ("p_id", np.full(
+                 n, pd.Timestamp(t0, unit="s").to_datetime64()))},
+            coords={"p_id": np.arange(n, dtype=np.int64)},
+        ), t0
+
+    def test_degenerate_zero_monsoon_bit_identical(self):
+        """退化性质: 季风幅度=0 → 与稳态气候风长期归趋逐位一致."""
+        from flotsam_pipeline.fate_stats import run_long_term_fate
+        from flotsam_pipeline.seasonal_fate import run_seasonal_long_term_fate
+        from flotsam_pipeline.wind import climate_wind_u_v
+
+        field = self._coast_field(u_const=0.05)
+        p0, t0 = self._particles(field)
+        kw = dict(dt_s=6 * 3600, save_every=4, p_beach=0.6, seed=7)
+        fate_seasonal = run_seasonal_long_term_fate(
+            field, p0, t0, horizon_days=60, windage=0.03,
+            monsoon_kwargs={"monsoon_u": 0.0, "monsoon_v": 0.0}, **kw)
+        fate_steady = run_long_term_fate(
+            field, p0, t0, horizon_days=60, windage=0.03,
+            wind_uv_fn=climate_wind_u_v, **kw)
+        assert np.array_equal(fate_seasonal.result.lon, fate_steady.result.lon)
+        assert np.array_equal(fate_seasonal.result.lat, fate_steady.result.lat)
+        assert np.array_equal(fate_seasonal.result.state, fate_steady.result.state)
+        assert np.array_equal(fate_seasonal.beached_fraction_curve,
+                              fate_steady.beached_fraction_curve)
+
+    def test_engine_consumes_time_varying_wind(self):
+        """时变消费: 同粒子同参数, 1 月释放向西漂, 7 月释放向东漂."""
+        from flotsam_pipeline.seasonal_fate import run_seasonal_long_term_fate
+
+        field = self._coast_field(u_const=0.0)  # 纯风驱
+        _, t0 = self._particles(field)
+        mk = {"monsoon_u": 8.0, "monsoon_v": 2.5}
+        kw = dict(dt_s=6 * 3600, save_every=4, p_beach=0.0, seed=3,
+                  eddy_diffusivity=0.0)
+        jan = float(pd.Timestamp("2000-01-15").timestamp())
+        jul = float(pd.Timestamp("2000-07-15").timestamp())
+        p0_jan, _ = self._particles(field)
+        p0_jul, _ = self._particles(field)
+        # 手工改 release_date 锚定月份
+        p0_jan["release_date"] = ("p_id", np.full(
+            40, pd.Timestamp(jan, unit="s").to_datetime64()))
+        p0_jul["release_date"] = ("p_id", np.full(
+            40, pd.Timestamp(jul, unit="s").to_datetime64()))
+        fj = run_seasonal_long_term_fate(field, p0_jan, jan, 5,
+                                         windage=0.03, monsoon_kwargs=mk, **kw)
+        ff = run_seasonal_long_term_fate(field, p0_jul, jul, 5,
+                                         windage=0.03, monsoon_kwargs=mk, **kw)
+        # 冬季风向西 (离岸): 终点经度 < 起点; 夏季风向东 (向岸): > 起点
+        assert np.nanmean(fj.result.lon[:, -1]) < 122.5
+        assert np.nanmean(ff.result.lon[:, -1]) > 122.5
+
+    def test_directional_seasonal_beaching(self):
+        """解析方向性: 东海岸 + 纯风驱, 夏季向岸风搁浅多, 冬季离岸风搁浅少."""
+        from flotsam_pipeline.seasonal_fate import run_seasonal_long_term_fate
+
+        field = self._coast_field(u_const=0.0)
+        mk = {"monsoon_u": 8.0, "monsoon_v": 2.5}
+        kw = dict(dt_s=6 * 3600, save_every=24, p_beach=1.0,
+                  p_resuspend=0.0, seed=11, eddy_diffusivity=0.0)
+
+        jan = float(pd.Timestamp("2000-01-15").timestamp())
+        jul = float(pd.Timestamp("2000-07-15").timestamp())
+        p0, _ = self._particles(field)
+        p0["release_date"] = ("p_id", np.full(
+            40, pd.Timestamp(jan, unit="s").to_datetime64()))
+        winter = run_seasonal_long_term_fate(field, p0, jan, 60,
+                                             windage=0.03, monsoon_kwargs=mk, **kw)
+        p0b, _ = self._particles(field)
+        p0b["release_date"] = ("p_id", np.full(
+            40, pd.Timestamp(jul, unit="s").to_datetime64()))
+        summer = run_seasonal_long_term_fate(field, p0b, jul, 60,
+                                             windage=0.03, monsoon_kwargs=mk, **kw)
+        assert summer.beached_fraction_final > 0.5  # 夏季向岸, 多数搁浅
+        assert winter.beached_fraction_final == 0.0  # 冬季离岸, 无搁浅
+        assert summer.beached_fraction_final > winter.beached_fraction_final
+
+    def test_conservation_seasonal_long_horizon(self):
+        """季节化 120 天积分: 每步 W10 账本恒等式 violation == 0."""
+        from flotsam_pipeline.seasonal_fate import run_seasonal_long_term_fate
+
+        field = self._coast_field(u_const=0.03)
+        p0, t0 = self._particles(field, n=80)
+        fate = run_seasonal_long_term_fate(
+            field, p0, t0, horizon_days=120, windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.0},
+            dt_s=6 * 3600, save_every=4, p_beach=0.6, p_resuspend=0.1, seed=42)
+        assert fate.conservation["conserved"] is True
+        assert fate.conservation["max_violation"] == 0
+
+    def test_monthly_scenarios_and_aggregate(self):
+        """12 月情景各自守恒; 聚合: 季节均值/年度均值/峰值月/季节性指数."""
+        from flotsam_pipeline.models import ReleaseSource
+        from flotsam_pipeline.seasonal_fate import (
+            aggregate_seasonal_fate,
+            monthly_release_fate_scenarios,
+        )
+
+        field = self._coast_field(u_const=0.03)
+        sources = [ReleaseSource(lon=122.0, lat=31.5, n_particles=60,
+                                 label="test_src")]
+        sc = monthly_release_fate_scenarios(
+            field, sources, year=2000, horizon_days=30,
+            windage=0.03, monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.0},
+            dt_s=6 * 3600, save_every=10, p_beach=0.6, seed=5)
+        assert sorted(sc) == list(range(1, 13))
+        for fs in sc.values():
+            assert fs.conservation["conserved"] is True
+
+        agg = aggregate_seasonal_fate(sc)
+        assert sorted(agg["monthly_beached"]) == list(range(1, 13))
+        # 月度值与情景终态一致
+        for m, fs in sc.items():
+            assert agg["monthly_beached"][m] == pytest.approx(
+                fs.beached_fraction_final)
+        # 季节均值 = 该季各月均值
+        assert agg["season_beached"]["winter"] == pytest.approx(
+            np.mean([agg["monthly_beached"][m] for m in (12, 1, 2)]))
+        assert agg["season_beached"]["summer"] == pytest.approx(
+            np.mean([agg["monthly_beached"][m] for m in (6, 7, 8)]))
+        assert set(agg["season_beached"]) == {"winter", "spring", "summer",
+                                              "autumn"}
+        vals = list(agg["monthly_beached"].values())
+        assert agg["annual_beached"] == pytest.approx(np.mean(vals))
+        assert agg["peak_month"] in range(1, 13)
+        assert agg["seasonality_index"] >= 0.0
+
+    def test_beaching_map_counts_conserved(self):
+        """搁浅热点图: 图内计数 == 终态搁浅数; 夏季热点在近岸列, 冬季为 0."""
+        from flotsam_pipeline.models import ReleaseSource
+        from flotsam_pipeline.seasonal_fate import (
+            monthly_release_fate_scenarios,
+            seasonal_beaching_map,
+        )
+
+        field = self._coast_field(u_const=0.0)  # 纯风驱, 搁浅位置可预测
+        sources = [ReleaseSource(lon=122.5, lat=31.5, n_particles=40,
+                                 label="map_src")]
+        sc = monthly_release_fate_scenarios(
+            field, sources, year=2000, horizon_days=60, months=[1, 4, 7, 10],
+            windage=0.03, monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
+            dt_s=6 * 3600, save_every=24, p_beach=1.0, seed=11)
+        # bbox 覆盖全场海域 → 所有搁浅粒子都计入
+        bm = seasonal_beaching_map(sc, bbox=(119.5, 123.4, 28.5, 34.5),
+                                   grid_res_deg=0.25)
+        total_beached = sum(fs.result.n_beached_final for fs in sc.values())
+        assert bm["annual_map"].sum() == pytest.approx(total_beached)
+        assert sum(v.sum() for v in bm["season_map"].values()) == pytest.approx(
+            bm["annual_map"].sum())
+        # 夏季 (7 月) 向岸: 热点在近岸; 冬季 (1 月) 离岸: 无搁浅
+        assert bm["season_map"]["summer"].sum() > 0
+        assert bm["season_map"]["winter"].sum() == 0
+        summer_col_sums = bm["season_map"]["summer"].sum(axis=0)
+        assert int(np.argmax(summer_col_sums)) >= len(bm["lon"]) - 4
+        assert bm["meta"]["months_used"] == [1, 4, 7, 10]
