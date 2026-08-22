@@ -952,7 +952,7 @@ def seasonal_basin_transport(
         for (o, _d), cnt in counts.items():
             row_sums[o] = row_sums.get(o, 0) + cnt
         fractions = {
-            key: (cnt / row_sums[o] if row_sums.get(o, 0) else 0.0)
+            key: (cnt / row_sums[key[0]] if row_sums.get(key[0], 0) else 0.0)
             for key, cnt in counts.items()
         }
         return counts, fractions

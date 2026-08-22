@@ -43,7 +43,7 @@
 | U | 趋势岸段通量斜率控制台接入（循环自动选取 2026-08-23） | U1 | done ✅ |
 | V | 趋势跨盆地输运斜率（循环自动选取 2026-08-23） | V1 V2 | done ✅ |
 | X | 极值统计·重现期风险（循环自动选取 2026-08-23） | X1 X2 | done ✅ |
-| Y | 输运路径熵·可预测性（循环自动选取 2026-08-23） | Y1 Y2 | Y1 done ✅ / Y2 pending |
+| Y | 输运路径熵·可预测性（循环自动选取 2026-08-23） | Y1 Y2 | done ✅ |
 
 ---
 
@@ -1149,12 +1149,28 @@
   seasonal_basin_transport（七月释放）结构齐全 + 熵非负 + 归一化 ∈[0,1]
   + 诚实边界含 "Shannon"。全量回归 **614 passed**（607 + 7）。
 
-### Y2 · 输运路径熵控制台接入（Y1 全栈）— `pending`
+### Y2 · 输运路径熵控制台接入（Y1 全栈）— `done` ✅
 - **方案**：`GET /api/run/{key}/transport-entropy`（复用 seasonal-fate
   参数族，basins 自动四分）+ 前端 TRANSPORT ENTROPY 面板 +
   describeTransportEntropy 纯函数 + mjs 断言。
 - **验证方案**：端点 200/404/422 全路径；mjs 数值断言全绿；回归只增不减。
-- **Evidence**：待填。
+- **Evidence**（2026-08-23）：`TestConsoleTransportEntropyEndpoint` 3 项全绿：
+  200 载荷齐全（逐 origin 熵非负、归一化 ∈[0,1]、most/least predictable
+  ∈ origins、meta.base=2、诚实边界含 "Shannon"）；缺 currents 404；
+  months=abc/months=13/horizon=3/horizon=200 → 422。前端
+  describeTransportEntropy + TRANSPORT ENTROPY 面板（逐 origin 熵升序 +
+  最可预测 ⚑/最弥散 ⚠ 标记 + 归一化 + 诚实边界）；mjs 断言 264→**286
+  全绿**（+22：null/缺字段、行按熵升序、熵格式 0.000/0.500/1.011、
+  归一化格式、最可预测/最弥散标签、占位 —、缺 base 默认 2、诚实边界
+  透传）。全量回归 **618 passed**（614 + 3 端点 + 1 行和不变量回归）。
+- **实现偏差（诚实记录，重要）**：Y2 端点测试暴露 `seasonal_basin_
+  transport._aggregate` 的**潜在真实 bug**——fractions 字典推导误用
+  上一个循环泄漏的裸变量 `o` 作行和分母（seasonal_fate.py:955），多
+  origin 且行和不等时份额行和 ≠ 1（实测 nw 行和 0.9737），导致归一化
+  熵 > 1。单 origin 场景下 bug 不可见，故 G2/M1 既有测试未暴露。修复：
+  分母改为 `row_sums[key[0]]`；新增 `TestBasinTransportRowSumInvariant`
+  回归测试（双 origin 74/76 粒情景锁定行和 == 1 不变量，含季节矩阵）。
+  修复后 G2/M1 全部既有测试仍绿（单 origin 场景数值不变）。
 
 ---
 
@@ -1216,6 +1232,7 @@
 - **2026-08-23 04:30** Wave X 建立（极值统计·重现期风险，编号 X 跳过 W 避免与历史 W1-W20 冲突）。X1 完成：return_period_risk 库层（T 年一遇搁浅份额 = 年样本 (1−1/T) 经验分位 + Weibull 绘图位置超越概率 + T>N 外推标记）。604 passed（+8）。
 - **2026-08-23 05:00** X2 完成：GET /api/run/{key}/return-period-risk 端点（return_periods 逗号列表校验，默认 2,5,10,20）+ RETURN PERIOD RISK 前端面板（describeReturnPeriodRisk 纯函数 + 重现期水平 % + 样本内/外推标签 + 逐年 Weibull 超越概率 + 观测最大/最差年）。607 passed（+3），mjs 断言 240→264 全绿（+24）。端点 200/404/422 全路径（含 return_periods=0.5/abc 越界）。**Wave X（X1+X2）全部完成。**
 - **2026-08-23 05:30** Wave Y 建立（输运路径熵·可预测性，概率信息论产品层）。Y1 完成：transport_path_entropy 库层（逐 origin Shannon 熵 + 活跃 dest 归一化 + most/least predictable origin）。614 passed（+7）。
+- **2026-08-23 06:00** Y2 完成：GET /api/run/{key}/transport-entropy 端点（basins 自动四分）+ TRANSPORT ENTROPY 前端面板（describeTransportEntropy 纯函数 + 逐 origin 熵升序 + 最可预测 ⚑/最弥散 ⚠ 标记）。618 passed（+4），mjs 断言 264→286 全绿（+22）。端点 200/404/422 全路径。**重要：Y2 测试暴露并修复 seasonal_basin_transport._aggregate 潜在真实 bug（fractions 字典推导误用泄漏裸变量 o 作行和分母，多 origin 行和不等时份额行和≠1），新增 TestBasinTransportRowSumInvariant 回归锁定。** **Wave Y（Y1+Y2）全部完成。**
 
 ---
 

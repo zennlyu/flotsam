@@ -10921,3 +10921,147 @@ class TestTransportPathEntropy:
             assert out["entropy_by_origin"][o] >= 0
             assert 0.0 <= out["normalized_by_origin"][o] <= 1.0 + 1e-12
         assert "Shannon" in out["meta"]["honest_boundary"]
+
+
+class TestConsoleTransportEntropyEndpoint:
+    """Y2: GET /api/run/{key}/transport-entropy — 输运路径熵数据源."""
+
+    def _make_run(self, tmp_path, monkeypatch, key="te-run"):
+        import web_console.app as wc
+        from flotsam_pipeline.hycom_currents import save_current_field_nc
+
+        runs_dir = tmp_path / "runs"
+        run_dir = runs_dir / key
+        run_dir.mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), 0.03)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
+                              region_name="测试海域")
+        manifest = {
+            "schema": "flotsam.run-manifest/v1",
+            "region": {"key": "test", "name": "测试海域",
+                       "bbox": [120.0, 125.0, 29.0, 34.0]},
+            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
+                         "strength": 1.0, "n_particles": 1200}],
+        }
+        (run_dir / "run_manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False), "utf-8")
+        return wc
+
+    def test_transport_entropy_endpoint_200(self, tmp_path, monkeypatch):
+        """200: 逐 origin 熵 + 归一化 + 最可预测/最不可预测 + 诚实边界."""
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        r = client.get("/api/run/te-run/transport-entropy",
+                       params={"months": "1,7", "horizon_days": 10})
+        assert r.status_code == 200
+        body = r.json()
+        assert len(body["entropy_by_origin"]) > 0
+        assert set(body["entropy_by_origin"]) == \
+            set(body["normalized_by_origin"])
+        for o, h in body["entropy_by_origin"].items():
+            assert h >= 0
+            assert 0.0 <= body["normalized_by_origin"][o] <= 1.0
+        assert body["most_predictable_origin"] in body["entropy_by_origin"]
+        assert body["least_predictable_origin"] in body["entropy_by_origin"]
+        assert body["meta"]["base"] == 2
+        assert "Shannon" in body["meta"]["honest_boundary"]
+
+    def test_transport_entropy_missing_currents_404(self, tmp_path,
+                                                    monkeypatch):
+        import web_console.app as wc
+        from fastapi.testclient import TestClient
+
+        runs_dir = tmp_path / "runs"
+        (runs_dir / "old-run").mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        client = TestClient(wc.app)
+        assert client.get(
+            "/api/run/old-run/transport-entropy").status_code == 404
+
+    def test_transport_entropy_bad_params_422(self, tmp_path, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        assert client.get("/api/run/te-run/transport-entropy",
+                          params={"months": "abc"}).status_code == 422
+        assert client.get("/api/run/te-run/transport-entropy",
+                          params={"months": "13"}).status_code == 422
+        assert client.get("/api/run/te-run/transport-entropy",
+                          params={"horizon_days": 3}).status_code == 422
+        assert client.get("/api/run/te-run/transport-entropy",
+                          params={"horizon_days": 200}).status_code == 422
+
+
+class TestBasinTransportRowSumInvariant:
+    """G2 回归: annual_matrix 每行份额和 == 1 (多 origin 行和不等时).
+
+    历史 bug (Y2 暴露): _aggregate 的 fractions 字典推导误用上一个循环
+    泄漏的裸变量 o 作行和分母, 多 origin 且行和不等时份额行和 ≠ 1.
+    本测试用双 origin (74/76 粒) 情景锁定修复.
+    """
+
+    def test_row_sums_unity_multi_origin(self):
+        from flotsam_pipeline.seasonal_fate import (
+            monthly_release_fate_scenarios,
+            seasonal_basin_transport,
+        )
+
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), 0.03)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        field = CurrentField2D(ds)
+        from flotsam_pipeline.models import ReleaseSource
+        # 释放点落在盆地边界附近 → 粒子分散到两个 origin 盆地 (74/76)
+        src = [ReleaseSource(lon=122.0, lat=31.5, n_particles=150,
+                             label="rowsum_src")]
+        sc = monthly_release_fate_scenarios(
+            field, src, year=2000, horizon_days=10, months=[1, 7],
+            windage=0.03, monsoon_kwargs={"monsoon_u": 6.0,
+                                          "monsoon_v": 2.5},
+            dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42)
+        basins = {"nw": (120.0, 122.5, 31.5, 34.0),
+                  "ne": (122.5, 125.0, 31.5, 34.0),
+                  "sw": (120.0, 122.5, 29.0, 31.5),
+                  "se": (122.5, 125.0, 29.0, 31.5)}
+        bt = seasonal_basin_transport(sc, basins)
+        # 前置: 确实多 origin 且行和不等 (bug 触发条件)
+        assert len(bt["origins"]) >= 2
+        # 不变量: 每 origin 份额行和 == 1
+        for o in bt["origins"]:
+            row_sum = sum(v for (oo, _d), v in bt["annual_matrix"].items()
+                          if oo == o)
+            assert row_sum == pytest.approx(1.0, abs=1e-12), o
+            # 季节矩阵同行和 == 1
+            for season, mat in bt["season_matrix"].items():
+                s = sum(v for (oo, _d), v in mat.items() if oo == o)
+                if s > 0:
+                    assert s == pytest.approx(1.0, abs=1e-12), (o, season)

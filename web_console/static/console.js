@@ -1164,6 +1164,78 @@ function renderReturnPeriodRisk(j) {
 }
 
 // ------------------------------------------------------------
+// 输运路径熵 (TRANSPORT ENTROPY, Y2): 去向分散度·可预测性 (Wave Y 产品)
+// ------------------------------------------------------------
+/**
+ * 把 /api/run/{key}/transport-entropy 载荷整理成面板渲染数据.
+ * 纯函数, vm 可测. 载荷缺失/非法 → null (面板显示占位).
+ */
+function describeTransportEntropy(f) {
+  if (!f || !f.entropy_by_origin) return null;
+  const origins = Object.keys(f.entropy_by_origin).sort(
+    (a, b) => Number(f.entropy_by_origin[a] || 0)
+      - Number(f.entropy_by_origin[b] || 0));
+  const rows = origins.map((o) => {
+    const h = Number(f.entropy_by_origin[o] || 0);
+    const norm = Number((f.normalized_by_origin || {})[o] || 0);
+    return {
+      origin: o,
+      entropy: h.toFixed(3),
+      normalized: norm.toFixed(2),
+      most: f.most_predictable_origin === o,
+      least: f.least_predictable_origin === o,
+      tag: f.most_predictable_origin === o ? "最可预测"
+        : f.least_predictable_origin === o ? "最弥散" : "",
+    };
+  });
+  return {
+    rows,
+    mostPredictable: f.most_predictable_origin != null
+      ? String(f.most_predictable_origin) : "—",
+    leastPredictable: f.least_predictable_origin != null
+      ? String(f.least_predictable_origin) : "—",
+    base: Number((f.meta && f.meta.base) || 2),
+    note: (f.meta && f.meta.honest_boundary) || "",
+  };
+}
+
+async function runTransportEntropy() {
+  if (!S.runKey) return;
+  const btn = $("te-run");
+  const status = $("te-status");
+  btn.disabled = true;
+  status.textContent = "输运路径熵计算中（按需 ~数秒）…";
+  try {
+    const j = await getJSON(`/api/run/${S.runKey}/transport-entropy`);
+    renderTransportEntropy(j);
+    status.textContent = "";
+  } catch (err) {
+    status.textContent = `不可用: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderTransportEntropy(j) {
+  const body = $("te-body");
+  const d = describeTransportEntropy(j);
+  if (!d) {
+    body.innerHTML = "无输运路径熵数据";
+    return;
+  }
+  let html = `<div class="bt-attr-head">去向分散度 PATH ENTROPY (log${d.base}, bit)</div>`;
+  for (const r of d.rows) {
+    html += `<div class="bt-attr-row">
+      <span class="bt-attr-label">${r.origin}${r.most ? " ⚑" : ""}${r.least ? " ⚠" : ""} ${r.tag}</span>
+      <span class="bt-attr-pct">${r.entropy} (归一 ${r.normalized})</span>
+    </div>`;
+  }
+  html += `<div class="sf-summary">最可预测 <b>${d.mostPredictable}</b> · 最弥散 <b>${d.leastPredictable}</b></div>`;
+  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
+  body.innerHTML = html;
+}
+
+// ------------------------------------------------------------
 // 预测演化 (FORECAST EVOLUTION): 概率场随时间扩散的帧序列
 // ------------------------------------------------------------
 function renderEvolutionControls() {
@@ -2060,6 +2132,7 @@ function bindControls() {
   $("tfs-run").onclick = runTrendFluxSlope;
   $("tbs-run").onclick = runTrendBasinSlope;
   $("rpr-run").onclick = runReturnPeriodRisk;
+  $("te-run").onclick = runTransportEntropy;
 }
 
 // ------------------------------------------------------------

@@ -923,5 +923,49 @@ console.log("\n[describeReturnPeriodRisk]");
   assert(none.exceed.length === 0, "无超越概率行");
 }
 
+console.log("\n[describeTransportEntropy]");
+{
+  const d = ctx.describeTransportEntropy;
+  // null / 缺字段 → null (面板占位)
+  assert(d(null) === null, "null 载荷 → null");
+  assert(d({}) === null, "缺 entropy_by_origin → null");
+
+  const f = {
+    entropy_by_origin: { nw: 1.011, sw: 0.0, ne: 0.5 },
+    normalized_by_origin: { nw: 1.0, sw: 0.0, ne: 0.5 },
+    n_active_dests_by_origin: { nw: 2, sw: 1, ne: 2 },
+    most_predictable_origin: "sw",
+    least_predictable_origin: "nw",
+    meta: { base: 2,
+            honest_boundary: "Shannon entropy of the transport-fraction matrix" },
+  };
+  const r = d(f);
+  assert(r.rows.length === 3, "origin 行 = 3");
+  // 行按熵升序 (最可预测在前)
+  assert(r.rows[0].origin === "sw", "首行 = 最可预测 (熵最低)");
+  assert(r.rows[0].entropy === "0.000", "sw 熵 0.000");
+  assert(r.rows[0].normalized === "0.00", "sw 归一 0.00");
+  assert(r.rows[0].most === true, "sw 最可预测标记");
+  assert(r.rows[0].tag === "最可预测", "sw 标签");
+  assert(r.rows[1].origin === "ne", "次行 = ne");
+  assert(r.rows[1].entropy === "0.500", "ne 熵 0.500");
+  assert(r.rows[1].tag === "", "ne 无标签");
+  assert(r.rows[2].origin === "nw", "末行 = 最弥散 (熵最高)");
+  assert(r.rows[2].entropy === "1.011", "nw 熵 1.011");
+  assert(r.rows[2].least === true, "nw 最弥散标记");
+  assert(r.rows[2].tag === "最弥散", "nw 标签");
+  assert(r.mostPredictable === "sw", "最可预测 origin");
+  assert(r.leastPredictable === "nw", "最弥散 origin");
+  assert(r.base === 2, "对数底 2");
+  assert(/Shannon/.test(r.note), "诚实边界透传");
+
+  // 缺 most/least → 占位
+  const none = d({ entropy_by_origin: { a: 0.3 },
+                   normalized_by_origin: { a: 0.3 }, meta: {} });
+  assert(none.mostPredictable === "—", "无最可预测 → —");
+  assert(none.leastPredictable === "—", "无最弥散 → —");
+  assert(none.base === 2, "缺 base 默认 2");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);
