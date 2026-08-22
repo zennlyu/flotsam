@@ -1360,6 +1360,117 @@ def trend_coastal_flux_slope(
     }
 
 
+def trend_basin_transport_slope(
+    tr: dict,
+    basins: dict[str, tuple[float, float, float, float]],
+) -> dict:
+    """跨盆地输运份额趋势斜率: P1 趋势情景 × M1 跨盆地输运 (V1).
+
+    对 P1 输出逐年调用 `seasonal_basin_transport` 得
+    annual_matrix[year][(origin, dest)] (份额, 行和归一), 再逐
+    (origin, dest) 对对年份做最小二乘回归 → `slope[(o,d)]` (份额/年):
+    > 0 = 该路径份额随年代增强 (趋势情景下输运格局漂移的方向). 回答
+    "趋势情景下哪条跨盆地输运路径增强最快, 主导去向是否翻转".
+
+    Args:
+        tr: trend_multiyear_fate (或任意 multiyear_seasonal_fate) 输出
+        basins: {盆地名: (lon_min, lon_max, lat_min, lat_max)}
+
+    Returns:
+        {"slope": {(o,d): 最小二乘斜率 (全零对记 0)},
+         "annual_fraction_by_year": {(o,d): {year: 份额}},
+         "strengthening_pairs": 正斜率对 (降序; |slope|<=1e-12 视为平),
+         "weakening_pairs": 负斜率对 (升序, 最负在前; 同上容差),
+         "worst_pair": 最大正斜率对 (无正则 None),
+         "dominant_dest_shift": {origin: {"first_year_dest",
+             "last_year_dest", "shifted"}},
+         "conserved": 恒 True (逐年守恒由 seasonal_basin_transport
+             抛错强制), "meta"}
+
+    诚实边界: 盆地为几何 bbox (同 G2/M1); 份额斜率是描述性最小二乘
+    (n_years 通常 <10, 自由度低, 不做显著性推断); trend 为人为线性参数化;
+    份额行和逐年归一, 斜率单位 = 份额/年; dominant_dest_shift 只比较
+    首尾年主导去向 (不追踪中间年路径); 全零年主导去向记 None.
+    """
+    scenarios = tr["scenarios"]
+    years = sorted(scenarios)
+    if not years:
+        raise ValueError("tr['scenarios'] 为空")
+
+    per_year: dict[int, dict] = {}
+    for y in years:
+        # seasonal_basin_transport 内部校验逐月 W17 矩阵守恒, 不守恒抛错;
+        # 故能走到这里即逐年守恒成立
+        per_year[y] = seasonal_basin_transport(scenarios[y], basins)
+
+    # 收集所有出现过的 (origin, dest) 对 (缺失年按 0.0 补齐)
+    all_keys: set[tuple[str, str]] = set()
+    for y in years:
+        all_keys.update(per_year[y]["annual_matrix"].keys())
+
+    annual_by_key: dict[tuple[str, str], dict[int, float]] = {
+        key: {y: float(per_year[y]["annual_matrix"].get(key, 0.0))
+              for y in years}
+        for key in sorted(all_keys)
+    }
+
+    slope: dict[tuple[str, str], float] = {}
+    for key in sorted(all_keys):
+        vals = np.array([annual_by_key[key][y] for y in years],
+                        dtype=np.float64)
+        if len(years) >= 2 and vals.max() > 0:
+            slope[key] = float(np.polyfit(years, vals, 1)[0])
+        else:
+            slope[key] = 0.0
+
+    # |slope| <= 1e-12 视为平 (polyfit 对常数序列有 ~1e-17 浮点噪声)
+    _FLAT_TOL = 1e-12
+    strengthening = sorted((k for k, s in slope.items() if s > _FLAT_TOL),
+                           key=lambda k: -slope[k])
+    weakening = sorted((k for k, s in slope.items() if s < -_FLAT_TOL),
+                       key=lambda k: slope[k])
+    worst_pair = strengthening[0] if strengthening else None
+
+    # 主导去向翻转: 各 origin 首尾年份额最大的 dest (全零年记 None)
+    origins = per_year[years[0]]["origins"]
+    dests = per_year[years[0]]["dests"]
+    dominant_dest_shift: dict[str, dict] = {}
+    for o in origins:
+        ends: dict[str, str | None] = {}
+        for tag, y in (("first", years[0]), ("last", years[-1])):
+            row = {d: per_year[y]["annual_matrix"].get((o, d), 0.0)
+                   for d in dests}
+            ends[tag] = (max(row, key=row.get)
+                         if any(v > 0 for v in row.values()) else None)
+        dominant_dest_shift[o] = {
+            "first_year_dest": ends["first"],
+            "last_year_dest": ends["last"],
+            "shifted": ends["first"] != ends["last"],
+        }
+
+    return {
+        "slope": slope,
+        "annual_fraction_by_year": annual_by_key,
+        "strengthening_pairs": strengthening,
+        "weakening_pairs": weakening,
+        "worst_pair": worst_pair,
+        "dominant_dest_shift": dominant_dest_shift,
+        "conserved": True,
+        "meta": {
+            "years": years,
+            "basins": {k: list(v) for k, v in basins.items()},
+            "trend": tr.get("meta", {}).get("trend"),
+            "honest_boundary": (
+                "geometric bbox basins (not dynamic); per-pair slope is "
+                "descriptive least squares on annual fractions (low df, "
+                "no significance testing); trend is a prescribed linear "
+                "parameterization; slope unit is fraction/year; "
+                "dominant_dest_shift compares first vs last year only"
+            ),
+        },
+    }
+
+
 def seasonal_fate_maps(
     field,
     bbox: tuple[float, float, float, float],

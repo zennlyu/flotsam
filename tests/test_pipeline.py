@@ -10353,3 +10353,133 @@ class TestConsoleTrendFluxSlopeEndpoint:
                           params={"months": "abc"}).status_code == 422
         assert client.get("/api/run/tfs-run/trend-flux-slope",
                           params={"horizon_days": 3}).status_code == 422
+
+
+class TestTrendBasinTransportSlope:
+    """V1: 跨盆地输运份额趋势斜率 (P1 × M1)."""
+
+    def _coast_field(self, u_const=0.03):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _sources(self, n=60):
+        from flotsam_pipeline.models import ReleaseSource
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
+                              label="v1_src")]
+
+    BASINS = {"north_sea": (120.0, 123.0, 31.0, 34.0),
+              "south_sea": (120.0, 123.0, 29.0, 31.0)}
+
+    def _tr(self, trend=0.12, **kw):
+        from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
+        defaults = dict(start_year=2001, n_years=6, months=[7],
+                        horizon_days=4, eps=0.0, windage=0.015,
+                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
+                        eddy_diffusivity=0.0)
+        defaults.update(kw)
+        return trend_multiyear_fate(self._coast_field(),
+                                    self._sources(), trend=trend, **defaults)
+
+    def test_conservation_and_structure(self):
+        """守恒 + 结构: 逐年份额与独立 seasonal_basin_transport 一致."""
+        from flotsam_pipeline.seasonal_fate import (
+            seasonal_basin_transport,
+            trend_basin_transport_slope,
+        )
+
+        tr = self._tr()
+        out = trend_basin_transport_slope(tr, self.BASINS)
+        assert out["conserved"] is True
+        assert set(out) >= {"slope", "annual_fraction_by_year",
+                            "strengthening_pairs", "weakening_pairs",
+                            "worst_pair", "dominant_dest_shift",
+                            "conserved", "meta"}
+        # 独立核算逐年份额 (A/B)
+        for y, ms in tr["scenarios"].items():
+            bt = seasonal_basin_transport(ms, self.BASINS)
+            for key, frac in bt["annual_matrix"].items():
+                assert out["annual_fraction_by_year"][key][y] == \
+                    pytest.approx(frac, abs=1e-9)
+
+    def test_zero_trend_flat(self):
+        """退化: trend=0 → 所有 (o,d) 斜率 == 0, 无增强/减弱对."""
+        from flotsam_pipeline.seasonal_fate import trend_basin_transport_slope
+
+        tr = self._tr(trend=0.0)
+        out = trend_basin_transport_slope(tr, self.BASINS)
+        for key, s in out["slope"].items():
+            assert s == pytest.approx(0.0, abs=1e-12), key
+        assert out["worst_pair"] is None
+        assert out["strengthening_pairs"] == []
+        assert out["weakening_pairs"] == []
+
+    def test_slope_matches_numpy(self):
+        """逐对斜率与 numpy polyfit 逐位一致 (全零对记 0)."""
+        from flotsam_pipeline.seasonal_fate import trend_basin_transport_slope
+
+        tr = self._tr()
+        out = trend_basin_transport_slope(tr, self.BASINS)
+        years = sorted(tr["scenarios"])
+        for key, by_year in out["annual_fraction_by_year"].items():
+            vals = np.array([by_year[y] for y in years])
+            exp = (float(np.polyfit(years, vals, 1)[0])
+                   if vals.max() > 0 else 0.0)
+            assert out["slope"][key] == pytest.approx(exp, abs=1e-9)
+
+    def test_directional_strengthening_path(self):
+        """方向性 (数值预验证): trend=0.12 → north_sea→outside 份额增强
+        (slope ≈ +0.128571), north_sea→north_sea 减弱 (≈ −0.128571),
+        worst_pair = ('north_sea', 'outside')."""
+        from flotsam_pipeline.seasonal_fate import trend_basin_transport_slope
+
+        tr = self._tr()
+        out = trend_basin_transport_slope(tr, self.BASINS)
+        key_out = ("north_sea", "outside")
+        key_self = ("north_sea", "north_sea")
+        assert out["slope"][key_out] == pytest.approx(0.128571, abs=1e-4)
+        assert out["slope"][key_self] == pytest.approx(-0.128571, abs=1e-4)
+        assert out["worst_pair"] == key_out
+        assert out["strengthening_pairs"][0] == key_out
+        assert key_self in out["weakening_pairs"]
+        # 增强/减弱排序: 增强降序, 减弱升序 (最负在前)
+        s_pos = [out["slope"][k] for k in out["strengthening_pairs"]]
+        s_neg = [out["slope"][k] for k in out["weakening_pairs"]]
+        assert s_pos == sorted(s_pos, reverse=True)
+        assert s_neg == sorted(s_neg)
+
+    def test_dominant_dest_shift(self):
+        """主导去向翻转: trend=0.12 首年 north_sea 末年 outside → shifted;
+        trend=0 不翻转."""
+        from flotsam_pipeline.seasonal_fate import trend_basin_transport_slope
+
+        out = trend_basin_transport_slope(self._tr(), self.BASINS)
+        shift = out["dominant_dest_shift"]["north_sea"]
+        assert shift["first_year_dest"] == "north_sea"
+        assert shift["last_year_dest"] == "outside"
+        assert shift["shifted"] is True
+
+        out0 = trend_basin_transport_slope(self._tr(trend=0.0), self.BASINS)
+        shift0 = out0["dominant_dest_shift"]["north_sea"]
+        assert shift0["first_year_dest"] == "north_sea"
+        assert shift0["last_year_dest"] == "north_sea"
+        assert shift0["shifted"] is False
+
+    def test_empty_scenarios_raises(self):
+        """空 scenarios → ValueError."""
+        from flotsam_pipeline.seasonal_fate import trend_basin_transport_slope
+
+        with pytest.raises(ValueError, match="scenarios"):
+            trend_basin_transport_slope({"scenarios": {}}, self.BASINS)

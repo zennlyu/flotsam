@@ -41,6 +41,7 @@
 | S | 趋势斜率图控制台接入（循环自动选取 2026-08-23） | S1 | done ✅ |
 | T | 趋势岸段通量斜率（循环自动选取 2026-08-23） | T1 | done ✅ |
 | U | 趋势岸段通量斜率控制台接入（循环自动选取 2026-08-23） | U1 | done ✅ |
+| V | 趋势跨盆地输运斜率（循环自动选取 2026-08-23） | V1 V2 | V1 done ✅ / V2 pending |
 
 ---
 
@@ -993,6 +994,57 @@
 
 ---
 
+## Wave V — 趋势跨盆地输运斜率（M1 × P1 融合，循环自动选取 2026-08-23）
+
+> 趋势交叉产品矩阵的最后一块：R1（趋势 × 空间搁浅图）、T1（趋势 × 岸段
+> 通量）已 done；V 把 P1 趋势情景接到 M1 跨盆地输运气候态上，回答"趋势
+> 情景下哪条跨盆地输运路径的份额随年代增强/减弱最快"。
+
+### V1 · trend_basin_transport_slope（库层）— `done` ✅
+- **现状**：`multiyear_basin_transport_climatology`（M1）只给多年均值/分位/
+  峰值年/主导去向稳定性，无逐 (origin, dest) 对的趋势斜率；趋势情景
+  （P1 trend_multiyear_fate）与跨盆地输运（G2/M1）尚未交叉。
+- **方案**：新增 `trend_basin_transport_slope(tr, basins)`（与 T1
+  `trend_coastal_flux_slope` 同构）：对 P1 输出逐年调用
+  `seasonal_basin_transport` 得 annual_matrix[year][(o,d)]（份额，行和
+  归一），逐 (o,d) 对对年份做最小二乘回归 → `slope[(o,d)]`（份额/年）：
+  > 0 = 该路径份额随年代增强。返回 slope / annual_fraction_by_year /
+  strengthening_pairs（正斜率降序）/ weakening_pairs（负斜率升序）/
+  worst_pair（最大正斜率，无正则 None）/ dominant_dest_shift（各 origin
+  首尾年主导去向是否翻转）/ conserved / meta。
+- **验证方案**（先写测试）：
+  1. 解析/对照：trend=0 时所有斜率 == 0（与 M1 气候态退化一致）；
+  2. 方向性：正 trend 情景下至少一对斜率 > 0，worst_pair 命中最大正斜率；
+     斜率与手工 np.polyfit 逐年份额一致（A/B）；
+  3. 守恒：逐年 W17 矩阵守恒传递到 conserved=True；
+  4. 参数校验：空 scenarios / 非法 quantiles 类错误路径（沿用 M1 口径）。
+  数值先以探针脚本预验证再写死断言（G4 纪律：情景饱和则改情景数值，
+  不放松断言）。
+- **诚实边界**（预写）：盆地为几何 bbox（同 G2/M1）；份额斜率是描述性
+  最小二乘（n_years 低自由度，不做显著性推断）；trend 为人为线性参数化；
+  份额行和逐年归一，斜率单位 = 份额/年；主导去向翻转只比较首尾年
+  （不追踪中间年路径）。
+- **Evidence**（2026-08-23）：`TestTrendBasinTransportSlope` 6 项全绿：
+  守恒+结构（逐年份额与独立 seasonal_basin_transport A/B 逐位一致）；
+  trend=0 退化（slope 全零、无增强/减弱对、worst_pair None）；逐对斜率
+  与 np.polyfit 逐位一致；方向性（trend=0.12 → north_sea→outside
+  +0.128571 份额/年、north_sea→north_sea −0.128571，worst_pair =
+  ('north_sea','outside')，增强降序/减弱升序）；dominant_dest_shift
+  （trend=0.12 首年 north_sea 末年 outside → shifted=True；trend=0 不翻转）；
+  空 scenarios → ValueError。实现偏差（诚实记录）：① 方向性数值最初按
+  探针 label="v1" 预验证为 ±0.145238，但测试类 label="v1_src" 参与逐源
+  种子（seed + sha256(label) % 10000），RNG 流不同 → 实测 ±0.128571，
+  断言按实测值修正（方向与结构不变）；② polyfit 对常数序列有 ~1e-17
+  浮点噪声，strengthening/weakening 分类加 |slope|<=1e-12 平带容差
+  （否则 trend=0 退化测试误报减弱对）。全量回归 **593 passed**（587 + 6）。
+- **方案**：`GET /api/run/{key}/trend-basin-slope`（basins 自动按区域 bbox
+  四分 + outside/exited；参数校验 422 / 缺 currents 404 / 粒子上限）+
+  前端 TREND BASIN SLOPE 面板 + describeTrendBasinSlope 纯函数 + mjs 断言。
+- **验证方案**：端点 200/404/422 全路径；mjs 数值断言全绿；回归只增不减。
+- **Evidence**：待填。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -1046,6 +1098,7 @@
 - **2026-08-23 02:00** Wave S 建立（趋势斜率图控制台接入）。S1 完成：GET /api/run/{key}/trend-slope-map 端点 + TREND SLOPE MAP 前端面板（describeTrendSlopeMap 纯函数 + 恶化/缓解格数 + 最恶化格坐标/斜率 + 最大/最小/非零均值斜率）。580 passed（+3），mjs 断言 188→201 全绿（+13）。端点 200/404/422 全路径（含 trend=1.5、grid_res=0/5 越界）。**Wave S（S1）全部完成。**
 - **2026-08-23 02:30** Wave T 建立（趋势岸段通量斜率）。T1 完成：trend_coastal_flux_slope（P1 趋势 × L1 岸段通量：逐段年化通量对年份最小二乘 → slope + worst_segment）。584 passed（+4）。逐年守恒 True；trend=0 退化全零；逐段斜率与 numpy polyfit 逐位一致；方向性数值预验证（north 段逐年通量 [0,0,0,0,12,192] → slope=28.46 粒/年²、worst_segment=north；south 段全零）。**Wave T（T1）全部完成。**
 - **2026-08-23 03:00** Wave U 建立（趋势岸段通量斜率控制台接入）。U1 完成：GET /api/run/{key}/trend-flux-slope 端点 + TREND FLUX SLOPE 前端面板（describeTrendFluxSlope 纯函数 + 逐段斜率 + 最恶化段 ⚠ 标记）。587 passed（+3），mjs 断言 201→214 全绿（+13）。端点 200/404/422 全路径（含 trend=1.5 越界）。**Wave U（U1）全部完成。**
+- **2026-08-23 03:30** Wave V 建立（趋势跨盆地输运斜率，M1 × P1 融合，趋势交叉产品矩阵最后一块）。V1 完成：trend_basin_transport_slope 库层（逐 (origin,dest) 份额最小二乘斜率 + 增强/减弱对排序 + worst_pair + 首尾年主导去向翻转）。593 passed（+6）。诚实记录两处实现偏差（label 参与逐源种子致方向性数值 ±0.145238→±0.128571；polyfit 浮点噪声加 1e-12 平带容差）。
 
 ---
 
