@@ -427,6 +427,123 @@ async def run_backtrack(key: str, request: Request):
     }
 
 
+@app.get("/api/run/{key}/seasonal-fate")
+async def run_seasonal_fate(
+    key: str, months: str = "1,4,7,10", horizon_days: float = 30.0
+):
+    """季节化长期归趋 (G5: Wave G 季节产品控制台数据源).
+
+    用该运行归档的流场 (currents.nc) + 清单释放源, 按需计算逐月释放的
+    季节化长期搁浅归趋 (G1 seasonal_fate): 四季搁浅份额 + 季节性指数 +
+    峰值月 + 逐岸段年度搁浅通量 (岸段 = 区域 bbox 按纬度中线自动南北
+    划分).
+
+    查询参数:
+        months: 逗号分隔月份子集 (默认 "1,4,7,10" 四季代表月)
+        horizon_days: 每情景长期积分时长 (7-90, 默认 30)
+
+    前提: 运行归档了 currents.nc 与 run_manifest.json (含 sources);
+    缺失 → 404. 计算为按需 (不写文件), 4 情景 × 30 天约 0.5s.
+
+    诚实边界: 季节风为一阶谐波参数化 + 海流稳态 + 搁浅常数假设;
+    产品是相对风险排序, 非绝对通量预报 (见 seasonal_fate 模块).
+    """
+    d = _run_dir(key)
+    currents_path = d / "currents.nc"
+    if not currents_path.exists():
+        raise HTTPException(
+            404, f"运行 {key} 缺少 currents.nc — 季节归趋需要归档流场 (旧版运行?)"
+        )
+    manifest_path = d / "run_manifest.json"
+    if not manifest_path.exists():
+        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
+
+    # 解析月份子集
+    try:
+        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
+    except ValueError as e:
+        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
+    if not month_list or any(m < 1 or m > 12 for m in month_list):
+        raise HTTPException(422, "months 每项须在 [1, 12]")
+    if not (7.0 <= horizon_days <= 90.0):
+        raise HTTPException(422, "horizon_days 须在 [7, 90]")
+
+    try:
+        m = json.loads(manifest_path.read_text("utf-8"))
+        region_bbox = m["region"]["bbox"]
+        raw_sources = m["sources"]
+    except (KeyError, json.JSONDecodeError) as e:
+        raise HTTPException(422, f"run_manifest.json 缺 region.bbox/sources: {e}") from e
+    if not raw_sources:
+        raise HTTPException(422, "运行清单无释放源, 无法计算季节归趋")
+
+    from flotsam_pipeline.hycom_currents import load_current_field_nc
+    from flotsam_pipeline.models import ReleaseSource
+    from flotsam_pipeline.seasonal_fate import (
+        aggregate_seasonal_fate,
+        coastal_beaching_flux,
+        monthly_release_fate_scenarios,
+    )
+
+    field = load_current_field_nc(currents_path)
+    # 端点限速: 每源粒子上限 150 (按需计算, 保持响应 <1s 量级)
+    sources = [
+        ReleaseSource(
+            lon=float(s["lon"]), lat=float(s["lat"]),
+            strength=float(s.get("strength", 1.0)),
+            n_particles=min(int(s.get("n_particles", 150)), 150),
+            label=str(s.get("label", "")),
+        )
+        for s in raw_sources
+    ]
+
+    sc = monthly_release_fate_scenarios(
+        field, sources, year=2000, horizon_days=horizon_days,
+        months=month_list, windage=0.03,
+        monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+    )
+    agg = aggregate_seasonal_fate(sc)
+
+    # 岸段自动划分: 区域 bbox 按纬度中线分南北两段
+    lon_min, lon_max, lat_min, lat_max = (float(x) for x in region_bbox)
+    lat_mid = (lat_min + lat_max) / 2
+    segments = {
+        "north": (lon_min, lon_max, lat_mid, lat_max),
+        "south": (lon_min, lon_max, lat_min, lat_mid),
+    }
+    flux = coastal_beaching_flux(sc, segments)
+
+    return {
+        "monthly_beached": {
+            str(mo): round(v, 4) for mo, v in agg["monthly_beached"].items()
+        },
+        "season_beached": {
+            s: round(v, 4) for s, v in agg["season_beached"].items()
+        },
+        "annual_beached": round(agg["annual_beached"], 4),
+        "seasonality_index": round(agg["seasonality_index"], 4),
+        "peak_month": agg["peak_month"],
+        "beaching_flux": {
+            "annual": {k: round(v, 1) for k, v in flux["annual_flux"].items()},
+            "peak_season": flux["peak_season"],
+            "total_beached": flux["total_beached"],
+            "outside_count": flux["outside_count"],
+            "conserved": flux["conserved"],
+        },
+        "meta": {
+            "months": month_list,
+            "horizon_days": horizon_days,
+            "n_sources": len(sources),
+            "honest_boundary": (
+                "first-harmonic seasonal wind parameterization; steady "
+                "currents; constant beaching probability; relative risk "
+                "ranking, not absolute flux forecast"
+            ),
+        },
+    }
+
+
 @app.get("/api/compare")
 async def compare_runs(a: str, b: str):
     """同区域两次运行的分布场对比: 差值场 + 数值变化统计.

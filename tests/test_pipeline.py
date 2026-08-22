@@ -8256,3 +8256,111 @@ class TestEnsembleSeasonalFate:
             dt_s=6 * 3600, save_every=10, p_beach=0.5)
         assert ens["meta"]["n_members"] == 2
         assert "parameter" in ens["meta"]["honest_boundary"]
+
+
+class TestConsoleSeasonalFateEndpoint:
+    """G5: GET /api/run/{key}/seasonal-fate — 季节归趋控制台数据源."""
+
+    def _make_run(self, tmp_path, monkeypatch, key="sf-run"):
+        """fixture: 归档 currents.nc + run_manifest.json 的运行目录."""
+        import web_console.app as wc
+        from flotsam_pipeline.hycom_currents import save_current_field_nc
+
+        runs_dir = tmp_path / "runs"
+        run_dir = runs_dir / key
+        run_dir.mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        # 东海岸流场 (lon>123 陆地) → 季节风下有搁浅差异
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), 0.03)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
+                              region_name="测试海域")
+        manifest = {
+            "schema": "flotsam.run-manifest/v1",
+            "region": {"key": "test", "name": "测试海域",
+                       "bbox": [120.0, 125.0, 29.0, 34.0]},
+            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
+                         "strength": 1.0, "n_particles": 1200}],
+        }
+        (run_dir / "run_manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False), "utf-8")
+        return wc
+
+    def test_seasonal_fate_endpoint_200(self, tmp_path, monkeypatch):
+        """200: 四季搁浅份额 + 通量守恒 + 诚实边界齐全."""
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        r = client.get("/api/run/sf-run/seasonal-fate",
+                       params={"months": "1,7", "horizon_days": 30})
+        assert r.status_code == 200
+        body = r.json()
+        assert set(body["monthly_beached"]) == {"1", "7"}
+        assert "winter" in body["season_beached"]
+        assert "summer" in body["season_beached"]
+        assert 0.0 <= body["annual_beached"] <= 1.0
+        assert body["seasonality_index"] >= 0.0
+        assert body["peak_month"] in (1, 7)
+        bf = body["beaching_flux"]
+        assert bf["conserved"] is True
+        assert set(bf["annual"]) == {"north", "south"}
+        assert bf["total_beached"] >= 0
+        assert "first-harmonic" in body["meta"]["honest_boundary"]
+        assert body["meta"]["months"] == [1, 7]
+
+    def test_seasonal_fate_missing_currents_404(self, tmp_path, monkeypatch):
+        """无 currents.nc (旧版运行) → 404."""
+        import web_console.app as wc
+        from fastapi.testclient import TestClient
+
+        runs_dir = tmp_path / "runs"
+        (runs_dir / "old-run").mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        client = TestClient(wc.app)
+        assert client.get("/api/run/old-run/seasonal-fate").status_code == 404
+
+    def test_seasonal_fate_bad_params_422(self, tmp_path, monkeypatch):
+        """非法 months / horizon_days → 422."""
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        r = client.get("/api/run/sf-run/seasonal-fate",
+                       params={"months": "abc"})
+        assert r.status_code == 422
+        r = client.get("/api/run/sf-run/seasonal-fate",
+                       params={"months": "0,13"})
+        assert r.status_code == 422
+        r = client.get("/api/run/sf-run/seasonal-fate",
+                       params={"horizon_days": 3})
+        assert r.status_code == 422
+        r = client.get("/api/run/sf-run/seasonal-fate",
+                       params={"horizon_days": 200})
+        assert r.status_code == 422
+
+    def test_seasonal_fate_directional(self, tmp_path, monkeypatch):
+        """方向性: 东海岸场, 夏季向岸风 → 夏季搁浅份额 > 冬季."""
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        r = client.get("/api/run/sf-run/seasonal-fate",
+                       params={"months": "1,7", "horizon_days": 30})
+        body = r.json()
+        assert body["season_beached"]["summer"] > \
+            body["season_beached"]["winter"]

@@ -558,5 +558,56 @@ console.log("\n[describeDecisionTrace]");
   assert(unknown.termination === "budget_exhausted", "未知 termination 原样透传");
 }
 
+console.log("\n[describeSeasonalFate]");
+{
+  const d = ctx.describeSeasonalFate;
+  // null / 缺字段 → null (面板占位)
+  assert(d(null) === null, "null 载荷 → null");
+  assert(d({ season_beached: {} }) === null, "缺 beaching_flux → null");
+  assert(d({ beaching_flux: {} }) === null, "缺 season_beached → null");
+
+  const sf = {
+    monthly_beached: { "1": 0.0, "7": 0.8 },
+    season_beached: { winter: 0.0, spring: 0.4, summer: 0.8, autumn: 0.5 },
+    annual_beached: 0.425,
+    seasonality_index: 0.707,
+    peak_month: 7,
+    beaching_flux: {
+      annual: { north: 120.0, south: 1600.0 },
+      peak_season: { north: "winter", south: "summer" },
+      total_beached: 1600,
+      outside_count: 0,
+      conserved: true,
+    },
+    meta: { months: [1, 4, 7, 10], horizon_days: 30,
+            honest_boundary: "first-harmonic seasonal wind parameterization" },
+  };
+  const r = d(sf);
+  assert(r.seasons.length === 4, "四季行 = 4");
+  assert(r.seasons[0].label === "冬 WINTER", "冬季标签");
+  assert(r.seasons[2].pct === "80.0%", "夏季份额 80.0%");
+  assert(r.seasons[2].bar === 80, "夏季条形宽 80");
+  assert(r.seasons[0].bar === 0, "冬季条形宽 0");
+  assert(r.annual === "42.5%", "年度均值 42.5%");
+  assert(r.seasonality === "0.71", "季节性指数 0.71");
+  assert(r.peakMonth === "7 月", "峰值月 7 月");
+  assert(r.fluxRows.length === 2, "岸段行 = 2");
+  const south = r.fluxRows.find((x) => x.seg === "south");
+  assert(south.annual === "1600", "南段年化通量 1600");
+  assert(south.peak === "夏 SUMMER", "南段峰值季 夏");
+  const north = r.fluxRows.find((x) => x.seg === "north");
+  assert(north.annual === "120", "北段年化通量 120");
+  assert(north.peak === "冬 WINTER", "北段峰值季 冬");
+  assert(r.conserved === true, "守恒 = 是");
+  assert(r.totalBeached === 1600, "总搁浅 1600");
+  assert(/first-harmonic/.test(r.note), "诚实边界透传");
+
+  // 份额越界被条形 clamp 到 [0,100]
+  const over = d({ season_beached: { summer: 1.5 },
+                   beaching_flux: { annual: {}, conserved: false, total_beached: 0 } });
+  assert(over.seasons[0].bar === 100, "份额 1.5 → 条形 clamp 100");
+  assert(over.conserved === false, "conserved=false 透传");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);

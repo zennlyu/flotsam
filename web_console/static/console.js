@@ -525,6 +525,102 @@ function renderDecisionTrace() {
 }
 
 // ------------------------------------------------------------
+// 季节归趋 (SEASONAL FATE, G5): 季节化长期搁浅风险 (Wave G 产品)
+// ------------------------------------------------------------
+const SEASON_LABELS = {
+  winter: "冬 WINTER",
+  spring: "春 SPRING",
+  summer: "夏 SUMMER",
+  autumn: "秋 AUTUMN",
+};
+
+/**
+ * 把 /api/run/{key}/seasonal-fate 载荷整理成面板渲染数据.
+ * 纯函数, vm 可测. 载荷缺失/非法 → null (面板显示占位).
+ */
+function describeSeasonalFate(sf) {
+  if (!sf || !sf.season_beached || !sf.beaching_flux) return null;
+  const seasons = [];
+  for (const key of ["winter", "spring", "summer", "autumn"]) {
+    const v = sf.season_beached[key];
+    if (v == null) continue;
+    seasons.push({
+      key,
+      label: SEASON_LABELS[key] || key,
+      pct: `${(v * 100).toFixed(1)}%`,
+      bar: Math.max(0, Math.min(100, v * 100)),
+    });
+  }
+  const flux = sf.beaching_flux;
+  const fluxRows = [];
+  for (const [seg, annual] of Object.entries(flux.annual || {})) {
+    fluxRows.push({
+      seg,
+      annual: Number(annual).toFixed(0),
+      peak: flux.peak_season
+        ? (SEASON_LABELS[flux.peak_season[seg]] || flux.peak_season[seg] || "—")
+        : "—",
+    });
+  }
+  return {
+    seasons,
+    annual: `${(Number(sf.annual_beached || 0) * 100).toFixed(1)}%`,
+    seasonality: Number(sf.seasonality_index || 0).toFixed(2),
+    peakMonth: sf.peak_month != null ? `${sf.peak_month} 月` : "—",
+    fluxRows,
+    conserved: flux.conserved === true,
+    totalBeached: flux.total_beached != null ? flux.total_beached : 0,
+    note: (sf.meta && sf.meta.honest_boundary) || "",
+  };
+}
+
+async function runSeasonalFate() {
+  if (!S.runKey) return;
+  const btn = $("sf-run");
+  const status = $("sf-status");
+  btn.disabled = true;
+  status.textContent = "季节归趋计算中（按需 ~1s）…";
+  try {
+    const j = await getJSON(`/api/run/${S.runKey}/seasonal-fate`);
+    renderSeasonalFate(j);
+    status.textContent = "";
+  } catch (e) {
+    status.textContent = `不可用: ${e.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderSeasonalFate(j) {
+  const body = $("sf-body");
+  const d = describeSeasonalFate(j);
+  if (!d) {
+    body.innerHTML = "无季节归趋数据";
+    return;
+  }
+  let html = `<div class="bt-attr-head">季节搁浅份额 BEACHED FRACTION BY SEASON</div>`;
+  for (const s of d.seasons) {
+    html += `<div class="bt-attr-row">
+      <span class="bt-attr-label">${s.label}</span>
+      <span class="bt-attr-bar"><span class="bt-attr-fill" style="width:${s.bar.toFixed(1)}%"></span></span>
+      <span class="bt-attr-pct">${s.pct}</span>
+    </div>`;
+  }
+  html += `<div class="sf-summary">年度均值 <b>${d.annual}</b> · 季节性指数 <b>${d.seasonality}</b> · 峰值 <b>${d.peakMonth}</b></div>`;
+  html += `<div class="bt-attr-head">岸段年度搁浅通量 COASTAL FLUX (粒/年)</div>`;
+  for (const r of d.fluxRows) {
+    html += `<div class="bt-attr-row">
+      <span class="bt-attr-label">${r.seg === "north" ? "北段 NORTH" : "南段 SOUTH"}</span>
+      <span class="bt-attr-pct">${r.annual}</span>
+      <span class="bt-attr-label">峰值 ${r.peak}</span>
+    </div>`;
+  }
+  html += `<div class="sf-conserved">总搁浅 ${d.totalBeached} 粒 · 守恒 ${d.conserved ? "是" : "否"}</div>`;
+  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
+  body.innerHTML = html;
+}
+
+// ------------------------------------------------------------
 // 预测演化 (FORECAST EVOLUTION): 概率场随时间扩散的帧序列
 // ------------------------------------------------------------
 function renderEvolutionControls() {
@@ -1412,6 +1508,8 @@ function bindControls() {
   $("bt-pick-toggle").onchange = (e) => setBtPicking(e.target.checked);
   $("bt-run").onclick = runBacktrack;
   $("bt-clear").onclick = clearBt;
+  // 季节归趋 (G5)
+  $("sf-run").onclick = runSeasonalFate;
 }
 
 // ------------------------------------------------------------
