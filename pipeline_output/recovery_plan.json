@@ -1,62 +1,38 @@
 {
   "schema": "flotsam.recovery-plan/v1",
-  "generated_at": "2026-08-22T00:43:14.216180+00:00",
+  "generated_at": "2026-08-22T06:32:56.562580+00:00",
   "region": "长江口—杭州湾海域",
-  "n_zones": 4,
-  "confirmed_mass_fraction": 0.7824891265732392,
+  "n_zones": 2,
+  "confirmed_mass_fraction": 0.718769890343099,
   "zones": [
     {
       "zone_id": 0,
-      "lon": 122.1863954577398,
-      "lat": 31.200000000000028,
-      "mass_fraction": 0.47418459581562494,
+      "lon": 122.48744699383961,
+      "lat": 30.87563339121996,
+      "mass_fraction": 0.6874164125161597,
       "confidence": 0.8,
-      "n_cells": 2,
-      "intercept_lon": 122.16654816498806,
-      "intercept_lat": 31.192272614241627,
-      "drift_km": 2.074145106944801,
-      "horizon_h": 12.0
+      "n_cells": 5,
+      "intercept_lon": 122.55385791514408,
+      "intercept_lat": 30.71997810682572,
+      "drift_km": 18.433813690198818,
+      "horizon_h": 24.0
     },
     {
       "zone_id": 1,
-      "lon": 121.83463350234038,
-      "lat": 31.99695680541959,
-      "mass_fraction": 0.4241632804554071,
-      "confidence": 0.8000000000000002,
-      "n_cells": 3,
-      "intercept_lon": 121.8330641501359,
-      "intercept_lat": 31.989997299956517,
-      "drift_km": 0.7878866866006882,
-      "horizon_h": 12.0
-    },
-    {
-      "zone_id": 2,
-      "lon": 121.71986828742018,
-      "lat": 30.19494844304753,
-      "mass_fraction": 0.09703153809405239,
-      "confidence": 0.8,
-      "n_cells": 3,
-      "intercept_lon": 121.73277185667439,
-      "intercept_lat": 30.19424573675522,
-      "drift_km": 1.2425985827407422,
-      "horizon_h": 12.0
-    },
-    {
-      "zone_id": 3,
-      "lon": 121.89999999999995,
-      "lat": 30.10000000000001,
-      "mass_fraction": 0.00462058563491568,
+      "lon": 121.99999999999994,
+      "lat": 31.50000000000003,
+      "mass_fraction": 0.3125835874838402,
       "confidence": 0.8,
       "n_cells": 1,
-      "intercept_lon": 121.89999999999995,
-      "intercept_lat": 30.10000000000001,
-      "drift_km": 0.0,
-      "horizon_h": 12.0
+      "intercept_lon": 122.03191081765254,
+      "intercept_lat": 31.269665516510322,
+      "drift_km": 25.790534482709464,
+      "horizon_h": 24.0
     }
   ],
   "meta": {
     "conf_threshold": 0.7,
-    "horizon_h": 12.0,
+    "horizon_h": 24.0,
     "cluster_radius_km": 15.0,
     "windage": 0.0,
     "advection": "forward"

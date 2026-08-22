@@ -6923,3 +6923,70 @@ class TestEnsembleIO:
         assert e2.mean.sum() == pytest.approx(1.0, abs=1e-6)
         assert e2.spread.max() > 0
         assert (e2.spread >= 0).all()
+
+
+# ============================================================
+# 合成样例流场 (W19 一键部署)
+# ============================================================
+class TestSampleData:
+    """sample_data 合成场: 结构合法 + 可驱动离线管线."""
+
+    def test_build_sample_field_structure(self):
+        """合成场: 维度正确, 陆地 NaN, 海洋流速物理量级."""
+        from flotsam_pipeline.sample_data import build_sample_field
+
+        ds = build_sample_field()
+        assert set(ds.data_vars) == {"U", "V"}
+        assert ds.sizes["time"] == 3
+        assert ds.sizes["lat"] > 10 and ds.sizes["lon"] > 10
+        U = ds.U.isel(time=0).values
+        # 有陆地 (NaN) 也有海洋 (有限值)
+        assert np.isnan(U).sum() > 0
+        assert np.isfinite(U).sum() > 0
+        # 海洋流速物理量级 (< 1 m/s)
+        assert np.nanmax(np.abs(U)) < 1.0
+
+    def test_coastline_west_is_land(self):
+        """岸线以西为陆: 长江口源 (122.3E) 在海, 内陆 (120.8E) 在陆."""
+        from flotsam_pipeline.sample_data import build_sample_field
+
+        ds = build_sample_field()
+        U = ds.U.isel(time=0)
+        # 长江口源位置应为海洋 (非 NaN)
+        ocean_pt = U.sel(lat=31.2, lon=122.3, method="nearest")
+        assert np.isfinite(float(ocean_pt.values))
+        # 岸线以西应为陆地 (NaN)
+        land_pt = U.sel(lat=31.2, lon=120.8, method="nearest")
+        assert np.isnan(float(land_pt.values))
+
+    def test_generate_and_load_via_env_override(self, tmp_path, monkeypatch):
+        """generate_sample_data 写盘 → FLOTSAM_ECCO_NC 覆盖 → ecco 加载."""
+        from flotsam_pipeline.hycom_currents import load_current_field
+        from flotsam_pipeline.sample_data import generate_sample_data
+
+        out = tmp_path / "sample.nc"
+        generate_sample_data(out, verbose=False)
+        assert out.exists()
+        monkeypatch.setenv("FLOTSAM_ECCO_NC", str(out))
+        field, src = load_current_field(source="ecco", bbox=(121.0, 125.0, 29.5, 33.0))
+        assert src == "ecco"
+        assert field.U.shape[0] == 3  # 3 天
+        assert field.U.shape[1] > 10 and field.U.shape[2] > 10
+
+    def test_sample_field_drives_offline_pipeline(self, tmp_path, monkeypatch):
+        """合成场可驱动 build_probability_field (离线闭环核心)."""
+        from flotsam_pipeline.hycom_currents import load_current_field
+        from flotsam_pipeline.probability_field import build_probability_field
+        from flotsam_pipeline.sample_data import generate_sample_data
+
+        out = tmp_path / "sample.nc"
+        generate_sample_data(out, verbose=False)
+        monkeypatch.setenv("FLOTSAM_ECCO_NC", str(out))
+        field, _ = load_current_field(source="ecco", bbox=(121.0, 125.0, 29.5, 33.0))
+        src = ReleaseSource(lon=122.3, lat=31.2, n_particles=300, label="长江口")
+        pf = build_probability_field(
+            field, [src], duration_h=24, grid_res_deg=0.1,
+            bbox=(121.0, 125.0, 29.5, 33.0), windage=0.02, seed=42,
+        )
+        assert pf.prob.sum() == pytest.approx(1.0, abs=1e-6)
+        assert (pf.prob > 0).sum() > 0

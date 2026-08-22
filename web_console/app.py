@@ -21,6 +21,7 @@ REST API 提供给前端蓝图风格控制台渲染.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -800,6 +801,11 @@ async def pipeline_run(request: Request):
             "--drones", str(drones),
             "--rounds", str(rounds),
         ]
+        # 离线模式 (一键部署, W19): FLOTSAM_OFFLINE=1 时用合成/气候态强迫,
+        # 不拉 HYCOM/ERA5/Open-Meteo. 配合 FLOTSAM_ECCO_NC 指向样例流场.
+        if os.environ.get("FLOTSAM_OFFLINE") == "1":
+            cmd += ["--currents", "ecco", "--wind", "climate",
+                    "--no-stokes", "--no-river-dynamic"]
         job = _start_job("pipeline", region_key, cmd, f"pipeline_{region_key}.log")
     return {
         "ok": True,

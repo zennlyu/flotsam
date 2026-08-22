@@ -1,0 +1,26 @@
+# Flotsam Mission Console — 一键部署 (W19)
+#
+#   docker compose up --build
+#   → http://localhost:8300
+#
+# 默认离线模式 (FLOTSAM_OFFLINE=1): 用镜像内合成样例流场 + 气候态风,
+# 无网络也能跑完整闭环 (预测→巡航→同化→报告→回收) 并渲染控制台.
+# 生产在线模式: 注释掉 environment 里的 FLOTSAM_OFFLINE, 容器会拉
+# HYCOM/ERA5/Open-Meteo (需网络), 可挂载 hycom_cache 复用缓存.
+services:
+  console:
+    build: .
+    ports:
+      - "8300:8300"
+    environment:
+      - FLOTSAM_OFFLINE=1
+      - FLOTSAM_ECCO_NC=/app/simulation_output/sample_currents.nc
+    volumes:
+      # 运行产物持久化 (runs/ 归档 + latest 布局), 容器重建不丢历史运行
+      - flotsam_output:/app/pipeline_output
+      # 在线模式时复用 HYCOM 缓存 (离线模式无害)
+      - flotsam_hycom_cache:/app/simulation_output/hycom_cache
+
+volumes:
+  flotsam_output:
+  flotsam_hycom_cache:

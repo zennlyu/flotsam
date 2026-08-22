@@ -390,10 +390,20 @@ def load_current_field(
         return CurrentField2D(ds), "hycom"
 
     if source == "ecco":
+        import os
+
         repo_root = Path(__file__).parent.parent
-        nc = repo_root / "simulation_output" / "aligned_currents_2d.nc"
+        # FLOTSAM_ECCO_NC 可覆盖默认路径 (一键部署挂载小体量合成样例场)
+        nc = Path(os.environ.get(
+            "FLOTSAM_ECCO_NC",
+            repo_root / "simulation_output" / "aligned_currents_2d.nc",
+        ))
         if not nc.exists():
-            raise RuntimeError(f"缺少 ECCO 流场 {nc}, 请先运行 web_demo/run_pipeline.py")
+            raise RuntimeError(
+                f"缺少 ECCO 流场 {nc}; 请运行 web_demo/run_pipeline.py 生成, "
+                f"或 python -m flotsam_pipeline.sample_data 生成合成样例场, "
+                f"或设 FLOTSAM_ECCO_NC 指向任意 (time, lat, lon) U/V NetCDF"
+            )
         return CurrentField2D(xr.open_dataset(nc)), "ecco"
 
     raise ValueError(f"未知流场源: {source!r} (可选 'hycom' | 'ecco')")

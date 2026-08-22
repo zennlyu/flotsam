@@ -1,0 +1,21 @@
+# 镜像构建排除清单 — 保持上下文小 (本地大文件/产物不入库不入镜像)
+.git
+.gitignore
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 本地大文件与运行产物 (镜像内用 sample_data 重新生成合成样例场)
+simulation_output/
+pipeline_output/
+ocean data/
+
+# 上游 ADVECTOR 原始代码与测试 (flotsam 管线不依赖)
+ADVECTOR/
+tests/src/
+docs/
+
+# 编辑器/系统
+.DS_Store
+.idea/
+.vscode/

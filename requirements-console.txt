@@ -1,0 +1,13 @@
+# Flotsam agentic pipeline + mission console — 运行依赖 (W19 一键部署)
+#
+# 只含 flotsam_pipeline/ + web_console/ 实际导入的包 (不含上游 ADVECTOR
+# OpenCL 内核的 pyopencl/dask 等重依赖 — numpy 平流内核零额外依赖).
+# 版本下限取当前开发环境已验证版本.
+numpy>=1.24
+pandas>=2.0
+xarray>=2023.6
+netCDF4>=1.6
+matplotlib>=3.7
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.0

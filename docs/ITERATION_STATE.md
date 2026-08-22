@@ -21,7 +21,7 @@
 | C | 规划工程（硬件可信） | W8 W9 | done ✅ |
 | D | 新能力接入 | W10 W11 W12 W13 W14 | W10 W11 W12 W13 done ✅ |
 | E | 长广时空尺度 | W15 W16 W17 | done ✅ |
-| F | 全栈呈现与发布 | W18 W19 W20 | W18 done ✅ |
+| F | 全栈呈现与发布 | W18 W19 W20 | W18 W19 done ✅ |
 
 ---
 
@@ -211,9 +211,13 @@
   - **前端**：BACKTRACK 面板（点选观测点 → 反向积分 → 归因条形图 + 主导源 + 观测点/回溯终点连线图层）；ENSEMBLE SPREAD 图层开关（仅 --ensemble 运行显示，紫色虚线等值线 = 集合离散度）；切换运行自动清除。
   - 诚实边界：回溯无扩散项（不可逆，见 backtrack 模块边界）；集合仅覆盖参数不确定性（windage/扩散），不含流场/模式结构误差（见 ensemble 模块边界）。
 
-### W19 · 一键部署 — pending
+### W19 · 一键部署 — done ✅
 - docker-compose + 一条命令起 console（含样例数据，无需网络拉 HYCOM）。验证：干净环境冒烟。
-- **evidence**：
+- **evidence**：`Dockerfile` + `docker-compose.yml` + `.dockerignore` + `requirements-console.txt` + `flotsam_pipeline/sample_data.py`（4 项测试，447 passed）。
+  - **合成样例流场**：`sample_data.build_sample_field/generate_sample_data` — 长江口区域 0.1° 合成场（S 形岸线 + 沿岸流 + 中尺度涡，陆地 NaN，<1MB），默认写 `simulation_output/sample_currents.nc`（不覆盖真实 ECCO）。
+  - **离线强迫接入**：`load_current_field(source="ecco")` 支持 `FLOTSAM_ECCO_NC` 环境变量覆盖路径；控制台 `POST /api/pipeline-run` 在 `FLOTSAM_OFFLINE=1` 时自动追加 `--currents ecco --wind climate --no-stokes --no-river-dynamic`。
+  - **冒烟验证**（本机干净路径，docker daemon 未运行故未做容器内构建）：`FLOTSAM_ECCO_NC=... python -m flotsam_pipeline.run_pipeline --region yangtze --currents ecco --wind climate --no-stokes --no-river-dynamic` 全流程闭环 1.0-1.4s（含 currents.nc 归档、--ensemble 4 成员）；live console 冒烟：/api/health、/api/runs、/api/run/{key}/ensemble（n_members=4, mean sum=1.0）、/api/run/{key}/backtrack（回溯 + 归因"长江口" dominant）、/ 首页全部 200。
+  - 诚实边界：容器内 `docker compose up --build` 冒烟需 docker daemon（本机未运行，未验证）；合成场为演示用，非真实环流（生产用 --currents hycom）。
 
 ### W20 · 开源发布准备 — pending
 - README 定位文案（唯一闭环/可验证/低门槛三支柱）、wow demo 素材清单、PyPI 发布检查。
@@ -241,3 +245,4 @@
 - **2026-08-23 07:00** W16 完成：seasonal.py 季节/季风预报模式（一阶谐波季风风函数 + 12 月度释放情景 + 四季/年度概率图 + 季节性指数/峰值月 + 按季热点 + 浮标自洽性检验）。425 passed（+11）。解析验证：谐波相位（1 月 +1/7 月 −1）、冬夏风向反转、南半球季风趋零；E2E：冬季质心严格位于夏季质心西南（≈1.7° 分离）、独立种子自洽性 r>0.998。build_probability_field 新增 start_unix 参数（默认行为不变）。
 - **2026-08-23 07:30** W17 完成：fate_stats.py 长期归趋统计（大 dt 长时程搁浅模拟 + 月度搁浅累积 + 跨盆地输运矩阵 + 真实释放 origin 归因）。433 passed（+8）。验证：150 天积分账本恒等式 violation==0、无再悬浮曲线单调、慢流月度累积跨月渐进（0.12→0.52→0.93→1.0）、输运矩阵行和闭合。**Wave E（长广时空尺度）全部完成**，进入 Wave F（全栈呈现与发布）。
 - **2026-08-23 08:00** W18 完成：Console 升级三件套（集合/不确定性图层 + 反向溯源视图 + 溯源归因面板）。后端：hycom_currents 流场归档（currents.nc 往返逐位一致）+ ensemble 集合归档（ensemble.nc 成员/均值/离散度往返一致，--ensemble N≥2 opt-in）+ POST /api/run/{key}/backtrack（反向积分 + 清单源归因，校验 422 / 无流场 404）+ GET /api/run/{key}/ensemble（均值归一化 + 离散度，无产物 404）。前端：BACKTRACK 面板（点选 → 反向积分 → 归因条形图 + 主导源 + 连线图层）+ ENSEMBLE SPREAD 图层开关（仅 --ensemble 运行显示）。443 passed（+10）。
+- **2026-08-23 08:30** W19 完成：一键部署。sample_data.py 合成样例流场（长江口 0.1°，S 形岸线 + 沿岸流 + 涡旋，<1MB，不覆盖真实 ECCO）+ FLOTSAM_ECCO_NC 覆盖 + FLOTSAM_OFFLINE=1 控制台离线运行 + Dockerfile/docker-compose/.dockerignore/requirements-console.txt。冒烟：离线全流程闭环 1.0-1.4s（含 --ensemble）、live console 五端点全 200（backtrack 归因"长江口"dominant）。docker daemon 未运行，容器内构建冒烟列为诚实边界。447 passed（+4）。

@@ -1,0 +1,40 @@
+{
+  "schema": "flotsam.recovery-plan/v1",
+  "generated_at": "2026-08-22T06:27:56.371526+00:00",
+  "region": "长江口—杭州湾海域",
+  "n_zones": 2,
+  "confirmed_mass_fraction": 0.8301597245261708,
+  "zones": [
+    {
+      "zone_id": 0,
+      "lon": 122.38947737279592,
+      "lat": 31.01448248617016,
+      "mass_fraction": 0.5767502076624583,
+      "confidence": 0.8000000000000002,
+      "n_cells": 5,
+      "intercept_lon": 122.41998897378141,
+      "intercept_lat": 30.927163593111942,
+      "drift_km": 10.135840118774647,
+      "horizon_h": 12.0
+    },
+    {
+      "zone_id": 1,
+      "lon": 121.95465950784354,
+      "lat": 31.755566586318402,
+      "mass_fraction": 0.4232497923375415,
+      "confidence": 0.8,
+      "n_cells": 4,
+      "intercept_lon": 121.9638142086767,
+      "intercept_lat": 31.63089036211375,
+      "drift_km": 13.890394833230411,
+      "horizon_h": 12.0
+    }
+  ],
+  "meta": {
+    "conf_threshold": 0.7,
+    "horizon_h": 12.0,
+    "cluster_radius_km": 15.0,
+    "windage": 0.0,
+    "advection": "forward"
+  }
+}
