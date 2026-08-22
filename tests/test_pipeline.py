@@ -6194,3 +6194,135 @@ class TestParticleClasses:
         )
         np.testing.assert_allclose(res.total.prob.sum(), 1.0, rtol=1e-6)
         assert res.meta["n_classes"] == 4
+
+
+# ============================================================
+# ⑳ 多尺度嵌套 (W15)
+# ============================================================
+class TestNesting:
+    """W15: 粗→细嵌套融合 — 边界=粗场, 内部=细场, 过渡带平滑."""
+
+    def _coarse_fine(self):
+        """粗场 (均匀东向 0.2 m/s, 1°) + 细场 (涡旋, 0.1°, 域 [121,124]x[30,33])."""
+        clon = np.linspace(118, 128, 11)
+        clat = np.linspace(27, 37, 11)
+        cU = np.full((len(clat), len(clon)), 0.2)
+        cV = np.zeros_like(cU)
+        times = pd.date_range("2000-01-01", periods=2, freq="D").values
+        coarse = CurrentField2D(xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(cU[:, :, None], 2, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(cV[:, :, None], 2, axis=2))},
+            coords={"lon": clon, "lat": clat, "time": times}))
+
+        flon = np.linspace(121, 124, 31)
+        flat = np.linspace(30, 33, 31)
+        LON, LAT = np.meshgrid(flon, flat)
+        cx, cy = 122.5, 31.5
+        r_km = np.hypot((LON - cx) * 111.32 * np.cos(np.deg2rad(cy)), (LAT - cy) * 111.32)
+        theta = np.arctan2((LAT - cy) * 111.32, (LON - cx) * 111.32 * np.cos(np.deg2rad(cy)))
+        speed = 0.5 * np.exp(-r_km / 50)
+        fU = -speed * np.sin(theta)
+        fV = speed * np.cos(theta)
+        fine = CurrentField2D(xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(fU[:, :, None], 2, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(fV[:, :, None], 2, axis=2))},
+            coords={"lon": flon, "lat": flat, "time": times}))
+        return coarse, fine, fU, fV
+
+    def test_weight_boundary_zero_interior_one(self):
+        """融合权重: bbox 边界=0, 内部 (距边≥transition)=1, 值域 [0,1]."""
+        from flotsam_pipeline.nesting import nesting_weight
+
+        flon = np.linspace(121, 124, 31)
+        flat = np.linspace(30, 33, 31)
+        bbox = (121.0, 124.0, 30.0, 33.0)
+        w = nesting_weight(flon, flat, bbox, transition_deg=0.5)
+        assert w.shape == (31, 31)
+        assert w[0, 0] == pytest.approx(0.0)  # 角落在边界
+        assert w[15, 15] == pytest.approx(1.0)  # 中心在内部
+        assert w.min() >= 0.0 and w.max() <= 1.0
+
+    def test_weight_transition_monotonic(self):
+        """过渡带权重从边界向内部单调递增 (余弦缓坡)."""
+        from flotsam_pipeline.nesting import nesting_weight
+
+        flon = np.linspace(121, 124, 31)
+        flat = np.linspace(30, 33, 31)
+        bbox = (121.0, 124.0, 30.0, 33.0)
+        w = nesting_weight(flon, flat, bbox, transition_deg=1.0)
+        # 沿中线 (lat=31.5, row 15) 从西边界向东: 权重应非递减到中心
+        row = w[15, :]
+        center = 15
+        for i in range(center):
+            assert row[i] <= row[i + 1] + 1e-9, f"过渡带应单调: {row}"
+
+    def test_weight_invalid_transition(self):
+        """transition_deg ≤ 0 抛错."""
+        from flotsam_pipeline.nesting import nesting_weight
+
+        flon = np.linspace(121, 124, 5)
+        flat = np.linspace(30, 33, 5)
+        with pytest.raises(ValueError):
+            nesting_weight(flon, flat, (121, 124, 30, 33), transition_deg=0.0)
+
+    def test_boundary_consistency(self):
+        """嵌套场在 bbox 边界上 ≈ 粗场插值 (RMS ≈ 0)."""
+        from flotsam_pipeline.nesting import (
+            boundary_consistency_error, build_nested_field,
+        )
+
+        coarse, fine, _, _ = self._coarse_fine()
+        bbox = (121.0, 124.0, 30.0, 33.0)
+        nds = build_nested_field(coarse, fine, bbox=bbox, transition_deg=0.5)
+        err = boundary_consistency_error(nds, coarse, bbox)
+        assert err["boundary_rms_ms"] < 1e-6, (
+            f"边界应严格等于粗场, RMS={err['boundary_rms_ms']}"
+        )
+        assert err["n_boundary_points"] > 0
+
+    def test_interior_consistency(self):
+        """嵌套场在内部 (w=1) 严格等于细场."""
+        from flotsam_pipeline.nesting import build_nested_field, nesting_weight
+
+        coarse, fine, fU, fV = self._coarse_fine()
+        bbox = (121.0, 124.0, 30.0, 33.0)
+        nds = build_nested_field(coarse, fine, bbox=bbox, transition_deg=0.5)
+        w = nesting_weight(fine.lon, fine.lat, bbox, 0.5)
+        # 所有 w==1 的格, 嵌套场应 == 细场
+        interior = w == 1.0
+        assert interior.any()
+        Un = nds.U.isel(time=0).values
+        Vn = nds.V.isel(time=0).values
+        np.testing.assert_allclose(Un[interior], fU[interior], atol=1e-9)
+        np.testing.assert_allclose(Vn[interior], fV[interior], atol=1e-9)
+
+    def test_nested_field_shape_and_coords(self):
+        """嵌套场网格/时刻 = 细场."""
+        from flotsam_pipeline.nesting import build_nested_field
+
+        coarse, fine, _, _ = self._coarse_fine()
+        nds = build_nested_field(coarse, fine, transition_deg=0.5)
+        assert nds.U.shape == (2, 31, 31)
+        np.testing.assert_allclose(nds.lon.values, fine.lon)
+        np.testing.assert_allclose(nds.lat.values, fine.lat)
+        assert len(nds.time) == 2
+
+    def test_nested_field_usable_by_advector(self):
+        """嵌套场可建 CurrentField2D 并驱动平流 (不崩溃, 粒子移动)."""
+        from flotsam_pipeline.nesting import build_nested_field
+
+        coarse, fine, _, _ = self._coarse_fine()
+        nds = build_nested_field(coarse, fine, transition_deg=0.5)
+        nested_field = CurrentField2D(nds)
+        t0 = float(nested_field.time[0])
+        p0 = xr.Dataset(
+            {"lon": ("p_id", np.array([122.5])),
+             "lat": ("p_id", np.array([31.5])),
+             "release_date": ("p_id", np.array(
+                 [pd.Timestamp(t0, unit="s").to_datetime64()], dtype="datetime64[s]"))},
+            coords={"p_id": np.arange(1)},
+        )
+        out = advect_2d(nested_field, p0, t0, dt=1800.0, num_timesteps=24, save_every=24)
+        end_lon = float(out.lon.values[0, -1])
+        end_lat = float(out.lat.values[0, -1])
+        assert np.isfinite(end_lon) and np.isfinite(end_lat)

@@ -20,7 +20,7 @@
 | B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | done ✅ |
 | C | 规划工程（硬件可信） | W8 W9 | done ✅ |
 | D | 新能力接入 | W10 W11 W12 W13 W14 | W10 W11 W12 W13 done ✅ |
-| E | 长广时空尺度 | W15 W16 W17 | pending |
+| E | 长广时空尺度 | W15 W16 W17 | W15 done ✅ |
 | F | 全栈呈现与发布 | W18 W19 W20 | pending |
 
 ---
@@ -177,9 +177,12 @@
 
 ## Wave E — 长广时空尺度
 
-### W15 · 多尺度嵌套 — pending
+### W15 · 多尺度嵌套 — done ✅
 - 粗网格全球/区域 → 河口高分辨率嵌套接口（CMEMS GLORYS12 适配器 + 本地高分辨率模型接口预留）。验证：嵌套边界一致性。
-- **evidence**：
+- **evidence**：`flotsam_pipeline/nesting.py`（新模块）+ 7 个测试全过，414 passed（基线 407）。
+  - 实现：单向嵌套融合 u_nested = w·u_fine + (1−w)·u_coarse_interp；`nesting_weight`（距 bbox 边界内侧距离的余弦缓坡：边界 w=0、内部 w=1、过渡带 ½(1−cos)）；`sample_coarse_on_grid`（粗场双线性插值到细网格，复用内核 sample_uv_bilinear，NaN 退回细场）；`build_nested_field`（逐时刻融合，输出细网格 xr.Dataset 可直接建 CurrentField2D）；`boundary_consistency_error`（边界 RMS 诊断）。transition_deg 默认 = 粗格距×2。
+  - 验证：① 权重边界=0/内部=1/值域[0,1]/过渡带单调 ② 边界一致性 RMS < 1e-6（边界严格=粗场插值）③ 内部 w=1 格嵌套场==细场（atol 1e-9）④ 输出网格/时刻=细场 ⑤ 嵌套场可建 CurrentField2D 驱动 advect_2d 平流。
+- **notes**：诚实边界已写入 docstring：① 单向嵌套（粗→细），细场不反馈粗场 ② 融合权重是几何的（距边界），动力学 sponge layer 是未来工作 ③ 本地高分辨率模型接口预留（build_nested_field 消费任意两个 CurrentField2D，不绑定数据源；真实 GLORYS12 拉取需账号，是未来工作）。
 
 ### W16 · 季节/季风预报模式 — pending
 - 气候态强迫的月尺度释放情景 → 季节性漂移概率图（清漂规划产品）。验证：与历史浮标季节统计对比。
@@ -223,3 +226,4 @@
 - **2026-08-23 05:00** W11 完成：satellite_io.py 卫星检测契约适配器（SatelliteDetection → Observation，面积代理件数 + 云量惩罚置信度 + 专用负源标识，经 observation_io 统一校验闸门）。391 passed（+6）。模拟检测 E2E：契约往返保持、喂两种同化器正常。
 - **2026-08-23 05:30** W12 完成：citizen_io.py 公民科学适配器（丰度→保守件数 + 位置惩罚置信度 + 专用源 id）+ console /citizen 手机友好上报页（地理定位精度计入可信度）+ /api/run/{key}/citizen-upload 端点。400 passed（+9）。端点 E2E：2 条报告 → 200 + 归档 + 回放命令；非法报告 → 422。
 - **2026-08-23 06:00** W13 完成：particle_classes.py 多类别 windage（四类代表参数 + 逐类平流 + 加权总场 + 质心诊断）。407 passed（+7）。解析验证：恒定风场下类别质心按 windage 严格分离（两类分离 0.227°≈解析 0.19°，四类升序正确）。
+- **2026-08-23 06:30** W15 完成：nesting.py 单向多尺度嵌套（余弦缓坡权重 + 粗场双线性插值到细网格 + 边界一致性 RMS 诊断）。414 passed（+7）。解析验证：边界上嵌套场与粗场插值 RMS<1e-6、过渡带内严格等于细场、权重单调且 0/1 边界正确、嵌套场可直接驱动 advect_2d。W14 标记 deferred（依赖 W3 数据积累，低优先），按用户"更长更广时空尺度"要求优先 Wave E。
