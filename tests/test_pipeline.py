@@ -15,7 +15,7 @@ import xarray as xr
 REPO_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 
-from numpy_advector import CurrentField2D  # noqa: E402
+from numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 
 from flotsam_pipeline.assimilation import assimilate  # noqa: E402
 from flotsam_pipeline.adaptive_loop import (  # noqa: E402
@@ -4663,3 +4663,206 @@ class TestEnsemble:
         assert r.returncode == 0, r.stderr
         assert "CRPS" in r.stdout
         assert "可信区覆盖率" in r.stdout
+
+
+# ============================================================
+# ④ 反向平流溯源 (W4)
+# ============================================================
+class TestBacktrack:
+    """backtrack.py — 反向积分 + 源归因"""
+
+    def _uniform_field(self):
+        return make_current_field()  # 0.3 m/s 东 + 0.1 m/s 北
+
+    def test_roundtrip_uniform_flow(self):
+        """均匀流场往返: 正向 advect_2d 48h → 反向 backtrack 48h,
+        回收误差应在米级 (双线性采样 + 二阶中点法)."""
+        from flotsam_pipeline.backtrack import _haversine_km, backtrack_2d
+
+        field = self._uniform_field()
+        t0 = float(field.time[0])
+        src_lon, src_lat = 122.0, 31.0
+        p0 = xr.Dataset(
+            {
+                "lon": ("p_id", np.array([src_lon])),
+                "lat": ("p_id", np.array([src_lat])),
+                "release_date": ("p_id", np.array(
+                    [pd.Timestamp(t0, unit="s").to_datetime64()],
+                    dtype="datetime64[s]")),
+            },
+            coords={"p_id": np.arange(1)},
+        )
+        fwd = advect_2d(field, p0, t0, dt=1800.0, num_timesteps=96, save_every=96)
+        end_lon = float(fwd.lon.values[0, -1])
+        end_lat = float(fwd.lat.values[0, -1])
+
+        blon, blat = backtrack_2d(
+            field, np.array([end_lon]), np.array([end_lat]),
+            t0 + 48 * 3600, duration_h=48.0,
+        )
+        sep_km = float(_haversine_km(blon[0], blat[0], src_lon, src_lat))
+        assert sep_km < 0.5, f"往返误差 {sep_km:.3f} km 应 < 0.5 km"
+
+    def test_roundtrip_shear_flow_second_order(self):
+        """线性剪切流场往返: 中点法二阶精度, 误差应远小于网格尺度."""
+        from flotsam_pipeline.backtrack import _haversine_km, backtrack_2d
+
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        LON, LAT = np.meshgrid(lon, lat)
+        U = 0.05 * (LAT - 31.5)  # 南北向剪切
+        V = np.full_like(U, 0.05)
+        times = pd.date_range("2000-01-01", periods=5, freq="D").values
+        ds = xr.Dataset(
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 5, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 5, axis=2)),
+            },
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        field = CurrentField2D(ds)
+        t0 = float(field.time[0])
+        p0 = xr.Dataset(
+            {
+                "lon": ("p_id", np.array([122.5])),
+                "lat": ("p_id", np.array([31.5])),
+                "release_date": ("p_id", np.array(
+                    [pd.Timestamp(t0, unit="s").to_datetime64()],
+                    dtype="datetime64[s]")),
+            },
+            coords={"p_id": np.arange(1)},
+        )
+        fwd = advect_2d(field, p0, t0, dt=1800.0, num_timesteps=48, save_every=48)
+        end_lon = float(fwd.lon.values[0, -1])
+        end_lat = float(fwd.lat.values[0, -1])
+        blon, blat = backtrack_2d(
+            field, np.array([end_lon]), np.array([end_lat]),
+            t0 + 24 * 3600, duration_h=24.0,
+        )
+        sep_km = float(_haversine_km(blon[0], blat[0], 122.5, 31.5))
+        assert sep_km < 1.0, f"剪切场往返误差 {sep_km:.3f} km 应 < 1 km"
+
+    def test_zero_duration_returns_input(self):
+        from flotsam_pipeline.backtrack import backtrack_2d
+
+        field = self._uniform_field()
+        t0 = float(field.time[0])
+        lons = np.array([122.0, 123.0])
+        lats = np.array([31.0, 32.0])
+        blon, blat = backtrack_2d(field, lons, lats, t0 + 3600, duration_h=0.0)
+        np.testing.assert_array_equal(blon, lons)
+        np.testing.assert_array_equal(blat, lats)
+
+    def test_nan_points_propagate(self):
+        from flotsam_pipeline.backtrack import backtrack_2d
+
+        field = self._uniform_field()
+        t0 = float(field.time[0])
+        lons = np.array([122.0, np.nan])
+        lats = np.array([31.0, 32.0])
+        blon, blat = backtrack_2d(field, lons, lats, t0 + 3600, duration_h=1.0)
+        assert np.isnan(blon[1])
+        assert not np.isnan(blon[0])
+
+    def test_attribution_near_source(self):
+        """回溯终点在源半径内 → 100% 归因."""
+        from flotsam_pipeline.backtrack import attribute_sources
+
+        sources = [
+            ReleaseSource(lon=122.0, lat=31.0, label="长江口"),
+            ReleaseSource(lon=114.0, lat=22.0, label="珠江口"),
+        ]
+        back_lon = np.array([122.1, 121.95, 122.05])
+        back_lat = np.array([31.05, 30.95, 31.0])
+        attr = attribute_sources(back_lon, back_lat, sources, radius_km=50.0)
+        assert attr.fractions[0] == pytest.approx(1.0)
+        assert attr.fractions[1] == pytest.approx(0.0)
+        assert attr.unattributed == pytest.approx(0.0)
+        assert attr.dominant_source == "长江口"
+
+    def test_attribution_split_between_sources(self):
+        """两组点分别靠近两个源 → 份额 50/50."""
+        from flotsam_pipeline.backtrack import attribute_sources
+
+        sources = [
+            ReleaseSource(lon=122.0, lat=31.0, label="A"),
+            ReleaseSource(lon=124.0, lat=33.0, label="B"),
+        ]
+        back_lon = np.array([122.0, 122.05, 124.0, 123.95])
+        back_lat = np.array([31.0, 31.02, 33.0, 32.98])
+        attr = attribute_sources(back_lon, back_lat, sources, radius_km=50.0)
+        assert attr.fractions[0] == pytest.approx(0.5)
+        assert attr.fractions[1] == pytest.approx(0.5)
+
+    def test_attribution_unattributed_when_far(self):
+        """回溯终点远离所有源 → 未归因 (不强行分配)."""
+        from flotsam_pipeline.backtrack import attribute_sources
+
+        sources = [ReleaseSource(lon=122.0, lat=31.0, label="A")]
+        back_lon = np.array([130.0])  # ~800 km 外
+        back_lat = np.array([35.0])
+        attr = attribute_sources(back_lon, back_lat, sources, radius_km=50.0)
+        assert attr.fractions[0] == pytest.approx(0.0)
+        assert attr.unattributed == pytest.approx(1.0)
+        assert attr.dominant_source is None
+
+    def test_attribution_nearest_wins(self):
+        """点在两源之间 → 归给更近的源."""
+        from flotsam_pipeline.backtrack import attribute_sources
+
+        sources = [
+            ReleaseSource(lon=122.0, lat=31.0, label="近"),
+            ReleaseSource(lon=123.0, lat=31.0, label="远"),
+        ]
+        back_lon = np.array([122.2])  # 距"近"~19km, 距"远"~75km
+        back_lat = np.array([31.0])
+        attr = attribute_sources(back_lon, back_lat, sources, radius_km=100.0)
+        assert attr.dominant_source == "近"
+        assert attr.fractions[0] == pytest.approx(1.0)
+
+    def test_attribution_empty_points(self):
+        from flotsam_pipeline.backtrack import attribute_sources
+
+        sources = [ReleaseSource(lon=122.0, lat=31.0, label="A")]
+        attr = attribute_sources(np.array([]), np.array([]), sources)
+        assert attr.n_points == 0
+
+    def test_backtrack_and_attribute_e2e(self):
+        """一站式: 均匀流场正向漂移终点 → 反向溯源 → 归因到源."""
+        from flotsam_pipeline.backtrack import backtrack_and_attribute
+
+        field = self._uniform_field()
+        t0 = float(field.time[0])
+        src = ReleaseSource(lon=122.0, lat=31.0, label="源")
+        p0 = xr.Dataset(
+            {
+                "lon": ("p_id", np.array([src.lon])),
+                "lat": ("p_id", np.array([src.lat])),
+                "release_date": ("p_id", np.array(
+                    [pd.Timestamp(t0, unit="s").to_datetime64()],
+                    dtype="datetime64[s]")),
+            },
+            coords={"p_id": np.arange(1)},
+        )
+        fwd = advect_2d(field, p0, t0, dt=1800.0, num_timesteps=96, save_every=96)
+        end_lon = float(fwd.lon.values[0, -1])
+        end_lat = float(fwd.lat.values[0, -1])
+        attr = backtrack_and_attribute(
+            field, np.array([end_lon]), np.array([end_lat]),
+            t0 + 48 * 3600, [src], duration_h=48.0, radius_km=50.0,
+        )
+        assert attr.fractions[0] == pytest.approx(1.0)
+        assert attr.dominant_source == "源"
+
+    def test_demo_cli_runs(self):
+        """python -m flotsam_pipeline.backtrack 冒烟."""
+        import subprocess
+
+        r = subprocess.run(
+            ["python3", "-m", "flotsam_pipeline.backtrack"],
+            capture_output=True, text=True, timeout=300,
+            cwd=str(Path(__file__).parent.parent),
+        )
+        assert r.returncode == 0, r.stderr
+        assert "往返自洽" in r.stdout
+        assert "源归因" in r.stdout

@@ -1,0 +1,317 @@
+"""
+④ backtrack — 反向平流溯源 (W4)
+================================
+
+从观测点 (发现塑料的位置) 沿流场**反向积分**, 反推来源概率分布:
+"这片海滩/海域的塑料最可能来自哪条河?"
+
+数值方法 — 反向中点法 (二阶精度):
+    k1 = v(x_n, t_n)
+    x_mid = x_n − k1·Δt/2,  t_mid = t_n − Δt/2
+    k2 = v(x_mid, t_mid)
+    x_{n−1} = x_n − k2·Δt
+与正向 Taylor2 同为二阶, 均匀/线性场中往返精确.
+
+速度项: 洋流 + windage·风 + Stokes 漂移, 全部在当前位置/当前时刻求值后
+取负位移 (反向追踪求解 dx/dt = v 的初值问题反向积分).
+
+诚实边界 (重要):
+1. **扩散项不可逆** — eddy 扩散是熵增过程, 反向积分无法恢复随机游走
+   路径. 本模块 backtrack 恒用零扩散, 因此只追溯**平流主导**的部分;
+   对扩散主导的小尺度散布, 溯源结果偏窄, 应结合正向集合 (W3) 的
+   离散度给出来源区而非来源点.
+2. 速度场误差随反向积分时长累积; 与正向预报相同, 可靠窗口 24–48h
+   (见 lead-time study), 更长时长的溯源应降为"方向性参考".
+3. 边界处理复用正向的 no-beaching 逻辑 (负位移版本): 粒子不会"翻越"
+   陆地, 但真实的搁浅-再悬浮历史无法反演.
+
+源归因: 回溯终点与注册释放源做空间匹配 (最近源 + 半径阈值),
+输出逐源归因百分比 + 未归因份额 (不强行把每个粒子塞给某个源).
+"""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass, field as dc_field
+from pathlib import Path
+
+import numpy as np
+
+WEB_DEMO_DIR = Path(__file__).parent.parent / "web_demo"
+if str(WEB_DEMO_DIR) not in sys.path:
+    sys.path.insert(0, str(WEB_DEMO_DIR))
+
+from numpy_advector import (  # noqa: E402
+    CurrentField2D,
+    constrain_longitude,
+    meters_to_degrees_lat,
+    meters_to_degrees_lon,
+)
+
+from .models import ReleaseSource  # noqa: E402
+
+
+def backtrack_2d(
+    field: CurrentField2D,
+    lons: np.ndarray,
+    lats: np.ndarray,
+    t_end: float,
+    duration_h: float,
+    dt_s: float = 1800.0,
+    windage: float = 0.0,
+    wind_uv_fn=None,
+    stokes_uv_fn=None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """从 (lons, lats)@t_end 反向积分 duration_h 小时.
+
+    Args:
+        field: 海流场 (覆盖 [t_end − duration, t_end] 时段)
+        lons, lats: 观测点坐标 (度)
+        t_end: 观测时刻 (unix seconds)
+        duration_h: 回溯时长 (小时)
+        dt_s: 步长 (秒)
+        windage, wind_uv_fn, stokes_uv_fn: 与正向 advect_2d 同语义
+
+    Returns:
+        (back_lons, back_lats): 回溯终点. 上岸粒子按 no-beaching 负位移
+        逻辑处理 (与正向一致). 无扩散项 (不可逆, 见模块诚实边界).
+    """
+    x = np.asarray(lons, dtype=np.float64).copy()
+    y = np.asarray(lats, dtype=np.float64).copy()
+    n = len(x)
+    t = np.full(n, t_end, dtype=np.float64)
+    n_steps = int(round(duration_h * 3600 / dt_s))
+    if n_steps <= 0:
+        return x, y
+
+    def velocity(px, py, pt):
+        U, V = field.sample_uv(px, py, pt)  # 已 zero_nans
+        if windage > 0.0 and wind_uv_fn is not None:
+            wu, wv = wind_uv_fn(py, px, pt)
+            U = U + windage * np.asarray(wu)
+            V = V + windage * np.asarray(wv)
+        if stokes_uv_fn is not None:
+            su, sv = stokes_uv_fn(py, px, pt)
+            U = U + np.asarray(su)
+            V = V + np.asarray(sv)
+        return U, V
+
+    for _ in range(n_steps):
+        ok = ~np.isnan(x) & ~np.isnan(y)
+        if not np.any(ok):
+            break
+        idx = np.where(ok)[0]
+        xi, yi, ti = x[idx], y[idx], t[idx]
+
+        # 反向中点法 (二阶)
+        U1, V1 = velocity(xi, yi, ti)
+        dx1_m, dy1_m = -U1 * dt_s, -V1 * dt_s
+        x_mid = constrain_longitude(xi + meters_to_degrees_lon(dx1_m / 2, yi))
+        y_mid = np.clip(yi + meters_to_degrees_lat(dy1_m / 2, yi), -90, 90)
+        U2, V2 = velocity(x_mid, y_mid, ti - dt_s / 2)
+        dx_m, dy_m = -U2 * dt_s, -V2 * dt_s
+
+        # 负位移的 no-beaching 边界 (复用正向逻辑: 完整位移→单轴降级→原地)
+        new_x = constrain_longitude(xi + meters_to_degrees_lon(dx_m, yi))
+        new_y = yi + meters_to_degrees_lat(dy_m, yi)
+        in_sea = field.in_ocean_2d(new_x, new_y)
+        if not np.all(in_sea):
+            beach = ~in_sea
+            only_x_x = new_x
+            only_x_ok = field.in_ocean_2d(only_x_x, yi)
+            only_y_y = new_y
+            only_y_ok = field.in_ocean_2d(xi, only_y_y)
+            use_x = beach & only_x_ok & ~only_y_ok
+            use_y = beach & only_y_ok & ~only_x_ok
+            both = beach & only_x_ok & only_y_ok
+            pick_x = both & (np.abs(dx_m) > np.abs(dy_m))
+            new_x[use_x | pick_x] = only_x_x[use_x | pick_x]
+            new_y[use_x | pick_x] = yi[use_x | pick_x]
+            new_y[use_y | (both & ~pick_x)] = only_y_y[use_y | (both & ~pick_x)]
+            new_x[use_y | (both & ~pick_x)] = xi[use_y | (both & ~pick_x)]
+            stuck = beach & ~only_x_ok & ~only_y_ok
+            new_x[stuck] = xi[stuck]
+            new_y[stuck] = yi[stuck]
+
+        x[idx] = new_x
+        y[idx] = new_y
+        t = t - dt_s
+
+    return x, y
+
+
+@dataclass
+class SourceAttribution:
+    """溯源归因结果.
+
+    Attributes:
+        source_labels: 逐源名称 (与 sources 顺序一致)
+        fractions: 逐源归因份额 (回溯终点落在该源 radius_km 内的粒子比例)
+        unattributed: 未归因份额 (所有源都够不着)
+        radius_km: 归因半径
+        n_points: 回溯点数
+        back_lons, back_lats: 回溯终点 (供可视化)
+    """
+
+    source_labels: list[str] = dc_field(default_factory=list)
+    fractions: list[float] = dc_field(default_factory=list)
+    unattributed: float = 1.0
+    radius_km: float = 50.0
+    n_points: int = 0
+    back_lons: np.ndarray | None = None
+    back_lats: np.ndarray | None = None
+
+    @property
+    def dominant_source(self) -> str | None:
+        """份额最大的源 (全部未归因时 None)."""
+        if not self.fractions or max(self.fractions) <= 0:
+            return None
+        return self.source_labels[int(np.argmax(self.fractions))]
+
+
+def _haversine_km(lon1, lat1, lon2, lat2):
+    r = 6371.0
+    lon1, lat1, lon2, lat2 = map(np.deg2rad, (lon1, lat1, lon2, lat2))
+    dlon, dlat = lon2 - lon1, lat2 - lat1
+    a = np.sin(dlat / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2) ** 2
+    return 2 * r * np.arcsin(np.sqrt(np.clip(a, 0, 1)))
+
+
+def attribute_sources(
+    back_lons: np.ndarray,
+    back_lats: np.ndarray,
+    sources: list[ReleaseSource],
+    radius_km: float = 50.0,
+) -> SourceAttribution:
+    """回溯终点 → 逐源归因份额.
+
+    每个回溯点归给 radius_km 内的**最近**源; 够不着任何源 → 未归因
+    (诚实: 不强行分配). 份额 = 归因点数 / 总点数.
+    """
+    blon = np.asarray(back_lons, dtype=np.float64)
+    blat = np.asarray(back_lats, dtype=np.float64)
+    ok = ~np.isnan(blon) & ~np.isnan(blat)
+    n = int(ok.sum())
+    if n == 0 or not sources:
+        return SourceAttribution(
+            source_labels=[s.label for s in sources],
+            fractions=[0.0] * len(sources),
+            unattributed=1.0 if n > 0 else 0.0,
+            radius_km=radius_km,
+            n_points=n,
+            back_lons=blon,
+            back_lats=blat,
+        )
+
+    blon_ok, blat_ok = blon[ok], blat[ok]
+    dists = np.stack(
+        [
+            _haversine_km(blon_ok, blat_ok, s.lon, s.lat)
+            for s in sources
+        ],
+        axis=1,
+    )  # (n, n_sources)
+    nearest = dists.argmin(axis=1)
+    nearest_d = dists[np.arange(n), nearest]
+
+    counts = np.zeros(len(sources))
+    for j in range(len(sources)):
+        counts[j] = int(np.sum((nearest == j) & (nearest_d <= radius_km)))
+
+    return SourceAttribution(
+        source_labels=[s.label for s in sources],
+        fractions=(counts / n).tolist(),
+        unattributed=float(1.0 - counts.sum() / n),
+        radius_km=radius_km,
+        n_points=n,
+        back_lons=blon,
+        back_lats=blat,
+    )
+
+
+def backtrack_and_attribute(
+    field: CurrentField2D,
+    obs_lons: np.ndarray,
+    obs_lats: np.ndarray,
+    t_end: float,
+    sources: list[ReleaseSource],
+    duration_h: float = 48.0,
+    radius_km: float = 50.0,
+    **kwargs,
+) -> SourceAttribution:
+    """一站式: 反向积分 + 源归因. kwargs 透传 backtrack_2d."""
+    blon, blat = backtrack_2d(
+        field, obs_lons, obs_lats, t_end, duration_h, **kwargs
+    )
+    return attribute_sources(blon, blat, sources, radius_km=radius_km)
+
+
+# ============================================================
+# CLI demo — 往返自洽 + 长江口溯源演示
+# ============================================================
+def _demo() -> int:
+    """合成场往返验证 + 真实 HYCOM 缓存的长江口溯源演示.
+
+    运行: python -m flotsam_pipeline.backtrack
+    """
+    import pandas as pd
+    import xarray as xr
+
+    print("Flotsam 反向溯源 demo")
+    print("=" * 60)
+
+    # ---- Part 1: 合成均匀流场往返自洽 ----
+    lon = np.linspace(120, 125, 51)
+    lat = np.linspace(29, 34, 51)
+    U = np.full((len(lat), len(lon)), 0.3)
+    V = np.full_like(U, 0.1)
+    times = pd.date_range("2000-01-01", periods=5, freq="D").values
+    ds = xr.Dataset(
+        {
+            "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 5, axis=2)),
+            "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 5, axis=2)),
+        },
+        coords={"lon": lon, "lat": lat, "time": times},
+    )
+    field = CurrentField2D(ds)
+    t0 = float(field.time[0])
+
+    src = ReleaseSource(lon=122.0, lat=31.0, n_particles=1, label="源")
+    # 正向: 从源漂 48h (纯平流, 无扩散 → 确定性终点)
+    from numpy_advector import advect_2d
+
+    p0 = xr.Dataset(
+        {
+            "lon": ("p_id", np.array([src.lon])),
+            "lat": ("p_id", np.array([src.lat])),
+            "release_date": ("p_id", np.array([pd.Timestamp(t0, unit="s").to_datetime64()], dtype="datetime64[s]")),
+        },
+        coords={"p_id": np.arange(1)},
+    )
+    fwd = advect_2d(field, p0, t0, dt=1800.0, num_timesteps=96, save_every=96)
+    end_lon = float(fwd.lon.values[0, -1])
+    end_lat = float(fwd.lat.values[0, -1])
+    # 反向: 从终点回溯 48h
+    blon, blat = backtrack_2d(field, np.array([end_lon]), np.array([end_lat]),
+                              t0 + 48 * 3600, duration_h=48.0)
+    sep = float(_haversine_km(blon[0], blat[0], src.lon, src.lat))
+    print(f"[往返自洽] 均匀流场 正向48h → 反向48h: 回收误差 {sep * 1000:.1f} m")
+
+    # ---- Part 2: 多观测点源归因 ----
+    # 在正向终点附近撒 20 个观测点, 回溯后应全部归因到源
+    rng = np.random.default_rng(7)
+    obs_lon = end_lon + rng.uniform(-0.05, 0.05, 20)
+    obs_lat = end_lat + rng.uniform(-0.05, 0.05, 20)
+    attr = backtrack_and_attribute(
+        field, obs_lon, obs_lat, t0 + 48 * 3600, [src],
+        duration_h=48.0, radius_km=50.0,
+    )
+    print(f"[源归因] 20 个观测点回溯: {attr.source_labels[0]} "
+          f"归因 {attr.fractions[0]:.0%}, 未归因 {attr.unattributed:.0%}")
+    print("=" * 60)
+    print("诚实边界: 反向积分无扩散项 (不可逆); 溯源可靠窗口同正向 24-48h")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_demo())
