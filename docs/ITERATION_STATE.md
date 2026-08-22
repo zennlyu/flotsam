@@ -37,6 +37,7 @@
 | O | 多年集合方差分解控制台接入（循环自动选取 2026-08-22） | O1 | done ✅ |
 | P | 年代际趋势·十年际归趋（循环自动选取 2026-08-23） | P1 | done ✅ |
 | Q | 趋势情景控制台接入（循环自动选取 2026-08-23） | Q1 | done ✅ |
+| R | 趋势空间化·逐格热点漂移（循环自动选取 2026-08-23） | R1 | done ✅ |
 
 ---
 
@@ -850,6 +851,42 @@
 
 ---
 
+## Wave R — 趋势空间化·逐格热点漂移（循环自动选取 2026-08-23）
+
+> P1 给了标量趋势斜率（trend_slope），K1 给了多年逐格热点气候态，但
+> "搁浅热点在趋势情景下**往哪漂、漂多快**"没有空间化产品。Wave R 把
+> P1 趋势 × K1 网格化：逐格搁浅计数对年份回归，产出逐格趋势斜率图。
+
+### R1 · 逐格搁浅热点趋势斜率图（P1 × K1）— `done` ✅
+- **现状**：`multiyear_beaching_climatology_map`（K1）只做零均值年际的
+  逐格统计；趋势情景（P1）只有标量 trend_slope。"哪格岸在趋势下恶化
+  最快"无产品回答。
+- **方案**：`seasonal_fate.trend_beaching_slope_map(tr, bbox,
+  grid_res_deg)` — 对 P1 输出的每个 (year, month) 情景把终态搁浅粒子
+  网格化（复用 K1 约定），逐年求和得 annual_maps[year]，再逐格对年份做
+  最小二乘回归 → `slope_map`（粒/年²）：>0 = 该格搁浅随年代增多（恶化），
+  <0 = 减少（缓解）。附 `n_worsening`/`n_improving` 格数 + 最恶化格位置。
+- **验证方案**：
+  1. 守恒：逐格 annual_maps 总和 == 各年 bbox 内搁浅数（逐位）；
+  2. 退化：trend=0 → slope_map 全零（无趋势无漂移）；
+  3. 逐格斜率与 numpy polyfit 逐位一致；
+  4. 方向性（先数值核算）：夏季向岸 + trend>0 → 近岸格 slope>0，
+     n_worsening>0，最恶化格在近岸；
+  5. 回归：全套 pytest 绿（基线 572，只增不减）。
+- **诚实边界**（预写）：bbox 外搁浅不计入；逐格斜率是描述性最小二乘
+  （n_years 通常 <10，自由度低，不做显著性推断）；trend 为人为线性
+  参数化；计数为粒子数非质量。
+- **Evidence**（2026-08-23）：`TestTrendBeachingSlopeMap` 5 项全绿。
+  守恒：逐格 annual_maps 总和与独立核算（不经网格化）的逐年 bbox 内
+  搁浅数逐位相等；trend=0 退化 slope_map 全零、n_worsening==n_improving==0；
+  逐格斜率与 numpy polyfit 逐位一致（abs=1e-9，全零格记 0）；方向性数值
+  预验证：夏季向岸 + trend=+0.12 → 逐年 bbox 内搁浅 [0,0,0,0,2,14]，
+  n_worsening>0、最恶化格 lon≥122.5（近岸）、n_improving==0（单调增强
+  趋势下无缓解格）；grid_res=0 → ValueError。全量回归 **577 passed**
+  （572 + 5）。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -899,6 +936,7 @@
 - **2026-08-23 00:00** Wave O 建立（多年集合方差分解控制台接入）。O1 完成：GET /api/run/{key}/multiyear-ensemble 端点 + MULTIYEAR ENSEMBLE 前端面板（describeMultiyearEnsemble 纯函数 + 方差分解条 + 主导来源标签 + 逐年中位/IQR）。564 passed（+3），mjs 断言 156→173 全绿（+17）。端点 200/404/422 全路径测试；三种主导标签（年际/参数/无）数值断言。**Wave O（O1）全部完成。**
 - **2026-08-23 00:30** Wave P 建立（年代际趋势·十年际归趋）。P1 完成：multiyear_seasonal_fate 加 opt-in trend 参数（scale=1+eps·a(y)+trend·y_idx，向后兼容）+ trend_multiyear_fate 薄封装 + trend_slope 最小二乘斜率 + 两道域校验（|trend|≤1、最坏年缩放>0 防反相）。569 passed（+5）。trend=0 退化与 J1 逐位一致；方向性数值预验证（trend=+0.12 → slope=0.0433/yr、末年>首年；trend=0 对照 slope==0）；逐年逐月守恒；trend=1.5 → ValueError。**Wave P（P1）全部完成。**
 - **2026-08-23 01:00** Wave Q 建立（趋势情景控制台接入）。Q1 完成：GET /api/run/{key}/trend-fate 端点 + TREND FATE 前端面板（describeTrendFate 纯函数 + 斜率%/年 + 三方向标签）。572 passed（+3），mjs 断言 173→188 全绿（+15）。端点 200/404/422 全路径（含 trend=±1.5 越界）；方向标签数值断言。**Wave Q（Q1）全部完成。**
+- **2026-08-23 01:30** Wave R 建立（趋势空间化·逐格热点漂移）。R1 完成：trend_beaching_slope_map（P1 趋势 × K1 网格化：逐格搁浅计数对年份最小二乘 → slope_map + n_worsening/n_improving + 最恶化格）。577 passed（+5）。守恒与独立核算逐位相等；trend=0 退化全零；逐格斜率与 numpy polyfit 逐位一致；方向性数值预验证（逐年搁浅 [0,0,0,0,2,14] → 最恶化格近岸、无缓解格）。**Wave R（R1）全部完成。**
 
 ---
 

@@ -9965,3 +9965,113 @@ class TestConsoleTrendFateEndpoint:
                           params={"months": "abc"}).status_code == 422
         assert client.get("/api/run/tf-run/trend-fate",
                           params={"horizon_days": 3}).status_code == 422
+
+
+class TestTrendBeachingSlopeMap:
+    """R1: 逐格搁浅热点趋势斜率图 (P1 × K1)."""
+
+    def _coast_field(self, u_const=0.0):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _sources(self, n=60):
+        from flotsam_pipeline.models import ReleaseSource
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
+                              label="r1_src")]
+
+    BBOX = (120.0, 125.0, 29.0, 34.0)
+
+    def _tr(self, trend=0.12, **kw):
+        from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
+        defaults = dict(start_year=2001, n_years=6, months=[7],
+                        horizon_days=4, eps=0.0, windage=0.015,
+                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
+                        eddy_diffusivity=0.0)
+        defaults.update(kw)
+        return trend_multiyear_fate(self._coast_field(u_const=0.03),
+                                    self._sources(), trend=trend, **defaults)
+
+    def _expected_annual_counts(self, tr):
+        from flotsam_pipeline.beaching import BEACHED
+        lon_min, lon_max, lat_min, lat_max = self.BBOX
+        out = {}
+        for y, ms in tr["scenarios"].items():
+            n = 0
+            for fs in ms.values():
+                res = fs.result
+                mask = res.state[:, -1] == BEACHED
+                blon, blat = res.lon[:, -1][mask], res.lat[:, -1][mask]
+                n += int(((blon >= lon_min) & (blon <= lon_max)
+                          & (blat >= lat_min) & (blat <= lat_max)).sum())
+            out[y] = n
+        return out
+
+    def test_conservation(self):
+        """守恒: 逐格 annual_maps 总和 == 各年 bbox 内搁浅数."""
+        from flotsam_pipeline.seasonal_fate import trend_beaching_slope_map
+
+        tr = self._tr()
+        m = trend_beaching_slope_map(tr, self.BBOX, grid_res_deg=0.5)
+        expected = self._expected_annual_counts(tr)
+        assert m["conserved"] is True
+        for y in tr["scenarios"]:
+            assert float(m["annual_maps"][y].sum()) == expected[y]
+
+    def test_zero_trend_flat(self):
+        """退化: trend=0 → slope_map 全零 (无趋势无漂移)."""
+        from flotsam_pipeline.seasonal_fate import trend_beaching_slope_map
+
+        tr = self._tr(trend=0.0)
+        m = trend_beaching_slope_map(tr, self.BBOX, grid_res_deg=0.5)
+        np.testing.assert_allclose(m["slope_map"], 0.0, atol=1e-12)
+        assert m["n_worsening"] == 0
+        assert m["n_improving"] == 0
+
+    def test_slope_matches_numpy(self):
+        """逐格斜率与 numpy polyfit 逐位一致."""
+        from flotsam_pipeline.seasonal_fate import trend_beaching_slope_map
+
+        tr = self._tr()
+        m = trend_beaching_slope_map(tr, self.BBOX, grid_res_deg=0.5)
+        years = sorted(tr["scenarios"])
+        stack = np.stack([m["annual_maps"][y] for y in years])
+        for i in range(stack.shape[1]):
+            for j in range(stack.shape[2]):
+                col = stack[:, i, j]
+                exp = (float(np.polyfit(years, col, 1)[0])
+                       if col.max() > 0 else 0.0)
+                assert m["slope_map"][i, j] == pytest.approx(exp, abs=1e-9)
+
+    def test_directional_worsening_nearshore(self):
+        """方向性 (数值预验证): 夏季向岸 + trend>0 → 近岸格 slope>0,
+        n_worsening>0, 最恶化格在近岸 (lon>=122.5)."""
+        from flotsam_pipeline.seasonal_fate import trend_beaching_slope_map
+
+        tr = self._tr()
+        m = trend_beaching_slope_map(tr, self.BBOX, grid_res_deg=0.5)
+        assert m["n_worsening"] > 0
+        assert m["slope_map"].max() > 0
+        # 最恶化格在近岸
+        peak = m["worst_cell"]
+        assert peak is not None
+        assert peak["lon"] >= 122.5, f"最恶化格应在近岸, 得到 lon={peak['lon']}"
+        assert m["n_improving"] == 0  # 单调增强趋势下无缓解格
+
+    def test_invalid_grid_res(self):
+        from flotsam_pipeline.seasonal_fate import trend_beaching_slope_map
+        tr = self._tr(n_years=2)
+        with pytest.raises(ValueError):
+            trend_beaching_slope_map(tr, self.BBOX, grid_res_deg=0.0)

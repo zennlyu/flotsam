@@ -730,6 +730,105 @@ def multiyear_beaching_climatology_map(
     }
 
 
+def trend_beaching_slope_map(
+    tr: dict,
+    bbox: tuple[float, float, float, float],
+    grid_res_deg: float = 0.25,
+) -> dict:
+    """逐格搁浅热点趋势斜率图: P1 趋势情景 × K1 网格化 (R1).
+
+    对 P1 输出的每个 (year, month) 情景把终态搁浅粒子网格化 (与 K1
+    同约定), 逐年求和得 annual_maps[year], 再逐格对年份做最小二乘回归
+    → `slope_map` (粒/年²): > 0 = 该格搁浅随年代增多 (恶化), < 0 = 减少
+    (缓解). 回答"趋势情景下哪段岸恶化最快".
+
+    Args:
+        tr: trend_multiyear_fate (或任意 multiyear_seasonal_fate) 输出
+        bbox: (lon_min, lon_max, lat_min, lat_max) 热点图域
+        grid_res_deg: 网格分辨率 (度, > 0)
+
+    Returns:
+        {"lon", "lat", "annual_maps": {year: (nlat, nlon)},
+         "slope_map": (nlat, nlon) 逐格最小二乘斜率 (全零格记 0),
+         "n_worsening": slope>0 格数, "n_improving": slope<0 格数,
+         "worst_cell": {"lon", "lat", "slope"} 最恶化格 (无则 None),
+         "conserved", "meta"}
+
+    诚实边界: bbox 外搁浅不计入; 逐格斜率是描述性最小二乘 (n_years 通常
+    <10, 自由度低, 不做显著性推断); trend 为人为线性参数化; 计数为粒子数
+    非质量.
+    """
+    if grid_res_deg <= 0:
+        raise ValueError(f"grid_res_deg 须 > 0, 得到 {grid_res_deg}")
+
+    scenarios = tr["scenarios"]
+    years = sorted(scenarios)
+    if not years:
+        raise ValueError("tr['scenarios'] 为空")
+
+    lon_min, lon_max, lat_min, lat_max = bbox
+    glon = np.arange(lon_min, lon_max + grid_res_deg / 2, grid_res_deg)
+    glat = np.arange(lat_min, lat_max + grid_res_deg / 2, grid_res_deg)
+    lon_edges = _grid_edges(glon)
+    lat_edges = _grid_edges(glat)
+
+    annual_maps: dict[int, np.ndarray] = {}
+    for y in years:
+        acc = np.zeros((len(glat), len(glon)))
+        for fs in scenarios[y].values():
+            res = fs.result
+            mask = res.state[:, -1] == BEACHED
+            blon = res.lon[:, -1][mask]
+            blat = res.lat[:, -1][mask]
+            H, _, _ = np.histogram2d(blat, blon, bins=[lat_edges, lon_edges])
+            acc += H
+        annual_maps[y] = acc
+
+    stack = np.stack([annual_maps[y] for y in years])  # (ny, nlat, nlon)
+    slope_map = np.zeros(stack.shape[1:])
+    active = stack.max(axis=0) > 0  # 全零格无斜率可言, 记 0
+    if len(years) >= 2 and active.any():
+        ys = np.asarray(years, dtype=np.float64)
+        for i, j in zip(*np.where(active)):
+            slope_map[i, j] = np.polyfit(ys, stack[:, i, j], 1)[0]
+
+    n_worsening = int((slope_map > 0).sum())
+    n_improving = int((slope_map < 0).sum())
+    if n_worsening > 0:
+        wi, wj = np.unravel_index(int(np.argmax(slope_map)), slope_map.shape)
+        worst_cell = {"lon": float(glon[wj]), "lat": float(glat[wi]),
+                      "slope": float(slope_map[wi, wj])}
+    else:
+        worst_cell = None
+
+    total = int(stack.sum())
+    per_year = {y: int(annual_maps[y].sum()) for y in years}
+    conserved = sum(per_year.values()) == total
+
+    return {
+        "lon": glon,
+        "lat": glat,
+        "annual_maps": annual_maps,
+        "slope_map": slope_map,
+        "n_worsening": n_worsening,
+        "n_improving": n_improving,
+        "worst_cell": worst_cell,
+        "conserved": bool(conserved),
+        "meta": {
+            "bbox": list(bbox),
+            "grid_res_deg": grid_res_deg,
+            "years": years,
+            "trend": tr.get("meta", {}).get("trend"),
+            "honest_boundary": (
+                "beached particles outside bbox are not counted; per-cell "
+                "slope is descriptive least squares (low df, no significance "
+                "testing); trend is a prescribed linear parameterization; "
+                "counts are particle numbers, not mass-weighted"
+            ),
+        },
+    }
+
+
 def seasonal_basin_transport(
     scenarios: dict[int, FateStatistics],
     basins: dict[str, tuple[float, float, float, float]],
