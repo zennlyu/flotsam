@@ -9272,3 +9272,140 @@ class TestConsoleMultiyearFateEndpoint:
         vals = list(body["annual_values"].values())
         assert body["interannual_cv"] == pytest.approx(0.0, abs=1e-9)
         assert vals[0] == pytest.approx(vals[1], abs=1e-9)
+
+
+class TestMultiyearCoastalFluxClimatology:
+    """L1: 多年岸段搁浅通量气候态 (G3 × J1 年际)."""
+
+    def _coast_field(self):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.zeros((len(lat), len(lon)))
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _sources(self, n=60):
+        from flotsam_pipeline.models import ReleaseSource
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
+                              label="l1_src")]
+
+    SEGMENTS = {"north": (122.5, 125.0, 31.5, 34.0),
+                "south": (122.5, 125.0, 29.0, 31.5)}
+
+    def _my(self, n_years=4, **kw):
+        from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
+        defaults = dict(start_year=2000, n_years=n_years, months=[1],
+                        horizon_days=30, windage=0.03, eps=0.6,
+                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
+                        eddy_diffusivity=0.0)
+        defaults.update(kw)
+        return multiyear_seasonal_fate(self._coast_field(), self._sources(),
+                                       **defaults)
+
+    def test_conservation_and_structure(self):
+        """守恒 + 结构: 逐年 conserved True; 均值与逐年通量自洽."""
+        from flotsam_pipeline.seasonal_fate import (
+            coastal_beaching_flux,
+            multiyear_coastal_flux_climatology,
+        )
+
+        my = self._my(n_years=4)
+        clim = multiyear_coastal_flux_climatology(my, self.SEGMENTS)
+        assert set(clim["mean_flux"]) == {"north", "south"}
+        assert clim["n_years"] == 4
+        # 独立核算: 逐年 coastal_beaching_flux
+        per_year = {}
+        for y, ms in my["scenarios"].items():
+            f = coastal_beaching_flux(ms, self.SEGMENTS)
+            assert f["conserved"] is True
+            per_year[y] = f["annual_flux"]
+        for seg in self.SEGMENTS:
+            vals = [per_year[y][seg] for y in sorted(per_year)]
+            assert clim["mean_flux"][seg] == pytest.approx(
+                float(np.mean(vals)), abs=1e-9)
+            assert clim["annual_flux_by_year"][seg] == {
+                y: per_year[y][seg] for y in per_year}
+
+    def test_single_year_degenerate(self):
+        """退化: n_years=1 → mean == 该年通量, q_low == q_high, cv == 0."""
+        from flotsam_pipeline.seasonal_fate import (
+            coastal_beaching_flux,
+            multiyear_coastal_flux_climatology,
+        )
+
+        my = self._my(n_years=1)
+        clim = multiyear_coastal_flux_climatology(my, self.SEGMENTS)
+        single = coastal_beaching_flux(my["scenarios"][2000], self.SEGMENTS)
+        for seg in self.SEGMENTS:
+            assert clim["mean_flux"][seg] == pytest.approx(
+                single["annual_flux"][seg], abs=1e-9)
+            assert clim["q_low"][seg] == pytest.approx(
+                single["annual_flux"][seg], abs=1e-9)
+            assert clim["q_high"][seg] == pytest.approx(
+                single["annual_flux"][seg], abs=1e-9)
+            assert clim["cv"][seg] == pytest.approx(0.0, abs=1e-12)
+
+    def test_cellwise_stats_match_numpy(self):
+        """逐段统计与 numpy 公式逐位一致 (quantile/peak/cv)."""
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_coastal_flux_climatology,
+        )
+
+        my = self._my(n_years=4)
+        clim = multiyear_coastal_flux_climatology(my, self.SEGMENTS,
+                                                  quantiles=(0.25, 0.75))
+        years = sorted(my["scenarios"])
+        for seg in self.SEGMENTS:
+            vals = np.array([clim["annual_flux_by_year"][seg][y]
+                             for y in years])
+            assert clim["q_low"][seg] == pytest.approx(
+                float(np.quantile(vals, 0.25)), abs=1e-9)
+            assert clim["q_high"][seg] == pytest.approx(
+                float(np.quantile(vals, 0.75)), abs=1e-9)
+            mean = vals.mean()
+            cv_exp = vals.std() / mean if mean > 0 else 0.0
+            assert clim["cv"][seg] == pytest.approx(cv_exp, abs=1e-9)
+            if vals.max() > 0:
+                assert clim["peak_year"][seg] == years[int(np.argmax(vals))]
+            else:
+                assert clim["peak_year"][seg] is None
+
+    def test_directional_weak_monsoon_years_dominate(self):
+        """方向性 (数值预验证): 1 月释放, 强冬季风年 (amp>0) 离岸 →
+        岸段通量 0; 弱年 (amp<0) 向岸 → 通量高. 峰值年 ∈ 弱年集, cv>0."""
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_coastal_flux_climatology,
+        )
+
+        my = self._my(n_years=4)
+        clim = multiyear_coastal_flux_climatology(my, self.SEGMENTS)
+        for seg in self.SEGMENTS:
+            assert clim["mean_flux"][seg] > 0
+            assert clim["cv"][seg] > 0
+            assert clim["peak_year"][seg] in (2002, 2003), \
+                f"{seg} 峰值年应为弱季风年"
+
+    def test_markdown_report(self):
+        """markdown 报表: 含岸段行/均值/峰值年/诚实边界."""
+        from flotsam_pipeline.seasonal_fate import (
+            format_multiyear_flux_climatology_markdown,
+            multiyear_coastal_flux_climatology,
+        )
+
+        my = self._my(n_years=4)
+        clim = multiyear_coastal_flux_climatology(my, self.SEGMENTS)
+        md = format_multiyear_flux_climatology_markdown(clim)
+        assert "多年岸段搁浅通量气候态" in md
+        assert "north" in md and "south" in md
+        assert "2002" in md or "2003" in md  # 峰值年
+        assert "诚实边界" in md

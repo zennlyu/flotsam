@@ -892,6 +892,120 @@ def format_beaching_flux_markdown(flux: dict, title: str = "季节岸线搁浅�
     return "\n".join(lines)
 
 
+def multiyear_coastal_flux_climatology(
+    my: dict,
+    segments: dict[str, tuple[float, float, float, float]],
+    quantiles: tuple[float, float] = (0.05, 0.95),
+) -> dict:
+    """多年岸段搁浅通量气候态: G3 岸段通量 × J1 年际 (L1).
+
+    对 J1 输出逐年调用 `coastal_beaching_flux` 得 annual_flux[year][seg]
+    (粒/年, 已按 G3 约定年化), 再逐岸段跨多年统计:
+
+    - `mean_flux[seg]`: 多年平均年化通量 (岸段清漂优先级排序)
+    - `q_low/q_high[seg]`: 年际分位区间
+    - `peak_year[seg]`: 该段通量最高的年份 (平手取最早年; 全零 None)
+    - `cv[seg]`: 年际变异系数 (mean>0 处 std/mean, 否则 0)
+
+    Args:
+        my: multiyear_seasonal_fate 输出
+        segments: {岸段名: (lon_min, lon_max, lat_min, lat_max)}
+        quantiles: (q_low, q_high), 各 ∈ [0, 1]
+
+    Returns:
+        {"n_years", "mean_flux", "q_low", "q_high", "peak_year", "cv",
+         "annual_flux_by_year": {seg: {year: 通量}}, "conserved", "meta"}
+
+    守恒: 逐年 coastal_beaching_flux 的 conserved 全 True (段内 + 段外 ==
+    该年总搁浅); conserved 汇总为所有年份均守恒.
+
+    诚实边界: 年化沿用 G3 约定 (各月等代表 ×12/月数); 段为几何 bbox;
+    年际分位采样伪随机调制参数化, 非真实海洋年际分布; 计数为粒子数非质量.
+    """
+    q_lo, q_hi = quantiles
+    if not (0.0 <= q_lo <= 1.0 and 0.0 <= q_hi <= 1.0):
+        raise ValueError(f"quantiles 须 ∈ [0, 1], 得到 {quantiles}")
+
+    scenarios = my["scenarios"]
+    years = sorted(scenarios)
+    if not years:
+        raise ValueError("my['scenarios'] 为空")
+
+    per_year_flux: dict[int, dict] = {}
+    all_conserved = True
+    for y in years:
+        f = coastal_beaching_flux(scenarios[y], segments)
+        per_year_flux[y] = f
+        all_conserved = all_conserved and f["conserved"]
+
+    annual_by_seg: dict[str, dict[int, float]] = {
+        seg: {y: float(per_year_flux[y]["annual_flux"][seg]) for y in years}
+        for seg in segments
+    }
+
+    mean_flux: dict[str, float] = {}
+    q_low: dict[str, float] = {}
+    q_high: dict[str, float] = {}
+    peak_year: dict[str, int | None] = {}
+    cv: dict[str, float] = {}
+    for seg in segments:
+        vals = np.array([annual_by_seg[seg][y] for y in years],
+                        dtype=np.float64)
+        mean = float(vals.mean())
+        mean_flux[seg] = mean
+        q_low[seg] = float(np.quantile(vals, q_lo))
+        q_high[seg] = float(np.quantile(vals, q_hi))
+        cv[seg] = float(vals.std() / mean) if mean > 0 else 0.0
+        peak_year[seg] = (years[int(np.argmax(vals))]
+                          if vals.max() > 0 else None)
+
+    return {
+        "n_years": len(years),
+        "mean_flux": mean_flux,
+        "q_low": q_low,
+        "q_high": q_high,
+        "peak_year": peak_year,
+        "cv": cv,
+        "annual_flux_by_year": annual_by_seg,
+        "conserved": bool(all_conserved),
+        "meta": {
+            "years": years,
+            "segments": {k: list(v) for k, v in segments.items()},
+            "quantiles": [float(q_lo), float(q_hi)],
+            "honest_boundary": (
+                "annualization follows G3 (each simulated month equally "
+                "representative, x12/n_months); geometric bbox segments; "
+                "interannual quantiles sample the pseudo-random modulation "
+                "parameterization; counts are particle numbers, not mass"
+            ),
+        },
+    }
+
+
+def format_multiyear_flux_climatology_markdown(
+    clim: dict,
+    title: str = "多年岸段搁浅通量气候态",
+) -> str:
+    """把 multiyear_coastal_flux_climatology 渲染为 markdown 报告段 (L1)."""
+    lines = [f"## {title} ({clim['n_years']} 年)", ""]
+    lines.append("| 岸段 | 多年均值 (粒/年) | 分位区间 | 年际 CV | 峰值年 |")
+    lines.append("|---|---|---|---|---|")
+    for seg in clim["mean_flux"]:
+        peak = clim["peak_year"][seg]
+        lines.append(
+            f"| {seg} | {clim['mean_flux'][seg]:.0f} "
+            f"| {clim['q_low'][seg]:.0f}–{clim['q_high'][seg]:.0f} "
+            f"| {clim['cv'][seg]:.2f} | {peak if peak is not None else '—'} |"
+        )
+    lines += [
+        "",
+        f"逐年守恒: {'是' if clim['conserved'] else '否'}.",
+        "",
+        f"> 诚实边界: {clim['meta']['honest_boundary']}",
+    ]
+    return "\n".join(lines)
+
+
 def seasonal_fate_maps(
     field,
     bbox: tuple[float, float, float, float],

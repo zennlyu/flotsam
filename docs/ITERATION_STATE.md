@@ -31,6 +31,7 @@
 | I | 亚盆地空间聚类（循环自动选取 2026-08-22） | I1 I2 | done ✅ |
 | J | 年际变率·多年归趋（循环自动选取 2026-08-22） | J1 J2 | done ✅ |
 | K | 多年空间气候态 + 全栈接入（循环自动选取 2026-08-22） | K1 K2 | done ✅ |
+| L | 多年岸段通量气候态（循环自动选取 2026-08-22） | L1 | done ✅ |
 
 ---
 
@@ -610,6 +611,46 @@
 
 ---
 
+## Wave L — 多年岸段通量气候态（循环自动选取 2026-08-22）
+
+> K1 把年际气候态空间化到逐格热点图，但**岸段通量**（G3
+> coastal_beaching_flux 的运营口径：哪段岸每年冲上多少）还没有年际
+> 版本。Wave L 把 G3 岸段通量推到多年：逐年岸段通量 → 多年均值/
+> 分位区间/峰值年 + markdown 报表，直接服务"多年尺度清漂岸段优先级"。
+
+### L1 · 多年岸段搁浅通量气候态（G3 × J1 年际）— `done` ✅
+- **现状**：`coastal_beaching_flux` 只吃单年逐月情景；多年模拟的岸段
+  通量从未被逐年聚合，"哪段岸多年平均通量最高、年际摆动多大、最坏
+  年份是哪年"无产品回答。
+- **方案**：`seasonal_fate.multiyear_coastal_flux_climatology(my,
+  segments)` — 对 J1 输出逐年调用 coastal_beaching_flux 得
+  annual_flux[year][seg]（粒/年，已年化），再逐岸段跨多年统计：
+  - `mean_flux[seg]`：多年平均年化通量（岸段优先级排序）
+  - `q_low/q_high[seg]`：年际分位区间
+  - `peak_year[seg]`：该段通量最高的年份
+  - `cv[seg]`：年际变异系数（mean>0 处 std/mean）
+  - 守恒：逐年 flux["conserved"] 全 True；多年均值总和 × n_years ==
+    各年段内计数总和（段内计数守恒）。
+- **验证方案**：
+  1. 守恒：逐年 conserved True + 段内计数跨年和与均值自洽；
+  2. 退化：n_years=1 → mean_flux == 该年 annual_flux，q_low == q_high；
+  3. 逐段统计与 numpy 公式逐位一致（mean/quantile/peak/cv）；
+  4. 方向性（先数值核算）：1 月释放弱季风年向岸 → 近岸段通量高、
+     强季风年低 → cv>0 且峰值年为弱年；
+  5. 回归：全套 pytest 绿（基线 546，只增不减）。
+- **诚实边界**（预写）：年化沿用 G3 约定（各月等代表 ×12/月数）；
+  段为几何 bbox；年际采样为伪随机调制参数化；计数为粒子数非质量。
+- **Evidence**（2026-08-22）：`TestMultiyearCoastalFluxClimatology` 5 项
+  全绿。守恒：逐年 coastal_beaching_flux conserved True，均值与独立核算
+  逐位一致（abs=1e-9）；n_years=1 退化 mean==q_low==q_high、cv==0；逐段
+  quantile/peak/cv 与 numpy 逐位一致；方向性数值预验证：1 月释放 4 年，
+  强冬季风年（amp=0.27/−0.46）两段通量 0、弱年（amp=−0.92/−0.97）通量
+  300/492（north）与 408/228（south）粒/年 → 峰值年 ∈ {2002, 2003}、
+  cv>0；markdown 报表含岸段行/峰值年/诚实边界。全量回归 **551 passed**
+  （546 + 5）。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -653,6 +694,7 @@
 - **2026-08-22 21:00** J2 完成：多年归趋气候态产品（multiyear_fate_climatology + markdown 报表）。537 passed（+6）。均值/SEM/分位数与 numpy 公式逐位一致；前缀一致验证（6 年前 3 年 == 3 年运行）；逐月气候态与情景逐位一致；非法分位数 422 式拒绝。**Wave J（J1-J2）全部完成。**
 - **2026-08-22 21:30** Wave K 建立（多年空间气候态 + 全栈接入）。K1 完成：multiyear_beaching_climatology_map（J1 × 空间网格化：逐格多年均值/分位区间/峰值年/年际 CV）。542 passed（+5）。守恒与独立核算逐位相等；n_years=1 退化；逐格统计与 numpy 逐位一致；方向性数值预验证（强冬季风年搁浅 0、弱年近岸 59/60 → 峰值年 ∈ 弱年集）；grid_res=0 拒绝。
 - **2026-08-22 22:00** K2 完成：控制台多年归趋端点 + 前端面板（全栈接入）。546 passed（+4），mjs 断言 137→156 全绿（+19）。GET /api/run/{key}/multiyear-fate（n_years/eps/months/horizon 校验 422、缺 currents 404、每源粒子上限 100）；describeMultiyearFate 纯函数 + MULTIYEAR FATE 面板；真实归档 curl 冒烟 200 + 422/404 实测（双极饱和 → cv=0 为诚实物理结果）。**Wave K（K1-K2）全部完成。**
+- **2026-08-22 22:30** Wave L 建立（多年岸段通量气候态）。L1 完成：multiyear_coastal_flux_climatology + markdown 报表（G3 岸段通量 × J1 年际：逐段多年均值/分位区间/峰值年/年际 CV）。551 passed（+5）。逐年守恒 True；n_years=1 退化；逐段统计与 numpy 逐位一致；方向性数值预验证（强冬季风年通量 0、弱年 300-492 粒/年 → 峰值年 ∈ 弱年集）。**Wave L（L1）全部完成。**
 
 ---
 
