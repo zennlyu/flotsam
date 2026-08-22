@@ -8563,3 +8563,118 @@ class TestSeasonalDynamicTransport:
         tr = basin_transport_from_fate_map(fm, lons[:3], lats[:3])
         assert tr["n_points"] == 3
         assert tr["n_unassigned"] == 0  # 前 3 点都是海洋
+
+
+class TestFloatingSubbasins:
+    """I1: 归趋图亚盆地聚类 (FLOATING 终点 k-means)."""
+
+    def _zero_flow_field(self):
+        """全域海洋零流场: 示踪粒子终点 = 起点 (网格本身)."""
+        lon = np.linspace(120, 126, 61)  # 经向更宽 → k=2 沿东西分裂
+        lat = np.linspace(29, 32, 31)
+        U = np.zeros((len(lat), len(lon)))
+        V = np.zeros_like(U)
+        times = pd.date_range("2000-01-01", periods=2, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 2, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 2, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _fate_map(self, field):
+        from flotsam_pipeline.dynamic_basins import build_fate_map
+        return build_fate_map(field, bbox=(120.5, 125.5, 29.5, 31.5),
+                              grid_res_deg=0.25, horizon_days=5,
+                              dt_s=6 * 3600, p_beach=0.5, seed=42)
+
+    def test_single_cluster_degenerate(self):
+        """退化: n_clusters=1 → 所有 FLOATING 单元同一亚盆地 (标签 0)."""
+        from flotsam_pipeline.beaching import FLOATING
+        from flotsam_pipeline.dynamic_basins import cluster_floating_subbasins
+
+        fm = self._fate_map(self._zero_flow_field())
+        out = cluster_floating_subbasins(fm, n_clusters=1, seed=0)
+        floating = fm.basin_id == FLOATING
+        assert np.all(out["subbasin_id"][floating] == 0)
+        assert np.all(out["subbasin_id"][~floating] == -1)
+        assert out["counts"] == {0: int(floating.sum())}
+        assert out["fractions"][0] == pytest.approx(1.0)
+
+    def test_two_cluster_geometric_split(self):
+        """解析可分: 零流场终点=网格, k=2 沿更宽的经向分裂 — 西半/东半
+        各一簇, 无跨簇混分, 簇中心落在 1/4 与 3/4 经度附近."""
+        from flotsam_pipeline.dynamic_basins import cluster_floating_subbasins
+
+        fm = self._fate_map(self._zero_flow_field())
+        out = cluster_floating_subbasins(fm, n_clusters=2, seed=0)
+        lab = out["subbasin_id"]
+        floating = fm.basin_id >= 0  # 零流场全海洋 FLOATING
+        assert set(np.unique(lab[floating])) == {0, 1}
+        # 无跨簇混分: 每列所有行同标签 (沿经向分裂 → 标签只随列变)
+        for j in range(lab.shape[1]):
+            col = lab[:, j]
+            assert len(set(col.tolist())) == 1, f"列 {j} 跨簇混分"
+        # 标签随列单调切换一次 (西半一簇, 东半一簇)
+        col_labels = [lab[0, j] for j in range(lab.shape[1])]
+        switches = sum(1 for a, b in zip(col_labels, col_labels[1:]) if a != b)
+        assert switches == 1
+        # 簇中心经度: 一个在西 1/4 区, 一个在东 3/4 区
+        clons = sorted(out["centroids_lon"])
+        lon_min, lon_max = 120.5, 125.5
+        assert clons[0] < (lon_min + lon_max) / 2 < clons[1]
+        assert clons[0] == pytest.approx(lon_min + (lon_max - lon_min) * 0.25,
+                                         abs=0.4)
+        assert clons[1] == pytest.approx(lon_min + (lon_max - lon_min) * 0.75,
+                                         abs=0.4)
+
+    def test_deterministic_same_seed(self):
+        """确定性: 同 seed 两次聚类逐位一致."""
+        from flotsam_pipeline.dynamic_basins import cluster_floating_subbasins
+
+        fm = self._fate_map(self._zero_flow_field())
+        a = cluster_floating_subbasins(fm, n_clusters=3, seed=7)
+        b = cluster_floating_subbasins(fm, n_clusters=3, seed=7)
+        assert np.array_equal(a["subbasin_id"], b["subbasin_id"])
+        np.testing.assert_allclose(a["centroids_lon"], b["centroids_lon"])
+
+    def test_structure_and_fractions(self):
+        """结构: 每 FLOATING 单元恰一个标签 ∈[0,k); 非 FLOATING → -1;
+        份额和 = 1; counts 总和 = FLOATING 单元数."""
+        from flotsam_pipeline.beaching import FLOATING
+        from flotsam_pipeline.dynamic_basins import cluster_floating_subbasins
+
+        # 有搁浅的场 → 混合三态, 验证非 FLOATING 排除
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), 0.05)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        field = CurrentField2D(ds)
+        from flotsam_pipeline.dynamic_basins import build_fate_map
+        fm = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                            grid_res_deg=0.25, horizon_days=15,
+                            dt_s=6 * 3600, p_beach=0.8, seed=42)
+        out = cluster_floating_subbasins(fm, n_clusters=2, seed=0)
+        floating = fm.basin_id == FLOATING
+        lab = out["subbasin_id"]
+        assert lab.shape == fm.basin_id.shape
+        assert np.all(lab[~floating] == -1)
+        assert set(np.unique(lab[floating])).issubset({0, 1})
+        assert sum(out["counts"].values()) == int(floating.sum())
+        assert sum(out["fractions"].values()) == pytest.approx(1.0)
+        assert out["n_floating"] == int(floating.sum())
+
+    def test_invalid_n_clusters(self):
+        from flotsam_pipeline.dynamic_basins import cluster_floating_subbasins
+        fm = self._fate_map(self._zero_flow_field())
+        with pytest.raises(ValueError):
+            cluster_floating_subbasins(fm, n_clusters=0)

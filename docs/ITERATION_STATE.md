@@ -28,6 +28,7 @@
 | F | 全栈呈现与发布 | W18 W19 W20 | done ✅ |
 | G | 超广域·超长时程（用户新方向 2026-08-22） | G1 G2 G3 G4 G5 | done ✅ |
 | H | 动力学 × 季节融合（循环自动选取 2026-08-22） | H1 H2 | done ✅ |
+| I | 亚盆地空间聚类（循环自动选取 2026-08-22） | I1 I2 | I1 done ✅ |
 
 ---
 
@@ -418,6 +419,46 @@
 
 ---
 
+## Wave I — 亚盆地空间聚类（循环自动选取 2026-08-22）
+
+> Wave H 完成后，N3 诚实边界明确标注"三态不做亚盆地空间聚类（如把
+> FLOATING 再按终点位置分亚盆地）——那是后续工作"。Wave I 把归趋图的
+> FLOATING 态进一步按**示踪粒子终点位置**聚类成亚盆地（汇聚区），让
+> "漂浮塑料最终去哪"从三态细化到"哪几个汇聚带"，推进更广空间尺度。
+
+### I1 · 归趋图亚盆地聚类（FLOATING 终点 k-means）— `done` ✅
+- **现状**：N3 归趋图 FLOATING 态只说"仍在漂浮"，不说"漂到哪片汇聚区"。
+  真实海洋漂浮塑料会汇聚到少数环流中心/辐聚带，亚盆地聚类刻画这一结构。
+- **方案**：`dynamic_basins.cluster_floating_subbasins(fate_map, n_clusters, seed)`：
+  1. 提取 FLOATING 单元的示踪粒子终点 (end_lon/end_lat)；
+  2. 纯 numpy 确定性 k-means（局部切平面 km 坐标，k-means++ 初始化 +
+     固定迭代，无 sklearn 依赖）聚类终点；
+  3. 每个 FLOATING 单元分到其终点所属亚盆地；非 FLOATING/陆地 → -1；
+  4. 返回亚盆地标签图 + 汇聚中心 (centroid) + 各亚盆地单元数/份额。
+- **evidence**（2026-08-22）：`dynamic_basins.cluster_floating_subbasins`
+  + 5 项测试全过，全套 **521 passed**（516 + 5），N3 既有 6 项回归全绿。
+  - 实现：纯 numpy k-means — k-means++ 初始化（固定 seed 可复现）+ Lloyd
+    迭代（提前收敛退出）；局部切平面 km 坐标（参考纬度 = 终点纬度中值）；
+    空簇保持原中心（不重采样，保持确定性）；k 自动截断到 ≤ 点数。
+  - 退化：n_clusters=1 → 所有 FLOATING 单元同一亚盆地（标签 0），
+    非 FLOATING → -1，份额 = 1.0。
+  - 解析可分：零流场（终点=网格）k=2 沿更宽经向分裂 — 每列同标签（无
+    跨簇混分）、标签随列只切换一次、两簇中心分别落在 1/4 与 3/4 经度
+    附近（abs=0.4 内）。
+  - 确定性：同 seed 两次聚类 subbasin_id + centroids 逐位一致。
+  - 结构：混合三态场下每 FLOATING 单元恰一个标签 ∈[0,k)、非 FLOATING → -1、
+    counts 总和 = FLOATING 单元数、份额和 = 1；n_clusters=0 → ValueError。
+- **notes**：诚实边界已写入 meta：k-means 是几何聚类（非动力学盆地边界，
+  不保证输运屏障）；簇数是输入假设；每单元单示踪粒子（同 N3）；局部切
+  平面近似（区域尺度有效）。
+
+### I2 · 亚盆地季节对比（I1×H1 融合）— `pending`
+- 对 H1 的逐月季节归趋图各做亚盆地聚类 → 季节间汇聚区位置/份额漂移
+  （"冬天塑料汇到 A 带, 夏天汇到 B 带"）。验证：聚类中心季节位移方向
+  与构造季节风一致。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -455,6 +496,7 @@
 - **2026-08-22 17:30** G5 完成：控制台季节归趋视图（全栈呈现）。508 passed（+4）+ node 前端断言 116→137。后端 GET /api/run/{key}/seasonal-fate（镜像 backtrack 模式，归档 currents.nc + manifest 按需计算 ~0.5s，岸段自动南北划分，404/422 校验）；前端 SEASONAL FATE 面板（describeSeasonalFate 纯函数 + 四季份额条形 + 岸段通量 + 诚实边界透传）；live 冒烟真实 yangtze 运行物理合理（冬季向南输运 south 段 852 主导，守恒 true）。**Wave G（G1-G5）全部完成。**
 - **2026-08-22 18:00** Wave G 清空 → 循环自动选取新方向，建立 Wave H（动力学 × 季节融合）。H1 完成：季节化动力学归趋图（G1 季节风 × N3 拉格朗日归趋图）。512 passed（+4）。build_fate_map 加 start_unix 参数（向后兼容逐位一致）；seasonal_fate_maps 逐月归趋图；seasonal_fate_map_diff 翻转诊断。方向性先数值核算：冬季离岸 0 搁浅全 FLOATING、夏季向岸 171/187 BEACHED、翻转份额 0.914、方向全 FLOATING→BEACHED。
 - **2026-08-22 18:30** H2 完成：季节动力学输运（G1 情景 × N3 归趋图 dest × G2 聚合）。516 passed（+4）。basin_labels_at 最近邻查询 helper（N3 重构复用，6 项回归全绿）；seasonal_dynamic_transport 粒子终点动力学分类。方向性先数值核算：冬季 dest=floating 1.0 / 夏季 dest=beached 1.0，主导 dest 严格翻转，对比度 1.0；每季行和==1、计数==粒子总数。修复：无情景月份季节跳过（与 G2 一致）。**Wave H（H1-H2）全部完成。**
+- **2026-08-22 19:00** Wave H 清空 → 循环自动选取新方向，建立 Wave I（亚盆地空间聚类）。I1 完成：归趋图亚盆地聚类（FLOATING 终点纯 numpy k-means，k-means++ 初始化 + Lloyd 迭代，局部切平面 km，无 sklearn 依赖）。521 passed（+5）。退化 k=1 单簇；解析可分（零流场 k=2 沿经向干净分裂，每列同标签、切换一次、簇中心落 1/4 与 3/4 经度）；同 seed 逐位一致；混合三态场结构/份额守恒；n_clusters=0 → ValueError。
 
 ---
 

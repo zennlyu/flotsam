@@ -215,6 +215,135 @@ def basin_labels_at(
     return fate_map.basin_id[yi, xi]
 
 
+def cluster_floating_subbasins(
+    fate_map: FateMap,
+    n_clusters: int,
+    seed: int = 0,
+    n_iter: int = 50,
+) -> dict:
+    """归趋图亚盆地聚类 (I1): 把 FLOATING 态按示踪粒子终点位置聚类.
+
+    N3 归趋图的 FLOATING 态只说"仍在漂浮", 不说"漂到哪片汇聚区". 真实
+    海洋漂浮塑料会汇聚到少数环流中心/辐聚带. 本函数对 FLOATING 单元的
+    示踪粒子**终点** (end_lon/end_lat) 做确定性 k-means 聚类 (局部切平面
+    km 坐标), 把"仍在漂浮"细化为"漂到第几个汇聚带".
+
+    实现: 纯 numpy k-means — k-means++ 初始化 (固定 seed 可复现) +
+    Lloyd 迭代 n_iter 轮 (或提前收敛). 无 sklearn 依赖.
+
+    Args:
+        fate_map: build_fate_map 结果
+        n_clusters: 亚盆地数 k (≥1; 输入假设, 真实汇聚带数需物理/观测约束)
+        seed: 随机种子 (k-means++ 初始化)
+        n_iter: Lloyd 迭代上限
+
+    Returns:
+        {"subbasin_id": (nlat, nlon) int 亚盆地标签 (FLOATING 单元 ∈[0,k),
+             非 FLOATING/陆地 = -1),
+         "centroids_lon", "centroids_lat": (k,) 簇中心 (度),
+         "counts": {簇: 单元数}, "fractions": {簇: 份额 (占 FLOATING)},
+         "n_floating": FLOATING 单元总数, "n_iter_used": 实际迭代轮数,
+         "meta": {...}}
+
+    诚实边界: k-means 是**几何聚类** (非动力学盆地边界, 不保证输运屏障);
+    簇数是输入假设; 每单元单示踪粒子 (同 N3, 无扩散/集合); 局部切平面
+    近似 (区域尺度有效, 跨盆地大域有投影误差).
+    """
+    if n_clusters < 1:
+        raise ValueError(f"n_clusters 须 ≥1, 得到 {n_clusters}")
+
+    floating = fate_map.basin_id == FLOATING
+    n_floating = int(floating.sum())
+    sub = np.full(fate_map.basin_id.shape, -1, dtype=np.int64)
+
+    if n_floating == 0:
+        return {
+            "subbasin_id": sub,
+            "centroids_lon": np.array([]),
+            "centroids_lat": np.array([]),
+            "counts": {},
+            "fractions": {},
+            "n_floating": 0,
+            "n_iter_used": 0,
+            "meta": {"n_clusters": n_clusters, "seed": seed,
+                     "honest_boundary": (
+                         "geometric k-means clustering of tracer endpoints, "
+                         "not dynamic basin boundaries; k is an input "
+                         "assumption; one tracer per cell; local tangent-"
+                         "plane approximation"
+                     )},
+        }
+
+    elon = fate_map.end_lon[floating]
+    elat = fate_map.end_lat[floating]
+
+    # 局部切平面 km 坐标 (参考纬度 = 终点纬度中值)
+    lat0 = float(np.median(elat))
+    km_per_deg_lat = 111.132
+    km_per_deg_lon = 111.320 * float(np.cos(np.deg2rad(lat0)))
+    X = np.column_stack([elon * km_per_deg_lon, elat * km_per_deg_lat])
+
+    k = min(n_clusters, n_floating)  # 簇数不能超过点数
+    rng = np.random.default_rng(seed)
+
+    # ---- k-means++ 初始化 ----
+    centroids = np.empty((k, 2))
+    centroids[0] = X[rng.integers(n_floating)]
+    for c in range(1, k):
+        d2 = np.min(
+            np.sum((X[:, None, :] - centroids[None, :c, :]) ** 2, axis=2),
+            axis=1,
+        )
+        total = d2.sum()
+        if total <= 0:  # 所有点重合 → 随机取
+            centroids[c] = X[rng.integers(n_floating)]
+        else:
+            centroids[c] = X[rng.choice(n_floating, p=d2 / total)]
+
+    # ---- Lloyd 迭代 ----
+    labels = np.zeros(n_floating, dtype=np.int64)
+    n_iter_used = 0
+    for it in range(n_iter):
+        n_iter_used = it + 1
+        d2 = np.sum((X[:, None, :] - centroids[None, :, :]) ** 2, axis=2)
+        new_labels = np.argmin(d2, axis=1)
+        if it > 0 and np.array_equal(new_labels, labels):
+            labels = new_labels
+            break
+        labels = new_labels
+        for c in range(k):
+            mask = labels == c
+            if mask.any():
+                centroids[c] = X[mask].mean(axis=0)
+            # 空簇保持原中心 (不重采样, 保持确定性简单)
+
+    sub[floating] = labels
+    counts = {c: int((labels == c).sum()) for c in range(k)}
+    fractions = {c: counts[c] / n_floating for c in range(k)}
+
+    return {
+        "subbasin_id": sub,
+        "centroids_lon": centroids[:, 0] / km_per_deg_lon,
+        "centroids_lat": centroids[:, 1] / km_per_deg_lat,
+        "counts": counts,
+        "fractions": fractions,
+        "n_floating": n_floating,
+        "n_iter_used": n_iter_used,
+        "meta": {
+            "n_clusters": n_clusters,
+            "k_effective": k,
+            "seed": seed,
+            "ref_lat": lat0,
+            "honest_boundary": (
+                "geometric k-means clustering of tracer endpoints, not "
+                "dynamic basin boundaries (no transport-barrier guarantee); "
+                "k is an input assumption; one tracer per cell; local "
+                "tangent-plane approximation"
+            ),
+        },
+    }
+
+
 def basin_transport_from_fate_map(
     fate_map: FateMap,
     origin_lon: np.ndarray,
