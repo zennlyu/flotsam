@@ -1,29 +1,29 @@
 {
   "schema": "flotsam.decision-trace/v1",
-  "generated_at": "2026-08-17T09:18:32.271275+00:00",
-  "region": "珠江口海域",
+  "generated_at": "2026-08-22T00:43:13.758831+00:00",
+  "region": "长江口—杭州湾海域",
   "mode": "simulation",
   "n_rounds": 2,
-  "termination": "converged",
+  "termination": "max_rounds",
   "rounds": [
     {
       "round": 1,
       "n_sorties": 2,
-      "distance_km": 166.3003332877319,
-      "n_observations": 66,
-      "n_detected": 202,
-      "mass_covered": 0.9055529325897483,
+      "distance_km": 476.3332132063224,
+      "n_observations": 43,
+      "n_detected": 81,
+      "mass_covered": 0.6013181367986857,
       "converged": false,
       "plateau": false
     },
     {
       "round": 2,
       "n_sorties": 2,
-      "distance_km": 370.1944827686498,
-      "n_observations": 80,
-      "n_detected": 189,
-      "mass_covered": 0.9905111557253038,
-      "converged": true,
+      "distance_km": 491.17685768923997,
+      "n_observations": 40,
+      "n_detected": 72,
+      "mass_covered": 0.7824891265732392,
+      "converged": false,
       "plateau": false
     }
   ],

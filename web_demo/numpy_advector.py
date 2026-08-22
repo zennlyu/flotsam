@@ -92,15 +92,23 @@ class XorshiftRNG:
 # ============================================================
 class CurrentField2D:
     """2D 海流场, 封装经纬度网格与 U/V 速度.
-    内部存为 numpy array 加速索引. 速度单位 m/s, 经纬度单位度."""
+    内部存为 numpy array 加速索引. 速度单位 m/s, 经纬度单位度.
 
-    def __init__(self, ds: xr.Dataset):
+    interpolation:
+      - "nearest"  : 上游 ADVECT 行为, 最近邻采样 (空间+时间). 保留做 A/B 对照.
+      - "bilinear" : NaN 感知双线性空间插值 + 线性时间插值 (默认).
+                     角落权重按非 NaN 邻居重归一; 全 NaN → NaN (调用方 zero_nans).
+                     支持循环经度; 纬度/时间越界 clamp 到边界.
+    """
+
+    def __init__(self, ds: xr.Dataset, interpolation: str = "bilinear"):
+        if interpolation not in ("bilinear", "nearest"):
+            raise ValueError(f"Invalid interpolation: {interpolation}")
+        self.interpolation = interpolation
         # 期望 ds 含变量 U, V; 维度 time, lat, lon (已排序)
         self.lon = ds.lon.values.astype(np.float64)  # (nlon,)
         self.lat = ds.lat.values.astype(np.float64)  # (nlat,)
-        self.time = ds.time.values.astype("datetime64[s]").astype(
-            np.float64
-        )  # unix seconds
+        self.time = ds.time.values.astype("datetime64[s]").astype(np.float64)  # unix seconds
         # U, V: 统一转置到 (time, lat, lon) 顺序, 用维度名而非位置
         self.U = ds.U.transpose("time", "lat", "lon").values.astype(np.float64)
         self.V = ds.V.transpose("time", "lat", "lon").values.astype(np.float64)
@@ -151,8 +159,16 @@ class CurrentField2D:
     def sample_uv(
         self, x: np.ndarray, y: np.ndarray, t: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray]:
-        """在粒子位置采样 U/V 速度. 移植自 particle.cl::find_nearest_vector + fields.cl::index_vector_field.
-        NaN 替换为 0 (与 OpenCL kernel zero_nans=True 一致)."""
+        """在粒子位置采样 U/V 速度.
+        bilinear (默认): NaN 感知双线性空间 + 线性时间插值.
+        nearest: 移植自 particle.cl::find_nearest_vector + fields.cl::index_vector_field.
+        两种模式都做 zero_nans (与 OpenCL kernel zero_nans=True 一致)."""
+        if self.interpolation == "bilinear":
+            U, V = self.sample_uv_bilinear(x, y, t)
+            U = np.where(np.isnan(U), 0.0, U)
+            V = np.where(np.isnan(V), 0.0, V)
+            return U, V
+
         x_idx = self.find_nearest_idx(x, self.lon, self.lon_spacing)
         y_idx = self.find_nearest_idx(y, self.lat, self.lat_spacing)
         # 时间: 若均匀用快速路径, 否则非均匀搜索
@@ -175,6 +191,82 @@ class CurrentField2D:
         U = np.where(np.isnan(U), 0.0, U)
         V = np.where(np.isnan(V), 0.0, V)
         return U, V
+
+    def sample_uv_bilinear(
+        self, x: np.ndarray, y: np.ndarray, t: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """NaN 感知双线性空间插值 + 线性时间插值.
+
+        8 个角落 (2 时间 × 4 空间) 加权平均; 权重在**非 NaN 角落**上重归一,
+        使海岸附近的采样不被 NaN 稀释为零而是取海洋侧的加权值;
+        全部角落 NaN → 返回 NaN (由 sample_uv 的 zero_nans 兜底).
+        循环经度按网格周期取模; 纬度/时间越界 clamp 到边界.
+        退化网格 (单点维度) 自动降阶为低维插值.
+        """
+        n = len(x)
+        nlon, nlat, ntime = len(self.lon), len(self.lat), len(self.time)
+
+        # --- 经度方向: 分数索引 ---
+        if nlon > 1 and not np.isnan(self.lon_spacing) and self.lon_spacing != 0:
+            fx = (x - self.lon[0]) / self.lon_spacing
+            if self.x_is_circular:
+                # 循环网格: 索引按 nlon 取模 (lon[i+nlon] ≡ lon[i])
+                i0 = np.floor(fx).astype(np.int64) % nlon
+                tx = fx - np.floor(fx)
+                i1 = (i0 + 1) % nlon
+            else:
+                fx = np.clip(fx, 0.0, nlon - 1)
+                i0 = np.clip(np.floor(fx).astype(np.int64), 0, nlon - 2)
+                i1 = i0 + 1
+                tx = fx - i0
+        else:
+            i0 = i1 = np.zeros(n, dtype=np.int64)
+            tx = np.zeros(n)
+
+        # --- 纬度方向: clamp 到边界 ---
+        if nlat > 1 and not np.isnan(self.lat_spacing) and self.lat_spacing != 0:
+            fy = np.clip((y - self.lat[0]) / self.lat_spacing, 0.0, nlat - 1)
+            j0 = np.clip(np.floor(fy).astype(np.int64), 0, nlat - 2)
+            j1 = j0 + 1
+            ty = fy - j0
+        else:
+            j0 = j1 = np.zeros(n, dtype=np.int64)
+            ty = np.zeros(n)
+
+        # --- 时间方向: 线性插值, 越界 clamp ---
+        if (
+            ntime > 1
+            and not np.isnan(self.time_spacing)
+            and self.time_spacing != 0
+        ):
+            ft = np.clip((t - self.time[0]) / self.time_spacing, 0.0, ntime - 1)
+            k0 = np.clip(np.floor(ft).astype(np.int64), 0, ntime - 2)
+            k1 = k0 + 1
+            tt = ft - k0
+        else:
+            k0 = k1 = np.zeros(n, dtype=np.int64)
+            tt = np.zeros(n)
+
+        # --- 8 角落 gather + NaN 感知加权 ---
+        corner_w: list[np.ndarray] = []
+        corner_idx: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+        for k, wt in ((k0, 1.0 - tt), (k1, tt)):
+            for j, wy in ((j0, 1.0 - ty), (j1, ty)):
+                for i, wx in ((i0, 1.0 - tx), (i1, tx)):
+                    corner_w.append(wt * wy * wx)
+                    corner_idx.append((k, j, i))
+
+        W = np.stack(corner_w, axis=0)  # (8, n)
+        Uc = np.stack([self.U[k, j, i] for (k, j, i) in corner_idx], axis=0)
+        Vc = np.stack([self.V[k, j, i] for (k, j, i) in corner_idx], axis=0)
+
+        def _nan_weighted(vals: np.ndarray) -> np.ndarray:
+            valid = ~np.isnan(vals)
+            wsum = np.where(valid, W, 0.0).sum(axis=0)
+            num = np.where(valid, W * vals, 0.0).sum(axis=0)
+            return np.where(wsum > 0, num / np.where(wsum > 0, wsum, 1.0), np.nan)
+
+        return _nan_weighted(Uc), _nan_weighted(Vc)
 
     def in_ocean_2d(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         """移植自 particle.cl::in_ocean_2d: 最近网格点 UV 非NaN"""

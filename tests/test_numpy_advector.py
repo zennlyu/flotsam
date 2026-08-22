@@ -343,3 +343,228 @@ class TestInputValidation:
                 save_every=1,
                 advection_scheme="rk4",
             )
+
+    def test_invalid_interpolation_raises(self):
+        lon = np.linspace(0, 10, 21)
+        lat = np.linspace(-5, 5, 21)
+        ds = xr.Dataset(
+            {
+                "U": (["lat", "lon", "time"], np.zeros((21, 21, 2))),
+                "V": (["lat", "lon", "time"], np.zeros((21, 21, 2))),
+            },
+            coords={
+                "lon": lon,
+                "lat": lat,
+                "time": pd.date_range("2000-01-01", periods=2, freq="h").values,
+            },
+        )
+        with pytest.raises(ValueError):
+            CurrentField2D(ds, interpolation="cubic")
+
+
+# ============================================================
+# bilinear interpolation (W1)
+# ============================================================
+class TestBilinearSampling:
+    """NaN-aware bilinear space + linear time interpolation of sample_uv."""
+
+    def test_uniform_field_exact(self):
+        """Constant field: bilinear sampling is exact everywhere."""
+        lon = np.linspace(0, 10, 21)
+        lat = np.linspace(-5, 5, 21)
+        field = make_field(np.full((21, 21), 0.5), np.full((21, 21), -0.3), lon, lat)
+        x = np.array([2.37, 5.0, 9.99])
+        y = np.array([-1.13, 0.0, 4.98])
+        t = np.full(3, START_S)
+        U, V = field.sample_uv(x, y, t)
+        np.testing.assert_allclose(U, 0.5, atol=1e-12)
+        np.testing.assert_allclose(V, -0.3, atol=1e-12)
+
+    def test_linear_shear_field_exact(self):
+        """u = a·lon + b is linear in space: bilinear reproduces it exactly."""
+        lon = np.linspace(0, 10, 21)
+        lat = np.linspace(-5, 5, 21)
+        LON, LAT = np.meshgrid(lon, lat)
+        U = 0.1 * LON + 0.05 * LAT - 0.2  # bilinear in (lon, lat)
+        V = -0.02 * LON + 0.3
+        field = make_field(U, V, lon, lat)
+        x = np.array([1.23, 4.56, 7.89])
+        y = np.array([-2.5, 0.7, 3.3])
+        t = np.full(3, START_S)
+        Us, Vs = field.sample_uv(x, y, t)
+        np.testing.assert_allclose(Us, 0.1 * x + 0.05 * y - 0.2, atol=1e-10)
+        np.testing.assert_allclose(Vs, -0.02 * x + 0.3, atol=1e-10)
+
+    def test_time_interpolation_exact(self):
+        """Linear-in-time field: midpoint sampling is exact."""
+        lon = np.linspace(0, 10, 11)
+        lat = np.linspace(-5, 5, 11)
+        times = pd.date_range("2000-01-01", periods=2, freq="h").values
+        U0 = np.full((11, 11), 1.0)
+        U1 = np.full((11, 11), 3.0)  # linear ramp 1 → 3 over 1 h
+        ds = xr.Dataset(
+            {
+                "U": (["lat", "lon", "time"], np.stack([U0, U1], axis=2)),
+                "V": (["lat", "lon", "time"], np.zeros((11, 11, 2))),
+            },
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        field = CurrentField2D(ds)
+        x = np.array([5.0, 5.0, 5.0])
+        y = np.zeros(3)
+        t = np.array([START_S, START_S + 1800.0, START_S + 3600.0])
+        U, _ = field.sample_uv(x, y, t)
+        np.testing.assert_allclose(U, [1.0, 2.0, 3.0], atol=1e-12)
+
+    def test_time_clamped_outside_range(self):
+        """Times outside the field range clamp to the boundary values."""
+        lon = np.linspace(0, 10, 11)
+        lat = np.linspace(-5, 5, 11)
+        times = pd.date_range("2000-01-01", periods=2, freq="h").values
+        ds = xr.Dataset(
+            {
+                "U": (
+                    ["lat", "lon", "time"],
+                    np.stack([np.full((11, 11), 1.0), np.full((11, 11), 3.0)], axis=2),
+                ),
+                "V": (["lat", "lon", "time"], np.zeros((11, 11, 2))),
+            },
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        field = CurrentField2D(ds)
+        x = np.array([5.0, 5.0])
+        y = np.zeros(2)
+        t = np.array([START_S - 7200.0, START_S + 7200.0])
+        U, _ = field.sample_uv(x, y, t)
+        np.testing.assert_allclose(U, [1.0, 3.0], atol=1e-12)
+
+    def test_nan_corner_renormalized(self):
+        """A NaN corner must not dilute the result: weights renormalize over
+        the valid corners only (coastline-aware sampling)."""
+        lon = np.array([0.0, 1.0, 2.0])
+        lat = np.array([0.0, 1.0, 2.0])
+        # NaN at (lon=0, lat=1); everything else 4.0
+        U = np.full((3, 3), 4.0)
+        U[1, 0] = np.nan
+        ds = xr.Dataset(
+            {
+                "U": (["lat", "lon", "time"], U[:, :, None]),
+                "V": (["lat", "lon", "time"], np.zeros((3, 3, 1))),
+            },
+            coords={"lon": lon, "lat": lat, "time": np.array([START], dtype="datetime64[s]")},
+        )
+        field = CurrentField2D(ds)
+        # Sample at the center of the cell whose (lon=0, lat=1) corner is NaN:
+        # corners (0,1)=NaN, (1,1)=4, (0,2)=4, (1,2)=4. With renormalization the
+        # result is exactly 4.0; without it (naive sum) it would be 3.0.
+        x = np.array([0.5])
+        y = np.array([1.5])
+        t = np.array([START_S])
+        Uout, _ = field.sample_uv(x, y, t)
+        np.testing.assert_allclose(Uout, [4.0], atol=1e-12)
+
+    def test_all_nan_returns_zero(self):
+        """All-NaN neighborhood → NaN → zero_nans → 0 (upstream semantics)."""
+        lon = np.array([0.0, 1.0, 2.0])
+        lat = np.array([0.0, 1.0, 2.0])
+        U = np.full((3, 3), np.nan)
+        ds = xr.Dataset(
+            {
+                "U": (["lat", "lon", "time"], U[:, :, None]),
+                "V": (["lat", "lon", "time"], np.zeros((3, 3, 1))),
+            },
+            coords={"lon": lon, "lat": lat, "time": np.array([START], dtype="datetime64[s]")},
+        )
+        field = CurrentField2D(ds)
+        Uout, Vout = field.sample_uv(np.array([1.0]), np.array([1.0]), np.array([START_S]))
+        np.testing.assert_allclose(Uout, [0.0])
+        np.testing.assert_allclose(Vout, [0.0])
+
+    def test_circular_longitude_wrap(self):
+        """Sampling across the ±180° seam on a circular grid is continuous."""
+        # circular grid: lon = [-180, -90, 0, 90] with spacing 90 wraps to -180
+        lon = np.array([-180.0, -90.0, 0.0, 90.0])
+        lat = np.array([-1.0, 0.0, 1.0])
+        # u = 1 at lon=-180, u = 3 at lon=-90 → midpoint lon=-135 → 2.0
+        U = np.tile(np.array([1.0, 3.0, 1.0, 3.0]), (3, 1))
+        ds = xr.Dataset(
+            {
+                "U": (["lat", "lon", "time"], U[:, :, None]),
+                "V": (["lat", "lon", "time"], np.zeros((3, 4, 1))),
+            },
+            coords={"lon": lon, "lat": lat, "time": np.array([START], dtype="datetime64[s]")},
+        )
+        field = CurrentField2D(ds)
+        assert field.x_is_circular
+        # x=90.5: 0.5° east of lon=90 (u=3), cell wraps toward lon=-180 (u=1)
+        # x=179.5: 0.5° west of the seam, close to lon=-180 (u=1)
+        x = np.array([90.5, 179.5])
+        y = np.zeros(2)
+        t = np.full(2, START_S)
+        Uout, _ = field.sample_uv(x, y, t)
+        np.testing.assert_allclose(Uout[0], 3.0 + (1.0 - 3.0) * 0.5 / 90.0, atol=1e-12)
+        np.testing.assert_allclose(Uout[1], 1.0 + (3.0 - 1.0) * 0.5 / 90.0, atol=1e-12)
+
+    def test_bilinear_beats_nearest_in_shear(self):
+        """In a linear shear field sampled off-grid, bilinear is exact while
+        nearest-neighbor carries up to half-a-cell error (A/B comparison)."""
+        lon = np.linspace(0, 10, 11)  # 1° cells
+        lat = np.linspace(-5, 5, 11)
+        LON, LAT = np.meshgrid(lon, lat)
+        U = 0.2 * LON  # strong zonal gradient
+        V = np.zeros_like(U)
+        ds = xr.Dataset(
+            {
+                "U": (["lat", "lon", "time"], U[:, :, None]),
+                "V": (["lat", "lon", "time"], V[:, :, None]),
+            },
+            coords={"lon": lon, "lat": lat, "time": np.array([START], dtype="datetime64[s]")},
+        )
+        bil = CurrentField2D(ds, interpolation="bilinear")
+        near = CurrentField2D(ds, interpolation="nearest")
+        x = np.array([2.49, 5.01, 7.51])  # deliberately off-grid
+        y = np.zeros(3)
+        t = np.full(3, START_S)
+        Ub, _ = bil.sample_uv(x, y, t)
+        Un, _ = near.sample_uv(x, y, t)
+        truth = 0.2 * x
+        np.testing.assert_allclose(Ub, truth, atol=1e-10)  # bilinear exact
+        assert np.max(np.abs(Un - truth)) > 0.05  # nearest has real error
+
+    def test_circular_flow_radius_bilinear_vs_nearest(self):
+        """Taylor2 on the circular field: bilinear radius drift ≤ nearest."""
+
+        def run(interp):
+            field = circular_field()
+            field.interpolation = interp
+            p0 = make_p0([0.0], [0.005])
+            out = advect_2d(
+                field,
+                p0,
+                START_S,
+                dt=60.0,
+                num_timesteps=200,
+                save_every=200,
+                advection_scheme="taylor2",
+            )
+            return np.hypot(out.lon.values[0, -1], out.lat.values[0, -1])
+
+        r_bil = run("bilinear")
+        r_near = run("nearest")
+        # both conserve radius reasonably; bilinear must not be worse
+        assert abs(r_bil - 0.005) <= abs(r_near - 0.005) + 1e-6
+
+    def test_single_time_step_field(self):
+        """A field with a single time slice still samples (no time interp)."""
+        lon = np.linspace(0, 10, 11)
+        lat = np.linspace(-5, 5, 11)
+        ds = xr.Dataset(
+            {
+                "U": (["lat", "lon", "time"], np.full((11, 11, 1), 0.7)),
+                "V": (["lat", "lon", "time"], np.zeros((11, 11, 1))),
+            },
+            coords={"lon": lon, "lat": lat, "time": np.array([START], dtype="datetime64[s]")},
+        )
+        field = CurrentField2D(ds)
+        U, _ = field.sample_uv(np.array([3.3]), np.array([1.1]), np.array([START_S]))
+        np.testing.assert_allclose(U, [0.7], atol=1e-12)

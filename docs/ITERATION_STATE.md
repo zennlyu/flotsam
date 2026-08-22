@@ -1,0 +1,166 @@
+# Flotsam 迭代状态机（ITERATION_STATE）
+
+> 本文档是自主迭代循环（每 25 分钟）的唯一状态源。每次循环：读本文件 → 找 in_progress 项继续 / 取下一个 pending 项 → 实现 → 验证 → 记录 evidence → git commit → 更新本文件。
+>
+> **科学严谨性铁律**：每个工作项必须先定义验证方案（解析解基准 / 对照实验 / 与旧实现 A/B），先写测试再实现。禁止虚构能力。保持 honest-boundary 注释风格。
+>
+> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（基线 280 passed，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
+
+---
+
+## 总目标
+
+把 Flotsam 从"闭环骨架 + 启发式脑子"迭代成"更长更广时空尺度的、概率信息论驱动的全栈海漂塑料预测系统"，同时保持每一步可验证、可复现、开源可信。
+
+## Wave 总览
+
+| Wave | 主题 | 工作项 | 状态 |
+|---|---|---|---|
+| A | 发布前可信度（便宜高回报） | W1 W2 W3 W4 | 进行中 |
+| B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | pending |
+| C | 规划工程（硬件可信） | W8 W9 | pending |
+| D | 新能力接入 | W10 W11 W12 W13 W14 | pending |
+| E | 长广时空尺度 | W15 W16 W17 | pending |
+| F | 全栈呈现与发布 | W18 W19 W20 | pending |
+
+---
+
+## Wave A — 发布前可信度
+
+### W1 · 洋流双线性空间+时间插值 — `done` ✅
+- **现状**：`web_demo/numpy_advector.py` `CurrentField2D.sample_uv` 是 9km 网格最近邻采样（空间+时间都是），NaN→0，引入阶梯误差。
+- **方案**：实现 NaN 感知双线性空间插值 + 线性时间插值（角落权重按非 NaN 邻居重归一；全 NaN→NaN→调用方置 0 保持 zero_nans 语义；支持循环经度；纬度/时间越界 clamp）。`CurrentField2D` 增加 `interpolation="bilinear"|"nearest"` 参数，默认 bilinear，保留 nearest 做 A/B。`calculate_partials` 保持上游有限差分不动（Taylor2 修正项，与上游 ADVECT 一致）。`in_ocean_2d` 保持最近邻（掩码判断）。
+- **验证方案**：
+  1. 均匀流场：双线性采样处处精确（内点误差 < 1e-12）
+  2. 线性剪切场 u=ax+b：双线性对线性场精确复现（误差 < 1e-10）
+  3. 圆形流场轨迹：半径漂移 bilinear < nearest（对照实验）
+  4. 时变线性场：中间时刻采样精确
+  5. NaN 海岸：部分 NaN 角落 → 重归一正确；全 NaN → 0
+  6. 循环经度：跨 ±180° 采样连续
+  7. 回归：benchmark 6/6、全套 pytest 绿、E2E 时长可接受
+- **evidence**（2026-08-22）：
+  - 新增 11 个测试（TestBilinearSampling 10 个 + invalid-interpolation 1 个），全套 **291 passed**（基线 280 + 11）
+  - benchmark 6/6 PASS（uniform 0.037km / circular 0.138% / diffusion 0.215% / windage 0.017km / stokes 0.010km / batched 0.5000）
+  - 真实 HYCOM 缓存 E2E：yangtze 24h/2机/2轮，1.7s 闭环完成，4 回收区，确认质量 78.2%
+  - A/B 对照：线性剪切场离网格采样 bilinear 误差 <1e-10，nearest 误差 >0.05 m/s（半格阶梯误差实证）
+  - NaN 重归一测试：NaN 角落不稀释结果（4.0 精确 vs 朴素求和的 3.0）
+- **notes**：`calculate_partials`（Taylor2 梯度项）保持上游最近邻有限差分——与上游 ADVECT 行为一致，梯度项是二阶修正，插值收益小且改动会破坏与上游的可比性。
+
+### W2 · 源强数据驱动 — pending
+- **现状**：`regions.py` 9 河口 source strength 是手工无量纲权重，无物理依据。
+- **方案**：接入河流塑料入海通量文献数据（Meijer et al. 2021 / Lebreton et al. 2017 的逐河通量估计），做成 `river_flux.py` 数据模块（带文献出处注释），regions.py 的 strength 改为通量驱动（归一化到相对权重，保持现有管线语义不变）。数据以常量表内嵌（避免运行时网络依赖），附完整引用。
+- **验证方案**：9 河口相对强度排序与文献一致；管线输出变化可解释（通量大的河口概率场质量占比上升）；pytest 绿。
+- **evidence**：
+
+### W3 · 集合预报 demo — pending
+- **现状**：`predict_endpoint` 单粒子确定性预报，无置信区间。
+- **方案**：`ensemble.py` — 扰动物理参数（windage 分布、扩散系数、释放位置散布、风场扰动）生成 N 成员集合 → 概率场 = 成员落格频率 → 逐格概率 + spread。先做离线 demo（对验证浮标），输出概率技巧评分。
+- **验证方案**：集合覆盖率（真实浮标位置落在 p% 概率区内的频率 ≈ p%，reliability）；spread-skill 关系；确定性预报是集合的退化情形（N=1、零扰动 → 与现有输出一致）。
+- **evidence**：
+
+### W4 · 反向平流溯源 demo — pending
+- **现状**：只有正向平流。
+- **方案**：`backtrack.py` — 同一内核负时间步积分（速度场时间反转 + 注意风/Stokes 项的处理边界），从观测点反推来源概率分布（与河口源做空间匹配 → 归因百分比）。honest boundary：反向平流对扩散项不可逆，只追溯平流主导部分。
+- **验证方案**：正向释放→反向回溯，回收率（回溯粒子落回源区比例）量化；解析场（均匀流）往返误差 < 网格尺度；真实场景 demo（长江口）。
+- **evidence**：
+
+---
+
+## Wave B — 贝叶斯核心
+
+### W5 · 贝叶斯数据同化 — pending
+- **现状**：`assimilation.py` 乘性启发式 `prior×(1+α·evidence)+0.05α`，confidence 硬编码三档，未检出信息被丢弃。
+- **方案**：log-odds 贝叶斯更新：显式检测似然 p(detect|present)、虚警率 p(detect|absent)、未检出负似然；后验 confidence 从后验概率自然导出；保留 peak-normalized 的质量守恒性质作为对照。接口不变（输入观测、先验场 → 后验场 + confidence），旧实现保留为 `method="heuristic"` 供 A/B。
+- **验证方案**：合成真值实验（已知分布 + 模拟观测含虚警/漏检）：贝叶斯后验的 Brier score / 对数似然优于启发式；未检出降低后验概率（定向测试）；重复观测饱和（不会无限放大）；现有 adaptive loop E2E 仍收敛。
+- **evidence**：
+
+### W6 · 期望信息增益（EIG）规划器 — pending
+- **现状**：`adaptive_loop.py` 目标得分 = density×(1-confidence)^penalty，无熵、无前瞻。
+- **方案**：next-best-view：候选观测动作的 EIG = H[prior] − E_obs[H[posterior]]，用 W5 的贝叶斯更新模型解析/蒙特卡洛估计；贪心或 top-K 选择；旧启发式保留为 A/B 基线。
+- **验证方案**：合成真值实验：EIG 策略达到同等 confirmed mass 所需架次/航程 ≤ 启发式；信息增益单调性测试；plateau 检测仍有效。
+- **evidence**：
+
+### W7 · 概率验证框架 — pending
+- **现状**：skill = 1−sep/baseline 只评确定性点预报。
+- **方案**：CRPS、reliability diagram、Brier score 接入 external_validation；集合预报（W3）+ 概率同化（W5）的统一评估入口。
+- **验证方案**：对完美集合（孪生实验）CRPS 有界且小于气候态基线；reliability 对角线偏差量化。
+- **evidence**：
+
+---
+
+## Wave C — 规划工程
+
+### W8 · VRP/TSP 航线优化 — pending
+- **现状**：farthest-first 聚类（固定 30km）、所有出击塞 windows[0]、风窗口单点、boustrophedon 固定东西向。
+- **方案**：扫描线按簇主轴旋转（PCA 主轴）；多风窗口时序调度；机间空间+时序分配（先做纯 numpy 启发式 VRP，OR-Tools 作为可选依赖不强制）。
+- **验证方案**：同场景总航程/覆盖价值对比旧实现；风窗口利用率；pytest 绿。
+- **evidence**：
+
+### W9 · 回收选址升级 — pending
+- **现状**：只平流每区 1 个质心，确定性，无不确定性。
+- **方案**：区内全格粒子前向平流 → 汇聚密度场取 argmax；FTLE/LCS 汇聚带指标（有限时间李雅普诺夫指数，基于流场梯度）作为选址辅助；拦截点附不确定性椭圆（来自 W3 集合）。
+- **验证方案**：解析涡旋场中 FTLE 脊线与解析汇聚线一致；合成漂移粒子在拦截点的通过率高于质心法。
+- **evidence**：
+
+---
+
+## Wave D — 新能力接入
+
+### W10 · 搁浅（beaching）模型 — pending
+- 现状 no-beaching（沿岸滑行）。方案：概率搁浅（上岸粒子按概率滞留/再悬浮），质量守恒账本（漂浮/搁浅/再悬浮三态）。验证：质量守恒恒等式、解析海岸场景。
+- **evidence**：
+
+### W11 · 卫星遥感观测同化 — pending
+- Sentinel-2 塑料检测契约适配器：检测结果 → `flotsam.observations/v1`（复用 observation_io 校验）。先做格式层 + 模拟数据 E2E（不依赖真实卫星账号）。honest boundary：真实卫星处理链为未来工作。
+- **evidence**：
+
+### W12 · 公民科学观测入口 — pending
+- 手机友好上传页（console 新增轻量入口）→ 同一 observations 契约。验证：上传→回放→同化 E2E。
+- **evidence**：
+
+### W13 · 粒子分类（多类别 windage）— pending
+- 塑料类型（薄膜/碎片/颗粒）→ 不同 windage + 浮力参数，类别化概率场。验证：类别分离的解析场景。
+- **evidence**：
+
+### W14 · ML 代理模型 — pending（低优先）
+- 小型神经网络 emulator 加速 what-if。依赖 W3 集合数据积累。
+- **evidence**：
+
+---
+
+## Wave E — 长广时空尺度
+
+### W15 · 多尺度嵌套 — pending
+- 粗网格全球/区域 → 河口高分辨率嵌套接口（CMEMS GLORYS12 适配器 + 本地高分辨率模型接口预留）。验证：嵌套边界一致性。
+- **evidence**：
+
+### W16 · 季节/季风预报模式 — pending
+- 气候态强迫的月尺度释放情景 → 季节性漂移概率图（清漂规划产品）。验证：与历史浮标季节统计对比。
+- **evidence**：
+
+### W17 · 长期归趋统计 — pending
+- 跨月-年尺度的搁浅累积、跨盆地输运统计（依赖 W10、W15）。验证：质量账本闭合。
+- **evidence**：
+
+---
+
+## Wave F — 全栈呈现与发布
+
+### W18 · Console 升级 — pending
+- 集合/不确定性图层、反向溯源视图、溯源归因面板。
+- **evidence**：
+
+### W19 · 一键部署 — pending
+- docker-compose + 一条命令起 console（含样例数据，无需网络拉 HYCOM）。验证：干净环境冒烟。
+- **evidence**：
+
+### W20 · 开源发布准备 — pending
+- README 定位文案（唯一闭环/可验证/低门槛三支柱）、wow demo 素材清单、PyPI 发布检查。
+- **evidence**：
+
+---
+
+## Progress Log
+
+- **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
+- **2026-08-22 22:50** W1 完成：双线性空间+时间插值（NaN 感知、循环经度、clamp）。291 passed（+11），benchmark 6/6，真实 HYCOM E2E 1.7s 闭环。
