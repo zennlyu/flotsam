@@ -1286,6 +1286,80 @@ def format_multiyear_flux_climatology_markdown(
     return "\n".join(lines)
 
 
+def trend_coastal_flux_slope(
+    tr: dict,
+    segments: dict[str, tuple[float, float, float, float]],
+) -> dict:
+    """岸段搁浅通量趋势斜率: P1 趋势情景 × L1 岸段通量 (T1).
+
+    对 P1 输出逐年调用 `coastal_beaching_flux` 得 annual_flux[year][seg]
+    (粒/年, 已按 G3 约定年化), 再逐岸段对年份做最小二乘回归 →
+    `slope[seg]` (粒/年²): > 0 = 该段通量随年代增多 (恶化). 回答"趋势
+    情景下哪段岸的通量恶化最快".
+
+    Args:
+        tr: trend_multiyear_fate (或任意 multiyear_seasonal_fate) 输出
+        segments: {岸段名: (lon_min, lon_max, lat_min, lat_max)}
+
+    Returns:
+        {"slope": {seg: 最小二乘斜率 (全零段记 0)},
+         "annual_flux_by_year": {seg: {year: 通量}},
+         "worst_segment": 斜率最大的段 (无正斜率则 None),
+         "conserved": 逐年守恒汇总, "meta"}
+
+    诚实边界: 年化沿用 G3 约定 (各月等代表 ×12/月数); 段为几何 bbox;
+    逐段斜率是描述性最小二乘 (n_years 通常 <10, 自由度低, 不做显著性
+    推断); trend 为人为线性参数化; 计数为粒子数非质量.
+    """
+    scenarios = tr["scenarios"]
+    years = sorted(scenarios)
+    if not years:
+        raise ValueError("tr['scenarios'] 为空")
+
+    per_year_flux: dict[int, dict] = {}
+    all_conserved = True
+    for y in years:
+        f = coastal_beaching_flux(scenarios[y], segments)
+        per_year_flux[y] = f
+        all_conserved = all_conserved and f["conserved"]
+
+    annual_by_seg: dict[str, dict[int, float]] = {
+        seg: {y: float(per_year_flux[y]["annual_flux"][seg]) for y in years}
+        for seg in segments
+    }
+
+    slope: dict[str, float] = {}
+    for seg in segments:
+        vals = np.array([annual_by_seg[seg][y] for y in years],
+                        dtype=np.float64)
+        if len(years) >= 2 and vals.max() > 0:
+            slope[seg] = float(np.polyfit(years, vals, 1)[0])
+        else:
+            slope[seg] = 0.0
+
+    positive = {s: v for s, v in slope.items() if v > 0}
+    worst_segment = max(positive, key=positive.get) if positive else None
+
+    return {
+        "slope": slope,
+        "annual_flux_by_year": annual_by_seg,
+        "worst_segment": worst_segment,
+        "conserved": bool(all_conserved),
+        "meta": {
+            "years": years,
+            "segments": {k: list(v) for k, v in segments.items()},
+            "trend": tr.get("meta", {}).get("trend"),
+            "honest_boundary": (
+                "annualization follows G3 (each simulated month equally "
+                "representative, x12/n_months); geometric bbox segments; "
+                "per-segment slope is descriptive least squares (low df, "
+                "no significance testing); trend is a prescribed linear "
+                "parameterization; counts are particle numbers, not mass"
+            ),
+        },
+    }
+
+
 def seasonal_fate_maps(
     field,
     bbox: tuple[float, float, float, float],

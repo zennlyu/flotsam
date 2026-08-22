@@ -10169,3 +10169,96 @@ class TestConsoleTrendSlopeMapEndpoint:
                           params={"months": "abc"}).status_code == 422
         assert client.get("/api/run/ts-run/trend-slope-map",
                           params={"horizon_days": 3}).status_code == 422
+
+
+class TestTrendCoastalFluxSlope:
+    """T1: 岸段搁浅通量趋势斜率 (P1 × L1)."""
+
+    def _coast_field(self, u_const=0.0):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _sources(self, n=60):
+        from flotsam_pipeline.models import ReleaseSource
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
+                              label="t1_src")]
+
+    SEGMENTS = {"north": (122.5, 125.0, 31.5, 34.0),
+                "south": (122.5, 125.0, 29.0, 31.5)}
+
+    def _tr(self, trend=0.12, **kw):
+        from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
+        defaults = dict(start_year=2001, n_years=6, months=[7],
+                        horizon_days=4, eps=0.0, windage=0.015,
+                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
+                        eddy_diffusivity=0.0)
+        defaults.update(kw)
+        return trend_multiyear_fate(self._coast_field(u_const=0.03),
+                                    self._sources(), trend=trend, **defaults)
+
+    def test_conservation_and_structure(self):
+        """守恒 + 结构: 逐年 conserved True; 逐年通量与独立核算一致."""
+        from flotsam_pipeline.seasonal_fate import (
+            coastal_beaching_flux,
+            trend_coastal_flux_slope,
+        )
+
+        tr = self._tr()
+        out = trend_coastal_flux_slope(tr, self.SEGMENTS)
+        assert set(out["slope"]) == {"north", "south"}
+        assert out["conserved"] is True
+        # 独立核算逐年通量
+        for y, ms in tr["scenarios"].items():
+            f = coastal_beaching_flux(ms, self.SEGMENTS)
+            assert f["conserved"] is True
+            for seg in self.SEGMENTS:
+                assert out["annual_flux_by_year"][seg][y] == pytest.approx(
+                    f["annual_flux"][seg], abs=1e-9)
+
+    def test_zero_trend_flat(self):
+        """退化: trend=0 → slope 全零 (无趋势无漂移)."""
+        from flotsam_pipeline.seasonal_fate import trend_coastal_flux_slope
+
+        tr = self._tr(trend=0.0)
+        out = trend_coastal_flux_slope(tr, self.SEGMENTS)
+        for seg in self.SEGMENTS:
+            assert out["slope"][seg] == pytest.approx(0.0, abs=1e-12)
+        assert out["worst_segment"] is None
+
+    def test_slope_matches_numpy(self):
+        """逐段斜率与 numpy polyfit 逐位一致."""
+        from flotsam_pipeline.seasonal_fate import trend_coastal_flux_slope
+
+        tr = self._tr()
+        out = trend_coastal_flux_slope(tr, self.SEGMENTS)
+        years = sorted(tr["scenarios"])
+        for seg in self.SEGMENTS:
+            vals = np.array([out["annual_flux_by_year"][seg][y]
+                             for y in years])
+            exp = (float(np.polyfit(years, vals, 1)[0])
+                   if vals.max() > 0 else 0.0)
+            assert out["slope"][seg] == pytest.approx(exp, abs=1e-9)
+
+    def test_directional_worsening_segment(self):
+        """方向性 (数值预验证): 夏季向岸 + trend>0 → north 段 slope>0
+        (核算 28.46 粒/年²), south 段 slope==0, worst_segment=north."""
+        from flotsam_pipeline.seasonal_fate import trend_coastal_flux_slope
+
+        tr = self._tr()
+        out = trend_coastal_flux_slope(tr, self.SEGMENTS)
+        assert out["slope"]["north"] > 0
+        assert out["slope"]["south"] == pytest.approx(0.0, abs=1e-12)
+        assert out["worst_segment"] == "north"
