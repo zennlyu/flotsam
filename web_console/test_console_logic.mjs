@@ -745,5 +745,43 @@ console.log("\n[describeTrendFate]");
   assert(flat.slopePctPerYr === "0.00%/年", "零斜率格式");
 }
 
+console.log("\n[describeTrendSlopeMap]");
+{
+  const d = ctx.describeTrendSlopeMap;
+  // null / 缺字段 → null (面板占位)
+  assert(d(null) === null, "null 载荷 → null");
+  assert(d({ n_worsening: 1 }) === null, "缺 n_improving → null");
+  assert(d({ n_improving: 0 }) === null, "缺 n_worsening → null");
+
+  const s = {
+    n_worsening: 3,
+    n_improving: 1,
+    worst_cell: { lon: 123.0, lat: 31.5, slope: 2.17 },
+    max_slope: 2.17,
+    min_slope: -0.5,
+    mean_nonzero_slope: 0.8,
+    conserved: true,
+    lon: [120, 121, 122],
+    lat: [29, 30, 31],
+    meta: { trend: 0.12,
+            honest_boundary: "per-cell slope is descriptive least squares" },
+  };
+  const r = d(s);
+  assert(r.nWorsening === 3, "恶化格 3");
+  assert(r.nImproving === 1, "缓解格 1");
+  assert(r.worstCell === "(123.00, 31.50) 2.17 粒/年²", "最恶化格格式");
+  assert(r.maxSlope === "2.17", "最大斜率格式");
+  assert(r.minSlope === "-0.50", "最小斜率格式");
+  assert(r.meanNonzero === "0.80", "非零均值格式");
+  assert(r.conserved === true, "守恒 = 是");
+  assert(/least squares/.test(r.note), "诚实边界透传");
+
+  // 无恶化格 → worst_cell 占位
+  const none = d({ n_worsening: 0, n_improving: 0, worst_cell: null,
+                   max_slope: 0, min_slope: 0, conserved: true });
+  assert(none.worstCell === "—", "无最恶化格 → —");
+  assert(none.conserved === true, "守恒透传");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);

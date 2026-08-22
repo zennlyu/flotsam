@@ -896,6 +896,130 @@ async def run_trend_fate(
     }
 
 
+@app.get("/api/run/{key}/trend-slope-map")
+async def run_trend_slope_map(
+    key: str,
+    n_years: int = 5,
+    eps: float = 0.3,
+    trend: float = 0.0,
+    months: str = "1,4,7,10",
+    horizon_days: float = 30.0,
+    grid_res_deg: float = 0.25,
+):
+    """趋势斜率图 (S1: R1 全栈接入).
+
+    用该运行归档的流场 + 清单释放源, 按需计算趋势情景 (P1
+    trend_multiyear_fate) + 逐格搁浅热点趋势斜率图 (R1
+    trend_beaching_slope_map): 每格搁浅计数对年份最小二乘回归 → 斜率
+    (粒/年²), 回答"趋势情景下哪段岸恶化最快".
+
+    查询参数:
+        n_years: 模拟年数 (1-50, 默认 5)
+        eps: 年际调制强度 ∈ [0, 1) (默认 0.3)
+        trend: 年代际线性趋势 ∈ [-1, 1] (默认 0 = 无趋势)
+        months: 逗号分隔月份子集 (默认 "1,4,7,10" 四季代表月)
+        horizon_days: 每情景长期积分时长 (7-90, 默认 30)
+        grid_res_deg: 网格分辨率 (0.1-2.0 度, 默认 0.25)
+
+    前提: 运行归档了 currents.nc 与 run_manifest.json; 缺失 → 404.
+    每源粒子上限 100 防超时.
+
+    诚实边界: bbox 外搁浅不计入; 逐格斜率是描述性最小二乘 (低自由度,
+    不做显著性推断); trend 为人为线性参数化; 计数为粒子数非质量.
+    """
+    d = _run_dir(key)
+    currents_path = d / "currents.nc"
+    if not currents_path.exists():
+        raise HTTPException(
+            404, f"运行 {key} 缺少 currents.nc — 趋势斜率图需要归档流场 (旧版运行?)"
+        )
+    manifest_path = d / "run_manifest.json"
+    if not manifest_path.exists():
+        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
+
+    if not (1 <= n_years <= 50):
+        raise HTTPException(422, "n_years 须在 [1, 50]")
+    if not (0.0 <= eps < 1.0):
+        raise HTTPException(422, "eps 须在 [0, 1)")
+    if abs(trend) > 1.0:
+        raise HTTPException(422, "|trend| 须在 [0, 1]")
+    if not (0.1 <= grid_res_deg <= 2.0):
+        raise HTTPException(422, "grid_res_deg 须在 [0.1, 2.0]")
+    try:
+        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
+    except ValueError as e:
+        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
+    if not month_list or any(m < 1 or m > 12 for m in month_list):
+        raise HTTPException(422, "months 每项须在 [1, 12]")
+    if not (7.0 <= horizon_days <= 90.0):
+        raise HTTPException(422, "horizon_days 须在 [7, 90]")
+
+    try:
+        m = json.loads(manifest_path.read_text("utf-8"))
+        region_bbox = m["region"]["bbox"]
+        raw_sources = m["sources"]
+    except (KeyError, json.JSONDecodeError) as e:
+        raise HTTPException(422, f"run_manifest.json 缺 region.bbox/sources: {e}") from e
+    if not raw_sources:
+        raise HTTPException(422, "运行清单无释放源, 无法计算趋势斜率图")
+
+    from flotsam_pipeline.hycom_currents import load_current_field_nc
+    from flotsam_pipeline.models import ReleaseSource
+    from flotsam_pipeline.seasonal_fate import (
+        trend_beaching_slope_map,
+        trend_multiyear_fate,
+    )
+
+    field = load_current_field_nc(currents_path)
+    sources = [
+        ReleaseSource(
+            lon=float(s["lon"]), lat=float(s["lat"]),
+            strength=float(s.get("strength", 1.0)),
+            n_particles=min(int(s.get("n_particles", 100)), 100),
+            label=str(s.get("label", "")),
+        )
+        for s in raw_sources
+    ]
+
+    tr = trend_multiyear_fate(
+        field, sources, start_year=2000, n_years=n_years,
+        horizon_days=horizon_days, months=month_list, eps=eps, trend=trend,
+        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+    )
+    smap = trend_beaching_slope_map(
+        tr, tuple(float(x) for x in region_bbox), grid_res_deg=grid_res_deg,
+    )
+
+    slope = smap["slope_map"]
+    nonzero = slope[slope != 0]
+    worst = smap["worst_cell"]
+    return {
+        "n_worsening": smap["n_worsening"],
+        "n_improving": smap["n_improving"],
+        "worst_cell": (
+            {"lon": round(worst["lon"], 4), "lat": round(worst["lat"], 4),
+             "slope": round(worst["slope"], 4)} if worst else None
+        ),
+        "max_slope": round(float(slope.max()), 4),
+        "min_slope": round(float(slope.min()), 4),
+        "mean_nonzero_slope": round(float(nonzero.mean()), 4)
+        if len(nonzero) else 0.0,
+        "conserved": smap["conserved"],
+        "lon": [round(float(x), 4) for x in smap["lon"]],
+        "lat": [round(float(x), 4) for x in smap["lat"]],
+        "meta": {
+            "months": month_list,
+            "horizon_days": horizon_days,
+            "eps": eps,
+            "trend": trend,
+            "grid_res_deg": grid_res_deg,
+            "n_sources": len(sources),
+            "honest_boundary": smap["meta"]["honest_boundary"],
+        },
+    }
+
+
 @app.get("/api/compare")
 async def compare_runs(a: str, b: str):
     """同区域两次运行的分布场对比: 差值场 + 数值变化统计.

@@ -867,6 +867,71 @@ function renderTrendFate(j) {
 }
 
 // ------------------------------------------------------------
+// 趋势斜率图 (TREND SLOPE MAP, S1): 逐格热点漂移 (Wave R 产品)
+// ------------------------------------------------------------
+/**
+ * 把 /api/run/{key}/trend-slope-map 载荷整理成面板渲染数据.
+ * 纯函数, vm 可测. 载荷缺失/非法 → null (面板显示占位).
+ */
+function describeTrendSlopeMap(s) {
+  if (!s || s.n_worsening == null || s.n_improving == null) return null;
+  const worst = s.worst_cell;
+  return {
+    nWorsening: s.n_worsening,
+    nImproving: s.n_improving,
+    worstCell: worst
+      ? `(${worst.lon.toFixed(2)}, ${worst.lat.toFixed(2)}) ` +
+        `${worst.slope.toFixed(2)} 粒/年²`
+      : "—",
+    maxSlope: Number(s.max_slope || 0).toFixed(2),
+    minSlope: Number(s.min_slope || 0).toFixed(2),
+    meanNonzero: Number(s.mean_nonzero_slope || 0).toFixed(2),
+    conserved: s.conserved === true,
+    note: (s.meta && s.meta.honest_boundary) || "",
+  };
+}
+
+async function runTrendSlopeMap() {
+  if (!S.runKey) return;
+  const btn = $("ts-run");
+  const status = $("ts-status");
+  btn.disabled = true;
+  status.textContent = "趋势斜率图计算中（按需 ~数秒）…";
+  try {
+    const j = await getJSON(`/api/run/${S.runKey}/trend-slope-map`);
+    renderTrendSlopeMap(j);
+    status.textContent = "";
+  } catch (err) {
+    status.textContent = `不可用: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderTrendSlopeMap(j) {
+  const body = $("ts-body");
+  const d = describeTrendSlopeMap(j);
+  if (!d) {
+    body.innerHTML = "无趋势斜率图数据";
+    return;
+  }
+  let html = `<div class="bt-attr-head">逐格趋势 TREND SLOPE MAP</div>`;
+  html += `<div class="bt-attr-row">
+    <span class="bt-attr-label">恶化格</span>
+    <span class="bt-attr-pct">${d.nWorsening}</span>
+    <span class="bt-attr-label">缓解格</span>
+    <span class="bt-attr-pct">${d.nImproving}</span>
+  </div>`;
+  html += `<div class="bt-attr-row">
+    <span class="bt-attr-label">最恶化格</span>
+    <span class="bt-attr-pct">${d.worstCell}</span>
+  </div>`;
+  html += `<div class="sf-summary">最大斜率 <b>${d.maxSlope}</b> · 最小 <b>${d.minSlope}</b> · 非零均值 ${d.meanNonzero} (粒/年²) · 守恒 ${d.conserved ? "是" : "否"}</div>`;
+  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
+  body.innerHTML = html;
+}
+
+// ------------------------------------------------------------
 // 预测演化 (FORECAST EVOLUTION): 概率场随时间扩散的帧序列
 // ------------------------------------------------------------
 function renderEvolutionControls() {
@@ -1759,6 +1824,7 @@ function bindControls() {
   $("my-run").onclick = runMultiyearFate;
   $("me-run").onclick = runMultiyearEnsemble;
   $("tf-run").onclick = runTrendFate;
+  $("ts-run").onclick = runTrendSlopeMap;
 }
 
 // ------------------------------------------------------------

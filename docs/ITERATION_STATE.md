@@ -38,6 +38,7 @@
 | P | 年代际趋势·十年际归趋（循环自动选取 2026-08-23） | P1 | done ✅ |
 | Q | 趋势情景控制台接入（循环自动选取 2026-08-23） | Q1 | done ✅ |
 | R | 趋势空间化·逐格热点漂移（循环自动选取 2026-08-23） | R1 | done ✅ |
+| S | 趋势斜率图控制台接入（循环自动选取 2026-08-23） | S1 | done ✅ |
 
 ---
 
@@ -887,6 +888,42 @@
 
 ---
 
+## Wave S — 趋势斜率图控制台接入（循环自动选取 2026-08-23）
+
+> R1 产出了逐格趋势斜率图（trend_beaching_slope_map），但只在库层。
+> Wave S 把它接入控制台：端点返回 slope_map 摘要（最恶化格 + 恶化/缓解
+> 格数 + 网格统计），前端面板展示"趋势下哪段岸恶化最快"，完成趋势
+> 空间化的全栈闭环。
+
+### S1 · 趋势斜率图端点 + 前端面板（R1 全栈）— `done` ✅
+- **现状**：`trend_beaching_slope_map` 只在库层；控制台无趋势空间化视图。
+- **方案**：
+  1. `GET /api/run/{key}/trend-slope-map`：读归档 currents.nc + manifest，
+     按需计算 trend_multiyear_fate + trend_beaching_slope_map（n_years/eps/
+     trend/months/horizon/grid_res 校验 422，缺 currents 404，每源粒子上限
+     防超时）。返回 slope_map 摘要：n_worsening/n_improving/worst_cell/
+     max_slope/mean_slope（非零格）+ 网格 lon/lat。
+  2. 前端 TREND SLOPE MAP 面板 + describeTrendSlopeMap 纯函数 + mjs 数值
+     断言（最恶化格、恶化格数、斜率格式）。
+- **验证方案**：
+  1. 端点 200 载荷齐全（n_worsening/n_improving/worst_cell/诚实边界）；
+  2. 缺 currents 404；非法参数 422（含 trend 越界、grid_res 越界）；
+  3. mjs 断言全绿（describeTrendSlopeMap 数值）；
+  4. 回归：全套 pytest 绿（基线 577，只增不减）。
+- **诚实边界**（预写）：同 R1（bbox 外不计入；逐格斜率描述性最小二乘，
+  低自由度不做显著性推断；trend 人为线性参数化；计数为粒子数非质量）。
+- **Evidence**（2026-08-23）：`TestConsoleTrendSlopeMapEndpoint` 3 项全绿：
+  200 载荷齐全（n_worsening/n_improving ≥0、conserved True、worst_cell
+  含 lon/lat/slope 或 None、诚实边界含 "least squares"、meta.trend 透传）；
+  缺 currents 404；n_years=0/trend=1.5/grid_res=0/5/months=abc/horizon=3
+  → 422。前端 describeTrendSlopeMap + TREND SLOPE MAP 面板（恶化/缓解格数
+  + 最恶化格坐标/斜率 + 最大/最小/非零均值斜率 + 守恒）；mjs 断言
+  188→**201 全绿**（+13：null/缺字段、最恶化格格式 "(123.00, 31.50) 2.17
+  粒/年²"、斜率格式、无恶化格占位、诚实边界透传）。全量回归 **580 passed**
+  （577 + 3）。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -937,6 +974,7 @@
 - **2026-08-23 00:30** Wave P 建立（年代际趋势·十年际归趋）。P1 完成：multiyear_seasonal_fate 加 opt-in trend 参数（scale=1+eps·a(y)+trend·y_idx，向后兼容）+ trend_multiyear_fate 薄封装 + trend_slope 最小二乘斜率 + 两道域校验（|trend|≤1、最坏年缩放>0 防反相）。569 passed（+5）。trend=0 退化与 J1 逐位一致；方向性数值预验证（trend=+0.12 → slope=0.0433/yr、末年>首年；trend=0 对照 slope==0）；逐年逐月守恒；trend=1.5 → ValueError。**Wave P（P1）全部完成。**
 - **2026-08-23 01:00** Wave Q 建立（趋势情景控制台接入）。Q1 完成：GET /api/run/{key}/trend-fate 端点 + TREND FATE 前端面板（describeTrendFate 纯函数 + 斜率%/年 + 三方向标签）。572 passed（+3），mjs 断言 173→188 全绿（+15）。端点 200/404/422 全路径（含 trend=±1.5 越界）；方向标签数值断言。**Wave Q（Q1）全部完成。**
 - **2026-08-23 01:30** Wave R 建立（趋势空间化·逐格热点漂移）。R1 完成：trend_beaching_slope_map（P1 趋势 × K1 网格化：逐格搁浅计数对年份最小二乘 → slope_map + n_worsening/n_improving + 最恶化格）。577 passed（+5）。守恒与独立核算逐位相等；trend=0 退化全零；逐格斜率与 numpy polyfit 逐位一致；方向性数值预验证（逐年搁浅 [0,0,0,0,2,14] → 最恶化格近岸、无缓解格）。**Wave R（R1）全部完成。**
+- **2026-08-23 02:00** Wave S 建立（趋势斜率图控制台接入）。S1 完成：GET /api/run/{key}/trend-slope-map 端点 + TREND SLOPE MAP 前端面板（describeTrendSlopeMap 纯函数 + 恶化/缓解格数 + 最恶化格坐标/斜率 + 最大/最小/非零均值斜率）。580 passed（+3），mjs 断言 188→201 全绿（+13）。端点 200/404/422 全路径（含 trend=1.5、grid_res=0/5 越界）。**Wave S（S1）全部完成。**
 
 ---
 

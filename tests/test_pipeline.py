@@ -10075,3 +10075,97 @@ class TestTrendBeachingSlopeMap:
         tr = self._tr(n_years=2)
         with pytest.raises(ValueError):
             trend_beaching_slope_map(tr, self.BBOX, grid_res_deg=0.0)
+
+
+class TestConsoleTrendSlopeMapEndpoint:
+    """S1: GET /api/run/{key}/trend-slope-map — 趋势斜率图控制台数据源."""
+
+    def _make_run(self, tmp_path, monkeypatch, key="ts-run"):
+        import web_console.app as wc
+        from flotsam_pipeline.hycom_currents import save_current_field_nc
+
+        runs_dir = tmp_path / "runs"
+        run_dir = runs_dir / key
+        run_dir.mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), 0.03)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
+                              region_name="测试海域")
+        manifest = {
+            "schema": "flotsam.run-manifest/v1",
+            "region": {"key": "test", "name": "测试海域",
+                       "bbox": [120.0, 125.0, 29.0, 34.0]},
+            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
+                         "strength": 1.0, "n_particles": 1200}],
+        }
+        (run_dir / "run_manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False), "utf-8")
+        return wc
+
+    def test_trend_slope_map_endpoint_200(self, tmp_path, monkeypatch):
+        """200: 斜率图摘要 + 最恶化格 + 诚实边界齐全."""
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        r = client.get("/api/run/ts-run/trend-slope-map",
+                       params={"n_years": 3, "eps": 0.3, "trend": 0.05,
+                               "months": "1,7", "horizon_days": 30,
+                               "grid_res_deg": 0.5})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["n_worsening"] >= 0
+        assert body["n_improving"] >= 0
+        assert body["conserved"] is True
+        assert "lon" in body and "lat" in body
+        # worst_cell 可为 None (无恶化格) 或含 lon/lat/slope
+        if body["worst_cell"] is not None:
+            assert set(body["worst_cell"]) == {"lon", "lat", "slope"}
+            assert body["worst_cell"]["slope"] > 0
+        assert "least squares" in body["meta"]["honest_boundary"]
+        assert body["meta"]["trend"] == 0.05
+
+    def test_trend_slope_map_missing_currents_404(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+        from fastapi.testclient import TestClient
+
+        runs_dir = tmp_path / "runs"
+        (runs_dir / "old-run").mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        client = TestClient(wc.app)
+        assert client.get(
+            "/api/run/old-run/trend-slope-map").status_code == 404
+
+    def test_trend_slope_map_bad_params_422(self, tmp_path, monkeypatch):
+        """非法 n_years / trend / grid_res_deg / months / horizon → 422."""
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        assert client.get("/api/run/ts-run/trend-slope-map",
+                          params={"n_years": 0}).status_code == 422
+        assert client.get("/api/run/ts-run/trend-slope-map",
+                          params={"trend": 1.5}).status_code == 422
+        assert client.get("/api/run/ts-run/trend-slope-map",
+                          params={"grid_res_deg": 0.0}).status_code == 422
+        assert client.get("/api/run/ts-run/trend-slope-map",
+                          params={"grid_res_deg": 5.0}).status_code == 422
+        assert client.get("/api/run/ts-run/trend-slope-map",
+                          params={"months": "abc"}).status_code == 422
+        assert client.get("/api/run/ts-run/trend-slope-map",
+                          params={"horizon_days": 3}).status_code == 422
