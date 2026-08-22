@@ -20,7 +20,7 @@ properties set it apart:
   human-in-the-loop observation upload path for real crews.
 - **Verifiable** — every physics/statistics module is validated against
   analytic solutions, and the prediction stack is scored against real NOAA
-  drifter trajectories (460 tests, honest skill numbers reported).
+  drifter trajectories (465 tests, honest skill numbers reported).
 - **Low barrier** — pure NumPy (no GPU), free zero-registration data sources
   that degrade gracefully offline, and a one-command Docker deploy with a
   bundled sample field.
@@ -238,8 +238,9 @@ field / forecast evolution / passive recovery, Chinese rendering via a bundled O
 Noto Sans SC subset — portable across platforms), **backtrack / source-attribution
 panel** (click observation points on the map → reverse-integrate through the
 archived current field → per-source attribution bars + dominant source),
-**ensemble-spread layer** (runs launched with `--ensemble N` archive
-`ensemble.nc`; the console shows a toggleable spread-contour layer), run history
+**ensemble-spread layer** (runs archive `ensemble.nc` by default — a small
+4-member perturbed-physics ensemble, `--ensemble 0` to disable; the console
+shows a toggleable spread-contour layer), run history
 (`pipeline_output/runs/<region>_<ts>/`).
 REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,decision-trace,evolution,report,report.pdf,briefing,upload-template,upload,replay,ensemble,backtrack,citizen-upload}`,
 `/api/pipeline-run`, `/api/job-status`, `/api/replay-status`, `/api/compare`,
@@ -321,7 +322,7 @@ time-interpolated by `web_demo/run_pipeline.py`.
 
 ```bash
 # Flotsam agentic pipeline + console (NumPy kernel, no GPU, no network)
-python -m pytest tests/ -q --ignore=tests/src     # 454 tests
+python -m pytest tests/ -q --ignore=tests/src     # 465 tests
 
 # Upstream ADVECT kernel tests
 pip install -e ".[test]"

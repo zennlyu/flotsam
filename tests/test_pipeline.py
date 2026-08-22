@@ -4812,6 +4812,105 @@ class TestEnsemble:
         assert "CRPS" in r.stdout
         assert "可信区覆盖率" in r.stdout
 
+    # ---- N2: 集合默认接入 (A/B 评估 → 默认 N=4) ----
+    def test_ab_crps_ensemble_no_skill_loss(self):
+        """N2 决策依据固化为回归: 孪生实验 CRPS 集合均值场不显著差于确定性.
+
+        A/B 设计: 同一合成流场, 集合 (N=4, windage/扩散扰动) vs 确定性
+        单场, 对孪生真值点 (独立种子 + 1.5× 扩散) 评分. 断言集合 CRPS ≤
+        确定性 CRPS × 1.05 (5% 容差覆盖抽样噪声) 且集合离散度 > 0 —
+        即"默认开启小集合不损失技巧, 但显式量化不确定性".
+        """
+        from flotsam_pipeline.ensemble import (
+            EnsembleConfig, build_ensemble, crps_grid, twin_truth_endpoints,
+        )
+
+        field = make_current_field(u_const=0.25, v_const=0.08)
+        sources = [ReleaseSource(lon=122.0, lat=31.0, n_particles=600, label="ab")]
+        kw = dict(duration_h=48.0, grid_res_deg=0.2,
+                  bbox=(121.0, 124.5, 30.0, 33.5),
+                  eddy_diffusivity=10.0, windage=0.02, seed=42)
+        ens = build_ensemble(field, sources, EnsembleConfig(n_members=4), **kw)
+        det = build_probability_field(field, sources, **kw)
+        truth = twin_truth_endpoints(
+            field, sources, n_truth=30, seed=777,
+            **{k: v for k, v in kw.items() if k != "seed"},
+        )
+        crps_e = float(np.mean(
+            [crps_grid(ens.mean, ens.lon, ens.lat, o, a) for o, a in truth]))
+        crps_d = float(np.mean(
+            [crps_grid(det.prob, det.lon, det.lat, o, a) for o, a in truth]))
+        assert float(ens.spread.sum()) > 0.0, "集合应有非零离散度"
+        assert crps_e <= crps_d * 1.05, (
+            f"集合 CRPS {crps_e:.2f}km 不应显著差于确定性 {crps_d:.2f}km")
+
+    def test_default_run_archives_ensemble_nc(self, tmp_path, monkeypatch):
+        """N2: 默认运行 (不传 --ensemble) 归档 ensemble.nc 并提升根 latest."""
+        import flotsam_pipeline.run_pipeline as rp
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze", "--currents", "ecco",
+             "--wind", "climate", "--rounds", "1", "--drones", "1"],
+        )
+        rp.main()
+        po = tmp_path / "pipeline_output"
+        assert (po / "ensemble.nc").exists(), "默认运行应归档 ensemble.nc (N2)"
+        runs = list((po / "runs").glob("yangtze_*"))
+        assert (runs[0] / "ensemble.nc").exists()
+
+    def test_ensemble_zero_disables(self, tmp_path, monkeypatch):
+        """N2: --ensemble 0 显式关闭 → 无 ensemble.nc (成本敏感场景)."""
+        import flotsam_pipeline.run_pipeline as rp
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze", "--currents", "ecco",
+             "--wind", "climate", "--rounds", "1", "--drones", "1",
+             "--ensemble", "0"],
+        )
+        rp.main()
+        po = tmp_path / "pipeline_output"
+        assert not (po / "ensemble.nc").exists(), "--ensemble 0 应关闭集合"
+
+    def test_json_summary_includes_ensemble_artifact(self, tmp_path, monkeypatch, capsys):
+        """N2: --json 摘要 artifacts 含 ensemble 键且文件真实存在."""
+        import flotsam_pipeline.run_pipeline as rp
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze", "--currents", "ecco",
+             "--wind", "climate", "--rounds", "1", "--drones", "1", "--json"],
+        )
+        rp.main()
+        lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
+        payload = json.loads(lines[-1])
+        assert "ensemble" in payload["artifacts"]
+        assert (tmp_path / payload["artifacts"]["ensemble"]).exists()
+
+    def test_dry_run_previews_ensemble(self, tmp_path, monkeypatch, capsys):
+        """N2: dry-run 预览显示默认集合配置; --ensemble 0 显示关闭."""
+        import flotsam_pipeline.run_pipeline as rp
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(
+            rp.sys, "argv", ["run_pipeline", "--region", "yangtze", "--dry-run"]
+        )
+        rp.main()
+        out = capsys.readouterr().out
+        assert "[集合] 4 成员" in out and "ensemble.nc" in out
+
+        monkeypatch.setattr(
+            rp.sys, "argv",
+            ["run_pipeline", "--region", "yangtze", "--ensemble", "0", "--dry-run"],
+        )
+        rp.main()
+        out = capsys.readouterr().out
+        assert "[集合] 关闭" in out
+
 
 # ============================================================
 # ④ 反向平流溯源 (W4)

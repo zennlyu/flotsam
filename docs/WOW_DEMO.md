@@ -1,7 +1,7 @@
 # Wow Demo 素材清单 (W20 开源发布准备)
 
 > 目标：给开源访客/投资人/合作方一条 **5 分钟内能跑完、能记住** 的演示路径。
-> 所有命令均已在本机验证（2026-08-23，460 passed）。诚实边界：合成样例场
+> 所有命令均已在本机验证（2026-08-23，465 passed）。诚实边界：合成样例场
 > 仅用于离线演示，真实技巧数字来自 NOAA 浮标验证（见 README）。
 
 ---
@@ -17,7 +17,7 @@ docker compose up --build
 1. 顶栏 "新运行 NEW RUN" → 选 yangtze → 启动。约 1 秒完成完整闭环。
 2. 地图：蓝图风格密度等值线 + 航迹 + 观测点逐次点亮（时间轴播放）。
 3. 右侧遥测：估计总量 / 覆盖率 / 架次 / 决策轨迹（停止原因）。
-4. 图层开关：打开 CONFIDENCE、ENSEMBLE SPREAD（需 --ensemble 运行）。
+4. 图层开关：打开 CONFIDENCE、ENSEMBLE SPREAD（默认运行即含 4 成员集合）。
 5. BACKTRACK 面板：勾选点选 → 在热点处点 2-3 个观测点 → 反向溯源 →
    归因条形图指出主导源（"长江口"）。
 6. 底部链接：汇报 PDF（蓝图风格 4 页）/ 飞行简报 / 任务计划 JSON。
@@ -31,11 +31,11 @@ pip install -r requirements-console.txt
 python -m flotsam_pipeline.sample_data
 FLOTSAM_ECCO_NC=simulation_output/sample_currents.nc \
   python -m flotsam_pipeline.run_pipeline --region yangtze \
-    --currents ecco --wind climate --no-stokes --no-river-dynamic --ensemble 6
+    --currents ecco --wind climate --no-stokes --no-river-dynamic
 python -m web_console.app
 ```
 
-同路径 1 演示，且 `--ensemble 6` 让 ENSEMBLE SPREAD 图层有数据。
+同路径 1 演示（默认 4 成员集合已让 ENSEMBLE SPREAD 图层有数据）。
 
 ## 路径 3 · 真实数据（需网络）— 展示"真家伙"
 
@@ -50,7 +50,7 @@ python -m flotsam_pipeline.external_validation --source erddap   # NOAA 浮标�
 ## 路径 4 · 科学深度（给学术/技术观众）
 
 ```bash
-python -m pytest tests/ -q --ignore=tests/src        # 460 项, 解析解验证
+python -m pytest tests/ -q --ignore=tests/src        # 465 项, 解析解验证
 python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
 ```
 
@@ -67,7 +67,7 @@ python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
 - [ ] 一张 hero 图：控制台蓝图风格截图（密度等值线 + 航迹 + 归因面板）
 - [ ] README 顶部嵌入 hero 图 + GIF
 - [ ] 真实数据运行的 PDF 报告样例（挂到 docs/ 或 release assets）
-- [ ] GitHub Release tag + release notes（引用 460 tests / 浮标技巧数字）
+- [ ] GitHub Release tag + release notes（引用 465 tests / 浮标技巧数字）
 
 ## 发布前检查（PyPI / 仓库卫生）
 

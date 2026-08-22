@@ -373,9 +373,16 @@ def _dry_run_preview(args, region) -> None:
     print(f"       Stokes 漂移 {'开' if args.stokes else '关'}; "
           f"河流动态输入 {'开' if args.river_dynamic else '关'}")
     print(f"[演化] {evo_frames} 帧快照 (t+6h → t+{int(args.duration)}h, 间隔 6h)")
+    if args.ensemble >= 2:
+        print(f"[集合] {args.ensemble} 成员扰动物理集合 (windage/扩散扰动) "
+              f"→ ensemble.nc (均值 + 离散度)")
+    elif args.ensemble == 0:
+        print("[集合] 关闭 (--ensemble 0)")
     print(f"[巡航] {args.drones} 架无人机, 最多 {args.rounds} 轮自适应; "
           f"航程 360km, 巡航 20m/s, 幅宽 500m, 抗风 12m/s, 续航 3h")
+    ens_artifact = "ensemble.nc, " if args.ensemble >= 2 else ""
     print("\n[预期产物] prior.nc, distribution_field.nc, evolution.nc, "
+          f"{ens_artifact}"
           "mission_plan.json, recovery_plan.json, pollution_report.md, "
           "run_manifest.json → 归档 runs/ + 提升根 latest")
     print("=" * 60)
@@ -462,12 +469,15 @@ def main():
     parser.add_argument(
         "--ensemble",
         type=int,
-        default=0,
+        default=4,
         metavar="N",
         help=(
-            "集合预报成员数 (默认 0 = 关闭). N≥2 时在预测阶段额外构建扰动物理"
-            "集合并归档 ensemble.nc (成员均值 + 离散度), 供控制台渲染集合/不确定"
-            "性图层 (W18). 增加 N× 预测耗时."
+            "集合预报成员数 (默认 4 = 默认开启小集合, N2 A/B 评估结论). N≥2 时在"
+            "预测阶段构建扰动物理集合并归档 ensemble.nc (成员均值 + 离散度), 供"
+            "控制台渲染集合/不确定性图层 (W18). N=0 显式关闭 (成本敏感/批量场景)."
+            "N=1 无效 (集合需 ≥2 成员). 增加约 N× 预测耗时 (实测全离线管线 +0.8s)."
+            "A/B 依据: 孪生实验 CRPS 集合 5.10km vs 确定性 5.13km (无技巧损失), "
+            "不确定性显式量化开箱即用."
         ),
     )
     parser.add_argument(
@@ -713,9 +723,11 @@ def main():
         f"t+{evo.time_h[-1]:.0f}h, 间隔 {evo.meta['slice_h']:.0f}h) → {evo_path}"
     )
 
-    # ---- 1c. 集合预报 (opt-in, --ensemble N≥2) — 不确定性显式量化 (W18) ----
+    # ---- 1c. 集合预报 (默认 N=4, N2) — 不确定性显式量化 (W18) ----
     # 扰动物理集合 (windage/扩散系数扰动), 归档 ensemble.nc 供控制台渲染
-    # 集合均值 + 离散度图层. 默认关闭 (0) 保持既有运行成本不变.
+    # 集合均值 + 离散度图层. N2 A/B 评估 (孪生实验): CRPS 集合 vs 确定性
+    # 无技巧损失 (5.10 vs 5.13 km), 成本 +0.8s → 默认开启小集合 (N=4);
+    # --ensemble 0 显式关闭 (成本敏感/批量场景).
     if args.ensemble >= 2:
         from .ensemble import EnsembleConfig, build_ensemble, save_ensemble_nc
 
@@ -891,23 +903,26 @@ def main():
 
     if args.json:
         run_dir = f"pipeline_output/runs/{run_key}"
+        artifacts = {
+            "run_dir": run_dir,
+            "manifest": f"{run_dir}/run_manifest.json",
+            "report_md": f"{run_dir}/pollution_report.md",
+            "field_nc": f"{run_dir}/distribution_field.nc",
+            "evolution_nc": f"{run_dir}/evolution.nc",
+            "mission_plan": f"{run_dir}/mission_plan.json",
+            "recovery_plan": f"{run_dir}/recovery_plan.json",
+            "decision_trace": f"{run_dir}/decision_trace.json",
+            "prior": f"{run_dir}/prior.nc",
+        }
+        if args.ensemble >= 2:  # 集合产物仅在启用集合时存在 (N2)
+            artifacts["ensemble"] = f"{run_dir}/ensemble.nc"
         _emit_run_json({
             "status": "ok",
             "mode": "replay" if replay_mode else "simulation",
             "region": region.key,
             "run_key": run_key,
             "duration_s": round(time.time() - t0, 1),
-            "artifacts": {
-                "run_dir": run_dir,
-                "manifest": f"{run_dir}/run_manifest.json",
-                "report_md": f"{run_dir}/pollution_report.md",
-                "field_nc": f"{run_dir}/distribution_field.nc",
-                "evolution_nc": f"{run_dir}/evolution.nc",
-                "mission_plan": f"{run_dir}/mission_plan.json",
-                "recovery_plan": f"{run_dir}/recovery_plan.json",
-                "decision_trace": f"{run_dir}/decision_trace.json",
-                "prior": f"{run_dir}/prior.nc",
-            },
+            "artifacts": artifacts,
             "summary": {
                 "n_rounds": result.n_rounds,
                 "n_sorties": plan.n_sorties,

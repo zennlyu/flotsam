@@ -12,7 +12,7 @@
 
 把 Flotsam 从"闭环骨架 + 启发式脑子"迭代成"更长更广时空尺度的、概率信息论驱动的全栈海漂塑料预测系统"，同时保持每一步可验证、可复现、开源可信。
 
-> **✅ 里程碑（2026-08-23）**：Wave A-F 全部完成（W1-W20，W14 ML 代理模型 deferred 待 W3 数据积累）；后续迭代进入"下一步候选 N1-N7"（N4、N3 已完成）。测试基线 280 → **460 passed**。系统已具备：贝叶斯同化 + EIG 规划 + 概率评分、概率搁浅 + 质量守恒、季节/季风漂移图、长期归趋 + 跨盆地输运（含动力学盆地划分/拉格朗日归趋图）、多尺度嵌套 + 多类别粒子（含逐类搁浅/归趋）、卫星/公民观测接入、反向溯源 + 源归因、集合不确定性、一条命令 Docker 离线部署、开源发布定位。后续迭代方向见文末"下一步候选"。
+> **✅ 里程碑（2026-08-23）**：Wave A-F 全部完成（W1-W20，W14 ML 代理模型 deferred 待 W3 数据积累）；后续迭代进入"下一步候选 N1-N7"（N4、N3、N2 已完成）。测试基线 280 → **465 passed**。系统已具备：贝叶斯同化 + EIG 规划 + 概率评分、概率搁浅 + 质量守恒、季节/季风漂移图、长期归趋 + 跨盆地输运（含动力学盆地划分/拉格朗日归趋图）、多尺度嵌套 + 多类别粒子（含逐类搁浅/归趋）、卫星/公民观测接入、反向溯源 + 源归因、集合不确定性（默认开启 N=4）、一条命令 Docker 离线部署、开源发布定位。后续迭代方向见文末"下一步候选"。
 
 ## Wave 总览
 
@@ -256,6 +256,7 @@
 - **2026-08-23 09:00** W20 完成：开源发布准备。README/README_zh 三支柱定位（唯一闭环/可验证/低门槛）+ What's new 表补齐 Wave A-F 全部能力 + Quickstart 方式 0（一条命令 Docker）+ 测试章节（447 tests）+ docs/WOW_DEMO.md（4 条演示路径 + 素材缺口 + 发布前检查）。PyPI 检查：flotsam_pipeline 是正规包（0.2.0），但 setup.cfg 打包上游 ADVECTOR，发布 flotsam 需独立元数据 + 名冲突检查 —— 未执行，留待策略确认（诚实边界）。447 passed 保持。**Wave A-F 全部完成（W1-W20，W14 deferred）**。
 - **2026-08-23 09:30** N4 完成：class_fate.py 逐类搁浅/归趋（W13×W10×W17 融合）。run_class_fate 逐类长期搁浅模拟（配对设计隔离类别参数效应）+ 按 fraction 加权总体曲线 + class_basin_transport 逐类输运矩阵。454 passed（+7）。验证：向岸风场下高 windage 类别搁浅严格更多（pellet 0.0 vs macro 1.0）、加权曲线逐点 = Σ fraction × 类别曲线、逐类账本 violation==0、逐类输运矩阵行和闭合、fraction 归一化、p_beach_by_class 覆盖（未知键抛错）。
 - **2026-08-23 10:00** N3 完成：dynamic_basins.py 动力学盆地划分 / 拉格朗日归趋图（W17 升级）。build_fate_map 逐格示踪粒子正向平流（含 W10 搁浅）→ 三态归趋图 + fate_map_summary 份额 + basin_transport_from_fate_map 动力学输运。460 passed（+6）。验证：近岸列搁浅比例严格高于远岸列（1.0 vs 0.0）、三态份额和=1、零流场全 FLOATING、p_beach=1 近岸全 BEACHED、陆地释放点未分配。
+- **2026-08-23 10:30** N2 完成：集合默认接入。A/B 评估（孪生实验 3 种子 × 40 真值点，合成剪切流场）：CRPS 集合 5.10km vs 确定性 5.13km（−0.6% 无技巧损失）、50% 可信区覆盖率 80% vs 58%（集合更诚实）、成本 +0.8s（全离线管线 1.2→2.0s，N=4）。决策：--ensemble 默认 0→4（0 显式关闭）；dry-run 预览 + --json artifacts 接线。465 passed（+5，A/B 结论固化为回归：CRPS 集合 ≤ 确定性 ×1.05）。
 
 ---
 
@@ -268,8 +269,14 @@
 - **N1 · 真实浮标季节统计对比（W16 的数据闭环）**：seasonal.validate_seasonal_with_drifters
   目前用同模型独立种子自洽（r>0.998）；接真实 NOAA/AOML 浮标的季节终点密度做客观技巧评分。
   依赖网络 + 浮标数据整理；验证：季节空间相关 vs 气候态基线。
-- **N2 · 集合产物默认接入控制台**：--ensemble 目前 opt-in；评估默认小集合（N=4）的成本/收益，
-  让控制台不确定性图层开箱即用。验证：CRPS 集合 vs 确定性 A/B。
+- **N2 · 集合产物默认接入控制台 — done ✅**：A/B 评估（孪生实验，3 组种子 × 40 真值点，
+  合成剪切流场）：CRPS 集合 5.10km vs 确定性 5.13km（−0.6%，无技巧损失）；
+  50% 可信区覆盖率集合 80% vs 确定性 58%（对分散孪生真值集合更诚实）；
+  成本：全离线管线 1.2s → 2.0s（+0.8s，N=4）。决策：`--ensemble` 默认 0 → 4，
+  `--ensemble 0` 显式关闭（成本敏感/批量）。接线：dry-run 预览显示集合配置、
+  `--json` artifacts 含 ensemble 键（仅启用时）。465 passed（+5，含 A/B 结论
+  固化为回归测试：CRPS 集合 ≤ 确定性 ×1.05）。诚实边界：A/B 只在孪生/合成场上
+  验证，不声称真实海洋技巧；集合扰动仍仅覆盖参数不确定性。
 - **N3 · 动力学盆地划分（W17 升级）— done ✅**：`flotsam_pipeline/dynamic_basins.py`（6 项测试，460 passed）。build_fate_map 逐格放示踪粒子正向平流（含 W10 概率搁浅）→ 三态归趋图（FLOATING/BEACHED/EXITED，陆地 −1）；fate_map_summary 各盆地份额；basin_transport_from_fate_map 释放点→动力学盆地 dest（W17 几何矩阵的动力学版本）。验证：慢流向岸流下近岸列搁浅比例严格高于远岸列（1.0 vs 0.0）、三态份额和=1、零流场全 FLOATING、p_beach=1 强向岸流近岸全 BEACHED、陆地释放点未分配。诚实边界：每单元单示踪粒子（无扩散/集合）、三态不做亚盆地空间聚类、搁浅沿用 W10 常数假设。
 - **N4 · 逐类搁浅/归趋（W13×W10×W17 融合）— done ✅**：`flotsam_pipeline/class_fate.py`（7 项测试，454 passed）。run_class_fate 逐类跑 run_long_term_fate（各类用自己的 windage/eddy_diffusivity，同一初始粒子/种子配对设计）+ 按 fraction 加权总体搁浅曲线 + class_basin_transport 逐类输运矩阵。验证：向岸风场下高 windage 类别搁浅比例严格更高（pellet 0.0 vs macro 1.0）、总体曲线 = Σ fraction × 类别曲线（期望意义逐点成立）、逐类账本 violation==0、逐类输运矩阵行和闭合、fraction 自动归一化、p_beach_by_class 覆盖生效（未知键抛错）。诚实边界：逐类 p_beach 仅显式覆盖，不内置类别依赖搁浅物理；加权曲线是期望意义非混合平流。
 - **N5 · PyPI 独立打包（W20 收尾）**：为 flotsam_pipeline 建独立打包元数据 + 名冲突检查后发布。

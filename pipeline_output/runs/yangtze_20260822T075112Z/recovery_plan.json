@@ -1,0 +1,13 @@
+{
+  "schema": "flotsam.recovery-plan/v1",
+  "generated_at": "2026-08-22T07:51:12.174780+00:00",
+  "region": "长江口—杭州湾海域",
+  "n_zones": 0,
+  "confirmed_mass_fraction": 0.0,
+  "zones": [],
+  "meta": {
+    "conf_threshold": 0.7,
+    "horizon_h": 24.0,
+    "advection": "none (no confirmed zones)"
+  }
+}
