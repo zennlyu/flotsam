@@ -5507,3 +5507,178 @@ class TestVRPPlanner:
         assert plan.n_sorties >= 0
         for s in plan.sorties:
             assert s.distance_km <= spec.range_km + 1e-6
+
+
+# ============================================================
+# ⑮ 回收选址升级 (W9)
+# ============================================================
+class TestRecoverySiting:
+    """W9: 全区粒子平流汇聚选址 + FTLE/LCS + 不确定性椭圆."""
+
+    def _strain_field(self, alpha_h=0.1):
+        """解析纯应变流 u=αx, v=−αy (大域, 粒子不出界)."""
+        lon0, lat0 = 122.0, 31.0
+        coslat = np.cos(np.deg2rad(lat0))
+        lon = np.linspace(116, 128, 61)
+        lat = np.linspace(25, 37, 61)
+        LON, LAT = np.meshgrid(lon, lat)
+        x_km = (LON - lon0) * 111.32 * coslat
+        y_km = (LAT - lat0) * 111.32
+        U = alpha_h * x_km / 3.6
+        V = -alpha_h * y_km / 3.6
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _rotation_field(self, omega_h=0.2):
+        """解析刚体旋转流 u=−ωy, v=ωx (等距变换, 无拉伸)."""
+        lon0, lat0 = 122.0, 31.0
+        coslat = np.cos(np.deg2rad(lat0))
+        lon = np.linspace(120, 124, 41)
+        lat = np.linspace(29, 33, 41)
+        LON, LAT = np.meshgrid(lon, lat)
+        x_km = (LON - lon0) * 111.32 * coslat
+        y_km = (LAT - lat0) * 111.32
+        U = -omega_h * y_km / 3.6
+        V = omega_h * x_km / 3.6
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def test_ftle_strain_matches_analytic(self):
+        """纯应变流 FTLE 应恒等于应变率 α (解析解)."""
+        from flotsam_pipeline.recovery_siting import ftle_field
+
+        alpha_h = 0.1
+        field = self._strain_field(alpha_h)
+        lon_eval = np.linspace(121.5, 122.5, 11)
+        lat_eval = np.linspace(30.5, 31.5, 11)
+        r = ftle_field(field, lon_eval, lat_eval, float(field.time[0]), horizon_h=24.0)
+        ftle = r["ftle"]
+        assert ftle.shape == (11, 11)
+        # 均匀应变: FTLE 处处 ≈ α, 方差极小
+        assert ftle.mean() == pytest.approx(alpha_h, abs=0.005)
+        assert ftle.std() < 0.005
+
+    def test_ftle_rotation_near_zero(self):
+        """刚体旋转流 (等距) FTLE 应 ≈ 0 (无拉伸)."""
+        from flotsam_pipeline.recovery_siting import ftle_field
+
+        field = self._rotation_field(omega_h=0.2)
+        lon = field.lon
+        lat = field.lat
+        r = ftle_field(field, lon, lat, float(field.time[0]), horizon_h=12.0)
+        inner = r["ftle"][5:-5, 5:-5]
+        assert np.abs(inner).mean() < 0.01, f"旋转流 FTLE 应≈0, 实际 {np.abs(inner).mean()}"
+
+    def test_ftle_meta_records_params(self):
+        """FTLE 返回 meta 记录 δ 与 T (跨参数比较的前提)."""
+        from flotsam_pipeline.recovery_siting import ftle_field
+
+        field = self._strain_field()
+        lon_eval = np.linspace(121.5, 122.5, 5)
+        lat_eval = np.linspace(30.5, 31.5, 5)
+        r = ftle_field(field, lon_eval, lat_eval, float(field.time[0]), horizon_h=12.0)
+        assert r["delta_deg"] > 0
+        assert r["horizon_h"] == 12.0
+
+    def test_convergence_intercept_shear_differs_from_centroid(self):
+        """剪切流: 全区粒子汇聚选址 ≠ 质心平流 (质心是一阶矩, 汇聚点是质量集中处)."""
+        from flotsam_pipeline.recovery_siting import convergence_intercept
+
+        lon0, lat0 = 122.0, 31.0
+        c = 0.3  # m/s per deg-lat
+        lon = np.linspace(119, 125, 61)
+        lat = np.linspace(28, 34, 61)
+        LON, LAT = np.meshgrid(lon, lat)
+        U = c * (LAT - 31.0)
+        V = np.zeros_like(U)
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        field = CurrentField2D(xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times}))
+        cells = [(yi, 30, 1.0) for yi in range(25, 36)]
+        r = convergence_intercept(field, cells, lon, lat, float(field.time[0]), horizon_h=24.0)
+        # 拦截点应偏离质心 (剪切把南北端拉开)
+        assert (
+            abs(r["intercept_lon"] - r["centroid_lon"]) > 0.01
+            or abs(r["intercept_lat"] - r["centroid_lat"]) > 0.01
+        ), "剪切流下拦截点不应等于质心"
+        assert r["n_particles"] == 11
+        assert r["drift_km"] > 0
+
+    def test_convergence_intercept_density_normalized(self):
+        """汇聚密度场归一化 (sum==1), argmax 拦截点在域内."""
+        from flotsam_pipeline.recovery_siting import convergence_intercept
+
+        field = self._strain_field()
+        lon = field.lon
+        lat = field.lat
+        cells = [(yi, xi, 1.0) for yi in range(28, 33) for xi in range(28, 33)]
+        r = convergence_intercept(field, cells, lon, lat, float(field.time[0]), horizon_h=12.0)
+        np.testing.assert_allclose(r["convergence_density"].sum(), 1.0, rtol=1e-6)
+        assert r["convergence_lon"].min() <= r["intercept_lon"] <= r["convergence_lon"].max()
+        assert r["convergence_lat"].min() <= r["intercept_lat"] <= r["convergence_lat"].max()
+
+    def test_convergence_intercept_empty_raises(self):
+        """空 cells / 全零权重 抛错."""
+        from flotsam_pipeline.recovery_siting import convergence_intercept
+
+        field = self._strain_field()
+        lon, lat = field.lon, field.lat
+        with pytest.raises(ValueError):
+            convergence_intercept(field, [], lon, lat, float(field.time[0]))
+        with pytest.raises(ValueError):
+            convergence_intercept(
+                field, [(30, 30, 0.0)], lon, lat, float(field.time[0])
+            )
+
+    def test_uncertainty_ellipse_shape(self):
+        """椭圆: 半长轴 ≥ 半短轴, 中心 = 样本均值, 朝向有定义."""
+        from flotsam_pipeline.recovery_siting import intercept_uncertainty_ellipse
+
+        rng = np.random.default_rng(0)
+        n = 30
+        lons = 122.0 + rng.normal(0, 0.05, n)
+        lats = 31.0 + rng.normal(0, 0.03, n)
+        e = intercept_uncertainty_ellipse(lons, lats)
+        assert e["semi_major_km"] >= e["semi_minor_km"]
+        assert e["semi_major_km"] > 0
+        assert e["center_lon"] == pytest.approx(122.0, abs=0.02)
+        assert e["center_lat"] == pytest.approx(31.0, abs=0.02)
+        assert -180 <= e["orientation_deg"] <= 180
+        assert e["n_samples"] == n
+
+    def test_uncertainty_ellipse_anisotropic(self):
+        """各向异性样本: 半长轴应显著大于半短轴."""
+        from flotsam_pipeline.recovery_siting import intercept_uncertainty_ellipse
+
+        rng = np.random.default_rng(1)
+        n = 50
+        # 沿经度方向拉伸 (大 σ), 纬度方向窄 (小 σ)
+        lons = 122.0 + rng.normal(0, 0.1, n)
+        lats = 31.0 + rng.normal(0, 0.01, n)
+        e = intercept_uncertainty_ellipse(lons, lats)
+        assert e["semi_major_km"] > 3 * e["semi_minor_km"], (
+            f"经向拉伸样本半长轴应远大于半短轴: {e['semi_major_km']:.1f} vs {e['semi_minor_km']:.1f}"
+        )
+
+    def test_uncertainty_ellipse_too_few_raises(self):
+        """<2 样本 / 长度不一致 抛错."""
+        from flotsam_pipeline.recovery_siting import intercept_uncertainty_ellipse
+
+        with pytest.raises(ValueError):
+            intercept_uncertainty_ellipse(np.array([122.0]), np.array([31.0]))
+        with pytest.raises(ValueError):
+            intercept_uncertainty_ellipse(
+                np.array([122.0, 122.1]), np.array([31.0])
+            )
