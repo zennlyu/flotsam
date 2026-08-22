@@ -20,7 +20,7 @@ properties set it apart:
   human-in-the-loop observation upload path for real crews.
 - **Verifiable** — every physics/statistics module is validated against
   analytic solutions, and the prediction stack is scored against real NOAA
-  drifter trajectories (471 tests, honest skill numbers reported).
+  drifter trajectories (479 tests, honest skill numbers reported).
 - **Low barrier** — pure NumPy (no GPU), free zero-registration data sources
   that degrade gracefully offline, and a one-command Docker deploy with a
   bundled sample field.
@@ -322,7 +322,7 @@ time-interpolated by `web_demo/run_pipeline.py`.
 
 ```bash
 # Flotsam agentic pipeline + console (NumPy kernel, no GPU, no network)
-python -m pytest tests/ -q --ignore=tests/src     # 471 tests
+python -m pytest tests/ -q --ignore=tests/src     # 479 tests
 
 # Upstream ADVECT kernel tests
 pip install -e ".[test]"

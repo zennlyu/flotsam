@@ -7471,3 +7471,164 @@ class TestPackaging:
         )
         assert r.returncode == 0, r.stderr
         assert "IMPORT_OK" in r.stdout
+
+
+# ============================================================
+# N1 · 季节漂移信号 vs 真实 NOAA 浮标
+# ============================================================
+class TestSeasonalValidation:
+    """seasonal_validation.py — 参数化季风 vs 浮标观测季节循环.
+
+    合成测试用解析速度场构造轨迹 (不联网); 真实数据测试在 ERDDAP
+    不可达时自动 skip (保持离线基线全绿).
+    """
+
+    @staticmethod
+    def _track(lon0, lat0, u_ms, v_ms, t_start, n=20, dt_h=6.0, drifter_id="t"):
+        """匀速合成轨迹 (DrifterTrack). u/v 单位 m/s."""
+        from flotsam_pipeline.external_validation import DrifterTrack
+
+        dt = dt_h * 3600.0
+        time = t_start + np.arange(n) * dt
+        lat = lat0 + np.arange(n) * (v_ms * dt / 111320.0)
+        lon = lon0 + np.arange(n) * (
+            u_ms * dt / (111320.0 * np.cos(np.deg2rad(lat0)))
+        )
+        return DrifterTrack(drifter_id=drifter_id, time=time, lon=lon, lat=lat)
+
+    def test_increments_recover_uniform_velocity(self):
+        """解析基准: 0.5 m/s 东向轨迹 → 增量 u_ms ≈ 0.5."""
+        from flotsam_pipeline.seasonal_validation import drifter_velocity_increments
+
+        t0 = np.datetime64("2015-01-10").astype("datetime64[s]").astype(np.float64)
+        tr = self._track(122.0, 30.0, u_ms=0.5, v_ms=0.0, t_start=t0)
+        inc = drifter_velocity_increments([tr])
+        assert len(inc["t"]) == 19
+        np.testing.assert_allclose(inc["u_ms"], 0.5, atol=1e-6)
+        np.testing.assert_allclose(inc["v_ms"], 0.0, atol=1e-9)
+
+    def test_increments_gap_and_band_filtering(self):
+        """间隙段 (dt>max_dt_h) 丢弃; 纬度带过滤生效."""
+        from flotsam_pipeline.seasonal_validation import drifter_velocity_increments
+
+        t0 = np.datetime64("2015-01-10").astype("datetime64[s]").astype(np.float64)
+        tr = self._track(122.0, 30.0, u_ms=0.1, v_ms=0.0, t_start=t0, n=10)
+        # 人为制造 24h 间隙: 把第 5 点之后整体后移 18h
+        tr.time[5:] += 18 * 3600.0
+        inc = drifter_velocity_increments([tr], max_dt_h=12.0)
+        assert len(inc["t"]) == 8  # 9 段 − 1 间隙段
+        # 纬度带: 轨迹在 30N, 带 [20,25] → 全被滤掉
+        inc2 = drifter_velocity_increments([tr], lat_min=20.0, lat_max=25.0)
+        assert len(inc2["t"]) == 0
+
+    def test_seasonal_mean_velocity(self):
+        """冬季西向 / 夏季东向轨迹 → 季节均值符号正确."""
+        from flotsam_pipeline.seasonal_validation import seasonal_mean_velocity
+        from flotsam_pipeline.seasonal_validation import drifter_velocity_increments
+
+        tw = np.datetime64("2015-01-10").astype("datetime64[s]").astype(np.float64)
+        ts = np.datetime64("2015-07-10").astype("datetime64[s]").astype(np.float64)
+        winter = self._track(122.0, 25.0, u_ms=-0.05, v_ms=0.0, t_start=tw, drifter_id="w")
+        summer = self._track(122.0, 25.0, u_ms=+0.05, v_ms=0.0, t_start=ts, drifter_id="s")
+        inc = drifter_velocity_increments([winter, summer])
+        obs = seasonal_mean_velocity(inc)
+        assert obs["winter"]["u_ms"] < 0
+        assert obs["summer"]["u_ms"] > 0
+        np.testing.assert_allclose(obs["winter"]["u_ms"], -0.05, atol=1e-6)
+        np.testing.assert_allclose(obs["summer"]["u_ms"], +0.05, atol=1e-6)
+
+    def test_model_anomaly_winter_negative_summer_positive(self):
+        """季风带中心: 冬季 u 风异常为负 (偏东→西), 夏季为正."""
+        from flotsam_pipeline.seasonal_validation import model_seasonal_u_anomaly
+
+        anom = model_seasonal_u_anomaly(lat=25.0, lon=122.0, year=2015)
+        assert anom["winter"] < -0.9  # s≈+1, m=1 → −s·m ≈ −1
+        assert anom["summer"] > 0.9
+        # 远离季风带 (50N) → 权重 m 近零, 异常近零
+        far = model_seasonal_u_anomaly(lat=50.0, lon=122.0, year=2015)
+        assert abs(far["winter"]) < 0.1
+
+    def test_reversal_skill_perfect_shape(self):
+        """观测异常 = 模型形状 × 常数 + 偏移 → 相关 = 1."""
+        from flotsam_pipeline.seasonal_validation import (
+            model_seasonal_u_anomaly,
+            seasonal_reversal_skill,
+        )
+
+        model = model_seasonal_u_anomaly(lat=25.0, lon=122.0, year=2015)
+        obs = {
+            s: {"u_ms": 0.02 + 0.05 * model[s], "v_ms": 0.0, "n": 100}
+            for s in model
+        }
+        skill = seasonal_reversal_skill(obs, model)
+        assert skill["correlation"] == pytest.approx(1.0, abs=1e-9)
+        assert skill["sign_agreement"] == 1.0
+        assert skill["n_seasons"] == 4
+
+    def test_reversal_skill_insufficient_seasons_raises(self):
+        from flotsam_pipeline.seasonal_validation import seasonal_reversal_skill
+
+        with pytest.raises(ValueError):
+            seasonal_reversal_skill(
+                {"winter": {"u_ms": -0.05, "v_ms": 0.0, "n": 10}},
+                {"winter": -1.0},
+            )
+
+    def test_validate_end_to_end_synthetic(self):
+        """端到端 (合成): 季节速度跟随季风形状 + 背景流 → 高相关."""
+        from flotsam_pipeline.seasonal_validation import (
+            model_seasonal_u_anomaly,
+            validate_seasonal_against_drifters,
+        )
+
+        model = model_seasonal_u_anomaly(lat=25.0, lon=122.0, year=2015)
+        starts = {
+            "winter": "2015-01-10", "spring": "2015-04-10",
+            "summer": "2015-07-10", "autumn": "2015-10-10",
+        }
+        tracks = []
+        for i, (season, date) in enumerate(starts.items()):
+            t0 = np.datetime64(date).astype("datetime64[s]").astype(np.float64)
+            u = 0.02 + 0.05 * model[season]  # 背景流 + 季风形状
+            tracks.append(self._track(122.0, 25.0, u_ms=u, v_ms=0.0,
+                                      t_start=t0, drifter_id=f"d{i}"))
+        res = validate_seasonal_against_drifters(
+            tracks, lat=25.0, lon=122.0, year=2015, lat_band=(20.0, 30.0)
+        )
+        assert res["skill"]["correlation"] > 0.95
+        assert res["n_increments"] == 4 * 19
+        assert "honest_boundary" in res
+
+    def test_real_drifters_monsoon_reversal(self):
+        """真实 NOAA 浮标 (东海 2015): 季风模型与观测季节反转正相关.
+
+        需网络 (AOML ERDDAP); 不可达时 skip — 离线基线不受影响.
+        断言基于 2026-08-22 实测: 冬季 u≈−0.05 m/s, 春夏 u≈+0.05 m/s,
+        与参数化季风的冬负夏正形状一致 (相关 >0.5, 符号一致 ≥50%).
+        """
+        from flotsam_pipeline.external_validation import fetch_gdp_drifters
+        from flotsam_pipeline.seasonal_validation import (
+            validate_seasonal_against_drifters,
+        )
+
+        t0 = np.datetime64("2015-01-01").astype("datetime64[s]").astype(np.float64)
+        t1 = np.datetime64("2016-01-01").astype("datetime64[s]").astype(np.float64)
+        try:
+            tracks = fetch_gdp_drifters(
+                115.0, 132.0, 18.0, 34.0, t0, t1,
+                min_track_points=4, timeout_s=90,
+            )
+        except RuntimeError as e:
+            pytest.skip(f"ERDDAP 不可达 (离线): {e}")
+        if len(tracks) < 8:
+            pytest.skip(f"浮标太少 ({len(tracks)}), 无法做季节统计")
+        res = validate_seasonal_against_drifters(
+            tracks, lat=25.0, lon=122.0, year=2015, lat_band=(20.0, 30.0)
+        )
+        skill = res["skill"]
+        assert skill["n_seasons"] == 4
+        assert skill["correlation"] > 0.5, (
+            f"季风形状相关 {skill['correlation']:.2f} 过低; "
+            f"观测异常 {skill['observed_anomaly']}"
+        )
+        assert skill["sign_agreement"] >= 0.5
