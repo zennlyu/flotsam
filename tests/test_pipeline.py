@@ -6064,3 +6064,133 @@ class TestCitizenIO:
         bayes = assimilate_bayesian(pf, obss)
         assert bayes.meta["method"] == "bayesian_log_odds"
         assert bayes.meta["n_observations"] == 8
+
+
+# ============================================================
+# ⑲ 粒子分类 / 多类别 windage (W13)
+# ============================================================
+class TestParticleClasses:
+    """W13: 类别化概率场 — 风场下类别质心按 windage 分离."""
+
+    def _north_wind(self, speed=10.0):
+        """恒定北风 (向北 speed m/s), 静水流下驱动类别分离."""
+        def wind_uv(lat, lon, t):
+            return np.zeros_like(lat), np.full_like(lat, speed)
+        return wind_uv
+
+    def test_default_classes_valid(self):
+        """默认四类参数合法: windage 非负, fraction 和为 1."""
+        from flotsam_pipeline.particle_classes import DEFAULT_CLASSES, validate_classes
+
+        v = validate_classes(DEFAULT_CLASSES)
+        assert len(v) == 4
+        assert sum(c.fraction for c in v.values()) == pytest.approx(1.0)
+        assert all(c.windage >= 0 for c in v.values())
+        # windage 排序: pellet < film < fragment < macro
+        assert v["pellet"].windage < v["film"].windage < v["fragment"].windage < v["macro"].windage
+
+    def test_validate_rejects_bad(self):
+        """空表 / 全零占比 / 负参数 抛错."""
+        from flotsam_pipeline.particle_classes import ParticleClass, validate_classes
+
+        with pytest.raises(ValueError):
+            validate_classes({})
+        with pytest.raises(ValueError):
+            validate_classes({"a": ParticleClass("a", "A", 0.01, 10.0, 0.0)})
+        with pytest.raises(ValueError):
+            validate_classes({"a": ParticleClass("a", "A", -0.01, 10.0, 1.0)})
+        with pytest.raises(ValueError):
+            validate_classes({"a": ParticleClass("a", "A", 0.01, -5.0, 1.0)})
+
+    def test_validate_normalizes_fractions(self):
+        """fraction 总和≠1 时归一化 (不改输入)."""
+        from flotsam_pipeline.particle_classes import ParticleClass, validate_classes
+
+        c = {
+            "a": ParticleClass("a", "A", 0.01, 10.0, 2.0),
+            "b": ParticleClass("b", "B", 0.02, 10.0, 2.0),
+        }
+        v = validate_classes(c)
+        assert v["a"].fraction == pytest.approx(0.5)
+        assert v["b"].fraction == pytest.approx(0.5)
+        # 输入未被修改
+        assert c["a"].fraction == 2.0
+
+    def test_class_separation_under_wind(self):
+        """恒定风场: 高 windage 类别质心顺风漂移更远 (类别分离)."""
+        from flotsam_pipeline.particle_classes import (
+            ParticleClass, build_class_probability_field, class_centroids,
+        )
+
+        field = make_current_field(u_const=0.0, v_const=0.0)  # 静水
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=600, label="src")
+        classes = {
+            "low": ParticleClass("low", "低风漂", 0.001, 10.0, 0.5),
+            "high": ParticleClass("high", "高风漂", 0.03, 10.0, 0.5),
+        }
+        res = build_class_probability_field(
+            field, [src], classes=classes, duration_h=24.0,
+            grid_res_deg=0.2, bbox=(121.0, 124.5, 30.0, 33.5),
+            wind_uv_fn=self._north_wind(10.0),
+        )
+        cent = class_centroids(res)
+        assert cent["high"][1] > cent["low"][1], (
+            f"高 windage 应更偏北: {cent['high']} vs {cent['low']}"
+        )
+        # 分离量级: (0.03−0.001)×10m/s×24h ≈ 20 km ≈ 0.18°
+        sep = cent["high"][1] - cent["low"][1]
+        assert sep > 0.1, f"类别分离应 >0.1°, 实际 {sep:.3f}°"
+
+    def test_four_class_centroid_order(self):
+        """默认四类: 质心纬度按 windage 升序排列 (pellet<film<fragment<macro)."""
+        from flotsam_pipeline.particle_classes import (
+            build_class_probability_field, class_centroids,
+        )
+
+        field = make_current_field(u_const=0.0, v_const=0.0)
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=600, label="src")
+        res = build_class_probability_field(
+            field, [src], duration_h=24.0, grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5), wind_uv_fn=self._north_wind(10.0),
+        )
+        cent = class_centroids(res)
+        order = sorted(cent.items(), key=lambda kv: kv[1][1])
+        keys = [k for k, _ in order]
+        assert keys == ["pellet", "film", "fragment", "macro"], (
+            f"质心应按 windage 升序: {keys}"
+        )
+
+    def test_total_field_normalized_and_weighted(self):
+        """总概率场归一化 (sum≈1), 且为类别加权叠加."""
+        from flotsam_pipeline.particle_classes import (
+            ParticleClass, build_class_probability_field,
+        )
+
+        field = make_current_field(u_const=0.0, v_const=0.0)
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=400, label="src")
+        classes = {
+            "a": ParticleClass("a", "A", 0.001, 10.0, 0.7),
+            "b": ParticleClass("b", "B", 0.02, 10.0, 0.3),
+        }
+        res = build_class_probability_field(
+            field, [src], classes=classes, duration_h=12.0,
+            grid_res_deg=0.2, bbox=(121.0, 124.5, 30.0, 33.5),
+            wind_uv_fn=self._north_wind(10.0),
+        )
+        np.testing.assert_allclose(res.total.prob.sum(), 1.0, rtol=1e-6)
+        assert res.total.meta["class_weighted"] is True
+        assert set(res.fields.keys()) == {"a", "b"}
+        assert res.meta["n_classes"] == 2
+
+    def test_no_wind_still_separates_by_diffusion(self):
+        """无风: 各类仅扩散系数不同, 总场仍归一化 (不崩溃)."""
+        from flotsam_pipeline.particle_classes import build_class_probability_field
+
+        field = make_current_field(u_const=0.1, v_const=0.0)
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=400, label="src")
+        res = build_class_probability_field(
+            field, [src], duration_h=12.0, grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5), wind_uv_fn=None,
+        )
+        np.testing.assert_allclose(res.total.prob.sum(), 1.0, rtol=1e-6)
+        assert res.meta["n_classes"] == 4

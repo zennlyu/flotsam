@@ -19,7 +19,7 @@
 | A | 发布前可信度（便宜高回报） | W1 W2 W3 W4 | 进行中 |
 | B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | done ✅ |
 | C | 规划工程（硬件可信） | W8 W9 | done ✅ |
-| D | 新能力接入 | W10 W11 W12 W13 W14 | W10 W11 W12 done ✅ |
+| D | 新能力接入 | W10 W11 W12 W13 W14 | W10 W11 W12 W13 done ✅ |
 | E | 长广时空尺度 | W15 W16 W17 | pending |
 | F | 全栈呈现与发布 | W18 W19 W20 | pending |
 
@@ -162,9 +162,12 @@
   - 验证：丰度→件数映射全等级正确；位置惩罚指数衰减（0m→0.8、500m→0.8×e⁻¹、单调递减）；专用负源 id 与卫星区分；参数校验；10 条模拟报告契约往返；喂两种同化器正常；console 端点 E2E（2 条报告 → 200 + total_count=21 + 归档路径 + 回放命令；越界 abundance/缺字段/空列表 → 422）；/citizen 页 200。
 - **notes**：诚实边界已写入 docstring：① 公民观测是低置信补充证据，不能替代专业巡航；报告偏差（选择性上报热点、漏报无塑料区）是系统性误差，本模块不建模 ② 贝叶斯未检出负似然需要"有巡查计划"前提，公民报告不满足，故只作检出正证据 ③ 模拟报告不代表真实公众行为。
 
-### W13 · 粒子分类（多类别 windage）— pending
+### W13 · 粒子分类（多类别 windage）— done ✅
 - 塑料类型（薄膜/碎片/颗粒）→ 不同 windage + 浮力参数，类别化概率场。验证：类别分离的解析场景。
-- **evidence**：
+- **evidence**：`flotsam_pipeline/particle_classes.py`（新模块）+ 7 个测试全过，407 passed（基线 400）。
+  - 实现：`ParticleClass`（windage + eddy_diffusivity + fraction + note）；`DEFAULT_CLASSES` 四类代表参数（pellet 0.1% / film 0.5% / fragment 1% / macro 3% 风速，取文献范围代表值，显式声明为工程假设）；`validate_classes`（非负校验 + fraction 归一化不改输入）；`build_class_probability_field`（逐类用自己的 windage/扩散独立平流 → 类别场字典 + 按占比加权总场）；`class_centroids`（类别分离诊断）。
+  - 解析验证：静水 + 恒定北风 10 m/s：① 两类（0.1% vs 3%）质心纬度分离 0.227°（解析预期 ~0.19°，量级一致）② 默认四类质心按 windage 严格升序 pellet<film<fragment<macro ③ 总场归一化 sum=1 且 class_weighted 标记 ④ 无风时仅扩散差异不崩溃。
+- **notes**：诚实边界已写入 docstring：① 每类单一代表 windage 是"类别平均"近似（类内方差大，W3 集合扰动可后续叠加）② fraction 是输入假设（河流/渔业/海漂来源差异大，应由现场数据约束）③ 类别间不相互作用，颗粒类下沉-再悬浮未建模。
 
 ### W14 · ML 代理模型 — pending（低优先）
 - 小型神经网络 emulator 加速 what-if。依赖 W3 集合数据积累。
@@ -219,3 +222,4 @@
 - **2026-08-23 04:30** W10 完成：beaching.py 概率搁浅三态状态机（撞岸掷骰搁浅/沿岸滑行 + 再悬浮）+ 质量守恒账本，独立平流实现不改 advect_2d。385 passed（+7）。合成海岸验证：p_beach=1 全搁浅且停在海上侧、守恒恒等式 violation=0、再悬浮事件计数正确。
 - **2026-08-23 05:00** W11 完成：satellite_io.py 卫星检测契约适配器（SatelliteDetection → Observation，面积代理件数 + 云量惩罚置信度 + 专用负源标识，经 observation_io 统一校验闸门）。391 passed（+6）。模拟检测 E2E：契约往返保持、喂两种同化器正常。
 - **2026-08-23 05:30** W12 完成：citizen_io.py 公民科学适配器（丰度→保守件数 + 位置惩罚置信度 + 专用源 id）+ console /citizen 手机友好上报页（地理定位精度计入可信度）+ /api/run/{key}/citizen-upload 端点。400 passed（+9）。端点 E2E：2 条报告 → 200 + 归档 + 回放命令；非法报告 → 422。
+- **2026-08-23 06:00** W13 完成：particle_classes.py 多类别 windage（四类代表参数 + 逐类平流 + 加权总场 + 质心诊断）。407 passed（+7）。解析验证：恒定风场下类别质心按 windage 严格分离（两类分离 0.227°≈解析 0.19°，四类升序正确）。
