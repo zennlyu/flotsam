@@ -11065,3 +11065,105 @@ class TestBasinTransportRowSumInvariant:
                 s = sum(v for (oo, _d), v in mat.items() if oo == o)
                 if s > 0:
                     assert s == pytest.approx(1.0, abs=1e-12), (o, season)
+
+
+class TestInterannualEntropyTrend:
+    """Z1: 年际熵变率·可预测性漂移 (Y1 × J1/P1)."""
+
+    def _coast_field(self, u_const=0.03):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _sources(self, n=60):
+        from flotsam_pipeline.models import ReleaseSource
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
+                              label="v1_src")]
+
+    BASINS = {"north_sea": (120.0, 123.0, 31.0, 34.0),
+              "south_sea": (120.0, 123.0, 29.0, 31.0)}
+
+    def _tr(self, trend=0.12, **kw):
+        from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
+        defaults = dict(start_year=2001, n_years=6, months=[7],
+                        horizon_days=4, eps=0.0, windage=0.015,
+                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
+                        eddy_diffusivity=0.0)
+        defaults.update(kw)
+        return trend_multiyear_fate(self._coast_field(),
+                                    self._sources(), trend=trend, **defaults)
+
+    def test_conservation_and_structure(self):
+        """结构 + A/B: 逐年熵与独立 transport_path_entropy 逐位一致."""
+        from flotsam_pipeline.seasonal_fate import (
+            interannual_entropy_trend,
+            seasonal_basin_transport,
+            transport_path_entropy,
+        )
+
+        tr = self._tr()
+        out = interannual_entropy_trend(tr, self.BASINS)
+        assert out["conserved"] is True
+        assert set(out) >= {"entropy_by_year", "entropy_slope",
+                            "most_dispersing_origin", "conserved", "meta"}
+        for y, ms in tr["scenarios"].items():
+            bt = seasonal_basin_transport(ms, self.BASINS)
+            e = transport_path_entropy(bt)
+            for o, h in e["entropy_by_origin"].items():
+                assert out["entropy_by_year"][y][o] == pytest.approx(
+                    h, abs=1e-12)
+
+    def test_zero_trend_flat(self):
+        """退化: trend=0 + eps=0 → 逐年熵恒定 → 斜率全 0."""
+        from flotsam_pipeline.seasonal_fate import interannual_entropy_trend
+
+        tr = self._tr(trend=0.0)
+        out = interannual_entropy_trend(tr, self.BASINS)
+        for o, s in out["entropy_slope"].items():
+            assert s == pytest.approx(0.0, abs=1e-12), o
+        assert out["most_dispersing_origin"] is None
+
+    def test_slope_matches_numpy(self):
+        """逐 origin 熵斜率与 numpy polyfit 逐位一致."""
+        from flotsam_pipeline.seasonal_fate import interannual_entropy_trend
+
+        tr = self._tr()
+        out = interannual_entropy_trend(tr, self.BASINS)
+        years = sorted(tr["scenarios"])
+        for o in out["entropy_slope"]:
+            vals = np.array([out["entropy_by_year"][y].get(o, 0.0)
+                             for y in years])
+            exp = (float(np.polyfit(years, vals, 1)[0])
+                   if vals.max() > 0 else 0.0)
+            assert out["entropy_slope"][o] == pytest.approx(exp, abs=1e-9)
+
+    def test_directional_dispersing(self):
+        """方向性 (数值预验证): trend=0.12 → north_sea 去向逐年弥散,
+        熵斜率 ≈ +0.231348 bit/年, most_dispersing = north_sea."""
+        from flotsam_pipeline.seasonal_fate import interannual_entropy_trend
+
+        tr = self._tr()
+        out = interannual_entropy_trend(tr, self.BASINS)
+        assert out["entropy_slope"]["north_sea"] == pytest.approx(
+            0.231348, abs=1e-4)
+        assert out["entropy_slope"]["north_sea"] > 0
+        assert out["most_dispersing_origin"] == "north_sea"
+
+    def test_empty_scenarios_raises(self):
+        """空 scenarios → ValueError."""
+        from flotsam_pipeline.seasonal_fate import interannual_entropy_trend
+
+        with pytest.raises(ValueError, match="scenarios"):
+            interannual_entropy_trend({"scenarios": {}}, self.BASINS)

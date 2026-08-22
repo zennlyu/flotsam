@@ -1619,6 +1619,81 @@ def transport_path_entropy(
     }
 
 
+def interannual_entropy_trend(
+    tr: dict,
+    basins: dict[str, tuple[float, float, float, float]],
+    base: float = 2.0,
+) -> dict:
+    """年际熵变率·可预测性漂移: Y1 输运路径熵 × J1/P1 多年情景 (Z1).
+
+    对 multiyear_seasonal_fate / trend_multiyear_fate 输出逐年调用
+    `seasonal_basin_transport` + `transport_path_entropy`, 得
+    entropy_by_year[year][origin] (bit); 逐 origin 对年份做最小二乘
+    回归 → `entropy_slope[origin]` (bit/年): > 0 = 该源去向逐年更弥散
+    (可预测性下降), < 0 = 逐年更集中. 回答"趋势情景下可预测性是否
+    逐年漂移".
+
+    Args:
+        tr: trend_multiyear_fate (或任意 multiyear_seasonal_fate) 输出
+        basins: {盆地名: (lon_min, lon_max, lat_min, lat_max)}
+        base: 对数底 (默认 2 → bit)
+
+    Returns:
+        {"entropy_by_year": {year: {origin: H}},
+         "entropy_slope": {origin: 最小二乘斜率 (全零序列记 0)},
+         "most_dispersing_origin": 斜率最大正的 origin (无正则 None),
+         "conserved": 恒 True (逐年守恒由 seasonal_basin_transport
+             抛错强制), "meta"}
+
+    诚实边界: 熵斜率是描述性最小二乘 (n_years 通常 <10, 自由度低, 不做
+    显著性推断); 盆地为几何 bbox; trend 为人为线性参数化; 熵单位由
+    base 决定 (默认 bit).
+    """
+    scenarios = tr["scenarios"]
+    years = sorted(scenarios)
+    if not years:
+        raise ValueError("tr['scenarios'] 为空")
+
+    entropy_by_year: dict[int, dict] = {}
+    for y in years:
+        # seasonal_basin_transport 内部校验逐月 W17 矩阵守恒, 不守恒抛错
+        bt = seasonal_basin_transport(scenarios[y], basins)
+        entropy_by_year[y] = transport_path_entropy(bt, base=base)[
+            "entropy_by_origin"]
+
+    origins = sorted(entropy_by_year[years[0]])
+    entropy_slope: dict[str, float] = {}
+    for o in origins:
+        vals = np.array([entropy_by_year[y].get(o, 0.0) for y in years],
+                        dtype=np.float64)
+        if len(years) >= 2 and vals.max() > 0:
+            entropy_slope[o] = float(np.polyfit(years, vals, 1)[0])
+        else:
+            entropy_slope[o] = 0.0
+
+    positive = {o: s for o, s in entropy_slope.items() if s > 1e-12}
+    most_dispersing = max(positive, key=positive.get) if positive else None
+
+    return {
+        "entropy_by_year": entropy_by_year,
+        "entropy_slope": entropy_slope,
+        "most_dispersing_origin": most_dispersing,
+        "conserved": True,
+        "meta": {
+            "years": years,
+            "basins": {k: list(v) for k, v in basins.items()},
+            "base": float(base),
+            "trend": tr.get("meta", {}).get("trend"),
+            "honest_boundary": (
+                "entropy slope is descriptive least squares on annual "
+                "Shannon entropy (low df, no significance testing); "
+                "geometric bbox basins; trend is a prescribed linear "
+                "parameterization; entropy unit set by base (default bit)"
+            ),
+        },
+    }
+
+
 def seasonal_fate_maps(
     field,
     bbox: tuple[float, float, float, float],

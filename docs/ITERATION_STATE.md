@@ -44,6 +44,7 @@
 | V | 趋势跨盆地输运斜率（循环自动选取 2026-08-23） | V1 V2 | done ✅ |
 | X | 极值统计·重现期风险（循环自动选取 2026-08-23） | X1 X2 | done ✅ |
 | Y | 输运路径熵·可预测性（循环自动选取 2026-08-23） | Y1 Y2 | done ✅ |
+| Z | 年际熵变率·可预测性漂移（循环自动选取 2026-08-23） | Z1 Z2 | Z1 done ✅ / Z2 pending |
 
 ---
 
@@ -1174,6 +1175,46 @@
 
 ---
 
+## Wave Z — 年际熵变率·可预测性漂移（Y1 × J1，循环自动选取 2026-08-23）
+
+> 把 Y1 信息论度量接到年际/趋势时间尺度：逐年计算输运路径熵，回答
+> "可预测性是否逐年漂移"——趋势情景下去向从集中变弥散时熵应上升。
+> 这是信息论 × 长时间尺度的首个交叉产品。
+
+### Z1 · interannual_entropy_trend（库层）— `done` ✅
+- **现状**：Y1 只对单年输运矩阵算熵；无"可预测性随年漂移"产品。
+- **方案**：新增 `interannual_entropy_trend(tr, basins)`：对
+  multiyear_seasonal_fate/trend_multiyear_fate 输出逐年调用
+  seasonal_basin_transport + transport_path_entropy，得
+  entropy_by_year[year][origin]；逐 origin 对年份做最小二乘回归 →
+  entropy_slope[origin]（bit/年）：> 0 = 该源去向逐年更弥散（可预测性
+  下降）。返回 entropy_by_year / entropy_slope / most_dispersing_origin
+  （斜率最大正）/ conserved / meta。
+- **验证方案**（先写测试）：
+  1. 解析/对照：逐年熵与独立 transport_path_entropy 逐位一致（A/B）；
+  2. 退化：trend=0 + eps=0 → 逐年熵恒定 → 斜率全 0；
+  3. 方向性（数值预验证）：V1 情景（trend=0.12，outside 份额逐年增强）
+     → 该 origin 熵逐年上升，斜率 > 0；
+  4. 斜率与 np.polyfit 逐位一致；
+  5. 校验：空 scenarios → ValueError。
+- **诚实边界**（预写）：熵斜率是描述性最小二乘（低自由度不做显著性
+  推断）；盆地为几何 bbox；trend 为人为线性参数化；熵单位 bit（base=2）。
+- **Evidence**（2026-08-23）：`TestInterannualEntropyTrend` 5 项全绿：
+  结构 + A/B（逐年熵与独立 transport_path_entropy 逐位一致）；trend=0
+  退化（斜率全 0、most_dispersing None）；逐 origin 斜率与 np.polyfit
+  逐位一致；方向性（trend=0.12 → north_sea 熵逐年 [0,0,0.353,0.687,
+  0.987,0.960]，斜率 ≈ +0.231348 bit/年，most_dispersing = north_sea）；
+  空 scenarios → ValueError。全量回归 **623 passed**（618 + 5）。
+
+### Z2 · 年际熵变率控制台接入（Z1 全栈）— `pending`
+- **方案**：`GET /api/run/{key}/entropy-trend`（basins 自动四分 +
+  n_years/eps/trend/months/horizon 校验）+ 前端 ENTROPY TREND 面板 +
+  describeEntropyTrend 纯函数 + mjs 断言。
+- **验证方案**：端点 200/404/422 全路径；mjs 数值断言全绿；回归只增不减。
+- **Evidence**：待填。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -1233,6 +1274,7 @@
 - **2026-08-23 05:00** X2 完成：GET /api/run/{key}/return-period-risk 端点（return_periods 逗号列表校验，默认 2,5,10,20）+ RETURN PERIOD RISK 前端面板（describeReturnPeriodRisk 纯函数 + 重现期水平 % + 样本内/外推标签 + 逐年 Weibull 超越概率 + 观测最大/最差年）。607 passed（+3），mjs 断言 240→264 全绿（+24）。端点 200/404/422 全路径（含 return_periods=0.5/abc 越界）。**Wave X（X1+X2）全部完成。**
 - **2026-08-23 05:30** Wave Y 建立（输运路径熵·可预测性，概率信息论产品层）。Y1 完成：transport_path_entropy 库层（逐 origin Shannon 熵 + 活跃 dest 归一化 + most/least predictable origin）。614 passed（+7）。
 - **2026-08-23 06:00** Y2 完成：GET /api/run/{key}/transport-entropy 端点（basins 自动四分）+ TRANSPORT ENTROPY 前端面板（describeTransportEntropy 纯函数 + 逐 origin 熵升序 + 最可预测 ⚑/最弥散 ⚠ 标记）。618 passed（+4），mjs 断言 264→286 全绿（+22）。端点 200/404/422 全路径。**重要：Y2 测试暴露并修复 seasonal_basin_transport._aggregate 潜在真实 bug（fractions 字典推导误用泄漏裸变量 o 作行和分母，多 origin 行和不等时份额行和≠1），新增 TestBasinTransportRowSumInvariant 回归锁定。** **Wave Y（Y1+Y2）全部完成。**
+- **2026-08-23 06:30** Wave Z 建立（年际熵变率·可预测性漂移，Y1 × J1/P1，信息论 × 长时间尺度首个交叉产品）。Z1 完成：interannual_entropy_trend 库层（逐年输运路径熵 + 逐 origin 熵斜率 + most_dispersing_origin）。623 passed（+5）。
 
 ---
 
