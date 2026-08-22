@@ -27,6 +27,7 @@
 | E | 长广时空尺度 | W15 W16 W17 | done ✅ |
 | F | 全栈呈现与发布 | W18 W19 W20 | done ✅ |
 | G | 超广域·超长时程（用户新方向 2026-08-22） | G1 G2 G3 G4 G5 | done ✅ |
+| H | 动力学 × 季节融合（循环自动选取 2026-08-22） | H1 H2 | H1 done ✅ |
 
 ---
 
@@ -361,6 +362,44 @@
 
 ---
 
+## Wave H — 动力学 × 季节融合（循环自动选取 2026-08-22）
+
+> Wave G 完成后，G2 诚实边界明确标注"几何 bbox 盆地，动力学盆地见 N3，
+> 融合版留待后续"。Wave H 把 N3 拉格朗日动力学盆地与 G1 季节风融合，
+> 让"这片海域的水/塑料最终去哪"的动力学划分也带上季节维度。
+
+### H1 · 季节化动力学归趋图（G1×N3 融合）— `done` ✅
+- **现状**：N3 `build_fate_map` 把 start_time 硬编码为 `field.time[0]`，
+  归趋图无季节维度；G1 季节风是时变的却从未驱动逐格归趋图。
+- **方案**：
+  1. `build_fate_map` 增加 `start_unix` 参数（默认 None = field.time[0]，
+     向后兼容，既有 6 项测试不变）；
+  2. `seasonal_fate.seasonal_fate_maps(field, bbox, year, months, ...)` —
+     对指定月份各做一次"月中锚定"动力学归趋图（季节风驱动），返回
+     {month: FateMap}；
+  3. `seasonal_fate_map_diff(...)` — 冬夏归趋图差异诊断（逐格盆地标签
+     翻转计数 + 翻转份额），回答"哪些海域的归趋随季节改变"。
+- **evidence**（2026-08-22）：`dynamic_basins.build_fate_map` start_unix
+  参数 + `seasonal_fate.seasonal_fate_maps` / `seasonal_fate_map_diff`
+  + 4 项测试全过，全套 **512 passed**（508 + 4），N3 既有 6 项回归全绿。
+  - 向后兼容：start_unix=None 与显式 field.time[0] 逐位一致
+    （basin_id + end_lon array_equal）。
+  - 退化性质：零季风 → 1 月与 7 月归趋图逐位一致（季节风无差异）。
+  - 解析方向性（先数值核算再断言）：东海岸纯风驱场，冬季离岸风 →
+    近岸全 FLOATING（0 搁浅）；夏季向岸风 → 171/187 格 BEACHED；
+    翻转份额 0.914 > 0.5，翻转方向全为 FLOATING→BEACHED {(0,1): 171}，
+    翻转格数 == 夏季搁浅格数（翻转的正是夏季搁浅的格）。
+  - 校验：缺月份 / 形状不一致 → ValueError。
+- **notes**：诚实边界已写入 meta：每单元单示踪粒子（同 N3，无扩散/集合）、
+  搁浅常数假设（W10）、一阶谐波季风参数化（同 G1）、海流稳态背景。
+
+### H2 · 季节动力学输运矩阵（H1×G2 融合）— `pending`
+- 用 H1 的季节归趋图盆地标签作为 dest 分类，喂给 G2 季节输运聚合 →
+  origin × 季节 → 动力学盆地 dest 矩阵（G2 几何版的动力学升级）。
+  验证：矩阵行和闭合 + 与 G2 几何版的方向性一致性。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -396,6 +435,7 @@
 - **2026-08-22 16:30** G3 完成：coastal_beaching_flux 逐岸段年度搁浅通量（岸线污染风险产品）+ format_beaching_flux_markdown 报告段 + CLI demo。500 passed（+5）。守恒：岸段+段外==总搁浅数；方向性：夏季向岸>0/冬季离岸=0/峰值季 summer；年化标度精确（×12/月数）；demo 端到端季节输运翻转 + 通量表守恒闭合。
 - **2026-08-22 17:00** G4 完成：ensemble_seasonal_fate 集合化季节归趋（G1 × W3）。504 passed（+4）。退化性质逐位一致（1 成员零扰动=确定性）；区间有序 q25≤median≤q75；敏感性先数值核算定位 windage 搁浅阈值（≈0.021 @3d）再设场景，±50% 扰动成员跨阈值 IQR=0.35>0、零扰动 IQR=0。首次断言失败（60d 饱和）→ 数值核算 → 重设场景，未放宽断言。
 - **2026-08-22 17:30** G5 完成：控制台季节归趋视图（全栈呈现）。508 passed（+4）+ node 前端断言 116→137。后端 GET /api/run/{key}/seasonal-fate（镜像 backtrack 模式，归档 currents.nc + manifest 按需计算 ~0.5s，岸段自动南北划分，404/422 校验）；前端 SEASONAL FATE 面板（describeSeasonalFate 纯函数 + 四季份额条形 + 岸段通量 + 诚实边界透传）；live 冒烟真实 yangtze 运行物理合理（冬季向南输运 south 段 852 主导，守恒 true）。**Wave G（G1-G5）全部完成。**
+- **2026-08-22 18:00** Wave G 清空 → 循环自动选取新方向，建立 Wave H（动力学 × 季节融合）。H1 完成：季节化动力学归趋图（G1 季节风 × N3 拉格朗日归趋图）。512 passed（+4）。build_fate_map 加 start_unix 参数（向后兼容逐位一致）；seasonal_fate_maps 逐月归趋图；seasonal_fate_map_diff 翻转诊断。方向性先数值核算：冬季离岸 0 搁浅全 FLOATING、夏季向岸 171/187 BEACHED、翻转份额 0.914、方向全 FLOATING→BEACHED。
 
 ---
 

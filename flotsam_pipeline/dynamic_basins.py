@@ -76,6 +76,7 @@ def build_fate_map(
     wind_uv_fn=None,
     stokes_uv_fn=None,
     seed: int = 42,
+    start_unix: float | None = None,
 ) -> FateMap:
     """在 bbox 内逐格放示踪粒子 → 正向平流 (含搁浅) → 归趋图.
 
@@ -87,6 +88,9 @@ def build_fate_map(
         dt_s: 积分步长 (秒)
         p_beach, p_resuspend, windage, wind_uv_fn, stokes_uv_fn, seed:
             透传 advect_with_beaching
+        start_unix: 释放/起始时刻 (unix seconds); None = field.time[0]
+            (默认行为不变). 时变风函数 (如季节风) 需要它锚定季节相位
+            (H1: 季节化动力学归趋图).
 
     Returns:
         FateMap (每单元盆地标签 + 终点位置)
@@ -108,7 +112,7 @@ def build_fate_map(
     # 标记初始即陆地的单元 (in_ocean 为假) → 不参与
     in_ocean0 = field.in_ocean_2d(x0, y0)
 
-    start_time = float(field.time[0])
+    start_time = float(field.time[0]) if start_unix is None else float(start_unix)
     p0 = xr.Dataset(
         {
             "lon": ("p_id", x0),

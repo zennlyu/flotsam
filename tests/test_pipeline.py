@@ -8364,3 +8364,108 @@ class TestConsoleSeasonalFateEndpoint:
         body = r.json()
         assert body["season_beached"]["summer"] > \
             body["season_beached"]["winter"]
+
+
+class TestSeasonalFateMaps:
+    """H1: 季节化动力学归趋图 (G1 季节风 × N3 拉格朗日归趋图)."""
+
+    def _coast_field(self, u_const=0.0):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def test_start_unix_backward_compatible(self):
+        """向后兼容: start_unix=None 与显式 field.time[0] 逐位一致."""
+        from flotsam_pipeline.dynamic_basins import build_fate_map
+
+        field = self._coast_field(u_const=0.05)
+        fm_default = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                                    grid_res_deg=0.25, horizon_days=10,
+                                    dt_s=6 * 3600, p_beach=0.8, seed=42)
+        fm_explicit = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                                     grid_res_deg=0.25, horizon_days=10,
+                                     dt_s=6 * 3600, p_beach=0.8, seed=42,
+                                     start_unix=float(field.time[0]))
+        assert np.array_equal(fm_default.basin_id, fm_explicit.basin_id)
+        assert np.array_equal(fm_default.end_lon, fm_explicit.end_lon,
+                              equal_nan=True)
+
+    def test_zero_monsoon_all_months_identical(self):
+        """退化: 零季风 → 各月归趋图逐位一致 (季节风无差异)."""
+        from flotsam_pipeline.seasonal_fate import seasonal_fate_maps
+
+        field = self._coast_field(u_const=0.05)
+        maps = seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                                  year=2000, months=[1, 7],
+                                  horizon_days=10, grid_res_deg=0.25,
+                                  windage=0.03,
+                                  monsoon_kwargs={"monsoon_u": 0.0,
+                                                  "monsoon_v": 0.0},
+                                  seed=42, dt_s=6 * 3600, p_beach=0.8)
+        assert np.array_equal(maps[1].basin_id, maps[7].basin_id)
+        assert np.array_equal(maps[1].end_lon, maps[7].end_lon, equal_nan=True)
+
+    def test_directional_seasonal_flip(self):
+        """解析方向性 (先数值核算): 东海岸纯风驱, 冬季离岸风 → 近岸全
+        FLOATING (0 搁浅); 夏季向岸风 → 多数 BEACHED; 翻转份额 > 0.5,
+        翻转方向全为 FLOATING→BEACHED (0→1)."""
+        from flotsam_pipeline.beaching import BEACHED, FLOATING
+        from flotsam_pipeline.seasonal_fate import (
+            seasonal_fate_map_diff,
+            seasonal_fate_maps,
+        )
+
+        field = self._coast_field(u_const=0.0)
+        maps = seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                                  year=2000, months=[1, 7],
+                                  horizon_days=10, grid_res_deg=0.25,
+                                  windage=0.03,
+                                  monsoon_kwargs={"monsoon_u": 8.0,
+                                                  "monsoon_v": 2.5},
+                                  seed=42, dt_s=6 * 3600, p_beach=1.0)
+        oc = maps[1].ocean_mask
+        # 冬季离岸: 无搁浅
+        assert (maps[1].basin_id[oc] == BEACHED).sum() == 0
+        assert (maps[1].basin_id[oc] == FLOATING).sum() == oc.sum()
+        # 夏季向岸: 多数搁浅
+        summer_beach = (maps[7].basin_id[oc] == BEACHED).sum()
+        assert summer_beach > 0.5 * oc.sum()
+
+        d = seasonal_fate_map_diff(maps, 1, 7)
+        assert d["flip_fraction"] > 0.5
+        assert d["n_flipped"] == summer_beach  # 翻转的正是夏季搁浅的格
+        assert d["transitions"] == {(0, 1): d["n_flipped"]}  # 全 FLOATING→BEACHED
+        assert d["n_ocean"] == int(oc.sum())
+
+    def test_map_diff_validation(self):
+        """map_diff 校验: 缺月份/形状不一致 → ValueError."""
+        from flotsam_pipeline.seasonal_fate import (
+            seasonal_fate_map_diff,
+            seasonal_fate_maps,
+        )
+
+        field = self._coast_field(u_const=0.05)
+        maps = seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                                  year=2000, months=[1], horizon_days=5,
+                                  grid_res_deg=0.25, windage=0.0, seed=42,
+                                  dt_s=6 * 3600)
+        with pytest.raises(ValueError):
+            seasonal_fate_map_diff(maps, 1, 7)  # 7 不在 maps
+        # 形状不一致: 不同分辨率的第二张图
+        maps2 = seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                                   year=2000, months=[7], horizon_days=5,
+                                   grid_res_deg=0.5, windage=0.0, seed=42,
+                                   dt_s=6 * 3600)
+        with pytest.raises(ValueError):
+            seasonal_fate_map_diff({**maps, 7: maps2[7]}, 1, 7)
