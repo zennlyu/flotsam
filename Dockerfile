@@ -12,10 +12,9 @@ WORKDIR /app
 COPY requirements-console.txt .
 RUN pip install --no-cache-dir -r requirements-console.txt
 
-# 源码: 管线 + 控制台 + numpy 平流内核/风场实现 (web_demo)
+# 源码: 管线 (N5 起自洽, 内核/风场已 vendored 进包) + 控制台
 COPY flotsam_pipeline/ ./flotsam_pipeline/
 COPY web_console/ ./web_console/
-COPY web_demo/ ./web_demo/
 
 # 构建时生成合成样例流场 (离线模式的强迫数据)
 RUN python -m flotsam_pipeline.sample_data

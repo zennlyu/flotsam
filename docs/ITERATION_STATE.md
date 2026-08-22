@@ -12,7 +12,7 @@
 
 把 Flotsam 从"闭环骨架 + 启发式脑子"迭代成"更长更广时空尺度的、概率信息论驱动的全栈海漂塑料预测系统"，同时保持每一步可验证、可复现、开源可信。
 
-> **✅ 里程碑（2026-08-23）**：Wave A-F 全部完成（W1-W20，W14 ML 代理模型 deferred 待 W3 数据积累）；后续迭代进入"下一步候选 N1-N7"（N4、N3、N2、N5 打包准备已完成）。测试基线 280 → **471 passed**。系统已具备：贝叶斯同化 + EIG 规划 + 概率评分、概率搁浅 + 质量守恒、季节/季风漂移图、长期归趋 + 跨盆地输运（含动力学盆地划分/拉格朗日归趋图）、多尺度嵌套 + 多类别粒子（含逐类搁浅/归趋）、卫星/公民观测接入、反向溯源 + 源归因、集合不确定性（默认开启 N=4）、一条命令 Docker 离线部署、开源发布定位、flotsam_pipeline 自洽可独立安装（wheel 验证通过）。后续迭代方向见文末"下一步候选"。
+> **✅ 里程碑（2026-08-23）**：Wave A-F 全部完成（W1-W20，W14 ML 代理模型 deferred 待 W3 数据积累）；后续迭代进入"下一步候选 N1-N7"（N4、N3、N2、N5 打包准备、N6 容器冒烟已完成）。测试基线 280 → **471 passed**。系统已具备：贝叶斯同化 + EIG 规划 + 概率评分、概率搁浅 + 质量守恒、季节/季风漂移图、长期归趋 + 跨盆地输运（含动力学盆地划分/拉格朗日归趋图）、多尺度嵌套 + 多类别粒子（含逐类搁浅/归趋）、卫星/公民观测接入、反向溯源 + 源归因、集合不确定性（默认开启 N=4）、一条命令 Docker 离线部署（容器内冒烟验证通过，镜像 506MB 无 web_demo）、开源发布定位、flotsam_pipeline 自洽可独立安装（wheel 验证通过）。后续迭代方向见文末"下一步候选"。
 
 ## Wave 总览
 
@@ -219,7 +219,7 @@
   - **合成样例流场**：`sample_data.build_sample_field/generate_sample_data` — 长江口区域 0.1° 合成场（S 形岸线 + 沿岸流 + 中尺度涡，陆地 NaN，<1MB），默认写 `simulation_output/sample_currents.nc`（不覆盖真实 ECCO）。
   - **离线强迫接入**：`load_current_field(source="ecco")` 支持 `FLOTSAM_ECCO_NC` 环境变量覆盖路径；控制台 `POST /api/pipeline-run` 在 `FLOTSAM_OFFLINE=1` 时自动追加 `--currents ecco --wind climate --no-stokes --no-river-dynamic`。
   - **冒烟验证**（本机干净路径，docker daemon 未运行故未做容器内构建）：`FLOTSAM_ECCO_NC=... python -m flotsam_pipeline.run_pipeline --region yangtze --currents ecco --wind climate --no-stokes --no-river-dynamic` 全流程闭环 1.0-1.4s（含 currents.nc 归档、--ensemble 4 成员）；live console 冒烟：/api/health、/api/runs、/api/run/{key}/ensemble（n_members=4, mean sum=1.0）、/api/run/{key}/backtrack（回溯 + 归因"长江口" dominant）、/ 首页全部 200。
-  - 诚实边界：容器内 `docker compose up --build` 冒烟需 docker daemon（本机未运行，未验证）；合成场为演示用，非真实环流（生产用 --currents hycom）。
+  - 诚实边界：~~容器内 `docker compose up --build` 冒烟需 docker daemon（本机未运行，未验证）~~ → 已由 N6 补齐（容器内构建 + 离线闭环 + 端点冒烟全通过）；合成场为演示用，非真实环流（生产用 --currents hycom）。
 
 ### W20 · 开源发布准备 — done ✅
 - README 定位文案（唯一闭环/可验证/低门槛三支柱）、wow demo 素材清单、PyPI 发布检查。
@@ -258,6 +258,7 @@
 - **2026-08-23 10:00** N3 完成：dynamic_basins.py 动力学盆地划分 / 拉格朗日归趋图（W17 升级）。build_fate_map 逐格示踪粒子正向平流（含 W10 搁浅）→ 三态归趋图 + fate_map_summary 份额 + basin_transport_from_fate_map 动力学输运。460 passed（+6）。验证：近岸列搁浅比例严格高于远岸列（1.0 vs 0.0）、三态份额和=1、零流场全 FLOATING、p_beach=1 近岸全 BEACHED、陆地释放点未分配。
 - **2026-08-23 10:30** N2 完成：集合默认接入。A/B 评估（孪生实验 3 种子 × 40 真值点，合成剪切流场）：CRPS 集合 5.10km vs 确定性 5.13km（−0.6% 无技巧损失）、50% 可信区覆盖率 80% vs 58%（集合更诚实）、成本 +0.8s（全离线管线 1.2→2.0s，N=4）。决策：--ensemble 默认 0→4（0 显式关闭）；dry-run 预览 + --json artifacts 接线。465 passed（+5，A/B 结论固化为回归：CRPS 集合 ≤ 确定性 ×1.05）。
 - **2026-08-23 11:30** N5 打包准备完成：flotsam_pipeline 自洽化。(a) vendoring numpy_advector + wind_climate + wind_era5 进包（逐字节一致）；(b) 16 处导入改包内相对导入，删除全部 sys.path→web_demo hack；(c) 隔离 wheel 构建 + pip install --target 干净目录导入 + 端到端冒烟全通过。471 passed（+6 TestPackaging：包内导入/防漂移守卫/无 hack/干净路径导入）。诚实边界：未发布 PyPI（命名/发布策略待用户决策；根 setup.cfg 仍打包上游 ADVECTOR）。
+- **2026-08-23 12:00** N6 容器内冒烟完成（补齐 W19 诚实边界）：docker daemon 恢复（清理 stale backend 后重启）→ docker compose build 成功（构建时生成合成场）→ up -d 后离线闭环 13.2s exit 0、10 项产物齐全（ensemble.nc n_members=4，N2 默认集合容器内生效）、ensemble/backtrack 端点全通（归因 dominant=长江口）。N5 红利：Dockerfile 删 COPY web_demo/，重建确认容器内无 web_demo，闭环仍 17.4s exit 0，镜像 506MB。
 
 ---
 
@@ -291,7 +292,13 @@
   回归固化：TestPackaging 6 项（包内导入 / 逐字节防漂移守卫 / 无 sys.path hack / 干净路径导入）。
   诚实边界：**未发布到 PyPI** — 根 pyproject/setup.cfg 仍打包上游 ADVECTOR（README 方式 B 依赖），
   发布 flotsam 需独立打包元数据 + 名冲突检查 + 命名/发布策略决策（留给用户）。
-- **N6 · 容器内冒烟（W19 收尾）**：docker daemon 可用时跑 docker compose up --build 冒烟，
-  补齐 W19 的诚实边界。
+- **N6 · 容器内冒烟（W19 收尾）— done ✅**：docker daemon 恢复后完成容器内验证。
+  (a) `docker compose build` 成功（构建时 sample_data 生成合成场 51×46，23% 陆地）；
+  (b) `docker compose up -d` 后控制台冒烟：GET / 200、/api/regions、POST /api/pipeline-run
+  触发离线闭环 13.2s exit 0，10 项产物齐全（含 ensemble.nc，N2 默认集合在容器内生效，
+  n_members=4）、/api/run/{key}/ensemble 与 backtrack（归因 dominant=长江口）全通；
+  (c) **N5 红利**：Dockerfile 删除 `COPY web_demo/`（包已自洽），重建后容器内确认
+  无 web_demo 目录，离线闭环仍 17.4s exit 0、ensemble/backtrack 端点全通，镜像 506MB。
+  W19 的"容器内构建未验证"诚实边界已补齐。
 - **N7 · W14 ML 代理模型（deferred 复活条件）**：待 W3 数据积累或合成训练集就绪后，
   用平流内核生成训练对，做流场→概率场代理加速。验证：代理 vs 内核 A/B 误差。
