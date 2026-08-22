@@ -20,7 +20,7 @@ properties set it apart:
   human-in-the-loop observation upload path for real crews.
 - **Verifiable** — every physics/statistics module is validated against
   analytic solutions, and the prediction stack is scored against real NOAA
-  drifter trajectories (447 tests, honest skill numbers reported).
+  drifter trajectories (454 tests, honest skill numbers reported).
 - **Low barrier** — pure NumPy (no GPU), free zero-registration data sources
   that degrade gracefully offline, and a one-command Docker deploy with a
   bundled sample field.
@@ -54,7 +54,7 @@ the ocean over days to years. It supports:
 | Wind forcing | Requires downloaded wind fields | **+ climatological wind approximation** for quick demos |
 | Agentic pipeline | — | **+ predict → drone-swarm survey → assimilate → report → passive recovery plan**, multi-round adaptive, any registered estuary |
 | Data assimilation | — | **+ Bayesian log-odds assimilation + EIG target selection + proper scoring (CRPS/Brier/reliability)** |
-| Long-horizon fate | — | **+ probabilistic beaching (mass-conserving), seasonal/monsoon drift maps, multi-month fate & basin-transport statistics** |
+| Long-horizon fate | — | **+ probabilistic beaching (mass-conserving), seasonal/monsoon drift maps, multi-month fate & basin-transport statistics, per-class (windage) fate** |
 | Multi-scale | — | **+ one-way coarse→fine nesting, multi-class windage particles, ensemble spread** |
 | Backtracking | — | **+ reverse integration + source attribution** (console panel) |
 | Deployment | — | **+ one-command Docker deploy** with a bundled synthetic sample field (no network, no GPU) |
@@ -297,7 +297,7 @@ is **24-48 h**, not the 72 h used by the demo.
 ├── flotsam_pipeline/      # ★ Agentic pipeline (predict → plan → survey → report)
 │   │                      #   + Bayesian assimilation / EIG planner / ensemble /
 │   │                      #   beaching / seasonal / fate stats / nesting /
-│   │                      #   particle classes / satellite & citizen adapters /
+│   │                      #   particle classes / per-class fate / satellite & citizen adapters /
 │   │                      #   backtrack / recovery siting / sample_data
 ├── documentation/         # Upstream NetCDF format specifications
 ├── docs/                  # Project strategy & research notes
@@ -321,7 +321,7 @@ time-interpolated by `web_demo/run_pipeline.py`.
 
 ```bash
 # Flotsam agentic pipeline + console (NumPy kernel, no GPU, no network)
-python -m pytest tests/ -q --ignore=tests/src     # 447 tests
+python -m pytest tests/ -q --ignore=tests/src     # 454 tests
 
 # Upstream ADVECT kernel tests
 pip install -e ".[test]"

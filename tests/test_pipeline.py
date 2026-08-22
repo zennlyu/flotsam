@@ -6990,3 +6990,161 @@ class TestSampleData:
         )
         assert pf.prob.sum() == pytest.approx(1.0, abs=1e-6)
         assert (pf.prob > 0).sum() > 0
+
+
+# ============================================================
+# ⑱ 逐类搁浅/归趋 (N4: W13 × W10 × W17 融合)
+# ============================================================
+class TestClassFate:
+    """逐类长期搁浅归趋: 物理排序 + 加权期望 + 逐类守恒."""
+
+    def _coast_field(self, u_const=0.05):
+        """合成海岸: 东侧 lon>123 陆地, 弱东向流."""
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _particles(self, field, n=80):
+        t0 = float(field.time[0])
+        return xr.Dataset(
+            {"lon": ("p_id", np.linspace(121.0, 122.0, n)),
+             "lat": ("p_id", np.full(n, 31.5)),
+             "release_date": ("p_id", np.full(
+                 n, pd.Timestamp(t0, unit="s").to_datetime64()))},
+            coords={"p_id": np.arange(n, dtype=np.int64)},
+        ), t0
+
+    @staticmethod
+    def _onshore_wind(lat, lon, t):
+        """恒定向岸 (东向) 风 5 m/s."""
+        return (np.full_like(np.asarray(lat, dtype=np.float64), 5.0),
+                np.zeros_like(np.asarray(lat, dtype=np.float64)))
+
+    def _two_classes(self):
+        from flotsam_pipeline.particle_classes import ParticleClass
+
+        return {
+            "pellet": ParticleClass("pellet", "颗粒", windage=0.001,
+                                    eddy_diffusivity=5.0, fraction=0.5),
+            "macro": ParticleClass("macro", "大件", windage=0.03,
+                                   eddy_diffusivity=15.0, fraction=0.5),
+        }
+
+    def test_windage_ordering_under_onshore_wind(self):
+        """向岸风场: 高 windage 类别搁浅比例严格更高 (物理排序)."""
+        from flotsam_pipeline.class_fate import run_class_fate
+
+        field = self._coast_field()
+        p0, t0 = self._particles(field)
+        cf = run_class_fate(field, p0, t0, horizon_days=20,
+                            classes=self._two_classes(), dt_s=6 * 3600,
+                            save_every=4, p_beach=0.6, seed=42,
+                            wind_uv_fn=self._onshore_wind)
+        fp = cf.class_beached_fraction_final("pellet")
+        fm = cf.class_beached_fraction_final("macro")
+        assert fm > fp
+
+    def test_overall_curve_is_weighted_expectation(self):
+        """总体曲线 = Σ fraction × 类别曲线 (期望意义, 逐点成立)."""
+        from flotsam_pipeline.class_fate import run_class_fate
+
+        field = self._coast_field()
+        p0, t0 = self._particles(field)
+        cf = run_class_fate(field, p0, t0, horizon_days=20,
+                            classes=self._two_classes(), dt_s=6 * 3600,
+                            save_every=4, p_beach=0.6, seed=42,
+                            wind_uv_fn=self._onshore_wind)
+        expect = (0.5 * cf.class_results["pellet"].beached_fraction_curve
+                  + 0.5 * cf.class_results["macro"].beached_fraction_curve)
+        np.testing.assert_allclose(cf.overall_beached_fraction_curve, expect)
+
+    def test_per_class_mass_conservation(self):
+        """每个类别的账本恒等式 violation == 0."""
+        from flotsam_pipeline.class_fate import run_class_fate
+
+        field = self._coast_field()
+        p0, t0 = self._particles(field)
+        cf = run_class_fate(field, p0, t0, horizon_days=20,
+                            classes=self._two_classes(), dt_s=6 * 3600,
+                            save_every=4, p_beach=0.6, seed=42,
+                            wind_uv_fn=self._onshore_wind)
+        for key, fate in cf.class_results.items():
+            assert fate.conservation["conserved"] is True, key
+            assert fate.conservation["max_violation"] == 0, key
+
+    def test_fraction_normalization(self):
+        """fraction 总和 != 1 时自动归一化 (加权曲线仍正确)."""
+        from flotsam_pipeline.class_fate import run_class_fate
+        from flotsam_pipeline.particle_classes import ParticleClass
+
+        field = self._coast_field()
+        p0, t0 = self._particles(field, n=40)
+        # fraction 总和 = 2.0 → 归一化为各 0.5
+        classes = {
+            "a": ParticleClass("a", "A", windage=0.001, eddy_diffusivity=5.0, fraction=1.0),
+            "b": ParticleClass("b", "B", windage=0.03, eddy_diffusivity=15.0, fraction=1.0),
+        }
+        cf = run_class_fate(field, p0, t0, horizon_days=10, classes=classes,
+                            dt_s=6 * 3600, save_every=4, p_beach=0.6, seed=42,
+                            wind_uv_fn=self._onshore_wind)
+        assert cf.classes["a"].fraction == pytest.approx(0.5)
+        assert cf.classes["b"].fraction == pytest.approx(0.5)
+
+    def test_p_beach_by_class_override(self):
+        """逐类 p_beach 覆盖生效; 未知类别键抛错."""
+        from flotsam_pipeline.class_fate import run_class_fate
+
+        field = self._coast_field()
+        p0, t0 = self._particles(field, n=40)
+        # 无风: 两类漂移相同, 差异只来自 p_beach 覆盖
+        cf = run_class_fate(field, p0, t0, horizon_days=30,
+                            classes=self._two_classes(), dt_s=6 * 3600,
+                            save_every=4, p_beach=0.2,
+                            p_beach_by_class={"macro": 1.0}, seed=42)
+        # macro p_beach=1.0 → 撞岸必搁浅, 应 >= pellet (p_beach=0.2)
+        assert (cf.class_beached_fraction_final("macro")
+                >= cf.class_beached_fraction_final("pellet"))
+        with pytest.raises(ValueError):
+            run_class_fate(field, p0, t0, horizon_days=5,
+                           classes=self._two_classes(), dt_s=6 * 3600,
+                           save_every=4, p_beach_by_class={"nonexistent": 0.5})
+
+    def test_class_basin_transport_conserved(self):
+        """逐类输运矩阵行和 == n_total."""
+        from flotsam_pipeline.class_fate import class_basin_transport, run_class_fate
+
+        field = self._coast_field()
+        p0, t0 = self._particles(field)
+        cf = run_class_fate(field, p0, t0, horizon_days=20,
+                            classes=self._two_classes(), dt_s=6 * 3600,
+                            save_every=4, p_beach=0.6, seed=42,
+                            wind_uv_fn=self._onshore_wind)
+        basins = {"west": (120.0, 122.0, 29.0, 34.0),
+                  "east_coast": (122.0, 123.1, 29.0, 34.0)}
+        tm = class_basin_transport(cf, basins)
+        assert set(tm) == {"pellet", "macro"}
+        for key, m in tm.items():
+            assert m["conserved"] is True, key
+            assert sum(m["row_sums"].values()) == m["n_total"], key
+
+    def test_default_classes_run(self):
+        """classes=None 用 DEFAULT_CLASSES (四类) 正常运行."""
+        from flotsam_pipeline.class_fate import run_class_fate
+
+        field = self._coast_field()
+        p0, t0 = self._particles(field, n=40)
+        cf = run_class_fate(field, p0, t0, horizon_days=10, dt_s=6 * 3600,
+                            save_every=4, p_beach=0.6, seed=42)
+        assert set(cf.class_results) == {"film", "fragment", "pellet", "macro"}
+        assert 0.0 <= cf.overall_beached_fraction_final <= 1.0
