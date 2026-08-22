@@ -5682,3 +5682,134 @@ class TestRecoverySiting:
             intercept_uncertainty_ellipse(
                 np.array([122.0, 122.1]), np.array([31.0])
             )
+
+
+# ============================================================
+# ⑯ 搁浅模型 (W10)
+# ============================================================
+class TestBeaching:
+    """W10: 概率搁浅三态状态机 + 质量守恒账本."""
+
+    def _coast_field(self, u_const=1.5):
+        """合成海岸: 东侧 lon>123 为陆地 (NaN), 均匀东向流推向岸."""
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _particles(self, field, n=10):
+        t0 = float(field.time[0])
+        return xr.Dataset(
+            {"lon": ("p_id", np.full(n, 121.0)),
+             "lat": ("p_id", np.linspace(30, 33, n)),
+             "release_date": ("p_id", np.full(
+                 n, pd.Timestamp(t0, unit="s").to_datetime64()))},
+            coords={"p_id": np.arange(n, dtype=np.int64)},
+        ), t0
+
+    def test_param_validation(self):
+        """p_beach / p_resuspend 越界抛错."""
+        from flotsam_pipeline.beaching import advect_with_beaching
+
+        field = self._coast_field()
+        p0, t0 = self._particles(field, n=2)
+        with pytest.raises(ValueError):
+            advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=4,
+                                 save_every=4, p_beach=1.5)
+        with pytest.raises(ValueError):
+            advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=4,
+                                 save_every=4, p_resuspend=-0.1)
+
+    def test_certain_beaching_strands_all(self):
+        """p_beach=1.0: 撞岸粒子全部搁浅, 停在最后海上位置."""
+        from flotsam_pipeline.beaching import advect_with_beaching
+
+        field = self._coast_field(u_const=1.5)
+        p0, t0 = self._particles(field, n=40)
+        r = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=96,
+                                 save_every=96, p_beach=1.0, p_resuspend=0.0, seed=42)
+        assert r.n_beached_final == 40
+        assert r.beached_fraction_final == pytest.approx(1.0)
+        # 搁浅位置在海岸线海上侧 (lon <= 123 + 容差)
+        beached = r.state[:, -1] == 1
+        assert np.all(r.lon[beached, -1] <= 123.05)
+
+    def test_no_beaching_strands_none(self):
+        """p_beach=0.0: 纯 no-beaching, 无搁浅 (沿岸滑行)."""
+        from flotsam_pipeline.beaching import advect_with_beaching
+
+        field = self._coast_field(u_const=1.5)
+        p0, t0 = self._particles(field, n=40)
+        r = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=96,
+                                 save_every=96, p_beach=0.0, p_resuspend=0.0, seed=42)
+        assert r.n_beached_final == 0
+        assert r.ledger["n_beach_events"] == 0
+
+    def test_mass_conservation_identity(self):
+        """质量守恒恒等式: 每步 n_floating + n_beach + n_exited == n_total."""
+        from flotsam_pipeline.beaching import (
+            advect_with_beaching, check_mass_conservation,
+        )
+
+        field = self._coast_field(u_const=1.5)
+        p0, t0 = self._particles(field, n=20)
+        r = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=96,
+                                 save_every=1, p_beach=1.0, p_resuspend=0.5, seed=42)
+        mc = check_mass_conservation(r)
+        assert mc["conserved"], f"质量不守恒, 最大违反 {mc['max_violation']}"
+        assert mc["max_violation"] == 0
+        assert mc["n_total"] == 20
+
+    def test_resuspension_events_occur(self):
+        """p_resuspend>0: 再悬浮事件发生; p_resuspend=0: 无再悬浮."""
+        from flotsam_pipeline.beaching import advect_with_beaching
+
+        field = self._coast_field(u_const=1.5)
+        p0, t0 = self._particles(field, n=10)
+        rr = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=96,
+                                  save_every=1, p_beach=1.0, p_resuspend=0.5, seed=42)
+        assert rr.ledger["n_resuspend_events"] > 0, "应有再悬浮事件"
+        assert rr.ledger["n_beach_events"] > 0, "应有搁浅事件"
+
+        r_no = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=96,
+                                    save_every=1, p_beach=1.0, p_resuspend=0.0, seed=42)
+        assert r_no.ledger["n_resuspend_events"] == 0
+
+    def test_probabilistic_beaching_intermediate(self):
+        """0 < p_beach < 1: 单次撞岸的搁浅比例介于 0 与 1 之间 (概率性).
+
+        用 73 步使粒子约在末步撞岸一次 (96 步会反复撞岸, 每次独立掷骰
+        最终必然搁浅 — 那是物理正确, 但测不出单次概率的中间值).
+        """
+        from flotsam_pipeline.beaching import advect_with_beaching
+
+        field = self._coast_field(u_const=1.5)
+        p0, t0 = self._particles(field, n=60)
+        r = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=73,
+                                 save_every=73, p_beach=0.5, p_resuspend=0.0, seed=42)
+        frac = r.beached_fraction_final
+        assert 0.0 < frac < 1.0, f"概率搁浅比例应在 (0,1), 实际 {frac}"
+
+    def test_state_trajectory_shape(self):
+        """输出形状: lon/lat/state 为 (n, n_save), exit_code 为 (n,)."""
+        from flotsam_pipeline.beaching import advect_with_beaching
+
+        field = self._coast_field(u_const=1.5)
+        p0, t0 = self._particles(field, n=8)
+        r = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=20,
+                                 save_every=5, p_beach=1.0, seed=42)
+        assert r.lon.shape == (8, 4)
+        assert r.lat.shape == (8, 4)
+        assert r.state.shape == (8, 4)
+        assert r.exit_code.shape == (8,)
+        assert r.meta["p_beach"] == 1.0

@@ -19,7 +19,7 @@
 | A | 发布前可信度（便宜高回报） | W1 W2 W3 W4 | 进行中 |
 | B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | done ✅ |
 | C | 规划工程（硬件可信） | W8 W9 | done ✅ |
-| D | 新能力接入 | W10 W11 W12 W13 W14 | pending |
+| D | 新能力接入 | W10 W11 W12 W13 W14 | W10 done ✅ |
 | E | 长广时空尺度 | W15 W16 W17 | pending |
 | F | 全栈呈现与发布 | W18 W19 W20 | pending |
 
@@ -141,9 +141,12 @@
 
 ## Wave D — 新能力接入
 
-### W10 · 搁浅（beaching）模型 — pending
+### W10 · 搁浅（beaching）模型 — done ✅
 - 现状 no-beaching（沿岸滑行）。方案：概率搁浅（上岸粒子按概率滞留/再悬浮），质量守恒账本（漂浮/搁浅/再悬浮三态）。验证：质量守恒恒等式、解析海岸场景。
-- **evidence**：
+- **evidence**：`flotsam_pipeline/beaching.py`（新模块）+ 7 个测试全过，385 passed（基线 378）。
+  - 实现：三态状态机 FLOATING/BEACHED/EXITED：撞岸掷骰 p_beach 决定搁浅（停在最后海上位置）或沿用 no-beaching 沿岸滑行；搁浅粒子每步掷骰 p_resuspend 再悬浮（位置不变）。独立平流实现，复用内核 taylor2/eddy/XorshiftRNG/in_ocean_2d/no-beaching 边界 + 精确米→度转换，**不修改 advect_2d**（既有 380+ 测试与下游行为不变）。质量守恒账本：每 save 步记录 n_floating/n_beach/n_exited + 累计搁浅/再悬浮事件数。
+  - 验证：① 合成海岸（东侧 NaN 陆地 + 1.5 m/s 东向流）：p_beach=1.0 → 40/40 搁浅，位置全在海岸海上侧（lon≤123.05）② p_beach=0.0 → 0 搁浅（纯 no-beaching）③ 质量守恒恒等式每步 violation=0 ④ p_resuspend=0.5 → 116 再悬浮事件（p_resuspend=0 → 0）⑤ 单次撞岸概率搁浅比例 0.57∈(0,1)。
+- **notes**：诚实边界已写入 docstring：① p_beach/p_resuspend 常数假设（真实依赖海岸坡度/波能/粒径，W13 粒子分类可后续驱动逐类参数）② 搁浅位置=最后海上格（精度=一个网格步长，非真实岸线交点）③ 不模拟岸上输运。强向岸流下再悬浮粒子同一步又被推回海岸重新搁浅是物理正确（事件计数器可验证再悬浮确实发生）。
 
 ### W11 · 卫星遥感观测同化 — pending
 - Sentinel-2 塑料检测契约适配器：检测结果 → `flotsam.observations/v1`（复用 observation_io 校验）。先做格式层 + 模拟数据 E2E（不依赖真实卫星账号）。honest boundary：真实卫星处理链为未来工作。
@@ -207,3 +210,4 @@
 - **2026-08-23 03:00** W7 完成：prob_validation.py 概率验证框架（CRPS+气候态对照 / Brier+BSS / reliability 分箱+对角线偏差，统一入口 score_probabilistic_field）+ 修复 score_ensemble 确定性对照 bug。360 passed（+9）。**Wave B 全部完成**，进入 Wave C（规划工程）。
 - **2026-08-23 03:30** W8 完成：vrp_planner.py（PCA 主轴扫描线 + 点到线段覆盖判定 + 多风窗口贪心调度），经 path_mode="boustrophedon_pca" 与 multi_window=True opt-in 接入，默认行为不变。369 passed（+9）。致密 45° 斜向带 PCA 完整航程节省 20.7%（570 vs 719 km）。
 - **2026-08-23 04:00** W9 完成：recovery_siting.py（全区粒子平流汇聚选址 + FTLE/LCS 场 + 拦截点不确定性椭圆）。378 passed（+9）。解析验证：应变流 FTLE=0.0999≈α、旋转流 FTLE≈0、剪切流拦截点偏离质心 57 km。**Wave C 全部完成**，进入 Wave D（新能力接入）。
+- **2026-08-23 04:30** W10 完成：beaching.py 概率搁浅三态状态机（撞岸掷骰搁浅/沿岸滑行 + 再悬浮）+ 质量守恒账本，独立平流实现不改 advect_2d。385 passed（+7）。合成海岸验证：p_beach=1 全搁浅且停在海上侧、守恒恒等式 violation=0、再悬浮事件计数正确。
