@@ -1533,6 +1533,114 @@ def ensemble_seasonal_fate(
     }
 
 
+def ensemble_multiyear_fate(
+    field,
+    sources,
+    start_year: int,
+    n_years: int,
+    horizon_days: float,
+    months: list[int] | None = None,
+    eps: float = 0.3,
+    cfg: EnsembleConfig | None = None,
+    windage: float = 0.03,
+    monsoon_kwargs: dict | None = None,
+    seed: int = 42,
+    spread_deg: float = 0.05,
+    **fate_kwargs,
+) -> dict:
+    """多年集合预报 + 年际/参数方差分解 (N1: G4 × J1 融合).
+
+    对每个集合成员 i (W3 `EnsembleConfig.member_params` 扰动 windage/扩散
+    + 成员种子偏移) 各跑一次完整 J1 `multiyear_seasonal_fate`, 得到
+    成员 × 年的年度搁浅份额矩阵, 再把总不确定性分解为两个来源:
+
+    - **年际变率** interannual_var: 成员中位 (逐年) 的跨多年方差 —
+      "该担心哪一年"
+    - **参数不确定性** param_var: 各年成员方差的均值 —
+      "该担心参数没标定好"
+    - variance_ratio = interannual / (interannual + param) ∈ [0, 1],
+      > 0.5 = 年际主导, < 0.5 = 参数主导.
+
+    退化性质 (测试保证): n_members=1 零扰动 → 成员 0 seed_offset=0,
+    annual_median 与确定性 multiyear_seasonal_fate 逐位一致, param_var=0.
+
+    Args:
+        field, sources, start_year, n_years, horizon_days, months, eps,
+        windage, monsoon_kwargs, seed, spread_deg, **fate_kwargs:
+            同 multiyear_seasonal_fate
+        cfg: W3 集合配置 (默认 EnsembleConfig(n_members=4))
+
+    Returns:
+        {"annual_median": {year: 成员中位年度份额},
+         "annual_q": {year: {0.25/0.75: 成员分位}},
+         "member_annual": {member_i: {year: 份额}},
+         "interannual_var", "param_var", "variance_ratio",
+         "meta": {...}}
+
+    诚实边界: 成员只扰动 windage/扩散 (参数不确定性), 不含流场/模型
+    结构误差; 年际为伪随机调制参数化; 方差分解是描述性样本方差
+    (ddof=0), 不是统计推断.
+    """
+    cfg = cfg or EnsembleConfig(n_members=4)
+
+    member_annual: dict[int, dict[int, float]] = {}
+    for i in range(cfg.n_members):
+        p = cfg.member_params(i, windage, fate_kwargs.get("eddy_diffusivity", 0.0))
+        my = multiyear_seasonal_fate(
+            field, sources, start_year=start_year, n_years=n_years,
+            horizon_days=horizon_days, months=months, eps=eps,
+            windage=p["windage"], monsoon_kwargs=monsoon_kwargs,
+            seed=seed + p["seed_offset"], spread_deg=spread_deg,
+            **{k: v for k, v in fate_kwargs.items()
+               if k != "eddy_diffusivity"},
+            eddy_diffusivity=p["eddy_diffusivity"],
+        )
+        member_annual[i] = my["annual_beached_by_year"]
+
+    years = sorted(next(iter(member_annual.values())))
+    arr = np.array(
+        [[member_annual[i][y] for y in years] for i in range(cfg.n_members)],
+        dtype=np.float64,
+    )  # (n_members, n_years)
+
+    med = arr.mean(axis=0)  # 成员均值逐年 (中位口径见 annual_q)
+    annual_median = {y: float(np.median(arr[:, j]))
+                     for j, y in enumerate(years)}
+    annual_q = {
+        y: {0.25: float(np.quantile(arr[:, j], 0.25)),
+            0.75: float(np.quantile(arr[:, j], 0.75))}
+        for j, y in enumerate(years)
+    }
+
+    interannual_var = float(np.var(med))  # 成员均值的跨多年方差
+    param_var = float(np.mean(np.var(arr, axis=0)))  # 各年成员方差的均值
+    total = interannual_var + param_var
+    variance_ratio = interannual_var / total if total > 0 else 0.0
+
+    return {
+        "annual_median": annual_median,
+        "annual_q": annual_q,
+        "member_annual": member_annual,
+        "interannual_var": interannual_var,
+        "param_var": param_var,
+        "variance_ratio": variance_ratio,
+        "meta": {
+            "years": years,
+            "n_members": cfg.n_members,
+            "eps": eps,
+            "windage_rel_spread": cfg.windage_rel_spread,
+            "diffusivity_rel_spread": cfg.diffusivity_rel_spread,
+            "honest_boundary": (
+                "members perturb windage/diffusivity only (parameter "
+                "uncertainty), not current-field or model-structure error; "
+                "interannual is pseudo-random modulation; variance "
+                "decomposition is descriptive sample variance (ddof=0), "
+                "not statistical inference"
+            ),
+        },
+    }
+
+
 def _demo() -> int:
     """季节化长期归趋 demo: 合成东海岸 + 季风, 12 月情景 → 季节输运 + 岸段通量.
 

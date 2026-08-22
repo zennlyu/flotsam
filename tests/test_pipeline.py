@@ -9541,3 +9541,135 @@ class TestMultiyearBasinTransportClimatology:
         for o in clim["dominant_dest_stability"]:
             assert clim["dominant_dest_stability"][o]["consistency"] == \
                 pytest.approx(1.0, abs=1e-9)
+
+
+class TestEnsembleMultiyearFate:
+    """N1: 多年集合预报 + 年际/参数方差分解 (G4 × J1)."""
+
+    def _coast_field(self, u_const=0.0):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _sources(self, n=60):
+        from flotsam_pipeline.models import ReleaseSource
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
+                              label="n1_src")]
+
+    def test_degenerate_single_member(self):
+        """退化: n_members=1 零扰动 → 与确定性 multiyear_seasonal_fate 逐位一致."""
+        from flotsam_pipeline.ensemble import EnsembleConfig
+        from flotsam_pipeline.seasonal_fate import (
+            ensemble_multiyear_fate,
+            multiyear_seasonal_fate,
+        )
+
+        field = self._coast_field()
+        kw = dict(start_year=2000, n_years=2, months=[1], horizon_days=30,
+                  eps=0.5, windage=0.03,
+                  monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+                  seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
+                  eddy_diffusivity=0.0)
+        det = multiyear_seasonal_fate(field, self._sources(), **kw)
+        cfg = EnsembleConfig(n_members=1, windage_rel_spread=0.0,
+                             diffusivity_rel_spread=0.0)
+        ens = ensemble_multiyear_fate(field, self._sources(), cfg=cfg, **kw)
+        for y in (2000, 2001):
+            assert ens["annual_median"][y] == pytest.approx(
+                det["annual_beached_by_year"][y], abs=1e-12)
+        assert ens["param_var"] == pytest.approx(0.0, abs=1e-12)
+
+    def test_variance_properties(self):
+        """方差分解性质: 两分量 ≥ 0, ratio ∈ [0, 1]."""
+        from flotsam_pipeline.ensemble import EnsembleConfig
+        from flotsam_pipeline.seasonal_fate import ensemble_multiyear_fate
+
+        field = self._coast_field()
+        cfg = EnsembleConfig(n_members=3, windage_rel_spread=0.3,
+                             diffusivity_rel_spread=0.0)
+        ens = ensemble_multiyear_fate(
+            field, self._sources(), start_year=2000, n_years=2, months=[1],
+            horizon_days=20, eps=0.4, windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0}, cfg=cfg, seed=11,
+            dt_s=6 * 3600, save_every=20, p_beach=0.6, eddy_diffusivity=0.0)
+        assert ens["interannual_var"] >= 0.0
+        assert ens["param_var"] >= 0.0
+        assert 0.0 <= ens["variance_ratio"] <= 1.0
+
+    def test_interannual_dominated(self):
+        """方向性 A (数值预验证): eps 大 + 零参数扰动 → ratio → 1.
+
+        1 月释放, 纯风驱, 强年离岸/弱年向岸 → 年际摆动大; 无参数扰动 →
+        param_var 仅剩成员种子偏移的 Monte Carlo 噪声 (≪ 年际方差) →
+        ratio > 0.9. (严格 param_var==0 只在 n_members=1 退化时成立, 见上:
+        成员种子偏移会扰动搁浅掷骰, 这是集合设计的固有性质.)
+        """
+        from flotsam_pipeline.ensemble import EnsembleConfig
+        from flotsam_pipeline.seasonal_fate import ensemble_multiyear_fate
+
+        field = self._coast_field()
+        cfg = EnsembleConfig(n_members=3, windage_rel_spread=0.0,
+                             diffusivity_rel_spread=0.0)
+        ens = ensemble_multiyear_fate(
+            field, self._sources(), start_year=2000, n_years=4, months=[1],
+            horizon_days=30, eps=0.6, windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5}, cfg=cfg,
+            seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
+            eddy_diffusivity=0.0)
+        assert ens["interannual_var"] > 0.0
+        # 种子噪声远小于年际方差 (数值核算: param ~1e-5 vs inter ~0.25)
+        assert ens["param_var"] < 1e-3
+        assert ens["variance_ratio"] > 0.9
+
+    def test_param_dominated(self):
+        """方向性 B (数值预验证): eps=0 + 大参数扰动 → ratio → 0.
+
+        7 月释放 + 东向背景流 + 短时长 (4d) + windage 0.015 ± 50% 跨搁浅
+        阈值 (G4 同思路); start_year=2001 (非闰年, 7 月 doy 跨年一致) →
+        eps=0 时逐年相同 → interannual_var = 0, param_var > 0.
+        """
+        from flotsam_pipeline.ensemble import EnsembleConfig
+        from flotsam_pipeline.seasonal_fate import ensemble_multiyear_fate
+
+        field = self._coast_field(u_const=0.03)
+        cfg = EnsembleConfig(n_members=4, windage_rel_spread=0.5,
+                             diffusivity_rel_spread=0.0)
+        ens = ensemble_multiyear_fate(
+            field, self._sources(), start_year=2001, n_years=3, months=[7],
+            horizon_days=4, eps=0.0, windage=0.015,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5}, cfg=cfg,
+            seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
+            eddy_diffusivity=0.0)
+        assert ens["interannual_var"] == pytest.approx(0.0, abs=1e-12)
+        assert ens["param_var"] > 0.0
+        assert ens["variance_ratio"] < 0.1
+
+    def test_deterministic_same_seed(self):
+        """确定性: 同 seed 两次 annual_median 逐位一致."""
+        from flotsam_pipeline.ensemble import EnsembleConfig
+        from flotsam_pipeline.seasonal_fate import ensemble_multiyear_fate
+
+        field = self._coast_field()
+        cfg = EnsembleConfig(n_members=2, windage_rel_spread=0.3,
+                             diffusivity_rel_spread=0.0)
+        kw = dict(start_year=2000, n_years=2, months=[1], horizon_days=15,
+                  eps=0.4, windage=0.03,
+                  monsoon_kwargs={"monsoon_u": 4.0}, cfg=cfg, seed=11,
+                  dt_s=6 * 3600, save_every=20, p_beach=0.6,
+                  eddy_diffusivity=0.0)
+        a = ensemble_multiyear_fate(field, self._sources(), **kw)
+        b = ensemble_multiyear_fate(field, self._sources(), **kw)
+        for y in (2000, 2001):
+            assert a["annual_median"][y] == pytest.approx(
+                b["annual_median"][y], abs=1e-12)

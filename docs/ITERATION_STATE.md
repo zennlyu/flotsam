@@ -33,6 +33,7 @@
 | K | 多年空间气候态 + 全栈接入（循环自动选取 2026-08-22） | K1 K2 | done ✅ |
 | L | 多年岸段通量气候态（循环自动选取 2026-08-22） | L1 | done ✅ |
 | M | 跨盆地输运年际气候态（循环自动选取 2026-08-22） | M1 | done ✅ |
+| N | 多年集合预报·方差分解（循环自动选取 2026-08-22） | N1 | done ✅ |
 
 ---
 
@@ -688,6 +689,57 @@
 
 ---
 
+## Wave N — 多年集合预报·方差分解（循环自动选取 2026-08-22）
+
+> G4 给了**单年**搁浅份额的参数不确定性区间（成员扰动），J1/J2 给了
+> **多年**年际变率（伪随机季风调制），但二者从未合并：多年归趋的总
+> 不确定性里，**年际变率**与**参数不确定性**各占多少？Wave N 把 G4
+> 集合套进 J1 年际，产出多年集合预报 + 方差分解（年际 vs 参数）。
+
+### N1 · 多年集合预报 + 年际/参数方差分解（G4 × J1）— `done` ✅
+- **现状**：`ensemble_seasonal_fate` 只吃单年；`multiyear_seasonal_fate`
+  无成员扰动。多年归趋的总不确定性无法拆成"年际变率"与"参数不确定性"
+  两个来源，运营无法判断"该担心哪一年"还是"该担心参数没标定好"。
+- **方案**：`seasonal_fate.ensemble_multiyear_fate(field, sources,
+  start_year, n_years, months, eps, cfg, ...)` — 对每个集合成员 i 跑一次
+  完整 J1 多年归趋（成员 windage/扩散扰动 + 成员种子偏移），得
+  member → {year: 年度搁浅份额}。聚合：
+  - `annual_median[year]`：成员中位年度份额
+  - `annual_q[year]`：成员分位区间（参数不确定性）
+  - `interannual_var`：年际变率（成员中位的逐年方差）
+  - `param_var`：参数不确定性（各年成员方差的均值）
+  - `variance_ratio`：interannual_var / (interannual_var + param_var)
+    ∈ [0,1]，>0.5 = 年际主导，<0.5 = 参数主导。
+- **验证方案**：
+  1. 退化：n_members=1 零扰动 → 成员年度份额与确定性 multiyear_seasonal_fate
+     逐位一致（成员 0 seed_offset=0）；
+  2. 方差分解性质：interannual_var, param_var ≥ 0；ratio ∈ [0,1]；
+  3. 方向性（先数值核算）：eps 大 + 零参数扰动 → ratio→1（年际主导）；
+     eps=0 + 大参数扰动 → ratio→0（参数主导）；
+  4. 确定性：同 seed 两次逐位一致；
+  5. 回归：全套 pytest 绿（基线 556，只增不减）。
+- **诚实边界**（预写）：成员只扰动 windage/扩散（参数不确定性），不含
+  流场/模型结构误差；年际为伪随机调制；方差分解是描述性（样本方差），
+  不是统计推断。
+- **实现偏差（诚实记录）**：
+  - 方向性 A 初版断言 param_var==0 失败（实测 1.5e-5）：成员种子偏移
+    （seed + i×7919）即使零参数扰动也扰动搁浅掷骰的 Monte Carlo 噪声。
+    这是集合设计的固有性质（G4 同款成员种子机制），非 bug。严格
+    param_var==0 只在 n_members=1 退化时成立（该测试保持 abs=1e-12）；
+    方向性 A 改为断言 param_var < 1e-3 且 ratio > 0.9（噪声 ≪ 年际方差
+    ~0.25，数值核算支持）。
+  - 方向性 B 场景设计（G4 纪律重设计而非放宽）：7 月释放 + 东向背景流
+    0.03 + 短时长 4d + windage 0.015±50% 跨搁浅阈值（数值核算成员
+    [0, 0.817, 0.467, 0.583]，std=0.29）；start_year=2001（非闰年，7 月
+    doy 跨年一致）保证 eps=0 时 interannual_var 严格 0。
+- **Evidence**（2026-08-22）：`TestEnsembleMultiyearFate` 5 项全绿：
+  单成员退化与确定性 J1 逐位一致（abs=1e-12）+ param_var==0；方差分量
+  ≥0、ratio ∈ [0,1]；方向性 A ratio>0.9（年际主导，param 噪声 <1e-3）；
+  方向性 B interannual_var==0（abs=1e-12）+ param_var>0 + ratio<0.1
+  （参数主导）；同 seed 逐位一致。全量回归 **561 passed**（556 + 5）。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -733,6 +785,7 @@
 - **2026-08-22 22:00** K2 完成：控制台多年归趋端点 + 前端面板（全栈接入）。546 passed（+4），mjs 断言 137→156 全绿（+19）。GET /api/run/{key}/multiyear-fate（n_years/eps/months/horizon 校验 422、缺 currents 404、每源粒子上限 100）；describeMultiyearFate 纯函数 + MULTIYEAR FATE 面板；真实归档 curl 冒烟 200 + 422/404 实测（双极饱和 → cv=0 为诚实物理结果）。**Wave K（K1-K2）全部完成。**
 - **2026-08-22 22:30** Wave L 建立（多年岸段通量气候态）。L1 完成：multiyear_coastal_flux_climatology + markdown 报表（G3 岸段通量 × J1 年际：逐段多年均值/分位区间/峰值年/年际 CV）。551 passed（+5）。逐年守恒 True；n_years=1 退化；逐段统计与 numpy 逐位一致；方向性数值预验证（强冬季风年通量 0、弱年 300-492 粒/年 → 峰值年 ∈ 弱年集）。**Wave L（L1）全部完成。**
 - **2026-08-22 23:00** Wave M 建立（跨盆地输运年际气候态）。M1 完成：multiyear_basin_transport_climatology（G2 输运份额 × J1 年际：逐对多年均值/分位/峰值年/CV + 主导去向稳定性众数/一致率）。556 passed（+5）。逐年矩阵与独立核算逐位一致；n_years=1 退化；逐对统计与 numpy 逐位一致；方向性数值预验证（强年 offshore→offshore=1.0、弱年 offshore→nearshore=1.0 → cv>0、一致率 0.5）；eps=0 一致率 1.0。**Wave M（M1）全部完成。**
+- **2026-08-22 23:30** Wave N 建立（多年集合预报·方差分解）。N1 完成：ensemble_multiyear_fate（G4 成员扰动 × J1 年际：成员×年矩阵 + 年际/参数方差分解 variance_ratio）。561 passed（+5）。单成员退化与确定性 J1 逐位一致；方向性 A 年际主导 ratio>0.9（种子噪声 <1e-3，诚实记录成员种子扰动搁浅掷骰的固有 MC 噪声）；方向性 B 参数主导 ratio<0.1（G4 纪律重设计：7 月+东向流+4d+windage 跨阈值，start_year=2001 避闰年 doy）；同 seed 逐位一致。**Wave N（N1）全部完成。**
 
 ---
 
