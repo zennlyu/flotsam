@@ -5813,3 +5813,107 @@ class TestBeaching:
         assert r.state.shape == (8, 4)
         assert r.exit_code.shape == (8,)
         assert r.meta["p_beach"] == 1.0
+
+
+# ============================================================
+# ⑰ 卫星观测契约适配器 (W11)
+# ============================================================
+class TestSatelliteIO:
+    """W11: 卫星检测 → observations/v1 契约适配 + 同化通路."""
+
+    def _det(self, **kw):
+        from flotsam_pipeline.satellite_io import SatelliteDetection
+
+        base = dict(
+            t=1000.0, lon=122.0, lat=31.0, area_m2=50.0,
+            classifier_confidence=0.9, cloud_fraction=0.2,
+        )
+        base.update(kw)
+        return SatelliteDetection(**base)
+
+    def test_area_to_count_conversion(self):
+        """面积 → 代理件数: round(area/item_area), 至少 1."""
+        from flotsam_pipeline.satellite_io import detection_to_observation
+
+        obs = detection_to_observation(self._det(), item_area_m2=1.0)
+        assert obs.count == 50
+        # 小面积也至少记 1 件 (检测到即非零证据)
+        obs_small = detection_to_observation(self._det(area_m2=0.3), item_area_m2=1.0)
+        assert obs_small.count == 1
+        # item_area 更大 → 件数更少
+        obs_big = detection_to_observation(self._det(), item_area_m2=10.0)
+        assert obs_big.count == 5
+
+    def test_cloud_penalty_on_confidence(self):
+        """云量惩罚: conf = classifier_conf × (1−cloud)^sensitivity."""
+        from flotsam_pipeline.satellite_io import detection_to_observation
+
+        obs = detection_to_observation(self._det(), cloud_sensitivity=1.0)
+        assert obs.confidence == pytest.approx(0.9 * 0.8, rel=1e-9)
+        obs2 = detection_to_observation(self._det(), cloud_sensitivity=2.0)
+        assert obs2.confidence == pytest.approx(0.9 * 0.64, rel=1e-9)
+        # 全云 → 置信度 0
+        obs_cloudy = detection_to_observation(self._det(cloud_fraction=1.0))
+        assert obs_cloudy.confidence == pytest.approx(0.0)
+
+    def test_satellite_source_id(self):
+        """卫星观测用专用负 drone_id, 与无人机 (≥0) 区分."""
+        from flotsam_pipeline.satellite_io import (
+            SATELLITE_SOURCE_ID, detection_to_observation,
+        )
+
+        obs = detection_to_observation(self._det())
+        assert obs.drone_id == SATELLITE_SOURCE_ID
+        assert SATELLITE_SOURCE_ID < 0
+
+    def test_param_validation(self):
+        """越界参数抛 ValueError."""
+        from flotsam_pipeline.satellite_io import detection_to_observation
+
+        with pytest.raises(ValueError):
+            detection_to_observation(self._det(classifier_confidence=1.5))
+        with pytest.raises(ValueError):
+            detection_to_observation(self._det(cloud_fraction=-0.1))
+        with pytest.raises(ValueError):
+            detection_to_observation(self._det(area_m2=-5))
+        with pytest.raises(ValueError):
+            detection_to_observation(self._det(), item_area_m2=0)
+
+    def test_synthetic_detections_and_roundtrip(self):
+        """模拟检测批量转换 + 经 observations/v1 契约校验往返."""
+        from flotsam_pipeline.satellite_io import (
+            SATELLITE_SOURCE_ID,
+            make_synthetic_satellite_detections,
+            satellite_observations_roundtrip,
+            satellite_to_observations,
+        )
+
+        dets = make_synthetic_satellite_detections(122.0, 31.0, 1000.0, n=12)
+        assert len(dets) == 12
+        obss = satellite_to_observations(dets)
+        assert len(obss) == 12
+        assert all(o.drone_id == SATELLITE_SOURCE_ID for o in obss)
+        assert all(o.count >= 1 for o in obss)
+        assert all(0.0 <= o.confidence <= 1.0 for o in obss)
+        # 契约往返 (经 observation_io 校验闸门)
+        rt = satellite_observations_roundtrip(obss, region_name="test")
+        assert len(rt) == 12
+        by_t = sorted(obss, key=lambda o: o.t)
+        assert all(a.count == b.count for a, b in zip(by_t, rt))
+        assert all(a.drone_id == b.drone_id for a, b in zip(by_t, rt))
+
+    def test_satellite_obs_feed_both_assimilators(self):
+        """卫星观测喂给启发式与贝叶斯同化器都正常."""
+        from flotsam_pipeline.satellite_io import (
+            make_synthetic_satellite_detections,
+            satellite_to_observations,
+        )
+
+        dets = make_synthetic_satellite_detections(122.5, 31.5, 1000.0, n=8)
+        obss = satellite_to_observations(dets)
+        pf = make_prob_field()
+        heur = assimilate(pf, obss)
+        assert heur.meta["n_observations"] == 8
+        bayes = assimilate_bayesian(pf, obss)
+        assert bayes.meta["method"] == "bayesian_log_odds"
+        assert bayes.meta["n_observations"] == 8

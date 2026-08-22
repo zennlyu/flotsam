@@ -19,7 +19,7 @@
 | A | 发布前可信度（便宜高回报） | W1 W2 W3 W4 | 进行中 |
 | B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | done ✅ |
 | C | 规划工程（硬件可信） | W8 W9 | done ✅ |
-| D | 新能力接入 | W10 W11 W12 W13 W14 | W10 done ✅ |
+| D | 新能力接入 | W10 W11 W12 W13 W14 | W10 W11 done ✅ |
 | E | 长广时空尺度 | W15 W16 W17 | pending |
 | F | 全栈呈现与发布 | W18 W19 W20 | pending |
 
@@ -148,9 +148,12 @@
   - 验证：① 合成海岸（东侧 NaN 陆地 + 1.5 m/s 东向流）：p_beach=1.0 → 40/40 搁浅，位置全在海岸海上侧（lon≤123.05）② p_beach=0.0 → 0 搁浅（纯 no-beaching）③ 质量守恒恒等式每步 violation=0 ④ p_resuspend=0.5 → 116 再悬浮事件（p_resuspend=0 → 0）⑤ 单次撞岸概率搁浅比例 0.57∈(0,1)。
 - **notes**：诚实边界已写入 docstring：① p_beach/p_resuspend 常数假设（真实依赖海岸坡度/波能/粒径，W13 粒子分类可后续驱动逐类参数）② 搁浅位置=最后海上格（精度=一个网格步长，非真实岸线交点）③ 不模拟岸上输运。强向岸流下再悬浮粒子同一步又被推回海岸重新搁浅是物理正确（事件计数器可验证再悬浮确实发生）。
 
-### W11 · 卫星遥感观测同化 — pending
+### W11 · 卫星遥感观测同化 — done ✅
 - Sentinel-2 塑料检测契约适配器：检测结果 → `flotsam.observations/v1`（复用 observation_io 校验）。先做格式层 + 模拟数据 E2E（不依赖真实卫星账号）。honest boundary：真实卫星处理链为未来工作。
-- **evidence**：
+- **evidence**：`flotsam_pipeline/satellite_io.py`（新模块）+ 6 个测试全过，391 passed（基线 385）。
+  - 实现：`SatelliteDetection` 输入契约（t/lon/lat/area_m2/classifier_confidence/cloud_fraction/plastic_index/scene_id）；`detection_to_observation` 语义映射：count=round(area/item_area) 面积代理件数（≥1）、confidence=classifier_conf×(1−cloud)^sensitivity 云量惩罚、drone_id=SATELLITE_SOURCE_ID(−100) 专用负值源标识；`satellite_observations_roundtrip` 经 observation_io 统一校验闸门往返；`make_synthetic_satellite_detections` 模拟检测供离线 E2E。
+  - 验证：面积→件数折算（50m²/1m²=50 件、小面积≥1、大 item_area 件数少）；云量惩罚（0.9×0.8=0.72、sens=2 → 0.576、全云→0）；专用负 drone_id；参数校验（conf>1/cloud<0/area<0/item_area=0 抛错）；12 条模拟检测契约往返 count/drone_id 保持；喂给启发式与贝叶斯同化器均正常。
+- **notes**：诚实边界已写入 docstring：① 真实 Sentinel-2 处理链（L2A 大气校正→漂浮物指数→分类器→检测）不在本模块，是未来工作 ② count 是面积代理，与无人机真实计数口径不同，绝对量纲不可直接比较（报告应注明源）③ 模拟检测只保证格式量纲合法，不模拟真实遥感物理。
 
 ### W12 · 公民科学观测入口 — pending
 - 手机友好上传页（console 新增轻量入口）→ 同一 observations 契约。验证：上传→回放→同化 E2E。
@@ -211,3 +214,4 @@
 - **2026-08-23 03:30** W8 完成：vrp_planner.py（PCA 主轴扫描线 + 点到线段覆盖判定 + 多风窗口贪心调度），经 path_mode="boustrophedon_pca" 与 multi_window=True opt-in 接入，默认行为不变。369 passed（+9）。致密 45° 斜向带 PCA 完整航程节省 20.7%（570 vs 719 km）。
 - **2026-08-23 04:00** W9 完成：recovery_siting.py（全区粒子平流汇聚选址 + FTLE/LCS 场 + 拦截点不确定性椭圆）。378 passed（+9）。解析验证：应变流 FTLE=0.0999≈α、旋转流 FTLE≈0、剪切流拦截点偏离质心 57 km。**Wave C 全部完成**，进入 Wave D（新能力接入）。
 - **2026-08-23 04:30** W10 完成：beaching.py 概率搁浅三态状态机（撞岸掷骰搁浅/沿岸滑行 + 再悬浮）+ 质量守恒账本，独立平流实现不改 advect_2d。385 passed（+7）。合成海岸验证：p_beach=1 全搁浅且停在海上侧、守恒恒等式 violation=0、再悬浮事件计数正确。
+- **2026-08-23 05:00** W11 完成：satellite_io.py 卫星检测契约适配器（SatelliteDetection → Observation，面积代理件数 + 云量惩罚置信度 + 专用负源标识，经 observation_io 统一校验闸门）。391 passed（+6）。模拟检测 E2E：契约往返保持、喂两种同化器正常。
