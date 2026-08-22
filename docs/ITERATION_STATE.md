@@ -57,11 +57,17 @@
   - 莱茵河 fallback 测试：Lebreton 未收录 → 退回 Meijer 正文值 5.4 t/年
 - **notes**：子河口分配比例（如长江口/杭州湾之间）文献未给出，保持 regions.py 手工权重并在报告中标注为工程假设。未来多区域质量守恒模拟（W17）时绝对通量才真正进入动力学。
 
-### W3 · 集合预报 demo — pending
+### W3 · 集合预报 demo — `done` ✅
 - **现状**：`predict_endpoint` 单粒子确定性预报，无置信区间。
-- **方案**：`ensemble.py` — 扰动物理参数（windage 分布、扩散系数、释放位置散布、风场扰动）生成 N 成员集合 → 概率场 = 成员落格频率 → 逐格概率 + spread。先做离线 demo（对验证浮标），输出概率技巧评分。
-- **验证方案**：集合覆盖率（真实浮标位置落在 p% 概率区内的频率 ≈ p%，reliability）；spread-skill 关系；确定性预报是集合的退化情形（N=1、零扰动 → 与现有输出一致）。
-- **evidence**：
+- **方案**：`ensemble.py` — 扰动物理参数（windage U(0.5,1.5)×、扩散 U(0.5,1.5)×、种子偏移）生成 N 成员集合 → 成员平均场 + 逐格 spread。概率评分：CRPS（离散分布形式 E|X−y|−½E|X−X'|，haversine 距离）+ 最小可信区覆盖率（概率降序累加至质量 ≥ level）。孪生实验真值：同内核独立种子 + 1.5× 扩散。CLI demo：`python -m flotsam_pipeline.ensemble`。
+- **验证方案**：集合覆盖率；spread-skill；确定性退化（N=1 零扰动 → bit-identical）。
+- **evidence**（2026-08-23）：
+  - 新增 14 个测试（TestEnsemble），全套 **319 passed**（305 + 14）
+  - 退化性质测试通过：1 成员 + 零扰动与确定性 build_probability_field bit-identical（rtol 1e-12）
+  - CRPS 解析性质测试通过：点质量在观测处 = 0；点质量距观测 1°（赤道）→ CRPS ≈ 111.2 km（rel 1%）
+  - 孪生 demo 实测：8 成员，CRPS 9.0 km，覆盖率 @50% = 63% / @80% = 93% / @95% = 100% —— 略过离散（保守方向，宁可区间偏宽不漏真值，科学上安全）
+  - 覆盖率单调性测试通过（cov95 ≥ cov50）
+- **notes**：诚实边界已写入模块 docstring 与 meta：扰动只覆盖参数不确定性，不含洋流场误差与模型结构误差，集合离散度是下界。孪生实验只测"参数扰动能否覆盖采样噪声"，不测真实海洋技巧。score_ensemble 的 crps_det 对照项目前与集合同值（均值场），真正的"确定性 vs 集合"对照需 W7 接入单成员基线。
 
 ### W4 · 反向平流溯源 demo — pending
 - **现状**：只有正向平流。
@@ -170,3 +176,4 @@
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
 - **2026-08-22 22:50** W1 完成：双线性空间+时间插值（NaN 感知、循环经度、clamp）。291 passed（+11），benchmark 6/6，真实 HYCOM E2E 1.7s 闭环。
 - **2026-08-23 00:10** W2 完成：river_flux.py 文献通量模块（Lebreton 2017 + Meijer 2021 双口径，数值核自原文）接入 run_manifest + markdown 报告 + 跨区域排序。305 passed（+14）。方案修正：概率场归一化消掉绝对强度，通量用于物理上下文/排序而非改概率场形状。
+- **2026-08-23 00:45** W3 完成：ensemble.py 扰动物理集合预报 + CRPS/可信区覆盖率评分 + 孪生实验 CLI demo。319 passed（+14）。孪生实测 CRPS 9.0 km，覆盖率 63%/93%/100%（保守过离散）。

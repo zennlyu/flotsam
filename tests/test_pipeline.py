@@ -4490,3 +4490,176 @@ class TestConsoleDecisionTraceEndpoint:
 
         client = TestClient(wc.app)
         assert client.get("/api/run/old-run/decision-trace").status_code == 404
+
+
+# ============================================================
+# ③ 集合预报 (W3)
+# ============================================================
+class TestEnsemble:
+    """ensemble.py — 扰动物理集合预报与概率评分"""
+
+    def _field_and_sources(self):
+        field = make_current_field()
+        sources = [ReleaseSource(lon=122.0, lat=31.0, n_particles=400, label="ens")]
+        kw = dict(duration_h=24.0, grid_res_deg=0.2,
+                  bbox=(121.0, 124.5, 30.0, 33.5),
+                  eddy_diffusivity=10.0, seed=42)
+        return field, sources, kw
+
+    def test_config_validation(self):
+        from flotsam_pipeline.ensemble import EnsembleConfig
+
+        with pytest.raises(ValueError):
+            EnsembleConfig(n_members=0)
+        with pytest.raises(ValueError):
+            EnsembleConfig(windage_rel_spread=1.5)
+        with pytest.raises(ValueError):
+            EnsembleConfig(diffusivity_rel_spread=-0.1)
+
+    def test_member_count_and_shapes(self):
+        from flotsam_pipeline.ensemble import EnsembleConfig, build_ensemble
+
+        field, sources, kw = self._field_and_sources()
+        ens = build_ensemble(field, sources, EnsembleConfig(n_members=4), **kw)
+        assert ens.n_members == 4
+        assert len(ens.members) == 4
+        for m in ens.members:
+            assert m.shape == ens.mean.shape == ens.spread.shape
+            np.testing.assert_allclose(m.sum(), 1.0, rtol=1e-6)
+        np.testing.assert_allclose(ens.mean.sum(), 1.0, rtol=1e-6)
+
+    def test_degenerate_single_member_matches_deterministic(self):
+        """退化性质: 1 成员 + 零扰动 → 与确定性 build_probability_field 一致."""
+        from flotsam_pipeline.ensemble import EnsembleConfig, build_ensemble
+
+        field, sources, kw = self._field_and_sources()
+        cfg = EnsembleConfig(n_members=1, windage_rel_spread=0.0,
+                             diffusivity_rel_spread=0.0)
+        ens = build_ensemble(field, sources, cfg, **kw)
+        det = build_probability_field(field, sources, **kw)
+        np.testing.assert_allclose(ens.members[0], det.prob, rtol=1e-12)
+        # 单成员离散度为零
+        np.testing.assert_allclose(ens.spread, 0.0, atol=1e-15)
+
+    def test_perturbation_creates_spread(self):
+        """扰动配置下成员间出现非零离散度."""
+        from flotsam_pipeline.ensemble import EnsembleConfig, build_ensemble
+
+        field, sources, kw = self._field_and_sources()
+        ens = build_ensemble(field, sources, EnsembleConfig(n_members=4), **kw)
+        assert float(ens.spread.sum()) > 0.0
+
+    def test_deterministic_given_same_config(self):
+        """同 config 两次构建 → 逐成员 bit-identical."""
+        from flotsam_pipeline.ensemble import EnsembleConfig, build_ensemble
+
+        field, sources, kw = self._field_and_sources()
+        a = build_ensemble(field, sources, EnsembleConfig(n_members=3), **kw)
+        b = build_ensemble(field, sources, EnsembleConfig(n_members=3), **kw)
+        for ma, mb in zip(a.members, b.members):
+            np.testing.assert_array_equal(ma, mb)
+
+    def test_crps_point_mass_properties(self):
+        """CRPS 解析性质: 点质量在观测处=0; 点质量距观测 d → CRPS=d."""
+        from flotsam_pipeline.ensemble import crps_grid
+
+        lon = np.linspace(0, 2, 21)   # 0.1° 网格
+        lat = np.linspace(0, 2, 21)
+        prob = np.zeros((21, 21))
+        prob[10, 10] = 1.0  # 点质量在 (1.0, 1.0)
+        # 观测恰在点质量处 → 0
+        assert crps_grid(prob, lon, lat, 1.0, 1.0) == pytest.approx(0.0, abs=1e-9)
+        # 观测在东侧 1° (赤道 ~111.2 km) → CRPS ≈ 该距离
+        d = crps_grid(prob, lon, lat, 2.0, 1.0)
+        assert d == pytest.approx(111.2, rel=0.01)
+
+    def test_crps_dispersed_forecast_positive(self):
+        from flotsam_pipeline.ensemble import crps_grid
+
+        lon = np.linspace(0, 2, 21)
+        lat = np.linspace(0, 2, 21)
+        prob = np.ones((21, 21))
+        assert crps_grid(prob, lon, lat, 1.0, 1.0) > 0.0
+
+    def test_crps_zero_field_raises(self):
+        from flotsam_pipeline.ensemble import crps_grid
+
+        lon = np.linspace(0, 2, 5)
+        lat = np.linspace(0, 2, 5)
+        with pytest.raises(ValueError):
+            crps_grid(np.zeros((5, 5)), lon, lat, 1.0, 1.0)
+
+    def test_credible_region_hit_at_peak(self):
+        """观测在概率峰 → 任何 level 的最小可信区都命中."""
+        from flotsam_pipeline.ensemble import credible_region_hit
+
+        lon = np.linspace(0, 2, 21)
+        lat = np.linspace(0, 2, 21)
+        prob = np.zeros((21, 21))
+        prob[10, 10] = 0.9
+        prob[11, 10] = 0.1
+        for lv in (0.5, 0.9, 0.99):
+            assert credible_region_hit(prob, 1.0, 1.0, lon, lat, lv)
+
+    def test_credible_region_miss_far_outside(self):
+        """观测远离所有概率质量 → 低 level 可信区不命中."""
+        from flotsam_pipeline.ensemble import credible_region_hit
+
+        lon = np.linspace(0, 2, 21)
+        lat = np.linspace(0, 2, 21)
+        prob = np.zeros((21, 21))
+        prob[10, 10] = 1.0
+        assert not credible_region_hit(prob, 1.9, 1.9, lon, lat, 0.5)
+
+    def test_credible_region_invalid_level(self):
+        from flotsam_pipeline.ensemble import credible_region_hit
+
+        lon = np.linspace(0, 2, 5)
+        lat = np.linspace(0, 2, 5)
+        prob = np.ones((5, 5))
+        with pytest.raises(ValueError):
+            credible_region_hit(prob, 1.0, 1.0, lon, lat, 1.5)
+
+    def test_twin_coverage_reasonable(self):
+        """孪生实验: 95% 可信区经验覆盖率应显著高于 50% 水平.
+
+        (参数扰动 + 1.5× 真值扩散下不要求精确校准, 只要求有序:
+        高 level 覆盖率 ≥ 低 level 覆盖率, 且 95% 区覆盖大多数真值.)
+        """
+        from flotsam_pipeline.ensemble import (
+            EnsembleConfig, build_ensemble, score_ensemble, twin_truth_endpoints,
+        )
+
+        field, sources, kw = self._field_and_sources()
+        ens = build_ensemble(field, sources, EnsembleConfig(n_members=6), **kw)
+        truth_kw = {k: v for k, v in kw.items() if k != "seed"}
+        truth = twin_truth_endpoints(field, sources, n_truth=40, seed=777, **truth_kw)
+        assert len(truth) == 40
+        score = score_ensemble(ens, truth, levels=(0.5, 0.95))
+        cov50 = score["coverage"]["coverage_0.5"]
+        cov95 = score["coverage"]["coverage_0.95"]
+        assert cov95 >= cov50, "高可信区覆盖率不应低于低可信区"
+        assert cov95 >= 0.8, f"95% 可信区应覆盖大多数孪生真值, 实际 {cov95:.0%}"
+        assert score["crps_mean_km"] > 0.0
+        assert score["n_obs"] == 40
+
+    def test_score_ensemble_empty_raises(self):
+        from flotsam_pipeline.ensemble import EnsembleConfig, build_ensemble, score_ensemble
+
+        field, sources, kw = self._field_and_sources()
+        ens = build_ensemble(field, sources, EnsembleConfig(n_members=2), **kw)
+        with pytest.raises(ValueError):
+            score_ensemble(ens, [])
+
+    def test_demo_cli_runs(self):
+        """python -m flotsam_pipeline.ensemble 冒烟 (孪生评分卡)."""
+        import subprocess
+
+        r = subprocess.run(
+            ["python3", "-m", "flotsam_pipeline.ensemble"],
+            capture_output=True, text=True, timeout=300,
+            cwd=str(Path(__file__).parent.parent),
+        )
+        assert r.returncode == 0, r.stderr
+        assert "CRPS" in r.stdout
+        assert "可信区覆盖率" in r.stdout
