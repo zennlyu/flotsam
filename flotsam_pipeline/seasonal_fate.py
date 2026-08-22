@@ -372,6 +372,136 @@ def multiyear_seasonal_fate(
     }
 
 
+def multiyear_fate_climatology(
+    my: dict,
+    quantiles: tuple[float, ...] = (0.05, 0.5, 0.95),
+) -> dict:
+    """把 J1 多年归趋聚合成**气候态产品**: 多年均值 ± 标准误 + 分位区间
+    + 逐月气候态 (J2).
+
+    "气候态" = 把年际变率当作采样分布: N 年逐年搁浅份额的均值是多年
+    平均归宿估计, 分位数给出年际不确定性区间, SEM 给出均值估计精度.
+
+    Args:
+        my: multiyear_seasonal_fate 的输出
+        quantiles: 分位数集合 (全部 ∈ [0,1], 非空); 区间取集合的最小/
+            最大分位值. 用 (0.0, 1.0, ...) 时区间即全值域.
+
+    Returns:
+        {"n_years", "climatology_mean", "sem", "std", "interannual_cv",
+         "quantiles": {q: value}, "interval": (lo, hi),
+         "annual_values": {year: 份额}, "extreme_years",
+         "monthly_climatology": {month: {"mean", "min", "max"}},
+         "meta": {...}}
+
+    诚实边界: 分位区间反映的是**伪随机年际调制参数化**的抽样分布, 不是
+    真实海洋年际概率分布; N 年 "样本" 由确定性指数生成, 收敛性指均值对
+    样本长度的稳定性 (前缀一致保证延长模拟不改变已有年份), 不是对真实
+    气候总体的统计收敛.
+    """
+    quantiles = tuple(quantiles)
+    if len(quantiles) == 0:
+        raise ValueError("quantiles 不能为空")
+    if any(q < 0.0 or q > 1.0 for q in quantiles):
+        raise ValueError(f"quantiles 须全部 ∈ [0, 1], 得到 {quantiles}")
+
+    annual = my["annual_beached_by_year"]
+    years = sorted(annual)
+    vals = np.array([annual[y] for y in years], dtype=np.float64)
+    n = len(vals)
+
+    mean = float(np.mean(vals)) if n else 0.0
+    std = float(np.std(vals)) if n else 0.0  # ddof=0 (总体口径, 与 J1 CV 一致)
+    sem = float(std / np.sqrt(n)) if n else 0.0
+
+    if n:
+        qvals = {float(q): float(np.quantile(vals, q))
+                 for q in sorted(quantiles)}
+    else:
+        qvals = {float(q): 0.0 for q in sorted(quantiles)}
+    interval = (min(qvals.values()), max(qvals.values()))
+
+    monthly_climatology: dict[int, dict] = {}
+    scenarios = my.get("scenarios", {})
+    if scenarios:
+        months = sorted(next(iter(scenarios.values())).keys())
+        for m in months:
+            per_year = np.array(
+                [scenarios[y][m].beached_fraction_final for y in years],
+                dtype=np.float64,
+            )
+            monthly_climatology[m] = {
+                "mean": float(np.mean(per_year)),
+                "min": float(np.min(per_year)),
+                "max": float(np.max(per_year)),
+            }
+
+    return {
+        "n_years": n,
+        "climatology_mean": mean,
+        "sem": sem,
+        "std": std,
+        "interannual_cv": my.get("interannual_cv", 0.0),
+        "quantiles": qvals,
+        "interval": interval,
+        "annual_values": dict(annual),
+        "extreme_years": my.get("extreme_years", {}),
+        "monthly_climatology": monthly_climatology,
+        "meta": {
+            "quantiles": sorted(float(q) for q in quantiles),
+            "eps": my.get("meta", {}).get("eps"),
+            "start_year": my.get("meta", {}).get("start_year"),
+            "honest_boundary": (
+                "quantile interval samples the pseudo-random interannual "
+                "modulation parameterization, not the real ocean's "
+                "interannual distribution; convergence means stability of "
+                "the mean under sample length, not statistical convergence "
+                "to a true climate population"
+            ),
+        },
+    }
+
+
+def format_multiyear_climatology_markdown(
+    clim: dict,
+    title: str = "多年归趋气候态",
+) -> str:
+    """把 multiyear_fate_climatology 输出渲染为 markdown 报告段 (J2)."""
+    lines = [f"## {title} ({clim['n_years']} 年)", ""]
+    lines.append(
+        f"- 气候态平均搁浅份额: **{clim['climatology_mean']:.2%}** "
+        f"± {clim['sem']:.2%} (SEM)"
+    )
+    lines.append(f"- 年际标准差: {clim['std']:.2%}, "
+                 f"年际变异系数: {clim['interannual_cv']:.3f}")
+    qs = clim["quantiles"]
+    q_str = ", ".join(f"q{q:.2f}={v:.2%}" for q, v in sorted(qs.items()))
+    lines.append(f"- 分位区间: {q_str}")
+    ext = clim.get("extreme_years", {})
+    if ext.get("max") is not None:
+        lines.append(f"- 极端年: 最多 {ext['max']} / 最少 {ext['min']}")
+    lines.append("")
+
+    lines.append("| 年份 | 年度搁浅份额 |")
+    lines.append("|---|---|")
+    for y, v in sorted(clim["annual_values"].items()):
+        lines.append(f"| {y} | {v:.2%} |")
+    lines.append("")
+
+    if clim.get("monthly_climatology"):
+        lines.append("### 逐月气候态 (多年均值 / 最小 / 最大)")
+        lines.append("")
+        lines.append("| 月份 | 多年均值 | 最小 | 最大 |")
+        lines.append("|---|---|---|---|")
+        for m, mc in sorted(clim["monthly_climatology"].items()):
+            lines.append(f"| {m} | {mc['mean']:.2%} | {mc['min']:.2%} "
+                         f"| {mc['max']:.2%} |")
+        lines.append("")
+
+    lines.append(f"> 诚实边界: {clim['meta']['honest_boundary']}")
+    return "\n".join(lines)
+
+
 def _grid_edges(g: np.ndarray) -> np.ndarray:
     """由网格中心坐标构造直方图边界 (半格外延)."""
     d = g[1] - g[0]

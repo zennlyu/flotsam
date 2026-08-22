@@ -8903,3 +8903,122 @@ class TestInterannualSeasonalFate:
                                     n_years=1, months=[1], horizon_days=10,
                                     eps=1.5, seed=1, dt_s=6 * 3600,
                                     save_every=10)
+
+
+class TestMultiyearFateClimatology:
+    """J2: 多年归趋气候态 (多年均值/分位区间 + 逐月气候态 + markdown)."""
+
+    def _coast_field(self, u_const=0.0):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _sources(self):
+        from flotsam_pipeline.models import ReleaseSource
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=40,
+                              label="j2_src")]
+
+    def _my(self, n_years=6, **kw):
+        from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
+        defaults = dict(start_year=2000, n_years=n_years, months=[1, 7],
+                        horizon_days=20, windage=0.03, eps=0.5,
+                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
+                        eddy_diffusivity=0.0)
+        defaults.update(kw)
+        return multiyear_seasonal_fate(self._coast_field(), self._sources(),
+                                       **defaults)
+
+    def test_structure_and_mean_consistency(self):
+        """结构 + 均值一致性: climatology_mean == 逐年值的算术平均."""
+        from flotsam_pipeline.seasonal_fate import multiyear_fate_climatology
+
+        my = self._my(n_years=6)
+        clim = multiyear_fate_climatology(my)
+        assert clim["n_years"] == 6
+        vals = np.array(list(my["annual_beached_by_year"].values()))
+        assert clim["climatology_mean"] == pytest.approx(float(np.mean(vals)),
+                                                         abs=1e-12)
+        assert clim["annual_values"] == my["annual_beached_by_year"]
+        # 均值标准误公式一致 (std/sqrt(n), ddof=0)
+        assert clim["sem"] == pytest.approx(float(np.std(vals) / np.sqrt(6)),
+                                            abs=1e-12)
+
+    def test_quantile_consistency(self):
+        """分位数与 np.quantile 逐位一致; (0,1) 区间包含全部年值."""
+        from flotsam_pipeline.seasonal_fate import multiyear_fate_climatology
+
+        my = self._my(n_years=6)
+        qs = (0.0, 0.25, 0.5, 0.75, 1.0)
+        clim = multiyear_fate_climatology(my, quantiles=qs)
+        vals = np.array(list(my["annual_beached_by_year"].values()))
+        for q in qs:
+            assert clim["quantiles"][q] == pytest.approx(
+                float(np.quantile(vals, q)), abs=1e-12)
+        lo, hi = clim["interval"]
+        assert lo <= vals.min() and vals.max() <= hi
+
+    def test_monthly_climatology(self):
+        """逐月气候态: 每月多年均值与逐年情景逐位一致."""
+        from flotsam_pipeline.seasonal_fate import multiyear_fate_climatology
+
+        my = self._my(n_years=5)
+        clim = multiyear_fate_climatology(my)
+        for m in (1, 7):
+            per_year = [my["scenarios"][y][m].beached_fraction_final
+                        for y in my["scenarios"]]
+            mc = clim["monthly_climatology"][m]
+            assert mc["mean"] == pytest.approx(float(np.mean(per_year)),
+                                               abs=1e-12)
+            assert mc["min"] <= mc["mean"] <= mc["max"]
+
+    def test_prefix_consistency(self):
+        """前缀一致 (收敛性基础): 6 年运行的前 3 年 == 3 年运行;
+        且均值更新幅度随年数递减 (|mean6−mean3| ≤ 后 3 年值域)."""
+        from flotsam_pipeline.seasonal_fate import multiyear_fate_climatology
+
+        my6 = self._my(n_years=6)
+        my3 = self._my(n_years=3)
+        for y in (2000, 2001, 2002):
+            assert my6["annual_beached_by_year"][y] == pytest.approx(
+                my3["annual_beached_by_year"][y], abs=1e-12)
+        c6 = multiyear_fate_climatology(my6)
+        c3 = multiyear_fate_climatology(my3)
+        tail = list(my6["annual_beached_by_year"].values())[3:]
+        assert abs(c6["climatology_mean"] - c3["climatology_mean"]) <= \
+            (max(tail) - min(tail)) + 1e-12
+
+    def test_markdown_report(self):
+        """markdown 报表: 含年数/均值/逐年行/诚实边界."""
+        from flotsam_pipeline.seasonal_fate import (
+            format_multiyear_climatology_markdown,
+            multiyear_fate_climatology,
+        )
+
+        my = self._my(n_years=4)
+        clim = multiyear_fate_climatology(my)
+        md = format_multiyear_climatology_markdown(clim)
+        assert "多年归趋气候态" in md
+        assert "4" in md  # 年数
+        for y in my["annual_beached_by_year"]:
+            assert str(y) in md  # 逐年行
+        assert "诚实边界" in md
+
+    def test_invalid_quantiles(self):
+        from flotsam_pipeline.seasonal_fate import multiyear_fate_climatology
+        my = self._my(n_years=2)
+        with pytest.raises(ValueError):
+            multiyear_fate_climatology(my, quantiles=(0.2, 1.5))
+        with pytest.raises(ValueError):
+            multiyear_fate_climatology(my, quantiles=())
