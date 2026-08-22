@@ -9166,3 +9166,109 @@ class TestMultiyearBeachingClimatologyMap:
         my = self._my(n_years=1)
         with pytest.raises(ValueError):
             multiyear_beaching_climatology_map(my, self.BBOX, grid_res_deg=0.0)
+
+
+class TestConsoleMultiyearFateEndpoint:
+    """K2: GET /api/run/{key}/multiyear-fate — 多年归趋气候态控制台数据源."""
+
+    def _make_run(self, tmp_path, monkeypatch, key="my-run"):
+        import web_console.app as wc
+        from flotsam_pipeline.hycom_currents import save_current_field_nc
+
+        runs_dir = tmp_path / "runs"
+        run_dir = runs_dir / key
+        run_dir.mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), 0.03)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
+                              region_name="测试海域")
+        manifest = {
+            "schema": "flotsam.run-manifest/v1",
+            "region": {"key": "test", "name": "测试海域",
+                       "bbox": [120.0, 125.0, 29.0, 34.0]},
+            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
+                         "strength": 1.0, "n_particles": 1200}],
+        }
+        (run_dir / "run_manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False), "utf-8")
+        return wc
+
+    def test_multiyear_fate_endpoint_200(self, tmp_path, monkeypatch):
+        """200: 气候态均值/SEM/分位/逐年值/诚实边界齐全."""
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        r = client.get("/api/run/my-run/multiyear-fate",
+                       params={"n_years": 3, "eps": 0.5, "months": "1,7",
+                               "horizon_days": 30})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["n_years"] == 3
+        assert 0.0 <= body["climatology_mean"] <= 1.0
+        assert body["sem"] >= 0.0
+        assert body["interannual_cv"] >= 0.0
+        assert len(body["annual_values"]) == 3
+        assert set(body["quantiles"]) == {"0.05", "0.50", "0.95"}
+        lo, hi = body["interval"]
+        assert lo <= hi
+        assert "pseudo-random" in body["meta"]["honest_boundary"]
+        assert body["meta"]["eps"] == 0.5
+
+    def test_multiyear_fate_missing_currents_404(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+        from fastapi.testclient import TestClient
+
+        runs_dir = tmp_path / "runs"
+        (runs_dir / "old-run").mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        client = TestClient(wc.app)
+        assert client.get("/api/run/old-run/multiyear-fate").status_code == 404
+
+    def test_multiyear_fate_bad_params_422(self, tmp_path, monkeypatch):
+        """非法 n_years / eps / months / horizon_days → 422."""
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        assert client.get("/api/run/my-run/multiyear-fate",
+                          params={"n_years": 0}).status_code == 422
+        assert client.get("/api/run/my-run/multiyear-fate",
+                          params={"n_years": 200}).status_code == 422
+        assert client.get("/api/run/my-run/multiyear-fate",
+                          params={"eps": 1.5}).status_code == 422
+        assert client.get("/api/run/my-run/multiyear-fate",
+                          params={"eps": -0.1}).status_code == 422
+        assert client.get("/api/run/my-run/multiyear-fate",
+                          params={"months": "abc"}).status_code == 422
+        assert client.get("/api/run/my-run/multiyear-fate",
+                          params={"horizon_days": 3}).status_code == 422
+
+    def test_multiyear_fate_zero_eps_matches_seasonal(self, tmp_path, monkeypatch):
+        """退化: eps=0 多年 → 逐年搁浅份额彼此一致 (同年循环重复)."""
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        r = client.get("/api/run/my-run/multiyear-fate",
+                       params={"n_years": 2, "eps": 0.0, "months": "1",
+                               "horizon_days": 30})
+        body = r.json()
+        vals = list(body["annual_values"].values())
+        assert body["interannual_cv"] == pytest.approx(0.0, abs=1e-9)
+        assert vals[0] == pytest.approx(vals[1], abs=1e-9)

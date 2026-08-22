@@ -544,6 +544,127 @@ async def run_seasonal_fate(
     }
 
 
+@app.get("/api/run/{key}/multiyear-fate")
+async def run_multiyear_fate(
+    key: str,
+    n_years: int = 5,
+    eps: float = 0.3,
+    months: str = "1,4,7,10",
+    horizon_days: float = 30.0,
+):
+    """多年归趋气候态 (K2: Wave J 年际产品控制台数据源).
+
+    用该运行归档的流场 (currents.nc) + 清单释放源, 按需计算多年季节归趋
+    (J1 multiyear_seasonal_fate) 并聚合成气候态 (J2 multiyear_fate_
+    climatology): 多年平均搁浅份额 ± SEM + 年际分位区间 + 逐年值 +
+    年际变异系数 + 极端年.
+
+    查询参数:
+        n_years: 模拟年数 (1-50, 默认 5)
+        eps: 年际调制强度 ∈ [0, 1) (默认 0.3; 0 = 无年际变率)
+        months: 逗号分隔月份子集 (默认 "1,4,7,10" 四季代表月)
+        horizon_days: 每情景长期积分时长 (7-90, 默认 30)
+
+    前提: 运行归档了 currents.nc 与 run_manifest.json (含 sources);
+    缺失 → 404. 计算为按需 (不写文件), 每源粒子上限 100 防超时.
+
+    诚实边界: 年际变率是确定性伪随机季风振幅调制 (代理 ENSO 类低频
+    变率的幅度起伏), 不是真实 ENSO/再分析; 季节风一阶谐波 + 海流稳态 +
+    搁浅常数假设; 产品是相对风险排序, 非绝对通量预报.
+    """
+    d = _run_dir(key)
+    currents_path = d / "currents.nc"
+    if not currents_path.exists():
+        raise HTTPException(
+            404, f"运行 {key} 缺少 currents.nc — 多年归趋需要归档流场 (旧版运行?)"
+        )
+    manifest_path = d / "run_manifest.json"
+    if not manifest_path.exists():
+        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
+
+    if not (1 <= n_years <= 50):
+        raise HTTPException(422, "n_years 须在 [1, 50]")
+    if not (0.0 <= eps < 1.0):
+        raise HTTPException(422, "eps 须在 [0, 1)")
+    try:
+        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
+    except ValueError as e:
+        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
+    if not month_list or any(m < 1 or m > 12 for m in month_list):
+        raise HTTPException(422, "months 每项须在 [1, 12]")
+    if not (7.0 <= horizon_days <= 90.0):
+        raise HTTPException(422, "horizon_days 须在 [7, 90]")
+
+    try:
+        m = json.loads(manifest_path.read_text("utf-8"))
+        raw_sources = m["sources"]
+    except (KeyError, json.JSONDecodeError) as e:
+        raise HTTPException(422, f"run_manifest.json 缺 sources: {e}") from e
+    if not raw_sources:
+        raise HTTPException(422, "运行清单无释放源, 无法计算多年归趋")
+
+    from flotsam_pipeline.hycom_currents import load_current_field_nc
+    from flotsam_pipeline.models import ReleaseSource
+    from flotsam_pipeline.seasonal_fate import (
+        multiyear_fate_climatology,
+        multiyear_seasonal_fate,
+    )
+
+    field = load_current_field_nc(currents_path)
+    # 端点限速: 每源粒子上限 100 (n_years × 月数情景, 保持响应秒级)
+    sources = [
+        ReleaseSource(
+            lon=float(s["lon"]), lat=float(s["lat"]),
+            strength=float(s.get("strength", 1.0)),
+            n_particles=min(int(s.get("n_particles", 100)), 100),
+            label=str(s.get("label", "")),
+        )
+        for s in raw_sources
+    ]
+
+    my = multiyear_seasonal_fate(
+        field, sources, start_year=2000, n_years=n_years,
+        horizon_days=horizon_days, months=month_list, eps=eps,
+        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+    )
+    clim = multiyear_fate_climatology(my)
+
+    return {
+        "n_years": clim["n_years"],
+        "climatology_mean": round(clim["climatology_mean"], 4),
+        "sem": round(clim["sem"], 4),
+        "std": round(clim["std"], 4),
+        "interannual_cv": round(clim["interannual_cv"], 4),
+        "quantiles": {
+            f"{q:.2f}": round(v, 4) for q, v in clim["quantiles"].items()
+        },
+        "interval": [round(v, 4) for v in clim["interval"]],
+        "annual_values": {
+            str(y): round(v, 4) for y, v in clim["annual_values"].items()
+        },
+        "extreme_years": clim["extreme_years"],
+        "monthly_climatology": {
+            str(mo): {k: round(v, 4) for k, v in mc.items()}
+            for mo, mc in clim["monthly_climatology"].items()
+        },
+        "meta": {
+            "months": month_list,
+            "horizon_days": horizon_days,
+            "eps": eps,
+            "n_sources": len(sources),
+            "honest_boundary": (
+                "interannual variability is a deterministic pseudo-random "
+                "monsoon-amplitude modulation (proxy for ENSO-like low-"
+                "frequency variability), not real ENSO/reanalysis; "
+                "first-harmonic seasonal wind; steady currents; constant "
+                "beaching probability; relative risk ranking, not absolute "
+                "flux forecast"
+            ),
+        },
+    }
+
+
 @app.get("/api/compare")
 async def compare_runs(a: str, b: str):
     """同区域两次运行的分布场对比: 差值场 + 数值变化统计.

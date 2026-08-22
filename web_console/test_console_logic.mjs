@@ -609,5 +609,52 @@ console.log("\n[describeSeasonalFate]");
   assert(over.conserved === false, "conserved=false 透传");
 }
 
+console.log("\n[describeMultiyearFate]");
+{
+  const d = ctx.describeMultiyearFate;
+  // null / 缺字段 → null (面板占位)
+  assert(d(null) === null, "null 载荷 → null");
+  assert(d({ annual_values: {} }) === null, "缺 climatology_mean → null");
+  assert(d({ climatology_mean: 0.5 }) === null, "缺 annual_values → null");
+
+  const my = {
+    n_years: 4,
+    climatology_mean: 0.4938,
+    sem: 0.2469,
+    std: 0.4938,
+    interannual_cv: 1.0002,
+    quantiles: { "0.05": 0.0, "0.50": 0.4875, "0.95": 1.0 },
+    interval: [0.0, 1.0],
+    annual_values: { "2000": 0.0, "2001": 0.0, "2002": 0.975, "2003": 1.0 },
+    extreme_years: { max: 2003, min: 2000 },
+    monthly_climatology: { "1": { mean: 0.4938, min: 0.0, max: 1.0 } },
+    meta: { months: [1], horizon_days: 30, eps: 0.6,
+            honest_boundary: "pseudo-random interannual modulation" },
+  };
+  const r = d(my);
+  assert(r.nYears === 4, "年数 4");
+  assert(r.mean === "49.4%", "气候态均值 49.4%");
+  assert(r.sem === "±24.7%", "SEM ±24.7%");
+  assert(r.cv === "1.00", "年际 CV 1.00");
+  assert(r.interval === "0.0%–100.0%", "区间 0.0%–100.0%");
+  assert(r.rows.length === 4, "逐年行 = 4");
+  assert(r.rows[0].year === 2000 && r.rows[0].pct === "0.0%", "2000 行 0.0%");
+  assert(r.rows[3].year === 2003 && r.rows[3].pct === "100.0%", "2003 行 100.0%");
+  assert(r.rows[3].bar === 100, "2003 条形宽 100");
+  assert(r.rows[2].pct === "97.5%", "2002 行 97.5%");
+  assert(r.quantileRows.length === 3, "分位行 = 3");
+  assert(r.quantileRows[1].q === "q0.50" && r.quantileRows[1].pct === "48.8%",
+         "中位数行 q0.50 48.8%");
+  assert(r.extremeMax === "2003" && r.extremeMin === "2000", "极端年透传");
+  assert(/pseudo-random/.test(r.note), "诚实边界透传");
+
+  // 份额越界被条形 clamp; 缺 interval/极端年 → 占位
+  const over = d({ climatology_mean: 0.5, sem: 0, interannual_cv: 0,
+                   annual_values: { "2000": 1.5 }, quantiles: {} });
+  assert(over.rows[0].bar === 100, "份额 1.5 → 条形 clamp 100");
+  assert(over.interval === "—", "缺 interval → —");
+  assert(over.extremeMax === "—" && over.extremeMin === "—", "缺极端年 → —");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);

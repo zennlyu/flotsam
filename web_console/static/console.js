@@ -621,6 +621,91 @@ function renderSeasonalFate(j) {
 }
 
 // ------------------------------------------------------------
+// 多年归趋气候态 (MULTIYEAR FATE, K2): 年际变率 × 多年平均 (Wave J 产品)
+// ------------------------------------------------------------
+/**
+ * 把 /api/run/{key}/multiyear-fate 载荷整理成面板渲染数据.
+ * 纯函数, vm 可测. 载荷缺失/非法 → null (面板显示占位).
+ */
+function describeMultiyearFate(my) {
+  if (!my || !my.annual_values || my.climatology_mean == null) return null;
+  const years = Object.keys(my.annual_values)
+    .map(Number)
+    .sort((a, b) => a - b);
+  const rows = years.map((y) => {
+    const v = Number(my.annual_values[String(y)] || 0);
+    return {
+      year: y,
+      pct: `${(v * 100).toFixed(1)}%`,
+      bar: Math.max(0, Math.min(100, v * 100)),
+    };
+  });
+  const q = my.quantiles || {};
+  const qKeys = Object.keys(q).sort();
+  const interval = Array.isArray(my.interval) && my.interval.length === 2
+    ? `${(my.interval[0] * 100).toFixed(1)}%–${(my.interval[1] * 100).toFixed(1)}%`
+    : "—";
+  const ext = my.extreme_years || {};
+  return {
+    nYears: my.n_years != null ? my.n_years : years.length,
+    mean: `${(Number(my.climatology_mean || 0) * 100).toFixed(1)}%`,
+    sem: `±${(Number(my.sem || 0) * 100).toFixed(1)}%`,
+    cv: Number(my.interannual_cv || 0).toFixed(2),
+    interval,
+    quantileRows: qKeys.map((k) => ({ q: `q${k}`, pct: `${(q[k] * 100).toFixed(1)}%` })),
+    rows,
+    extremeMax: ext.max != null ? String(ext.max) : "—",
+    extremeMin: ext.min != null ? String(ext.min) : "—",
+    note: (my.meta && my.meta.honest_boundary) || "",
+  };
+}
+
+async function runMultiyearFate() {
+  if (!S.runKey) return;
+  const btn = $("my-run");
+  const status = $("my-status");
+  btn.disabled = true;
+  status.textContent = "多年归趋计算中（按需 ~数秒）…";
+  try {
+    const j = await getJSON(`/api/run/${S.runKey}/multiyear-fate`);
+    renderMultiyearFate(j);
+    status.textContent = "";
+  } catch (e) {
+    status.textContent = `不可用: ${e.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderMultiyearFate(j) {
+  const body = $("my-body");
+  const d = describeMultiyearFate(j);
+  if (!d) {
+    body.innerHTML = "无多年归趋数据";
+    return;
+  }
+  let html = `<div class="bt-attr-head">逐年搁浅份额 ANNUAL BEACHED BY YEAR</div>`;
+  for (const r of d.rows) {
+    html += `<div class="bt-attr-row">
+      <span class="bt-attr-label">${r.year}</span>
+      <span class="bt-attr-bar"><span class="bt-attr-fill" style="width:${r.bar.toFixed(1)}%"></span></span>
+      <span class="bt-attr-pct">${r.pct}</span>
+    </div>`;
+  }
+  html += `<div class="sf-summary">${d.nYears} 年气候态 <b>${d.mean}</b> ${d.sem} · 年际 CV <b>${d.cv}</b> · 区间 <b>${d.interval}</b></div>`;
+  html += `<div class="bt-attr-head">年际分位 QUANTILES</div>`;
+  for (const q of d.quantileRows) {
+    html += `<div class="bt-attr-row">
+      <span class="bt-attr-label">${q.q}</span>
+      <span class="bt-attr-pct">${q.pct}</span>
+    </div>`;
+  }
+  html += `<div class="sf-conserved">极端年: 最多 ${d.extremeMax} · 最少 ${d.extremeMin}</div>`;
+  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
+  body.innerHTML = html;
+}
+
+// ------------------------------------------------------------
 // 预测演化 (FORECAST EVOLUTION): 概率场随时间扩散的帧序列
 // ------------------------------------------------------------
 function renderEvolutionControls() {
@@ -1510,6 +1595,7 @@ function bindControls() {
   $("bt-clear").onclick = clearBt;
   // 季节归趋 (G5)
   $("sf-run").onclick = runSeasonalFate;
+  $("my-run").onclick = runMultiyearFate;
 }
 
 // ------------------------------------------------------------
