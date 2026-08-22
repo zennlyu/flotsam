@@ -878,6 +878,87 @@ class TestRegions:
         assert "yangtze" in fp.REGIONS
 
 
+class TestRiverFlux:
+    """river_flux.py — 河流塑料入海通量文献数据 (W2)"""
+
+    def test_all_registered_regions_have_flux_records(self):
+        """9 个注册区域全部有通量记录 (无数据的也要有记录并如实标注)."""
+        from flotsam_pipeline.regions import REGIONS
+        from flotsam_pipeline.river_flux import RIVER_FLUX
+
+        for key in REGIONS:
+            assert key in RIVER_FLUX, f"{key}: 缺通量记录"
+            assert RIVER_FLUX[key].region_key == key
+
+    def test_flux_values_positive(self):
+        from flotsam_pipeline.river_flux import RIVER_FLUX
+
+        for key, f in RIVER_FLUX.items():
+            if f.lebreton_2017_t_yr is not None:
+                assert f.lebreton_2017_t_yr > 0, key
+            if f.meijer_2021_t_yr is not None:
+                assert f.meijer_2021_t_yr > 0, key
+
+    def test_primary_flux_prefers_lebreton(self):
+        from flotsam_pipeline.river_flux import primary_flux_t_yr
+
+        # 长江: Lebreton 333,000 (第1位) 优先于 Meijer 口径
+        assert primary_flux_t_yr("yangtze") == 333_000.0
+        # 恒河: Lebreton 115,000
+        assert primary_flux_t_yr("ganges") == 115_000.0
+
+    def test_primary_flux_falls_back_to_meijer(self):
+        from flotsam_pipeline.river_flux import primary_flux_t_yr
+
+        # 莱茵河: Lebreton 未收录 → 退回 Meijer 正文值 ~5.4
+        assert primary_flux_t_yr("rhine") == 5.4
+
+    def test_primary_flux_none_when_no_data(self):
+        from flotsam_pipeline.river_flux import primary_flux_t_yr
+
+        # 黄河/密西西比/尼罗: 两套口径都无数据 → None (不编造)
+        assert primary_flux_t_yr("yellow") is None
+        assert primary_flux_t_yr("mississippi") is None
+        assert primary_flux_t_yr("nile") is None
+        assert primary_flux_t_yr("atlantis") is None
+
+    def test_rank_regions_by_flux_descending_and_data_only(self):
+        from flotsam_pipeline.river_flux import rank_regions_by_flux
+
+        ranked = rank_regions_by_flux()
+        # 只含有数据的区域
+        keys = [k for k, _ in ranked]
+        assert "yangtze" in keys
+        assert "yellow" not in keys  # 无数据不参与排序
+        # 降序
+        values = [v for _, v in ranked]
+        assert values == sorted(values, reverse=True)
+        # 长江第一 (Lebreton 口径最大)
+        assert ranked[0][0] == "yangtze"
+
+    def test_get_flux_unknown_returns_none(self):
+        from flotsam_pipeline.river_flux import get_flux
+
+        assert get_flux("atlantis") is None
+
+    def test_references_string(self):
+        from flotsam_pipeline.river_flux import REFERENCES
+
+        assert "Lebreton" in REFERENCES
+        assert "Meijer" in REFERENCES
+
+    def test_lebreton_ranking_order(self):
+        """Lebreton 2017 口径的相对排序与文献一致:
+        长江(1) > 恒河(2) > 珠江(3) > 亚马逊(7) > 湄公河(11)."""
+        from flotsam_pipeline.river_flux import RIVER_FLUX
+
+        def leb(key):
+            return RIVER_FLUX[key].lebreton_2017_t_yr
+
+        assert leb("yangtze") > leb("ganges") > leb("pearl")
+        assert leb("pearl") > leb("amazon") > leb("mekong")
+
+
 class TestBoustrophedon:
     """boustrophedon 覆盖路径 (割草机往返测绘线)"""
 
@@ -1426,6 +1507,81 @@ class TestRunManifest:
         report, _, _ = self._make_report(tmp_path)
         assert "manifest_path" in report.meta
         assert Path(report.meta["manifest_path"]).exists()
+
+    def test_manifest_flux_block_with_region_key(self, tmp_path):
+        """W2: region_key 传入时 manifest 携带文献通量块."""
+        import json
+
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        plan = plan_mission(pf, spec, t_start=START_S, top_k=8)
+        gt = GroundTruthField.from_probability_field(pf, n_particles=1500, seed=7)
+        sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
+        obs = sim.execute_plan(plan)
+        dist = assimilate(pf, obs)
+        generate_report(
+            dist, plan, obs, tmp_path, region_name="长江口—杭州湾海域",
+            sources=[], bbox=(121.0, 124.0, 30.0, 33.0), region_key="yangtze",
+        )
+        m = json.loads((tmp_path / "run_manifest.json").read_text("utf-8"))
+        flux = m["region"]["flux"]
+        assert flux is not None
+        assert flux["river"] == "Yangtze (Chang Jiang)"
+        assert flux["lebreton_2017_t_yr"] == 333_000.0
+        assert flux["lebreton_2017_rank"] == 1
+        assert "Lebreton" in flux["references"]
+
+    def test_manifest_flux_null_without_region_key(self, tmp_path):
+        """W2: 不传 region_key 时 flux 为 null (不编造)."""
+        import json
+
+        self._make_report(tmp_path)
+        m = json.loads((tmp_path / "run_manifest.json").read_text("utf-8"))
+        assert m["region"]["flux"] is None
+
+    def test_manifest_flux_null_for_unlisted_river(self, tmp_path):
+        """W2: 无文献数据的河流 (黄河) flux 块存在但数值为 null."""
+        import json
+
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        plan = plan_mission(pf, spec, t_start=START_S, top_k=8)
+        gt = GroundTruthField.from_probability_field(pf, n_particles=1500, seed=7)
+        sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
+        obs = sim.execute_plan(plan)
+        dist = assimilate(pf, obs)
+        generate_report(
+            dist, plan, obs, tmp_path, region_name="黄河口",
+            sources=[], bbox=(118.0, 121.5, 36.5, 38.5), region_key="yellow",
+        )
+        m = json.loads((tmp_path / "run_manifest.json").read_text("utf-8"))
+        flux = m["region"]["flux"]
+        assert flux is not None  # 记录存在
+        assert flux["lebreton_2017_t_yr"] is None  # 数值如实为 null
+        assert flux["meijer_2021_t_yr"] is None
+
+    def test_markdown_flux_section(self, tmp_path):
+        """W2: markdown 报告含文献通量上下文与引用."""
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
+        plan = plan_mission(pf, spec, t_start=START_S, top_k=8)
+        gt = GroundTruthField.from_probability_field(pf, n_particles=1500, seed=7)
+        sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
+        obs = sim.execute_plan(plan)
+        dist = assimilate(pf, obs)
+        report = generate_report(
+            dist, plan, obs, tmp_path, region_name="长江口—杭州湾海域",
+            sources=[], bbox=(121.0, 124.0, 30.0, 33.0), region_key="yangtze",
+        )
+        assert "河流塑料输入上下文" in report.markdown
+        assert "333,000" in report.markdown
+        assert "Lebreton" in report.markdown
+        assert "Meijer" in report.markdown
+
+    def test_markdown_no_flux_section_without_key(self, tmp_path):
+        """W2: 不传 region_key 时 markdown 不出现通量段落."""
+        report, _, _ = self._make_report(tmp_path)
+        assert "河流塑料输入上下文" not in report.markdown
 
 
 class TestConsoleAPI:

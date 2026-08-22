@@ -34,6 +34,7 @@ def generate_report(
     top_n_hotspots: int = 5,
     sources: list[ReleaseSource] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    region_key: str | None = None,
 ) -> SurveyReport:
     """生成区域污染分布场报告.
 
@@ -46,6 +47,8 @@ def generate_report(
         top_n_hotspots: 热点数量
         sources: 释放源列表 (写入 run_manifest.json, 供控制台标注河口)
         bbox: 区域 bbox (lon_min, lon_max, lat_min, lat_max), 写入 manifest
+        region_key: 区域注册键 (如 "yangtze"), 用于查文献塑料通量
+            (river_flux.py) 写入 manifest 与报告的物理上下文; None = 不查
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -72,7 +75,8 @@ def generate_report(
 
     # ---- Markdown 报告 ----
     md = _render_markdown(
-        dist, plan, observations, hotspots, coverage, total_estimated, region_name
+        dist, plan, observations, hotspots, coverage, total_estimated, region_name,
+        region_key=region_key,
     )
     md_path = out_dir / "pollution_report.md"
     md_path.write_text(md, encoding="utf-8")
@@ -90,6 +94,7 @@ def generate_report(
         sources,
         bbox,
         manifest_path,
+        region_key=region_key,
     )
 
     return SurveyReport(
@@ -208,16 +213,33 @@ def _write_manifest(
     sources: list[ReleaseSource] | None,
     bbox: tuple[float, float, float, float] | None,
     path: Path,
+    region_key: str | None = None,
 ):
     """运行清单 run_manifest.json — web 任务控制台的数据契约.
 
     控制台 (web_console) 用这份清单渲染: 区域元信息、热点、架次摘要、
     观测统计、风窗口. 网格场本体走 /api/field (NetCDF → JSON).
     """
+    from .river_flux import REFERENCES, get_flux
+
     meta = dist.meta or {}
     plan_meta = plan.meta or {}
     n_drones = len({s.drone_id for s in plan.sorties})
     total_detected = sum(o.count for o in observations)
+
+    # 文献塑料通量上下文 (W2): 区域级物理单位, 无数据时如实置 null
+    flux = get_flux(region_key) if region_key else None
+    flux_block = None
+    if flux is not None:
+        flux_block = {
+            "river": flux.river,
+            "lebreton_2017_t_yr": flux.lebreton_2017_t_yr,
+            "lebreton_2017_rank": flux.lebreton_2017_rank,
+            "meijer_2021_t_yr": flux.meijer_2021_t_yr,
+            "meijer_2021_rank": flux.meijer_2021_rank,
+            "note": flux.note,
+            "references": REFERENCES,
+        }
 
     manifest = {
         "schema": "flotsam.run-manifest/v1",
@@ -226,6 +248,7 @@ def _write_manifest(
             "key": plan_meta.get("region", meta.get("region", "")),
             "name": region_name,
             "bbox": list(bbox) if bbox is not None else None,
+            "flux": flux_block,
         },
         "forcing": {
             "current_source": meta.get("current_source", plan_meta.get("current_source", "")),
@@ -435,8 +458,11 @@ def _render_map(
 
 
 def _render_markdown(
-    dist, plan, observations, hotspots, coverage, total_estimated, region_name
+    dist, plan, observations, hotspots, coverage, total_estimated, region_name,
+    region_key: str | None = None,
 ) -> str:
+    from .river_flux import REFERENCES, get_flux, primary_flux_t_yr
+
     now = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")
     n_obs = len(observations)
     total_detected = sum(o.count for o in observations)
@@ -457,6 +483,42 @@ def _render_markdown(
         f"- **有效观测**：{n_obs} 次，累计检出 {total_detected} 处聚集",
         f"- **高概率区观测覆盖率**：{coverage:.1f}%",
         "",
+    ]
+
+    # ---- 河流塑料输入上下文 (W2, 文献可溯源) ----
+    flux_t = primary_flux_t_yr(region_key) if region_key else None
+    flux = get_flux(region_key) if region_key else None
+    if flux is not None:
+        lines += ["## 河流塑料输入上下文", ""]
+        if flux_t is not None:
+            lines.append(
+                f"- **{flux.river}** 塑料入海通量文献估计："
+                f"**{flux_t:,.0f} 吨/年**"
+            )
+            if flux.lebreton_2017_t_yr is not None:
+                lines.append(
+                    f"  - Lebreton et al. 2017：{flux.lebreton_2017_t_yr:,.0f} 吨/年"
+                    f"（全球第 {flux.lebreton_2017_rank} 位）"
+                )
+            if flux.meijer_2021_t_yr is not None:
+                lines.append(
+                    f"  - Meijer et al. 2021：{flux.meijer_2021_t_yr:,.0f} 吨/年"
+                )
+        else:
+            lines.append(
+                f"- **{flux.river}** 未进入 Lebreton 2017 / Meijer 2021 的全球"
+                "通量 Top 榜，无可引用的文献数值（不编造）"
+            )
+        if flux.note:
+            lines.append(f"- 口径说明：{flux.note}")
+        lines += [
+            "- 注：本报告的分布场为**相对概率**（归一化），文献通量仅作物理"
+            "规模上下文；区域内子释放源的分配比例为工程假设",
+            f"- 数据来源：{REFERENCES}",
+            "",
+        ]
+
+    lines += [
         "## 热点区域（Top {}）".format(len(hotspots)),
         "",
         "| 排名 | 经度 | 纬度 | 相对密度 | 置信度 |",

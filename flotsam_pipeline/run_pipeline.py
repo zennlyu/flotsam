@@ -216,6 +216,7 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
         region_name=region.name,
         sources=sources,
         bbox=bbox,
+        region_key=region.key,
     )
     print(f"[5] 报告生成: {report.meta['report_path']}")
     print(f"    覆盖率: {report.coverage_percent:.1f}%")
@@ -785,6 +786,7 @@ def main():
         region_name=region.name,
         sources=sources,
         bbox=bbox,
+        region_key=region.key,
     )
     print(f"[5] 报告生成: {report.meta['report_path']}")
     print(f"    NetCDF: {report.netcdf_path}")

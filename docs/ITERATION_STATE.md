@@ -46,11 +46,16 @@
   - NaN 重归一测试：NaN 角落不稀释结果（4.0 精确 vs 朴素求和的 3.0）
 - **notes**：`calculate_partials`（Taylor2 梯度项）保持上游最近邻有限差分——与上游 ADVECT 行为一致，梯度项是二阶修正，插值收益小且改动会破坏与上游的可比性。
 
-### W2 · 源强数据驱动 — pending
+### W2 · 源强数据驱动 — `done` ✅
 - **现状**：`regions.py` 9 河口 source strength 是手工无量纲权重，无物理依据。
-- **方案**：接入河流塑料入海通量文献数据（Meijer et al. 2021 / Lebreton et al. 2017 的逐河通量估计），做成 `river_flux.py` 数据模块（带文献出处注释），regions.py 的 strength 改为通量驱动（归一化到相对权重，保持现有管线语义不变）。数据以常量表内嵌（避免运行时网络依赖），附完整引用。
-- **验证方案**：9 河口相对强度排序与文献一致；管线输出变化可解释（通量大的河口概率场质量占比上升）；pytest 绿。
-- **evidence**：
+- **方案（执行中修正）**：原计划"通量驱动 strength"被证伪——概率场归一化（sum=1）会消掉绝对强度，单区域运行中改 strength 不改变概率场形状。修正后的正确用途：① 新建 `river_flux.py` 文献数据模块（Lebreton 2017 Table 1 + Meijer 2021 Table S5，数值逐项核自原文）② run_manifest.json 增加 `region.flux` 块（物理单位上下文）③ markdown 报告增加"河流塑料输入上下文"段落（含文献引用）④ `rank_regions_by_flux()` 跨区域优先级排序。无文献数据的河流（黄河/密西西比/尼罗）如实置 null，不编造。
+- **验证方案**：9 河口相对强度排序与文献一致；管线输出变化可解释；pytest 绿。
+- **evidence**（2026-08-22）：
+  - 新增 14 个测试（TestRiverFlux 9 个 + manifest/markdown 集成 5 个），全套 **305 passed**（291 + 14）
+  - 文献排序断言通过：长江(333kt) > 恒河(115kt) > 珠江(73.9kt) > 亚马逊(38.9kt) > 湄公河(22.8kt)，与 Lebreton 2017 Table 1 一致
+  - 无数据河流（yellow/mississippi/nile）primary_flux 返回 None，manifest flux 块数值为 null（诚实边界测试通过）
+  - 莱茵河 fallback 测试：Lebreton 未收录 → 退回 Meijer 正文值 5.4 t/年
+- **notes**：子河口分配比例（如长江口/杭州湾之间）文献未给出，保持 regions.py 手工权重并在报告中标注为工程假设。未来多区域质量守恒模拟（W17）时绝对通量才真正进入动力学。
 
 ### W3 · 集合预报 demo — pending
 - **现状**：`predict_endpoint` 单粒子确定性预报，无置信区间。
@@ -164,3 +169,4 @@
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
 - **2026-08-22 22:50** W1 完成：双线性空间+时间插值（NaN 感知、循环经度、clamp）。291 passed（+11），benchmark 6/6，真实 HYCOM E2E 1.7s 闭环。
+- **2026-08-23 00:10** W2 完成：river_flux.py 文献通量模块（Lebreton 2017 + Meijer 2021 双口径，数值核自原文）接入 run_manifest + markdown 报告 + 跨区域排序。305 passed（+14）。方案修正：概率场归一化消掉绝对强度，通量用于物理上下文/排序而非改概率场形状。
