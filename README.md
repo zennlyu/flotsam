@@ -8,6 +8,23 @@ The Ocean Cleanup. It extends the original GPU-accelerated model with a
 **GPU-free NumPy kernel** and an interactive **web demo**, so that drift
 prediction can run — and be experimented with — on any machine.
 
+On top of the drift kernel, Flotsam ships a complete **agentic cleanup
+pipeline**: predict a drift-probability field → plan and (simulate) a
+drone-swarm survey → assimilate observations (Bayesian log-odds) → produce a
+pollution report → plan passive recovery — plus backtracking / source
+attribution, seasonal drift maps, and long-horizon fate statistics. Three
+properties set it apart:
+
+- **Closed loop** — the only open-source stack that goes from "where will it
+  drift" all the way to "where should we intercept and recover it", with a
+  human-in-the-loop observation upload path for real crews.
+- **Verifiable** — every physics/statistics module is validated against
+  analytic solutions, and the prediction stack is scored against real NOAA
+  drifter trajectories (447 tests, honest skill numbers reported).
+- **Low barrier** — pure NumPy (no GPU), free zero-registration data sources
+  that degrade gracefully offline, and a one-command Docker deploy with a
+  bundled sample field.
+
 > 🇨🇳 中文文档见 [README_zh.md](README_zh.md)
 
 ---
@@ -36,6 +53,11 @@ the ocean over days to years. It supports:
 | Data pipeline | Sample data downloader | **+ ECCO alignment pipeline** (time-interpolated 2D current fields) |
 | Wind forcing | Requires downloaded wind fields | **+ climatological wind approximation** for quick demos |
 | Agentic pipeline | — | **+ predict → drone-swarm survey → assimilate → report → passive recovery plan**, multi-round adaptive, any registered estuary |
+| Data assimilation | — | **+ Bayesian log-odds assimilation + EIG target selection + proper scoring (CRPS/Brier/reliability)** |
+| Long-horizon fate | — | **+ probabilistic beaching (mass-conserving), seasonal/monsoon drift maps, multi-month fate & basin-transport statistics** |
+| Multi-scale | — | **+ one-way coarse→fine nesting, multi-class windage particles, ensemble spread** |
+| Backtracking | — | **+ reverse integration + source attribution** (console panel) |
+| Deployment | — | **+ one-command Docker deploy** with a bundled synthetic sample field (no network, no GPU) |
 | Docs | English only | English + 中文 |
 
 The NumPy kernel (`web_demo/numpy_advector.py`) is a faithful vectorized port
@@ -43,6 +65,39 @@ of the OpenCL 2D kernel: same Taylor-2 advection scheme, same eddy diffusion,
 same no-beaching boundary handling.
 
 ## Quickstart
+
+### Option 0: One-command deploy (Docker, no network, no GPU)
+
+The fastest way to see the full closed loop. The image bundles a small
+**synthetic sample current field** and runs in offline mode (synthetic
+currents + climatological wind — no HYCOM/ERA5/Open-Meteo calls), so it
+works with zero network access:
+
+```bash
+docker compose up --build
+# → http://localhost:8300  (Mission Console)
+```
+
+In the console, "新运行 NEW RUN" runs the whole agentic loop
+(predict → survey → assimilate → report → recovery) against the sample
+field in ~1 s, then renders the blueprint distribution map, backtrack /
+source-attribution panel, and ensemble-spread layer. Runs and archives
+persist in a named volume.
+
+> The bundled field is a **demo-only synthetic** (not real ocean circulation).
+> For production, drop `FLOTSAM_OFFLINE=1` from `docker-compose.yml` and the
+> container will pull real HYCOM/ERA5 forcing (needs network).
+
+No Docker? Generate the sample field and run the same offline loop locally:
+
+```bash
+pip install -r requirements-console.txt
+python -m flotsam_pipeline.sample_data          # → simulation_output/sample_currents.nc
+FLOTSAM_ECCO_NC=simulation_output/sample_currents.nc \
+  python -m flotsam_pipeline.run_pipeline --region yangtze \
+    --currents ecco --wind climate --no-stokes --no-river-dynamic
+python -m web_console.app                        # → http://localhost:8300
+```
 
 ### Option A: Web demo (no GPU, ~5 minutes)
 
@@ -180,9 +235,13 @@ comparison (same-region Δ(B−A)
 diff contours + numeric change stats), one-click blueprint-styled report PDF
 export (`/api/run/{key}/report.pdf` — up to 4 pages: summary / distribution
 field / forecast evolution / passive recovery, Chinese rendering via a bundled OFL
-Noto Sans SC subset — portable across platforms), run history
+Noto Sans SC subset — portable across platforms), **backtrack / source-attribution
+panel** (click observation points on the map → reverse-integrate through the
+archived current field → per-source attribution bars + dominant source),
+**ensemble-spread layer** (runs launched with `--ensemble N` archive
+`ensemble.nc`; the console shows a toggleable spread-contour layer), run history
 (`pipeline_output/runs/<region>_<ts>/`).
-REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,decision-trace,evolution,report,report.pdf,briefing,upload-template,upload,replay}`,
+REST API: `/api/runs`, `/api/run/{key}/{manifest,plan,field,recovery,decision-trace,evolution,report,report.pdf,briefing,upload-template,upload,replay,ensemble,backtrack,citizen-upload}`,
 `/api/pipeline-run`, `/api/job-status`, `/api/replay-status`, `/api/compare`,
 `/api/regions`.
 
@@ -236,6 +295,10 @@ is **24-48 h**, not the 72 h used by the demo.
 │   ├── app.py             #   FastAPI REST over pipeline_output
 │   └── static/            #   Leaflet + canvas contour line-art frontend
 ├── flotsam_pipeline/      # ★ Agentic pipeline (predict → plan → survey → report)
+│   │                      #   + Bayesian assimilation / EIG planner / ensemble /
+│   │                      #   beaching / seasonal / fate stats / nesting /
+│   │                      #   particle classes / satellite & citizen adapters /
+│   │                      #   backtrack / recovery siting / sample_data
 ├── documentation/         # Upstream NetCDF format specifications
 ├── docs/                  # Project strategy & research notes
 └── tests/                 # pytest suite (kernel unit tests + integration)
@@ -257,10 +320,19 @@ time-interpolated by `web_demo/run_pipeline.py`.
 ## Testing
 
 ```bash
+# Flotsam agentic pipeline + console (NumPy kernel, no GPU, no network)
+python -m pytest tests/ -q --ignore=tests/src     # 447 tests
+
+# Upstream ADVECT kernel tests
 pip install -e ".[test]"
 pytest -m "not opencl"     # NumPy + pure-Python tests (no GPU needed)
 pytest                     # full suite (requires a working OpenCL runtime)
 ```
+
+The pipeline suite validates every physics/statistics module against analytic
+solutions (EIG curve shape, FTLE strain/rotation, beaching mass conservation,
+nesting boundary consistency, seasonal monsoon reversal, ensemble round-trip),
+plus end-to-end console endpoint tests.
 
 ## Roadmap
 

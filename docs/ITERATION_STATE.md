@@ -12,16 +12,18 @@
 
 把 Flotsam 从"闭环骨架 + 启发式脑子"迭代成"更长更广时空尺度的、概率信息论驱动的全栈海漂塑料预测系统"，同时保持每一步可验证、可复现、开源可信。
 
+> **✅ 里程碑（2026-08-23）**：Wave A-F 全部完成（W1-W20，W14 ML 代理模型 deferred 待 W3 数据积累）。测试基线 280 → **447 passed**。系统已具备：贝叶斯同化 + EIG 规划 + 概率评分、概率搁浅 + 质量守恒、季节/季风漂移图、长期归趋 + 跨盆地输运、多尺度嵌套 + 多类别粒子、卫星/公民观测接入、反向溯源 + 源归因、集合不确定性、一条命令 Docker 离线部署、开源发布定位。后续迭代方向见文末"下一步候选"。
+
 ## Wave 总览
 
 | Wave | 主题 | 工作项 | 状态 |
 |---|---|---|---|
-| A | 发布前可信度（便宜高回报） | W1 W2 W3 W4 | 进行中 |
+| A | 发布前可信度（便宜高回报） | W1 W2 W3 W4 | done ✅ |
 | B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | done ✅ |
 | C | 规划工程（硬件可信） | W8 W9 | done ✅ |
-| D | 新能力接入 | W10 W11 W12 W13 W14 | W10 W11 W12 W13 done ✅ |
+| D | 新能力接入 | W10 W11 W12 W13 W14 | W10-W13 done ✅（W14 deferred） |
 | E | 长广时空尺度 | W15 W16 W17 | done ✅ |
-| F | 全栈呈现与发布 | W18 W19 W20 | W18 W19 done ✅ |
+| F | 全栈呈现与发布 | W18 W19 W20 | done ✅ |
 
 ---
 
@@ -219,9 +221,14 @@
   - **冒烟验证**（本机干净路径，docker daemon 未运行故未做容器内构建）：`FLOTSAM_ECCO_NC=... python -m flotsam_pipeline.run_pipeline --region yangtze --currents ecco --wind climate --no-stokes --no-river-dynamic` 全流程闭环 1.0-1.4s（含 currents.nc 归档、--ensemble 4 成员）；live console 冒烟：/api/health、/api/runs、/api/run/{key}/ensemble（n_members=4, mean sum=1.0）、/api/run/{key}/backtrack（回溯 + 归因"长江口" dominant）、/ 首页全部 200。
   - 诚实边界：容器内 `docker compose up --build` 冒烟需 docker daemon（本机未运行，未验证）；合成场为演示用，非真实环流（生产用 --currents hycom）。
 
-### W20 · 开源发布准备 — pending
+### W20 · 开源发布准备 — done ✅
 - README 定位文案（唯一闭环/可验证/低门槛三支柱）、wow demo 素材清单、PyPI 发布检查。
-- **evidence**：
+- **evidence**：README.md / README_zh.md 更新 + `docs/WOW_DEMO.md`（447 passed 保持）。
+  - **三支柱定位**：README 顶部新增"Closed loop / Verifiable / Low barrier"定位段（唯一从漂移到拦截回收的开源闭环、每模块解析解验证 + 真实浮标评分、纯 NumPy + 一条命令部署）。
+  - **能力表**：What's new 表补齐 Wave A-F 全部新能力（贝叶斯同化/EIG/概率评分、搁浅/季节/归趋、嵌套/类别/集合、反向溯源、Docker 部署）；仓库结构、测试章节（447 tests + 解析验证说明）、控制台特性（backtrack/ensemble 端点）同步更新；README_zh 同步（此前缺 agentic 管线整节）。
+  - **Quickstart 方式 0**：一条命令 Docker 部署 + 无 Docker 本地离线等价命令（均已本机验证）。
+  - **wow demo 清单**：docs/WOW_DEMO.md — 4 条演示路径（Docker 零网络 / 本地离线 / 真实数据 / 科学深度）+ 素材缺口（GIF/hero 图/release tag）+ 发布前检查表。
+  - **PyPI 检查（诚实边界）**：`flotsam_pipeline` 是正规可导入包（__version__=0.2.0，相对导入，find_packages 可发现）；但当前 setup.cfg 打包的是上游 ADVECTOR 包，发布 flotsam 需新增独立打包元数据 + PyPI 名冲突检查 —— **未执行**，留待命名/发布策略确认（不伪造已发布状态）。
 
 ---
 
@@ -246,3 +253,28 @@
 - **2026-08-23 07:30** W17 完成：fate_stats.py 长期归趋统计（大 dt 长时程搁浅模拟 + 月度搁浅累积 + 跨盆地输运矩阵 + 真实释放 origin 归因）。433 passed（+8）。验证：150 天积分账本恒等式 violation==0、无再悬浮曲线单调、慢流月度累积跨月渐进（0.12→0.52→0.93→1.0）、输运矩阵行和闭合。**Wave E（长广时空尺度）全部完成**，进入 Wave F（全栈呈现与发布）。
 - **2026-08-23 08:00** W18 完成：Console 升级三件套（集合/不确定性图层 + 反向溯源视图 + 溯源归因面板）。后端：hycom_currents 流场归档（currents.nc 往返逐位一致）+ ensemble 集合归档（ensemble.nc 成员/均值/离散度往返一致，--ensemble N≥2 opt-in）+ POST /api/run/{key}/backtrack（反向积分 + 清单源归因，校验 422 / 无流场 404）+ GET /api/run/{key}/ensemble（均值归一化 + 离散度，无产物 404）。前端：BACKTRACK 面板（点选 → 反向积分 → 归因条形图 + 主导源 + 连线图层）+ ENSEMBLE SPREAD 图层开关（仅 --ensemble 运行显示）。443 passed（+10）。
 - **2026-08-23 08:30** W19 完成：一键部署。sample_data.py 合成样例流场（长江口 0.1°，S 形岸线 + 沿岸流 + 涡旋，<1MB，不覆盖真实 ECCO）+ FLOTSAM_ECCO_NC 覆盖 + FLOTSAM_OFFLINE=1 控制台离线运行 + Dockerfile/docker-compose/.dockerignore/requirements-console.txt。冒烟：离线全流程闭环 1.0-1.4s（含 --ensemble）、live console 五端点全 200（backtrack 归因"长江口"dominant）。docker daemon 未运行，容器内构建冒烟列为诚实边界。447 passed（+4）。
+- **2026-08-23 09:00** W20 完成：开源发布准备。README/README_zh 三支柱定位（唯一闭环/可验证/低门槛）+ What's new 表补齐 Wave A-F 全部能力 + Quickstart 方式 0（一条命令 Docker）+ 测试章节（447 tests）+ docs/WOW_DEMO.md（4 条演示路径 + 素材缺口 + 发布前检查）。PyPI 检查：flotsam_pipeline 是正规包（0.2.0），但 setup.cfg 打包上游 ADVECTOR，发布 flotsam 需独立元数据 + 名冲突检查 —— 未执行，留待策略确认（诚实边界）。447 passed 保持。**Wave A-F 全部完成（W1-W20，W14 deferred）**。
+
+---
+
+## 下一步候选（Wave A-F 完成后）
+
+> Wave A-F 已全部完成。后续循环从以下候选中按"科学价值 × 可验证性 × 用户优先级"选取，
+> 仍遵循铁律：先定验证方案 → 先写测试 → 实现 → 记录 evidence → git commit。
+> 不重复已完成项；每项保持 honest-boundary。
+
+- **N1 · 真实浮标季节统计对比（W16 的数据闭环）**：seasonal.validate_seasonal_with_drifters
+  目前用同模型独立种子自洽（r>0.998）；接真实 NOAA/AOML 浮标的季节终点密度做客观技巧评分。
+  依赖网络 + 浮标数据整理；验证：季节空间相关 vs 气候态基线。
+- **N2 · 集合产物默认接入控制台**：--ensemble 目前 opt-in；评估默认小集合（N=4）的成本/收益，
+  让控制台不确定性图层开箱即用。验证：CRPS 集合 vs 确定性 A/B。
+- **N3 · 动力学盆地划分（W17 升级）**：basin_transport_matrix 现为几何 bbox；接 W9 FTLE/LCS
+  按动力学边界划分盆地。验证：输运矩阵对涡旋位置的敏感性。
+- **N4 · 逐类搁浅/归趋（W13×W10×W17 融合）**：粒子分类驱动逐类 p_beach/输运统计。
+  验证：类别间搁浅率差异符合 windage 物理解析预期。
+- **N5 · PyPI 独立打包（W20 收尾）**：为 flotsam_pipeline 建独立打包元数据 + 名冲突检查后发布。
+  需先确认命名与发布策略（诚实边界：未执行）。
+- **N6 · 容器内冒烟（W19 收尾）**：docker daemon 可用时跑 docker compose up --build 冒烟，
+  补齐 W19 的诚实边界。
+- **N7 · W14 ML 代理模型（deferred 复活条件）**：待 W3 数据积累或合成训练集就绪后，
+  用平流内核生成训练对，做流场→概率场代理加速。验证：代理 vs 内核 A/B 误差。

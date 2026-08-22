@@ -30,12 +30,47 @@ Flotsam 是一个海洋垃圾输运模拟项目，基于 The Ocean Cleanup 的
 | Web 演示 | 无 | **+ FastAPI + Leaflet**：在地图上点一下，看 500 个粒子漂移 |
 | 数据管线 | 样例数据下载器 | **+ ECCO 对齐管线**（时间插值的 2D 流场） |
 | 风场驱动 | 需要下载真实风场 | **+ 气候态风近似**，快速演示用 |
+| Agentic 管线 | 无 | **+ 预测 → 无人机群巡航 → 同化 → 报告 → 被动回收规划**，多轮自适应，任意注册河口 |
+| 数据同化 | 无 | **+ 贝叶斯对数几率同化 + EIG 目标选择 + 概率评分（CRPS/Brier/可靠性）** |
+| 长时程归趋 | 无 | **+ 概率搁浅（质量守恒）、季节/季风漂移图、跨月归趋与跨盆地输运统计** |
+| 多尺度 | 无 | **+ 粗→细单向嵌套、多类别 windage 粒子、集合离散度** |
+| 反向溯源 | 无 | **+ 反向积分 + 源归因**（控制台面板） |
+| 部署 | 无 | **+ 一条命令 Docker 部署**，内置合成样例流场（无网络、无 GPU） |
 | 文档 | 仅英文 | 英文 + 中文 |
 
 NumPy 内核（`web_demo/numpy_advector.py`）是对 OpenCL 2D 内核的忠实向量化
 移植：相同的 Taylor-2 平流格式、相同的涡旋扩散、相同的无搁浅边界处理。
 
 ## 快速开始
+
+### 方式 0：一条命令部署（Docker，无网络、无 GPU）
+
+最快看到完整闭环的方式。镜像内置一个小体量**合成样例流场**，以离线模式
+运行（合成流场 + 气候态风 —— 不调用 HYCOM/ERA5/Open-Meteo），因此完全
+无网络也能跑：
+
+```bash
+docker compose up --build
+# → http://localhost:8300  （任务控制台）
+```
+
+控制台里点"新运行 NEW RUN"，即可对样例场跑完整 agentic 闭环
+（预测 → 巡航 → 同化 → 报告 → 回收），约 1 秒完成，随后渲染蓝图风格
+分布图、反向溯源/源归因面板与集合离散度图层。运行与归档持久化在命名卷中。
+
+> 内置流场是**演示用合成场**（非真实环流）。生产请从 `docker-compose.yml`
+> 去掉 `FLOTSAM_OFFLINE=1`，容器会拉取真实 HYCOM/ERA5 强迫（需网络）。
+
+没有 Docker？本地生成样例场并跑同样的离线闭环：
+
+```bash
+pip install -r requirements-console.txt
+python -m flotsam_pipeline.sample_data          # → simulation_output/sample_currents.nc
+FLOTSAM_ECCO_NC=simulation_output/sample_currents.nc \
+  python -m flotsam_pipeline.run_pipeline --region yangtze \
+    --currents ecco --wind climate --no-stokes --no-river-dynamic
+python -m web_console.app                        # → http://localhost:8300
+```
 
 ### 方式 A：Web 演示（无需 GPU，约 5 分钟）
 
@@ -97,10 +132,18 @@ Web 演示使用 ECCO 2015 年表面流（EVEL/NVEL），由 `web_demo/run_pipel
 ## 测试
 
 ```bash
+# Flotsam agentic 管线 + 控制台（NumPy 内核，无 GPU、无网络）
+python -m pytest tests/ -q --ignore=tests/src     # 447 项测试
+
+# 上游 ADVECT 内核测试
 pip install -e ".[test]"
 pytest -m "not opencl"     # NumPy + 纯 Python 测试（无需 GPU）
 pytest                     # 完整套件（需要可用的 OpenCL 运行时）
 ```
+
+管线测试套件对每个物理/统计模块都用解析解验证（EIG 曲线形状、FTLE
+应变/旋转、搁浅质量守恒、嵌套边界一致性、季节季风反转、集合往返一致），
+外加端到端控制台端点测试。
 
 ## 路线图
 
