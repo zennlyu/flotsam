@@ -87,5 +87,5 @@ python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
       发布 flotsam 到 PyPI 需新增独立打包元数据（如 `pyproject` 的
       `[project] name="flotsam-pipeline"`），并与上游 ADVECTOR 的 PyPI 名做
       冲突检查 —— **未执行**，留待确认命名与发布策略后再做（诚实边界）。
-- [ ] LICENSE 头部年份/署名核对（MIT，上游 © 2021 Boyan Slat 已致谢）
-- [ ] CITATION.cff 更新到当前版本/作者
+- [x] LICENSE 头部年份/署名核对（MIT，上游 © 2021 Boyan Slat 已致谢）
+- [x] CITATION.cff 更新到当前版本/作者（0.2.0 / 2026-08-23，补贝叶斯/集合关键词）
