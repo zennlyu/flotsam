@@ -1,7 +1,7 @@
 # Wow Demo 素材清单 (W20 开源发布准备)
 
 > 目标：给开源访客/投资人/合作方一条 **5 分钟内能跑完、能记住** 的演示路径。
-> 所有命令均已在本机验证（2026-08-23，479 passed）。诚实边界：合成样例场
+> 所有命令均已在本机验证（2026-08-23，485 passed）。诚实边界：合成样例场
 > 仅用于离线演示，真实技巧数字来自 NOAA 浮标验证（见 README）。
 
 ---
@@ -54,7 +54,7 @@ python -m flotsam_pipeline.external_validation --source erddap   # NOAA 浮标�
 ## 路径 4 · 科学深度（给学术/技术观众）
 
 ```bash
-python -m pytest tests/ -q --ignore=tests/src        # 479 项, 解析解验证
+python -m pytest tests/ -q --ignore=tests/src        # 485 项, 解析解验证
 python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
 ```
 
@@ -64,6 +64,7 @@ python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
 - 季节/季风漂移图（`seasonal.py`）+ 长期归趋/跨盆地输运（`fate_stats.py`）
 - 多尺度嵌套（`nesting.py`）+ 多类别 windage（`particle_classes.py`）
 - FTLE/LCS 回收选址（`recovery_siting.py`）
+- 真实浮标季节反转验证（`seasonal_validation.py`，r=0.58）+ ML 代理模型（`emulator.py`，~100× 加速）
 
 ## 素材缺口（发布前补齐）
 
@@ -71,7 +72,7 @@ python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
 - [ ] 一张 hero 图：控制台蓝图风格截图（密度等值线 + 航迹 + 归因面板）
 - [ ] README 顶部嵌入 hero 图 + GIF
 - [ ] 真实数据运行的 PDF 报告样例（挂到 docs/ 或 release assets）
-- [ ] GitHub Release tag + release notes（引用 479 tests / 浮标技巧数字）
+- [ ] GitHub Release tag + release notes（引用 485 tests / 浮标技巧数字）
 
 ## 发布前检查（PyPI / 仓库卫生）
 

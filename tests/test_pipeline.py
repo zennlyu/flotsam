@@ -7632,3 +7632,130 @@ class TestSeasonalValidation:
             f"观测异常 {skill['observed_anomaly']}"
         )
         assert skill["sign_agreement"] >= 0.5
+
+
+# ============================================================
+# N7 · ML 代理模型 (W14 复活, 合成训练对)
+# ============================================================
+try:
+    import sklearn  # noqa: F401
+
+    _HAS_SKLEARN = True
+except ImportError:  # pragma: no cover - 取决于环境
+    _HAS_SKLEARN = False
+
+
+@pytest.mark.skipif(not _HAS_SKLEARN, reason="scikit-learn 未安装 (可选依赖)")
+class TestEmulator:
+    """emulator.py — 平流内核的确定性映射代理 (合成训练, A/B vs 平凡基线).
+
+    诚实边界: 代理学的是内核映射本身 (加速 what-if), 不引入新物理,
+    不声称真实海洋技巧. 需要 scikit-learn (缺失时 skip).
+    """
+
+    @staticmethod
+    def _shear_field():
+        """空间变化流场 (剪切 + 涡旋): local_v×dt 基线不再精确."""
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        LON, LAT = np.meshgrid(lon, lat)
+        U = (0.25 + 0.12 * np.sin(np.deg2rad((LAT - 29) * 72))
+             - 0.15 * np.exp(-(((LON - 123.2) ** 2 + (LAT - 31.6) ** 2) / 0.7)))
+        V = (0.08 + 0.10 * np.cos(np.deg2rad((LON - 120) * 60))
+             + 0.005 * (LON - 122.5))
+        times = pd.date_range("2000-01-01", periods=5, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 5, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 5, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def test_local_flow_features_uniform_field(self):
+        """均匀流场: 梯度特征 = 0, 速度特征 = 常值."""
+        from flotsam_pipeline.emulator import local_flow_features
+
+        field = make_current_field(u_const=0.3, v_const=0.1)
+        feat = local_flow_features(field, 122.0, 31.0, float(field.time[0]))
+        assert feat.shape == (6,)
+        np.testing.assert_allclose(feat[:2], [0.3, 0.1], atol=1e-9)
+        np.testing.assert_allclose(feat[2:], 0.0, atol=1e-9)
+
+    def test_local_flow_features_shear_nonzero(self):
+        """剪切流场: 梯度特征非零."""
+        from flotsam_pipeline.emulator import local_flow_features
+
+        field = self._shear_field()
+        feat = local_flow_features(field, 122.0, 31.0, float(field.time[0]))
+        assert np.abs(feat[2:]).max() > 1e-4
+
+    def test_generate_training_pairs_shapes_and_consistency(self):
+        """训练对: 形状 (n,9)/(n,2); 位移 = 内核终点 − 起点 (抽查)."""
+        from flotsam_pipeline.emulator import generate_training_pairs
+        from flotsam_pipeline.external_validation import predict_endpoint
+
+        field = self._shear_field()
+        X, Y = generate_training_pairs(
+            field, bbox=(121.0, 124.0, 30.0, 33.0), n=20, duration_h=24.0, seed=1
+        )
+        assert X.shape == (20, 9) and Y.shape == (20, 2)
+        # 抽查第 0 点: 位移与内核一致
+        elon, elat = predict_endpoint(
+            field, X[0, 0], X[0, 1], float(field.time[0]), 24.0
+        )
+        np.testing.assert_allclose(Y[0], [elon - X[0, 0], elat - X[0, 1]], atol=1e-9)
+        # duration 列一致
+        np.testing.assert_allclose(X[:, -1], 24.0)
+
+    def test_fit_predict_and_beats_baseline(self):
+        """A/B 核心断言: 代理误差显著低于 local_v×dt 基线 (剪切场)."""
+        from flotsam_pipeline.emulator import (
+            EndpointEmulator,
+            generate_training_pairs,
+            score_emulator,
+        )
+
+        field = self._shear_field()
+        X, Y = generate_training_pairs(
+            field, bbox=(121.0, 124.0, 30.0, 33.0), n=400, duration_h=48.0, seed=0
+        )
+        rng = np.random.default_rng(7)
+        idx = rng.permutation(len(X))
+        ntr = int(0.8 * len(X))
+        emu = EndpointEmulator().fit(X[idx[:ntr]], Y[idx[:ntr]])
+        res = score_emulator(emu, X[idx[ntr:]], Y[idx[ntr:]], lat_ref=31.5)
+        assert res["n_test"] == len(X) - ntr
+        assert res["baseline_err_km"] > 1.0, "剪切场基线误差应显著"
+        assert res["improvement"] > 0.3, (
+            f"代理应显著优于基线: emu={res['emulator_err_km']:.2f}km "
+            f"base={res['baseline_err_km']:.2f}km"
+        )
+
+    def test_predict_endpoint_close_to_kernel(self):
+        """单点代理终点 vs 内核终点: 千米级一致 (非千米级偏差)."""
+        from flotsam_pipeline.emulator import (
+            EndpointEmulator,
+            generate_training_pairs,
+        )
+        from flotsam_pipeline.external_validation import (
+            haversine_km,
+            predict_endpoint,
+        )
+
+        field = self._shear_field()
+        X, Y = generate_training_pairs(
+            field, bbox=(121.0, 124.0, 30.0, 33.0), n=400, duration_h=48.0, seed=0
+        )
+        emu = EndpointEmulator().fit(X, Y)
+        errs = []
+        for lo, la in [(122.0, 31.0), (123.0, 32.0), (121.5, 30.5)]:
+            e_lon, e_lat = emu.predict_endpoint(field, lo, la)
+            k_lon, k_lat = predict_endpoint(field, lo, la, float(field.time[0]), 48.0)
+            errs.append(haversine_km(e_lat, e_lon, k_lat, k_lon))
+        assert np.mean(errs) < 3.0, f"代理终点平均偏差 {np.mean(errs):.2f}km 过大"
+
+    def test_unfitted_predict_raises(self):
+        from flotsam_pipeline.emulator import EndpointEmulator
+
+        with pytest.raises(RuntimeError):
+            EndpointEmulator().predict_displacement(np.zeros((1, 9)))
