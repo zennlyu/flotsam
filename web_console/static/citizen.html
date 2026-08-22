@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>FLOTSAM · 公民科学上报</title>
+<style>
+  :root {
+    --bg: #0a0e14; --panel: #111722; --line: #1e2836;
+    --fg: #d8e0ea; --dim: #7a8698; --accent: #38bdf8; --ok: #34d399; --err: #f87171;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100vh; padding: 16px; max-width: 480px; margin: 0 auto;
+  }
+  header { padding: 12px 4px 20px; }
+  .brand { font-size: 15px; font-weight: 600; letter-spacing: 0.06em; }
+  .brand span { color: var(--accent); }
+  .sub { font-size: 12px; color: var(--dim); margin-top: 4px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 16px; margin-bottom: 14px;
+  }
+  label { display: block; font-size: 13px; color: var(--dim); margin: 12px 0 6px; }
+  label:first-child { margin-top: 0; }
+  input, select, textarea {
+    width: 100%; background: #0d1320; border: 1px solid var(--line);
+    border-radius: 8px; color: var(--fg); padding: 12px; font-size: 16px;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; }
+  .abundance-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .abundance-grid button {
+    background: #0d1320; border: 1px solid var(--line); border-radius: 8px;
+    color: var(--fg); padding: 12px 4px; font-size: 13px; cursor: pointer;
+  }
+  .abundance-grid button.active { border-color: var(--accent); background: #0e2233; color: var(--accent); }
+  .btn-loc {
+    width: 100%; background: #0e2233; border: 1px solid var(--accent);
+    color: var(--accent); border-radius: 8px; padding: 12px; font-size: 15px;
+    cursor: pointer; margin-top: 4px;
+  }
+  .btn-submit {
+    width: 100%; background: var(--accent); border: none; color: #04121d;
+    border-radius: 10px; padding: 15px; font-size: 16px; font-weight: 600;
+    cursor: pointer; margin-top: 8px;
+  }
+  .btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+  .status { font-size: 13px; margin-top: 12px; padding: 10px; border-radius: 8px; display: none; }
+  .status.ok { display: block; background: #0d2818; color: var(--ok); border: 1px solid #1a4d33; }
+  .status.err { display: block; background: #2a1214; color: var(--err); border: 1px solid #5c2326; }
+  .hint { font-size: 11px; color: var(--dim); margin-top: 6px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">FLOTSAM <span>//</span> 公民科学上报</div>
+  <div class="sub">发现海面/岸边塑料？30 秒上报，帮助定位污染</div>
+</header>
+
+<div class="card">
+  <label>位置</label>
+  <div class="row">
+    <div><input id="lon" type="number" step="any" placeholder="经度 lon" inputmode="decimal" /></div>
+    <div><input id="lat" type="number" step="any" placeholder="纬度 lat" inputmode="decimal" /></div>
+  </div>
+  <button class="btn-loc" id="btn-loc" type="button">📍 用我的当前位置</button>
+  <div class="hint" id="loc-hint">定位精度会如实记录并影响该条报告的可信度权重。</div>
+
+  <label>看到的塑料量</label>
+  <div class="abundance-grid" id="abundance">
+    <button data-v="1" type="button">零星<br><small>几件</small></button>
+    <button data-v="2" type="button">一些<br><small>一小片</small></button>
+    <button data-v="3" type="button">较多<br><small>明显聚集</small></button>
+    <button data-v="4" type="button">大量<br><small>成片/成堆</small></button>
+  </div>
+
+  <label>报告质量自评（看得多清楚）</label>
+  <select id="quality">
+    <option value="0.9">很清楚（近距离、光线好）</option>
+    <option value="0.7" selected>比较清楚</option>
+    <option value="0.5">一般（较远或光线差）</option>
+    <option value="0.3">不太确定</option>
+  </select>
+
+  <label>备注（可选）</label>
+  <textarea id="note" rows="2" placeholder="例如：白色泡沫碎片，靠近防波堤"></textarea>
+</div>
+
+<button class="btn-submit" id="btn-submit" type="button">提交上报</button>
+<div class="status" id="status"></div>
+
+<script>
+(function () {
+  var runKey = new URLSearchParams(location.search).get("run") || "";
+  var abundance = 0;
+  var locRadius = 0;
+
+  var grid = document.getElementById("abundance");
+  grid.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    grid.querySelectorAll("button").forEach(function (x) { x.classList.remove("active"); });
+    b.classList.add("active");
+    abundance = parseInt(b.dataset.v, 10);
+  });
+
+  document.getElementById("btn-loc").addEventListener("click", function () {
+    var hint = document.getElementById("loc-hint");
+    if (!navigator.geolocation) { hint.textContent = "此设备不支持定位，请手动输入坐标。"; return; }
+    hint.textContent = "定位中…";
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      document.getElementById("lon").value = pos.coords.longitude.toFixed(5);
+      document.getElementById("lat").value = pos.coords.latitude.toFixed(5);
+      locRadius = pos.coords.accuracy || 0;
+      hint.textContent = "已定位（精度约 " + Math.round(locRadius) + " m），将如实计入可信度。";
+    }, function () {
+      hint.textContent = "定位失败，请手动输入坐标。";
+    }, { enableHighAccuracy: true, timeout: 10000 });
+  });
+
+  document.getElementById("btn-submit").addEventListener("click", function () {
+    var st = document.getElementById("status");
+    st.className = "status";
+    var lon = parseFloat(document.getElementById("lon").value);
+    var lat = parseFloat(document.getElementById("lat").value);
+    if (!isFinite(lon) || !isFinite(lat)) { st.className = "status err"; st.textContent = "请先填写或获取位置坐标。"; return; }
+    if (!abundance) { st.className = "status err"; st.textContent = "请选择看到的塑料量。"; return; }
+    if (!runKey) { st.className = "status err"; st.textContent = "缺少运行标识 (?run=<key>)，请从任务控制台进入。"; return; }
+
+    var payload = { reports: [{
+      t: Math.floor(Date.now() / 1000),
+      lon: lon, lat: lat,
+      abundance: abundance,
+      report_quality: parseFloat(document.getElementById("quality").value),
+      location_radius_m: locRadius,
+      note: document.getElementById("note").value,
+      reporter_id: "web-" + Math.random().toString(36).slice(2, 8),
+    }]};
+
+    var btn = document.getElementById("btn-submit");
+    btn.disabled = true; btn.textContent = "提交中…";
+    fetch("/api/run/" + encodeURIComponent(runKey) + "/citizen-upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        btn.disabled = false; btn.textContent = "提交上报";
+        if (res.ok && res.j.ok) {
+          st.className = "status ok";
+          st.textContent = "✓ 上报成功（" + res.j.n_reports + " 条，估计 " + res.j.total_count + " 件）。感谢参与！";
+        } else {
+          st.className = "status err";
+          st.textContent = "提交失败：" + (res.j.detail || JSON.stringify(res.j));
+        }
+      }).catch(function (e) {
+        btn.disabled = false; btn.textContent = "提交上报";
+        st.className = "status err"; st.textContent = "网络错误：" + e;
+      });
+  });
+})();
+</script>
+</body>
+</html>

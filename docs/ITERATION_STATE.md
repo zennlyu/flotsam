@@ -19,7 +19,7 @@
 | A | 发布前可信度（便宜高回报） | W1 W2 W3 W4 | 进行中 |
 | B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | done ✅ |
 | C | 规划工程（硬件可信） | W8 W9 | done ✅ |
-| D | 新能力接入 | W10 W11 W12 W13 W14 | W10 W11 done ✅ |
+| D | 新能力接入 | W10 W11 W12 W13 W14 | W10 W11 W12 done ✅ |
 | E | 长广时空尺度 | W15 W16 W17 | pending |
 | F | 全栈呈现与发布 | W18 W19 W20 | pending |
 
@@ -155,9 +155,12 @@
   - 验证：面积→件数折算（50m²/1m²=50 件、小面积≥1、大 item_area 件数少）；云量惩罚（0.9×0.8=0.72、sens=2 → 0.576、全云→0）；专用负 drone_id；参数校验（conf>1/cloud<0/area<0/item_area=0 抛错）；12 条模拟检测契约往返 count/drone_id 保持；喂给启发式与贝叶斯同化器均正常。
 - **notes**：诚实边界已写入 docstring：① 真实 Sentinel-2 处理链（L2A 大气校正→漂浮物指数→分类器→检测）不在本模块，是未来工作 ② count 是面积代理，与无人机真实计数口径不同，绝对量纲不可直接比较（报告应注明源）③ 模拟检测只保证格式量纲合法，不模拟真实遥感物理。
 
-### W12 · 公民科学观测入口 — pending
+### W12 · 公民科学观测入口 — done ✅
 - 手机友好上传页（console 新增轻量入口）→ 同一 observations 契约。验证：上传→回放→同化 E2E。
-- **evidence**：
+- **evidence**：`flotsam_pipeline/citizen_io.py`（新模块）+ `web_console/static/citizen.html`（手机友好上报页）+ console `/citizen` 路由与 `/api/run/{key}/citizen-upload` 端点 + 9 个测试全过，400 passed（基线 391）。
+  - 实现：`CitizenReport` 输入契约（abundance 等级 1-4 + report_quality 自评 + location_radius_m 位置不确定半径）；`report_to_observation` 语义映射：count=丰度→保守件数（默认 {1:1, 2:5, 3:20, 4:100}，宁可低估）、confidence=report_quality×exp(−radius/falloff) 位置惩罚、drone_id=CITIZEN_SOURCE_ID(−200)；console 端点接收简化报告格式 → citizen_io 适配 → observation_io 统一校验闸门 → 归档 citizen_obs.json + 回放命令；手机页支持地理定位（精度如实计入可信度）。
+  - 验证：丰度→件数映射全等级正确；位置惩罚指数衰减（0m→0.8、500m→0.8×e⁻¹、单调递减）；专用负源 id 与卫星区分；参数校验；10 条模拟报告契约往返；喂两种同化器正常；console 端点 E2E（2 条报告 → 200 + total_count=21 + 归档路径 + 回放命令；越界 abundance/缺字段/空列表 → 422）；/citizen 页 200。
+- **notes**：诚实边界已写入 docstring：① 公民观测是低置信补充证据，不能替代专业巡航；报告偏差（选择性上报热点、漏报无塑料区）是系统性误差，本模块不建模 ② 贝叶斯未检出负似然需要"有巡查计划"前提，公民报告不满足，故只作检出正证据 ③ 模拟报告不代表真实公众行为。
 
 ### W13 · 粒子分类（多类别 windage）— pending
 - 塑料类型（薄膜/碎片/颗粒）→ 不同 windage + 浮力参数，类别化概率场。验证：类别分离的解析场景。
@@ -215,3 +218,4 @@
 - **2026-08-23 04:00** W9 完成：recovery_siting.py（全区粒子平流汇聚选址 + FTLE/LCS 场 + 拦截点不确定性椭圆）。378 passed（+9）。解析验证：应变流 FTLE=0.0999≈α、旋转流 FTLE≈0、剪切流拦截点偏离质心 57 km。**Wave C 全部完成**，进入 Wave D（新能力接入）。
 - **2026-08-23 04:30** W10 完成：beaching.py 概率搁浅三态状态机（撞岸掷骰搁浅/沿岸滑行 + 再悬浮）+ 质量守恒账本，独立平流实现不改 advect_2d。385 passed（+7）。合成海岸验证：p_beach=1 全搁浅且停在海上侧、守恒恒等式 violation=0、再悬浮事件计数正确。
 - **2026-08-23 05:00** W11 完成：satellite_io.py 卫星检测契约适配器（SatelliteDetection → Observation，面积代理件数 + 云量惩罚置信度 + 专用负源标识，经 observation_io 统一校验闸门）。391 passed（+6）。模拟检测 E2E：契约往返保持、喂两种同化器正常。
+- **2026-08-23 05:30** W12 完成：citizen_io.py 公民科学适配器（丰度→保守件数 + 位置惩罚置信度 + 专用源 id）+ console /citizen 手机友好上报页（地理定位精度计入可信度）+ /api/run/{key}/citizen-upload 端点。400 passed（+9）。端点 E2E：2 条报告 → 200 + 归档 + 回放命令；非法报告 → 422。

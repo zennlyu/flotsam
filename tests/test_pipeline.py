@@ -1682,6 +1682,53 @@ class TestConsoleAPI:
         assert r.status_code == 200
         assert "MISSION CONSOLE" in r.text
 
+    def test_citizen_page_serves_html(self, client):
+        """W12: /citizen 手机友好上报页."""
+        r = client.get("/citizen")
+        assert r.status_code == 200
+        assert "公民科学" in r.text
+
+    def test_citizen_upload_endpoint(self, client):
+        """W12: 公民报告上传 → 适配 → 校验 → 归档 citizen_obs.json."""
+        payload = {
+            "reports": [
+                {
+                    "t": 1000.0, "lon": 122.0, "lat": 31.0,
+                    "abundance": 3, "report_quality": 0.8,
+                    "location_radius_m": 100.0, "note": "test",
+                },
+                {
+                    "t": 1100.0, "lon": 122.5, "lat": 31.5,
+                    "abundance": 1, "report_quality": 0.6,
+                },
+            ]
+        }
+        r = client.post("/api/run/test-run/citizen-upload", json=payload)
+        assert r.status_code == 200, r.text
+        j = r.json()
+        assert j["ok"] is True
+        assert j["n_reports"] == 2
+        # abundance 3 → 20 件, abundance 1 → 1 件 (保守映射)
+        assert j["total_count"] == 21
+        assert "citizen_obs.json" in j["saved_to"]
+        assert "replay_command" in j
+
+    def test_citizen_upload_rejects_bad_report(self, client):
+        """W12: 非法报告 (越界 abundance / 缺字段) → 422."""
+        bad_abundance = {
+            "reports": [{"t": 0, "lon": 122.0, "lat": 31.0,
+                         "abundance": 9, "report_quality": 0.5}]
+        }
+        r = client.post("/api/run/test-run/citizen-upload", json=bad_abundance)
+        assert r.status_code == 422
+        missing = {"reports": [{"t": 0, "lon": 122.0}]}
+        r2 = client.post("/api/run/test-run/citizen-upload", json=missing)
+        assert r2.status_code == 422
+        empty = {"reports": []}
+        assert client.post(
+            "/api/run/test-run/citizen-upload", json=empty
+        ).status_code == 422
+
 
 class TestArchiveRun:
     def test_archive_copies_artifacts(self, tmp_path):
@@ -5911,6 +5958,106 @@ class TestSatelliteIO:
 
         dets = make_synthetic_satellite_detections(122.5, 31.5, 1000.0, n=8)
         obss = satellite_to_observations(dets)
+        pf = make_prob_field()
+        heur = assimilate(pf, obss)
+        assert heur.meta["n_observations"] == 8
+        bayes = assimilate_bayesian(pf, obss)
+        assert bayes.meta["method"] == "bayesian_log_odds"
+        assert bayes.meta["n_observations"] == 8
+
+
+# ============================================================
+# ⑱ 公民科学观测入口 (W12)
+# ============================================================
+class TestCitizenIO:
+    """W12: 公民报告 → observations/v1 契约适配 + 同化通路."""
+
+    def _rep(self, **kw):
+        from flotsam_pipeline.citizen_io import CitizenReport
+
+        base = dict(
+            t=1000.0, lon=122.0, lat=31.0, abundance=3,
+            report_quality=0.8, location_radius_m=0.0,
+        )
+        base.update(kw)
+        return CitizenReport(**base)
+
+    def test_abundance_to_count_mapping(self):
+        """丰度等级 → 保守件数 (默认映射 1/5/20/100)."""
+        from flotsam_pipeline.citizen_io import (
+            DEFAULT_ABUNDANCE_SCALE, report_to_observation,
+        )
+
+        for level, expected in DEFAULT_ABUNDANCE_SCALE.items():
+            obs = report_to_observation(self._rep(abundance=level))
+            assert obs.count == expected, f"等级 {level} 应映射 {expected} 件"
+
+    def test_location_penalty(self):
+        """位置不确定半径 → 置信度指数衰减惩罚."""
+        from flotsam_pipeline.citizen_io import report_to_observation
+
+        # 精确位置: 无惩罚
+        obs0 = report_to_observation(self._rep(location_radius_m=0.0))
+        assert obs0.confidence == pytest.approx(0.8, rel=1e-9)
+        # 500m 半径: × exp(-1) ≈ 0.368
+        obs500 = report_to_observation(self._rep(location_radius_m=500.0))
+        assert obs500.confidence == pytest.approx(0.8 * np.exp(-1.0), rel=1e-6)
+        # 半径越大置信度越低
+        obs1000 = report_to_observation(self._rep(location_radius_m=1000.0))
+        assert obs1000.confidence < obs500.confidence < obs0.confidence
+
+    def test_citizen_source_id(self):
+        """公民观测用专用负 drone_id, 与无人机/卫星区分."""
+        from flotsam_pipeline.citizen_io import (
+            CITIZEN_SOURCE_ID, report_to_observation,
+        )
+        from flotsam_pipeline.satellite_io import SATELLITE_SOURCE_ID
+
+        obs = report_to_observation(self._rep())
+        assert obs.drone_id == CITIZEN_SOURCE_ID
+        assert CITIZEN_SOURCE_ID < 0
+        assert CITIZEN_SOURCE_ID != SATELLITE_SOURCE_ID
+
+    def test_param_validation(self):
+        """越界参数抛 ValueError."""
+        from flotsam_pipeline.citizen_io import report_to_observation
+
+        with pytest.raises(ValueError):
+            report_to_observation(self._rep(abundance=9))
+        with pytest.raises(ValueError):
+            report_to_observation(self._rep(report_quality=1.5))
+        with pytest.raises(ValueError):
+            report_to_observation(self._rep(location_radius_m=-10))
+
+    def test_synthetic_reports_and_roundtrip(self):
+        """模拟报告批量转换 + 经 observations/v1 契约校验往返."""
+        from flotsam_pipeline.citizen_io import (
+            CITIZEN_SOURCE_ID,
+            citizen_observations_roundtrip,
+            citizen_to_observations,
+            make_synthetic_citizen_reports,
+        )
+
+        reps = make_synthetic_citizen_reports(122.0, 31.0, 1000.0, n=10)
+        assert len(reps) == 10
+        obss = citizen_to_observations(reps)
+        assert len(obss) == 10
+        assert all(o.drone_id == CITIZEN_SOURCE_ID for o in obss)
+        assert all(o.count >= 1 for o in obss)
+        assert all(0.0 <= o.confidence <= 1.0 for o in obss)
+        rt = citizen_observations_roundtrip(obss, region_name="test")
+        assert len(rt) == 10
+        by_t = sorted(obss, key=lambda o: o.t)
+        assert all(a.count == b.count for a, b in zip(by_t, rt))
+
+    def test_citizen_obs_feed_both_assimilators(self):
+        """公民观测喂给启发式与贝叶斯同化器都正常."""
+        from flotsam_pipeline.citizen_io import (
+            citizen_to_observations, make_synthetic_citizen_reports,
+        )
+
+        reps = make_synthetic_citizen_reports(122.5, 31.5, 1000.0, n=8)
+        obss = citizen_to_observations(reps)
         pf = make_prob_field()
         heur = assimilate(pf, obss)
         assert heur.meta["n_observations"] == 8

@@ -476,6 +476,86 @@ async def run_upload(key: str, request: Request):
     }
 
 
+@app.post("/api/run/{key}/citizen-upload")
+async def run_citizen_upload(key: str, request: Request):
+    """公民科学目击报告上传 (手机友好轻量入口, W12).
+
+    接收**简化报告格式** (abundance 等级 + 质量自评 + 位置), 经 citizen_io
+    适配成 observations/v1 (保守件数映射 + 位置惩罚置信度 + 专用源标识),
+    通过 observation_io 统一校验闸门后归档到 citizen_obs.json.
+    与无人机 uploaded_obs.json 分开存放, 回放命令指向本文件.
+    成功 → 201 + 摘要 + 回放命令; 校验失败 → 422 + 错误.
+    """
+    d = _run_dir(key)
+    if key == "latest":
+        raise HTTPException(
+            409, "latest 是旧布局伪运行, 无法归档上传; 请选择具体运行"
+        )
+    try:
+        body = await request.json()
+    except Exception as e:  # noqa: BLE001 - 非法 JSON
+        raise HTTPException(422, f"请求体不是合法 JSON: {e}") from e
+
+    from flotsam_pipeline.citizen_io import (
+        CitizenReport,
+        citizen_observations_roundtrip,
+        citizen_to_observations,
+    )
+    from flotsam_pipeline.observation_io import observations_to_json
+
+    reports_raw = body.get("reports", [])
+    if not isinstance(reports_raw, list) or not reports_raw:
+        raise HTTPException(422, "reports 须为非空列表")
+
+    reports = []
+    for i, r in enumerate(reports_raw):
+        try:
+            reports.append(
+                CitizenReport(
+                    t=float(r.get("t", 0.0)),
+                    lon=float(r["lon"]),
+                    lat=float(r["lat"]),
+                    abundance=int(r["abundance"]),
+                    report_quality=float(r.get("report_quality", 0.5)),
+                    location_radius_m=float(r.get("location_radius_m", 0.0)),
+                    note=str(r.get("note", "")),
+                    reporter_id=str(r.get("reporter_id", "")),
+                )
+            )
+        except (KeyError, TypeError, ValueError) as e:
+            raise HTTPException(422, f"报告 #{i} 字段缺失或非法: {e}") from e
+
+    try:
+        obs = citizen_to_observations(reports)
+        # 经统一契约校验闸门 (与无人机/卫星同一通路)
+        obs = citizen_observations_roundtrip(obs, region_name=key.split("_")[0])
+    except ValueError as e:
+        raise HTTPException(422, f"公民观测校验失败: {e}") from e
+
+    out = d / "citizen_obs.json"
+    observations_to_json(obs, out)
+
+    def _rel(p: Path) -> str:
+        try:
+            return str(p.relative_to(REPO_ROOT))
+        except ValueError:
+            return str(p)
+
+    region_key = key.split("_")[0]
+    prior_arg = f"--prior {_rel(d / 'prior.nc')} " if (d / "prior.nc").exists() else ""
+    replay_cmd = (
+        f"python -m flotsam_pipeline.run_pipeline --region {region_key} "
+        f"{prior_arg}--observations {_rel(out)}"
+    )
+    return {
+        "ok": True,
+        "n_reports": len(obs),
+        "total_count": sum(o.count for o in obs),
+        "saved_to": _rel(out),
+        "replay_command": replay_cmd,
+    }
+
+
 @app.post("/api/run/{key}/replay")
 def run_replay(key: str):
     """后台离线回放已归档的上传观测 (模式 3 闭环的浏览器入口).
@@ -653,6 +733,15 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 async def index():
     return FileResponse(
         STATIC_DIR / "index.html",
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )
+
+
+@app.get("/citizen")
+async def citizen_page():
+    """公民科学上报页 (手机友好轻量入口, W12)."""
+    return FileResponse(
+        STATIC_DIR / "citizen.html",
         headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
     )
 
