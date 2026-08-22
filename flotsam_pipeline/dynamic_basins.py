@@ -186,6 +186,35 @@ def fate_map_summary(fate_map: FateMap) -> dict:
     return out
 
 
+def basin_labels_at(
+    fate_map: FateMap,
+    lon: np.ndarray,
+    lat: np.ndarray,
+) -> np.ndarray:
+    """最近邻查询: 给定坐标 → 归趋图盆地标签 (int8).
+
+    对每个点取最近网格单元的 basin_id. 陆地/无效单元返回 -1; 域外点
+    被 clip 到边缘单元 (与既有 basin_transport_from_fate_map 行为一致).
+    H2 季节动力学输运用它把粒子终点/释放点归到动力学盆地.
+
+    Args:
+        fate_map: build_fate_map 结果
+        lon, lat: 查询坐标 (度), 同形状
+
+    Returns:
+        (n,) int8 盆地标签 (BEACHED/EXITED/FLOATING, 陆地 -1)
+    """
+    olon = np.asarray(lon, dtype=np.float64)
+    olat = np.asarray(lat, dtype=np.float64)
+    xi = np.clip(np.round((olon - fate_map.lon[0]) /
+                          (fate_map.lon[1] - fate_map.lon[0])).astype(int),
+                 0, len(fate_map.lon) - 1)
+    yi = np.clip(np.round((olat - fate_map.lat[0]) /
+                          (fate_map.lat[1] - fate_map.lat[0])).astype(int),
+                 0, len(fate_map.lat) - 1)
+    return fate_map.basin_id[yi, xi]
+
+
 def basin_transport_from_fate_map(
     fate_map: FateMap,
     origin_lon: np.ndarray,
@@ -205,17 +234,9 @@ def basin_transport_from_fate_map(
          "n_points": N, "n_unassigned": n}  未分配 = 落在陆地/域外单元.
     """
     olon = np.asarray(origin_lon, dtype=np.float64)
-    olat = np.asarray(origin_lat, dtype=np.float64)
     n = len(olon)
 
-    # 最近邻网格索引
-    xi = np.clip(np.round((olon - fate_map.lon[0]) /
-                          (fate_map.lon[1] - fate_map.lon[0])).astype(int),
-                 0, len(fate_map.lon) - 1)
-    yi = np.clip(np.round((olat - fate_map.lat[0]) /
-                          (fate_map.lat[1] - fate_map.lat[0])).astype(int),
-                 0, len(fate_map.lat) - 1)
-    basin_at = fate_map.basin_id[yi, xi]
+    basin_at = basin_labels_at(fate_map, olon, origin_lat)
 
     name_by_code = {BEACHED: "beached", EXITED: "exited", FLOATING: "floating"}
     counts = {"beached": 0, "exited": 0, "floating": 0}

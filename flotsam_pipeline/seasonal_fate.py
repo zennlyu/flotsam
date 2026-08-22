@@ -51,7 +51,7 @@ import pandas as pd
 import xarray as xr
 
 from .beaching import BEACHED
-from .dynamic_basins import FateMap, build_fate_map
+from .dynamic_basins import EXITED, FLOATING, FateMap, basin_labels_at, build_fate_map
 from .ensemble import EnsembleConfig
 from .fate_stats import (
     FateStatistics,
@@ -603,6 +603,105 @@ def seasonal_fate_map_diff(
             "honest_boundary": (
                 "one tracer per cell, no diffusion/ensemble; constant "
                 "p_beach/p_resuspend; first-harmonic seasonal wind"
+            ),
+        },
+    }
+
+
+def seasonal_dynamic_transport(
+    scenarios: dict[int, FateStatistics],
+    fate_map: FateMap,
+) -> dict:
+    """季节动力学输运 (H2: G1 情景 × N3 归趋图 × G2 聚合结构).
+
+    G2 `seasonal_basin_transport` 用**几何 bbox** 给粒子终点分 dest. 本函数
+    把 dest 分类升级为**动力学**: 对每个逐月情景的粒子, 用其**终点位置**
+    在 H1 归趋图上做最近邻查询 (`basin_labels_at`), 取该处的拉格朗日归趋
+    标签作为 dest — dest 由流场 + 海岸 + 搁浅物理决定, 不是人为 bbox.
+
+    dest 分类 (与 N3 三态对齐):
+        粒子在情景中已出界 → "exited" (归趋图无法分类域外点)
+        否则 → 归趋图在终点处的标签: "beached" / "floating" / "exited";
+        落在陆地/无效单元 (-1) → "unassigned"
+
+    与 G1 终态搁浅份额的区别: 情景中仍漂浮的粒子, 这里按归趋图给出的
+    **最终归趋**分类 (它最终会搁浅/继续漂浮/出界), 而非仅"仍在漂浮" —
+    因此比单纯终态搁浅份额多一层"最终去向"信息.
+
+    守恒: 每个粒子恰好归一个 dest, 各 dest 份额之和 == 1 (含 unassigned).
+
+    Args:
+        scenarios: monthly_release_fate_scenarios 输出 {month: FateStatistics}
+        fate_map: build_fate_map / seasonal_fate_maps 某月的归趋图
+
+    Returns:
+        {"season_matrix": {季节: {dest: 份额}},
+         "season_counts": {季节: {dest: 粒子数}},
+         "dests": [...], "dominant_dest": {季节: dest},
+         "seasonal_contrast": {dest: 四季份额极差},
+         "meta": {...}}
+    """
+    name_by_code = {BEACHED: "beached", EXITED: "exited", FLOATING: "floating"}
+    dests = ["beached", "floating", "exited", "unassigned"]
+    months = sorted(scenarios)
+
+    season_counts: dict[str, dict[str, int]] = {
+        s: {d: 0 for d in dests} for s in SEASON_DEF
+    }
+    for m in months:
+        season = next(s for s, ms in SEASON_DEF.items() if m in ms)
+        res = scenarios[m].result
+        n = res.meta["n_particles"]
+        final_lon = res.lon[:, -1]
+        final_lat = res.lat[:, -1]
+        exited = res.exit_code != 0
+
+        labels = np.full(n, "unassigned", dtype=object)
+        # 出界粒子直接 exited
+        labels[exited] = "exited"
+        alive = ~exited
+        if np.any(alive):
+            code = basin_labels_at(fate_map, final_lon[alive], final_lat[alive])
+            for i, idx in enumerate(np.where(alive)[0]):
+                c = int(code[i])
+                labels[idx] = name_by_code.get(c, "unassigned")
+
+        for d in labels:
+            season_counts[season][str(d)] += 1
+
+    season_matrix: dict[str, dict[str, float]] = {}
+    dominant_dest: dict[str, str] = {}
+    for season in SEASON_DEF:
+        counts = season_counts[season]
+        total = sum(counts.values())
+        if not total:
+            # 该季无情景月份 (与 G2 seasonal_basin_transport 一致: 跳过)
+            del season_counts[season]
+            continue
+        season_matrix[season] = {
+            d: (counts[d] / total if total else 0.0) for d in dests
+        }
+        dominant_dest[season] = max(dests, key=lambda d: counts[d])
+
+    seasonal_contrast = {
+        d: float(max(season_matrix[s][d] for s in season_matrix)
+                 - min(season_matrix[s][d] for s in season_matrix))
+        for d in dests
+    }
+
+    return {
+        "season_matrix": season_matrix,
+        "season_counts": season_counts,
+        "dests": dests,
+        "dominant_dest": dominant_dest,
+        "seasonal_contrast": seasonal_contrast,
+        "meta": {
+            "months": months,
+            "honest_boundary": (
+                "dest from nearest-neighbor fate-map label at particle end "
+                "position; fate-map labels are three-state (no spatial "
+                "sub-basin clustering, see N3); first-harmonic seasonal wind; "
+                "constant p_beach/p_resuspend"
             ),
         },
     }

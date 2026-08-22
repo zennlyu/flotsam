@@ -8469,3 +8469,97 @@ class TestSeasonalFateMaps:
                                    dt_s=6 * 3600)
         with pytest.raises(ValueError):
             seasonal_fate_map_diff({**maps, 7: maps2[7]}, 1, 7)
+
+
+class TestSeasonalDynamicTransport:
+    """H2: 季节动力学输运 (G1 情景 × N3 归趋图 dest × G2 聚合结构)."""
+
+    def _coast_field(self, u_const=0.0):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _setup(self):
+        """归趋图 (7 月向岸) + G1 情景 (1/7 月). 先数值核算的方向性场景."""
+        from flotsam_pipeline.models import ReleaseSource
+        from flotsam_pipeline.seasonal_fate import (
+            monthly_release_fate_scenarios,
+            seasonal_fate_maps,
+        )
+        field = self._coast_field()
+        mk = {"monsoon_u": 8.0, "monsoon_v": 2.5}
+        maps = seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                                  year=2000, months=[7], horizon_days=10,
+                                  grid_res_deg=0.25, windage=0.03,
+                                  monsoon_kwargs=mk, seed=42,
+                                  dt_s=6 * 3600, p_beach=1.0)
+        src = [ReleaseSource(lon=122.5, lat=31.5, n_particles=40, label="h2")]
+        sc = monthly_release_fate_scenarios(
+            field, src, year=2000, horizon_days=30, months=[1, 7],
+            windage=0.03, monsoon_kwargs=mk, seed=11,
+            dt_s=6 * 3600, save_every=20, p_beach=1.0, eddy_diffusivity=0.0)
+        return maps[7], sc
+
+    def test_directional_dest_flip(self):
+        """方向性 (先数值核算): 冬季离岸 → dest=floating; 夏季向岸搁浅 →
+        dest=beached; 主导 dest 严格翻转; 对比度 = 1.0."""
+        from flotsam_pipeline.seasonal_fate import seasonal_dynamic_transport
+
+        fm, sc = self._setup()
+        out = seasonal_dynamic_transport(sc, fm)
+        assert out["dominant_dest"]["winter"] == "floating"
+        assert out["dominant_dest"]["summer"] == "beached"
+        assert out["season_matrix"]["winter"]["floating"] == pytest.approx(1.0)
+        assert out["season_matrix"]["summer"]["beached"] == pytest.approx(1.0)
+        assert out["seasonal_contrast"]["beached"] == pytest.approx(1.0)
+        assert out["seasonal_contrast"]["floating"] == pytest.approx(1.0)
+
+    def test_row_fractions_sum_to_one(self):
+        """守恒: 每季各 dest 份额之和 == 1 (含 unassigned)."""
+        from flotsam_pipeline.seasonal_fate import seasonal_dynamic_transport
+
+        fm, sc = self._setup()
+        out = seasonal_dynamic_transport(sc, fm)
+        for season, fr in out["season_matrix"].items():
+            assert sum(fr.values()) == pytest.approx(1.0), f"{season} 行和"
+
+    def test_counts_match_particles(self):
+        """计数守恒: 每季各 dest 计数之和 == 该季情景粒子总数."""
+        from flotsam_pipeline.seasonal_fate import seasonal_dynamic_transport
+
+        fm, sc = self._setup()
+        out = seasonal_dynamic_transport(sc, fm)
+        # winter = 1 月 (40 粒子), summer = 7 月 (40 粒子)
+        assert sum(out["season_counts"]["winter"].values()) == 40
+        assert sum(out["season_counts"]["summer"].values()) == 40
+
+    def test_basin_labels_at_helper(self):
+        """basin_labels_at: 最近邻查询与 N3 basin_transport_from_fate_map
+        一致 (重构不回归); 陆地 → -1."""
+        from flotsam_pipeline.dynamic_basins import (
+            basin_labels_at,
+            basin_transport_from_fate_map,
+        )
+
+        fm, _ = self._setup()
+        # 取几个海洋点 + 一个陆地点
+        lons = np.array([121.0, 122.0, 122.5, 124.0])
+        lats = np.array([31.0, 31.5, 31.5, 31.5])
+        labels = basin_labels_at(fm, lons, lats)
+        assert labels.shape == (4,)
+        assert labels[3] == -1  # 124 > 123 陆地
+        # 与 N3 函数一致性: 用同点喂 basin_transport_from_fate_map
+        tr = basin_transport_from_fate_map(fm, lons[:3], lats[:3])
+        assert tr["n_points"] == 3
+        assert tr["n_unassigned"] == 0  # 前 3 点都是海洋
