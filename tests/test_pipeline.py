@@ -8678,3 +8678,95 @@ class TestFloatingSubbasins:
         fm = self._fate_map(self._zero_flow_field())
         with pytest.raises(ValueError):
             cluster_floating_subbasins(fm, n_clusters=0)
+
+
+class TestSeasonalSubbasinComparison:
+    """I2: 亚盆地季节对比 (I1 聚类 × H1 季节归趋图)."""
+
+    def _coast_field(self, u_const=0.0):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _maps(self, field, months=(1, 7), horizon_days=5, p_beach=0.0):
+        from flotsam_pipeline.seasonal_fate import seasonal_fate_maps
+        return seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                                  year=2000, months=list(months),
+                                  horizon_days=horizon_days,
+                                  grid_res_deg=0.25, windage=0.03,
+                                  monsoon_kwargs={"monsoon_u": 8.0,
+                                                  "monsoon_v": 2.5},
+                                  seed=42, dt_s=6 * 3600, p_beach=p_beach)
+
+    def test_directional_eastward_shift(self):
+        """方向性 (先数值核算): 纯风驱场, 夏季向岸东风 → FLOATING 终点
+        均值经度 7 月 > 1 月 (东移); 配对质心位移 > 0."""
+        from flotsam_pipeline.seasonal_fate import seasonal_subbasin_comparison
+
+        field = self._coast_field()
+        maps = self._maps(field)
+        out = seasonal_subbasin_comparison(maps, n_clusters=2, seed=0)
+        assert out["mean_endpoint_lon"][7] > out["mean_endpoint_lon"][1]
+        shift = out["centroid_shift_km"][(1, 7)]
+        assert shift > 0.0
+        # 数值核算: 终点均值 1 月 ~121.1 / 7 月 ~122.6 → 东移 ~1.5° ≈ 140km
+        assert shift > 50.0  # 显著位移 (km)
+
+    def test_zero_monsoon_no_shift(self):
+        """退化: 零季风 → 各月终点一致, 质心位移 ≈ 0."""
+        from flotsam_pipeline.seasonal_fate import (
+            seasonal_fate_maps,
+            seasonal_subbasin_comparison,
+        )
+
+        field = self._coast_field(u_const=0.05)
+        maps = seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                                  year=2000, months=[1, 7], horizon_days=5,
+                                  grid_res_deg=0.25, windage=0.03,
+                                  monsoon_kwargs={"monsoon_u": 0.0,
+                                                  "monsoon_v": 0.0},
+                                  seed=42, dt_s=6 * 3600, p_beach=0.0)
+        out = seasonal_subbasin_comparison(maps, n_clusters=2, seed=0)
+        assert out["mean_endpoint_lon"][1] == pytest.approx(
+            out["mean_endpoint_lon"][7], abs=1e-9)
+        assert out["centroid_shift_km"][(1, 7)] == pytest.approx(0.0, abs=1e-6)
+
+    def test_structure_and_determinism(self):
+        """结构: per_month 各月聚类齐全; 同 seed 两次逐位一致."""
+        from flotsam_pipeline.seasonal_fate import seasonal_subbasin_comparison
+
+        field = self._coast_field()
+        maps = self._maps(field)
+        a = seasonal_subbasin_comparison(maps, n_clusters=2, seed=3)
+        b = seasonal_subbasin_comparison(maps, n_clusters=2, seed=3)
+        assert set(a["per_month"]) == {1, 7}
+        for m in (1, 7):
+            assert a["per_month"][m]["n_floating"] > 0
+            assert np.array_equal(a["per_month"][m]["subbasin_id"],
+                                  b["per_month"][m]["subbasin_id"])
+        assert a["centroid_shift_km"][(1, 7)] == pytest.approx(
+            b["centroid_shift_km"][(1, 7)])
+        assert "greedy nearest-neighbor" in a["meta"]["honest_boundary"]
+
+    def test_all_beached_nan_shift(self):
+        """边界: 某月全搁浅 (无 FLOATING) → 该月终点均值 NaN, 位移 NaN."""
+        from flotsam_pipeline.seasonal_fate import seasonal_subbasin_comparison
+
+        field = self._coast_field()
+        # p_beach=1 + 长 horizon + 夏季向岸 → 夏季全搁浅
+        maps = self._maps(field, horizon_days=30, p_beach=1.0)
+        out = seasonal_subbasin_comparison(maps, n_clusters=2, seed=0)
+        assert out["per_month"][7]["n_floating"] == 0
+        assert np.isnan(out["mean_endpoint_lon"][7])
+        assert np.isnan(out["centroid_shift_km"][(1, 7)])

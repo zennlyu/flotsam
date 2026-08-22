@@ -51,7 +51,14 @@ import pandas as pd
 import xarray as xr
 
 from .beaching import BEACHED
-from .dynamic_basins import EXITED, FLOATING, FateMap, basin_labels_at, build_fate_map
+from .dynamic_basins import (
+    EXITED,
+    FLOATING,
+    FateMap,
+    basin_labels_at,
+    build_fate_map,
+    cluster_floating_subbasins,
+)
 from .ensemble import EnsembleConfig
 from .fate_stats import (
     FateStatistics,
@@ -702,6 +709,101 @@ def seasonal_dynamic_transport(
                 "position; fate-map labels are three-state (no spatial "
                 "sub-basin clustering, see N3); first-harmonic seasonal wind; "
                 "constant p_beach/p_resuspend"
+            ),
+        },
+    }
+
+
+def seasonal_subbasin_comparison(
+    maps: dict[int, FateMap],
+    n_clusters: int,
+    seed: int = 0,
+) -> dict:
+    """亚盆地季节对比 (I2: I1 × H1 融合) — 汇聚区位置/份额的季节漂移.
+
+    对 H1 的逐月季节归趋图各做 I1 亚盆地聚类, 回答"冬天塑料汇到哪个带,
+    夏天汇到哪个带, 汇聚区随季节移动了多远".
+
+    跨月簇对应: k-means 标签在不同月份间是任意的, 用**最近邻贪心配対**
+    把 month_b 的簇中心匹配到 month_a 的簇中心 (确定性), 再计算配对质心
+    位移. 另报告逐月 FLOATING 终点均值 (lon/lat) 作为整体漂移的稳健指标.
+
+    Args:
+        maps: seasonal_fate_maps 输出 {month: FateMap}
+        n_clusters: 每月聚类的亚盆地数 (透传 cluster_floating_subbasins)
+        seed: 聚类种子 (各月同 seed, 可复现)
+
+    Returns:
+        {"per_month": {month: cluster_floating_subbasins 输出},
+         "mean_endpoint_lon": {month: FLOATING 终点均值经度},
+         "mean_endpoint_lat": {month: FLOATING 终点均值纬度},
+         "centroid_shift_km": {(month_a, month_b): 配对质心平均位移 km},
+         "meta": {...}}
+    """
+    months = sorted(maps)
+    per_month = {
+        m: cluster_floating_subbasins(maps[m], n_clusters=n_clusters, seed=seed)
+        for m in months
+    }
+
+    mean_lon: dict[int, float] = {}
+    mean_lat: dict[int, float] = {}
+    for m in months:
+        fm = maps[m]
+        fl = fm.basin_id == FLOATING
+        if fl.any():
+            mean_lon[m] = float(np.nanmean(fm.end_lon[fl]))
+            mean_lat[m] = float(np.nanmean(fm.end_lat[fl]))
+        else:
+            mean_lon[m] = float("nan")
+            mean_lat[m] = float("nan")
+
+    def _km(lon, lat):
+        """度 → 局部切平面 km (参考纬度取所有月份终点纬度均值)."""
+        lats = [mean_lat[m] for m in months if not np.isnan(mean_lat[m])]
+        lat0 = float(np.mean(lats)) if lats else 0.0
+        return (lon * 111.320 * float(np.cos(np.deg2rad(lat0))),
+                lat * 111.132)
+
+    shift: dict[tuple[int, int], float] = {}
+    for i, ma in enumerate(months):
+        for mb in months[i + 1:]:
+            ca = per_month[ma]
+            cb = per_month[mb]
+            if ca["n_floating"] == 0 or cb["n_floating"] == 0:
+                shift[(ma, mb)] = float("nan")
+                continue
+            # 最近邻贪心配対 (确定性): 逐 a 簇找最近的未用 b 簇
+            ax, ay = _km(ca["centroids_lon"], ca["centroids_lat"])
+            bx, by = _km(cb["centroids_lon"], cb["centroids_lat"])
+            used = set()
+            dists = []
+            for j in range(len(ax)):
+                best, best_d = -1, np.inf
+                for l in range(len(bx)):
+                    if l in used:
+                        continue
+                    d = float(np.hypot(ax[j] - bx[l], ay[j] - by[l]))
+                    if d < best_d:
+                        best, best_d = l, d
+                if best >= 0:
+                    used.add(best)
+                    dists.append(best_d)
+            shift[(ma, mb)] = float(np.mean(dists)) if dists else float("nan")
+
+    return {
+        "per_month": per_month,
+        "mean_endpoint_lon": mean_lon,
+        "mean_endpoint_lat": mean_lat,
+        "centroid_shift_km": shift,
+        "meta": {
+            "months": months,
+            "n_clusters": n_clusters,
+            "seed": seed,
+            "honest_boundary": (
+                "k-means geometric clustering (not dynamic boundaries); "
+                "cross-month cluster matching is greedy nearest-neighbor; "
+                "one tracer per cell; first-harmonic seasonal wind"
             ),
         },
     }
