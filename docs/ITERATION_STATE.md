@@ -42,6 +42,7 @@
 | T | 趋势岸段通量斜率（循环自动选取 2026-08-23） | T1 | done ✅ |
 | U | 趋势岸段通量斜率控制台接入（循环自动选取 2026-08-23） | U1 | done ✅ |
 | V | 趋势跨盆地输运斜率（循环自动选取 2026-08-23） | V1 V2 | done ✅ |
+| X | 极值统计·重现期风险（循环自动选取 2026-08-23） | X1 X2 | X1 done ✅ / X2 pending |
 
 ---
 
@@ -1058,6 +1059,51 @@
 
 ---
 
+## Wave X — 极值统计·重现期风险（循环自动选取 2026-08-23）
+
+> 概率信息论的风险产品层：把 J1 多年归趋的年际分布转成"重现期风险
+> 水平"——T 年一遇的搁浅份额是多少。用 N 年模拟表达 >N 年时间尺度的
+> 风险语言（呼应"更长时程"目标），且完全复用 J1 确定性年际样本，
+> 无需新模拟成本。编号 X（跳过 W，避免与历史 Wave W1-W20 冲突）。
+
+### X1 · return_period_risk（库层）— `done` ✅
+- **现状**：J2 气候态给均值/分位区间，但无风险语言（"多少年一遇"）；
+  决策者需要的是重现期水平而非抽象分位数。
+- **方案**：新增 `return_period_risk(my, return_periods=(2, 5, 10, 20))`：
+  对 J1 `annual_beached_by_year` 的 N 年样本，T 年重现期水平 =
+  年样本的 (1 − 1/T) 经验分位（np.quantile 线性插值）；逐年经验超越
+  概率用 Weibull 绘图位置 rank/(N+1)；T > N 的重现期标记 extrapolated
+  （超出样本长度的外推，只作排序参考）。返回 return_levels /
+  extrapolated / exceedance_prob_by_year / observed_max / worst_year /
+  n_years / meta。
+- **验证方案**（先写测试）：
+  1. 解析：合成线性年序列，重现期水平与手工 np.quantile 逐位一致；
+  2. 退化：常数序列 → 所有重现期水平 == 该常数；
+  3. 单调性：重现期水平随 T 非降；
+  4. 外推标记：T > N → extrapolated True，T ≤ N → False；
+  5. 校验：空 scenarios → ValueError；T < 1 → ValueError。
+- **诚实边界**（预写）：样本是确定性伪随机年际调制参数化的 N 年指数
+  （非真实海洋年际抽样）；经验分位在 T > N 时是样本外插值，无统计
+  保证，仅作风险排序参考；未拟合 GEV/GPD 极值分布（样本太短，拟合
+  不可辨识）；搁浅份额为粒子数比例非质量。
+- **Evidence**（2026-08-23）：`TestReturnPeriodRisk` 8 项全绿：解析
+  （重现期水平与 np.quantile(vals, 1−1/T) 逐位一致）；常数序列退化；
+  单调性（12 年随机样本 6 档重现期非降）；外推标记（N=5 时 T=10 →
+  extrapolated True，T=2/5 False）；Weibull 绘图位置（严格递增序列
+  逐年超越概率 = (N+1−rank)/(N+1) 逐位一致）；observed_max/worst_year
+  命中最大年；空样本/T<1/空列表 → ValueError；端到端接真实
+  multiyear_seasonal_fate（6 年一月释放）结构齐全 + 诚实边界含
+  "quantile"。全量回归 **604 passed**（596 + 8）。
+
+### X2 · 重现期风险控制台接入（X1 全栈）— `pending`
+- **方案**：`GET /api/run/{key}/return-period-risk`（复用 multiyear-fate
+  参数族 + return_periods 逗号列表校验）+ 前端 RETURN PERIOD RISK 面板 +
+  describeReturnPeriodRisk 纯函数 + mjs 断言。
+- **验证方案**：端点 200/404/422 全路径；mjs 数值断言全绿；回归只增不减。
+- **Evidence**：待填。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -1113,6 +1159,7 @@
 - **2026-08-23 03:00** Wave U 建立（趋势岸段通量斜率控制台接入）。U1 完成：GET /api/run/{key}/trend-flux-slope 端点 + TREND FLUX SLOPE 前端面板（describeTrendFluxSlope 纯函数 + 逐段斜率 + 最恶化段 ⚠ 标记）。587 passed（+3），mjs 断言 201→214 全绿（+13）。端点 200/404/422 全路径（含 trend=1.5 越界）。**Wave U（U1）全部完成。**
 - **2026-08-23 03:30** Wave V 建立（趋势跨盆地输运斜率，M1 × P1 融合，趋势交叉产品矩阵最后一块）。V1 完成：trend_basin_transport_slope 库层（逐 (origin,dest) 份额最小二乘斜率 + 增强/减弱对排序 + worst_pair + 首尾年主导去向翻转）。593 passed（+6）。诚实记录两处实现偏差（label 参与逐源种子致方向性数值 ±0.145238→±0.128571；polyfit 浮点噪声加 1e-12 平带容差）。
 - **2026-08-23 04:00** V2 完成：GET /api/run/{key}/trend-basin-slope 端点（盆地自动四分 nw/ne/sw/se）+ TREND BASIN SLOPE 前端面板（describeTrendBasinSlope 纯函数 + 逐对斜率降序 + ↑增强/↓减弱/·平三态标签 + 主导去向翻转首年→末年）。596 passed（+3），mjs 断言 214→240 全绿（+26）。端点 200/404/422 全路径（含 trend=1.5 越界）。**Wave V（V1+V2）全部完成。**
+- **2026-08-23 04:30** Wave X 建立（极值统计·重现期风险，编号 X 跳过 W 避免与历史 W1-W20 冲突）。X1 完成：return_period_risk 库层（T 年一遇搁浅份额 = 年样本 (1−1/T) 经验分位 + Weibull 绘图位置超越概率 + T>N 外推标记）。604 passed（+8）。
 
 ---
 

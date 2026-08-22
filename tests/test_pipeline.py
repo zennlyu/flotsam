@@ -10580,3 +10580,128 @@ class TestConsoleTrendBasinSlopeEndpoint:
                           params={"months": "abc"}).status_code == 422
         assert client.get("/api/run/tbs-run/trend-basin-slope",
                           params={"horizon_days": 3}).status_code == 422
+
+
+class TestReturnPeriodRisk:
+    """X1: 重现期风险水平 (J1 年际样本的经验分位风险语言)."""
+
+    def _my(self, values, start=2001):
+        """合成 J1 同构输出 (只需 annual_beached_by_year + scenarios)."""
+        years = list(range(start, start + len(values)))
+        return {
+            "scenarios": {y: {} for y in years},
+            "annual_beached_by_year": dict(zip(years, values)),
+        }
+
+    def test_analytic_matches_quantile(self):
+        """解析: 重现期水平 == np.quantile(vals, 1 - 1/T) 逐位一致."""
+        from flotsam_pipeline.seasonal_fate import return_period_risk
+
+        vals = [0.10, 0.35, 0.22, 0.58, 0.44, 0.71, 0.16, 0.63]
+        my = self._my(vals)
+        out = return_period_risk(my, return_periods=(2, 4, 8))
+        arr = np.array(vals)
+        for T in (2, 4, 8):
+            exp = float(np.quantile(arr, 1.0 - 1.0 / T))
+            assert out["return_levels"][T] == pytest.approx(exp, abs=1e-12)
+
+    def test_constant_series_degenerate(self):
+        """退化: 常数序列 → 所有重现期水平 == 该常数."""
+        from flotsam_pipeline.seasonal_fate import return_period_risk
+
+        my = self._my([0.5] * 6)
+        out = return_period_risk(my, return_periods=(2, 5, 10, 20))
+        for T, lvl in out["return_levels"].items():
+            assert lvl == pytest.approx(0.5, abs=1e-12), T
+
+    def test_monotone_in_return_period(self):
+        """单调性: 重现期水平随 T 非降."""
+        from flotsam_pipeline.seasonal_fate import return_period_risk
+
+        rng = np.random.default_rng(7)
+        my = self._my(list(rng.uniform(0, 1, 12)))
+        out = return_period_risk(my, return_periods=(2, 3, 5, 8, 13, 21))
+        levels = [out["return_levels"][T] for T in (2, 3, 5, 8, 13, 21)]
+        assert all(b >= a - 1e-12 for a, b in zip(levels, levels[1:]))
+
+    def test_extrapolation_flag(self):
+        """外推标记: T > N → extrapolated True; T <= N → False."""
+        from flotsam_pipeline.seasonal_fate import return_period_risk
+
+        my = self._my([0.1, 0.3, 0.2, 0.5, 0.4])  # N = 5
+        out = return_period_risk(my, return_periods=(2, 5, 10))
+        assert out["extrapolated"][2] is False
+        assert out["extrapolated"][5] is False
+        assert out["extrapolated"][10] is True
+        assert out["n_years"] == 5
+
+    def test_exceedance_weibull_plotting_position(self):
+        """逐年超越概率 = Weibull 绘图位置 (N+1-rank)/(N+1)."""
+        from flotsam_pipeline.seasonal_fate import return_period_risk
+
+        # 严格递增序列: rank_i = i (升序 1 起)
+        vals = [0.1, 0.2, 0.3, 0.4]
+        my = self._my(vals, start=2010)
+        out = return_period_risk(my)
+        n = len(vals)
+        for i, v in enumerate(vals):
+            exp = (n + 1 - (i + 1)) / (n + 1)
+            assert out["exceedance_prob_by_year"][2010 + i] == \
+                pytest.approx(exp, abs=1e-12)
+
+    def test_worst_year_and_observed_max(self):
+        """observed_max 与 worst_year 命中最大年."""
+        from flotsam_pipeline.seasonal_fate import return_period_risk
+
+        my = self._my([0.2, 0.9, 0.4], start=2005)
+        out = return_period_risk(my)
+        assert out["observed_max"] == pytest.approx(0.9)
+        assert out["worst_year"] == 2006
+
+    def test_validation_errors(self):
+        """空样本 / T < 1 / 空 return_periods → ValueError."""
+        from flotsam_pipeline.seasonal_fate import return_period_risk
+
+        with pytest.raises(ValueError, match="annual_beached_by_year"):
+            return_period_risk({"annual_beached_by_year": {}})
+        with pytest.raises(ValueError, match="return_periods"):
+            return_period_risk(self._my([0.5, 0.6]), return_periods=(0.5,))
+        with pytest.raises(ValueError, match="return_periods"):
+            return_period_risk(self._my([0.5, 0.6]), return_periods=())
+
+    def test_end_to_end_with_multiyear_fate(self):
+        """端到端: 接真实 multiyear_seasonal_fate 输出, 结构齐全."""
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_seasonal_fate,
+            return_period_risk,
+        )
+
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.zeros((len(lat), len(lon)))
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        field = CurrentField2D(ds)
+        from flotsam_pipeline.models import ReleaseSource
+        src = [ReleaseSource(lon=122.5, lat=31.5, n_particles=40,
+                             label="x1_src")]
+        my = multiyear_seasonal_fate(
+            field, src, start_year=2001, n_years=6, months=[1],
+            horizon_days=4, eps=0.6, windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
+            eddy_diffusivity=0.0)
+        out = return_period_risk(my, return_periods=(2, 5, 10))
+        assert set(out["return_levels"]) == {2, 5, 10}
+        assert out["n_years"] == 6
+        assert out["extrapolated"][10] is True
+        assert len(out["exceedance_prob_by_year"]) == 6
+        assert "quantile" in out["meta"]["honest_boundary"]

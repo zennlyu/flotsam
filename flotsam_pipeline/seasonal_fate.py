@@ -519,6 +519,79 @@ def multiyear_fate_climatology(
     }
 
 
+def return_period_risk(
+    my: dict,
+    return_periods: tuple[float, ...] = (2, 5, 10, 20),
+) -> dict:
+    """重现期风险水平: J1 年际样本 → "T 年一遇"风险语言 (X1).
+
+    对 `annual_beached_by_year` 的 N 年样本, T 年重现期水平 = 年样本的
+    (1 − 1/T) 经验分位 (np.quantile 线性插值): 平均 T 年一遇被超过的
+    搁浅份额. 逐年经验超越概率用 Weibull 绘图位置 (N+1−rank)/(N+1).
+    T > N 的重现期标记 extrapolated (超出样本长度的外推, 仅作排序参考).
+
+    Args:
+        my: multiyear_seasonal_fate 输出 (需 annual_beached_by_year)
+        return_periods: 重现期列表 (年, 每项 ≥ 1, 非空)
+
+    Returns:
+        {"return_levels": {T: 水平}, "extrapolated": {T: bool},
+         "exceedance_prob_by_year": {year: 超越概率},
+         "observed_max": 样本最大搁浅份额, "worst_year": 最大年,
+         "n_years", "meta"}
+
+    诚实边界: 样本是确定性伪随机年际调制参数化的 N 年指数 (非真实海洋
+    年际抽样); 经验分位在 T > N 时是样本外插值, 无统计保证, 仅作风险
+    排序参考; 未拟合 GEV/GPD 极值分布 (样本太短, 拟合不可辨识); 搁浅
+    份额为粒子数比例非质量.
+    """
+    annual = my.get("annual_beached_by_year", {})
+    years = sorted(annual)
+    if not years:
+        raise ValueError("my['annual_beached_by_year'] 为空")
+    return_periods = tuple(return_periods)
+    if len(return_periods) == 0 or any(T < 1 for T in return_periods):
+        raise ValueError(
+            f"return_periods 须非空且每项 ≥ 1, 得到 {return_periods}")
+
+    vals = np.array([annual[y] for y in years], dtype=np.float64)
+    n = len(vals)
+
+    return_levels = {T: float(np.quantile(vals, 1.0 - 1.0 / T))
+                     for T in return_periods}
+    extrapolated = {T: bool(T > n) for T in return_periods}
+
+    # Weibull 绘图位置: 升序 rank (1 起, 平手按年份先后), 超越概率
+    # = (N+1−rank)/(N+1)
+    order = np.argsort(vals, kind="stable")
+    ranks = np.empty(n, dtype=int)
+    ranks[order] = np.arange(1, n + 1)
+    exceedance = {y: float((n + 1 - ranks[i]) / (n + 1))
+                  for i, y in enumerate(years)}
+
+    worst_idx = int(np.argmax(vals))
+    return {
+        "return_levels": return_levels,
+        "extrapolated": extrapolated,
+        "exceedance_prob_by_year": exceedance,
+        "observed_max": float(vals.max()),
+        "worst_year": years[worst_idx],
+        "n_years": n,
+        "meta": {
+            "years": years,
+            "return_periods": [float(T) for T in return_periods],
+            "honest_boundary": (
+                "return levels are empirical quantiles of the deterministic "
+                "pseudo-random interannual sample (not real-ocean sampling); "
+                "T > n_years is out-of-sample extrapolation with no "
+                "statistical guarantee (ranking reference only); no GEV/GPD "
+                "extreme-value fit (sample too short to identify); beached "
+                "fraction is a particle-number ratio, not mass"
+            ),
+        },
+    }
+
+
 def format_multiyear_climatology_markdown(
     clim: dict,
     title: str = "多年归趋气候态",
