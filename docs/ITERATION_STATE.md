@@ -30,6 +30,7 @@
 | H | 动力学 × 季节融合（循环自动选取 2026-08-22） | H1 H2 | done ✅ |
 | I | 亚盆地空间聚类（循环自动选取 2026-08-22） | I1 I2 | done ✅ |
 | J | 年际变率·多年归趋（循环自动选取 2026-08-22） | J1 J2 | done ✅ |
+| K | 多年空间气候态 + 全栈接入（循环自动选取 2026-08-22） | K1 K2 | K1 done ✅ / K2 pending |
 
 ---
 
@@ -545,6 +546,54 @@
 
 ---
 
+## Wave K — 多年空间气候态 + 全栈接入（循环自动选取 2026-08-22）
+
+> J1/J2 的气候态是**标量**（逐年搁浅份额），空间维度未与年际融合；
+> 多年产品也未接入控制台。Wave K 把年际气候态推到**逐格空间产品**
+> 并打通全栈：K1 多年搁浅热点气候态图（逐格多年均值/分位/峰值年），
+> K2 控制台端点 + 前端面板（多年归趋全栈闭环）。
+
+### K1 · 多年搁浅热点气候态图（J1 × 空间网格化）— `done` ✅
+- **现状**：`seasonal_beaching_map` 只做单年逐季热点计数；多年模拟的
+  空间归宿从未被逐格聚合，"哪段岸在多年气候态下风险最高、年际摆动
+  多大"无产品回答。
+- **方案**：`seasonal_fate.multiyear_beaching_climatology_map(my, bbox,
+  grid_res_deg)` — 对 J1 输出的每个 (year, month) 情景把终态搁浅粒子
+  网格化（复用 seasonal_beaching_map 的 _grid_edges/histogram2d 约定），
+  逐年求和得 annual_map[year]，再逐格跨多年统计：
+  - `mean_map`：逐格多年平均搁浅计数（气候态热点图）
+  - `q_low/q_high`：逐格分位区间（年际不确定性空间化）
+  - `peak_year_map`：逐格计数最高的年份（哪年这片岸最严重）
+  - `cv_map`：逐格年际变异系数（mean>0 处 std/mean，否则 0）
+  - 守恒：逐格 mean_map 总和 × n_years == 各年 annual_map 总和之和
+    （bbox 内计数守恒）。
+- **验证方案**：
+  1. 守恒：bbox 内逐格计数总和 == 各年 bbox 内搁浅粒子数之和（逐位）；
+  2. 退化：n_years=1 → mean_map == 该年 annual_map，q_low == q_high；
+  3. 逐格统计与 numpy 公式逐位一致（mean/quantile/peak_year/cv）；
+  4. 方向性（先数值核算）：强冬季风年离岸 → 近岸格计数低；弱年高；
+     逐格 cv 在近岸格 > 0；
+  5. 回归：全套 pytest 绿（基线 537，只增不减）。
+- **诚实边界**（预写）：bbox 外搁浅粒子不计入（同 seasonal_beaching_map）；
+  逐格分位采样的是伪随机年际调制参数化；网格计数是粒子数不是质量。
+- **Evidence**（2026-08-22）：`TestMultiyearBeachingClimatologyMap` 5 项
+  全绿。守恒：逐格总和与独立核算（不经网格化）的逐年 bbox 内搁浅数逐位
+  相等；n_years=1 退化 mean==q_low==q_high、cv==0；逐格 mean/quantile/
+  peak/cv 与 numpy 公式逐位一致（atol=1e-12，平手取最早年、全零格 None）；
+  方向性数值预验证：1 月释放 4 年，强冬季风年（amp=0.27/−0.46）搁浅 0、
+  弱年（amp=−0.92/−0.97）近岸全搁浅（59/60），故近岸格峰值年 ∈ {2002,
+  2003}、cv>0，远海格（lon<121）全零；grid_res=0 → ValueError。全量回归
+  **542 passed**（537 + 5）。
+
+### K2 · 控制台多年归趋端点 + 前端面板（全栈接入）— `pending`
+- `GET /api/run/{key}/multiyear-fate`：读归档 currents.nc + run_manifest，
+  按需计算多年季节归趋 + 气候态（n_years/eps 参数校验 422，缺 currents
+  404，粒子数上限防超时）；前端 MULTIYEAR FATE 面板 + describeMultiyearFate
+  纯函数 + test_console_logic.mjs 数值断言。
+- 验证：curl 真实归档 run JSON 检查 + mjs 断言全绿 + pytest 端点测试。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -586,6 +635,7 @@
 - **2026-08-22 19:30** I2 完成：亚盆地季节对比（I1 聚类 × H1 季节归趋图）。525 passed（+4）。seasonal_subbasin_comparison：逐月聚类 + FLOATING 终点均值 + 跨月最近邻贪心配対质心位移。方向性先数值核算：夏季向岸东风 → 终点均值 7 月 ~122.6° > 1 月 ~121.1° 东移，配对质心位移 >50km（核算 ~140km）；零季风退化位移≈0；同 seed 逐位一致；全搁浅月 NaN 不崩溃。**Wave I（I1-I2）全部完成。**
 - **2026-08-22 20:30** Wave J 建立（年际变率·多年归趋）。J1 完成：interannual_amplitude（确定性年际指数，前缀一致）+ multiyear_seasonal_fate（逐年×逐月季节归趋，季风振幅 ×(1+eps·a(y))，逐年搁浅份额/年际 CV/极端年）。531 passed（+6）。eps=0 退化与 G1 逐位一致（1 月，闰年 doy 边界已注明）；变率场景按 G4 纪律重设计（7 月全饱和 → 改 1 月冬季风对抗气候风，annual=[0,0,0.975,1.0]）并加方向性断言 corr(amps, annual)<−0.8；逐年逐月守恒 violation==0；同 seed 逐位一致。
 - **2026-08-22 21:00** J2 完成：多年归趋气候态产品（multiyear_fate_climatology + markdown 报表）。537 passed（+6）。均值/SEM/分位数与 numpy 公式逐位一致；前缀一致验证（6 年前 3 年 == 3 年运行）；逐月气候态与情景逐位一致；非法分位数 422 式拒绝。**Wave J（J1-J2）全部完成。**
+- **2026-08-22 21:30** Wave K 建立（多年空间气候态 + 全栈接入）。K1 完成：multiyear_beaching_climatology_map（J1 × 空间网格化：逐格多年均值/分位区间/峰值年/年际 CV）。542 passed（+5）。守恒与独立核算逐位相等；n_years=1 退化；逐格统计与 numpy 逐位一致；方向性数值预验证（强冬季风年搁浅 0、弱年近岸 59/60 → 峰值年 ∈ 弱年集）；grid_res=0 拒绝。
 
 ---
 

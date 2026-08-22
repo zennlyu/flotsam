@@ -566,6 +566,113 @@ def seasonal_beaching_map(
     }
 
 
+def multiyear_beaching_climatology_map(
+    my: dict,
+    bbox: tuple[float, float, float, float],
+    grid_res_deg: float = 0.25,
+    quantiles: tuple[float, float] = (0.05, 0.95),
+) -> dict:
+    """多年搁浅热点气候态图: J1 多年情景 × 空间网格化 (K1).
+
+    对每个 (year, month) 情景把终态搁浅粒子网格化 (与
+    `seasonal_beaching_map` 同约定: _grid_edges + histogram2d), 逐年求和
+    得 annual_maps[year], 再逐格跨多年统计:
+
+    - `mean_map`: 逐格多年平均搁浅计数 (气候态热点图)
+    - `q_low`/`q_high`: 逐格年际分位区间 (不确定性空间化)
+    - `peak_year_map`: 逐格计数最高的年份 (平手取最早年; 全零格 None)
+    - `cv_map`: 逐格年际变异系数 (mean>0 处 std/mean, 否则 0)
+
+    Args:
+        my: multiyear_seasonal_fate 输出
+        bbox: (lon_min, lon_max, lat_min, lat_max) 热点图域
+        grid_res_deg: 网格分辨率 (度, > 0)
+        quantiles: (q_low, q_high), 各 ∈ [0, 1]
+
+    Returns:
+        {"lon", "lat", "annual_maps": {year: (nlat, nlon)},
+         "mean_map", "q_low", "q_high", "peak_year_map" (object 数组),
+         "cv_map", "total_beached_in_bbox", "conserved", "meta"}
+
+    守恒: 逐格 annual_maps[year] 总和 == 该年 bbox 内搁浅粒子数;
+    total_beached_in_bbox == 各年之和 == mean_map.sum() × n_years.
+
+    诚实边界: bbox 外搁浅粒子不计入 (同 seasonal_beaching_map); 逐格
+    分位采样的是伪随机年际调制参数化, 不是真实海洋年际分布; 网格计数
+    是粒子数不是质量 (未加权源强).
+    """
+    if grid_res_deg <= 0:
+        raise ValueError(f"grid_res_deg 须 > 0, 得到 {grid_res_deg}")
+    q_lo, q_hi = quantiles
+    if not (0.0 <= q_lo <= 1.0 and 0.0 <= q_hi <= 1.0):
+        raise ValueError(f"quantiles 须 ∈ [0, 1], 得到 {quantiles}")
+
+    scenarios = my["scenarios"]
+    years = sorted(scenarios)
+    if not years:
+        raise ValueError("my['scenarios'] 为空")
+
+    lon_min, lon_max, lat_min, lat_max = bbox
+    glon = np.arange(lon_min, lon_max + grid_res_deg / 2, grid_res_deg)
+    glat = np.arange(lat_min, lat_max + grid_res_deg / 2, grid_res_deg)
+    lon_edges = _grid_edges(glon)
+    lat_edges = _grid_edges(glat)
+
+    annual_maps: dict[int, np.ndarray] = {}
+    for y in years:
+        acc = np.zeros((len(glat), len(glon)))
+        for fs in scenarios[y].values():
+            res = fs.result
+            mask = res.state[:, -1] == BEACHED
+            blon = res.lon[:, -1][mask]
+            blat = res.lat[:, -1][mask]
+            H, _, _ = np.histogram2d(blat, blon, bins=[lat_edges, lon_edges])
+            acc += H
+        annual_maps[y] = acc
+
+    stack = np.stack([annual_maps[y] for y in years])  # (ny, nlat, nlon)
+    mean_map = stack.mean(axis=0)
+    std_map = stack.std(axis=0)  # ddof=0, 与 J1/J2 口径一致
+    cv_map = np.where(mean_map > 0, std_map / mean_map, 0.0)
+    q_low = np.quantile(stack, q_lo, axis=0)
+    q_high = np.quantile(stack, q_hi, axis=0)
+
+    peak_year_map = np.full(mean_map.shape, None, dtype=object)
+    nonzero = stack.max(axis=0) > 0
+    argmax = stack.argmax(axis=0)  # 平手取第一个 (最早年, years 已排序)
+    peak_year_map[nonzero] = np.array(years, dtype=object)[argmax[nonzero]]
+
+    total = int(stack.sum())
+    per_year = {y: int(annual_maps[y].sum()) for y in years}
+    conserved = sum(per_year.values()) == total
+
+    return {
+        "lon": glon,
+        "lat": glat,
+        "annual_maps": annual_maps,
+        "mean_map": mean_map,
+        "q_low": q_low,
+        "q_high": q_high,
+        "peak_year_map": peak_year_map,
+        "cv_map": cv_map,
+        "total_beached_in_bbox": total,
+        "per_year_in_bbox": per_year,
+        "conserved": bool(conserved),
+        "meta": {
+            "bbox": list(bbox),
+            "grid_res_deg": grid_res_deg,
+            "years": years,
+            "quantiles": [float(q_lo), float(q_hi)],
+            "honest_boundary": (
+                "beached particles outside bbox are not counted; cell "
+                "quantiles sample the pseudo-random interannual modulation "
+                "parameterization, not the real ocean; counts are particle "
+                "numbers, not mass-weighted"
+            ),
+        },
+    }
+
+
 def seasonal_basin_transport(
     scenarios: dict[int, FateStatistics],
     basins: dict[str, tuple[float, float, float, float]],

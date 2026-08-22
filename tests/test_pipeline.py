@@ -9022,3 +9022,147 @@ class TestMultiyearFateClimatology:
             multiyear_fate_climatology(my, quantiles=(0.2, 1.5))
         with pytest.raises(ValueError):
             multiyear_fate_climatology(my, quantiles=())
+
+
+class TestMultiyearBeachingClimatologyMap:
+    """K1: 多年搁浅热点气候态图 (J1 × 空间网格化)."""
+
+    def _coast_field(self):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.zeros((len(lat), len(lon)))
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _sources(self, n=60):
+        from flotsam_pipeline.models import ReleaseSource
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
+                              label="k1_src")]
+
+    def _my(self, n_years=4, **kw):
+        from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
+        defaults = dict(start_year=2000, n_years=n_years, months=[1],
+                        horizon_days=30, windage=0.03, eps=0.6,
+                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
+                        eddy_diffusivity=0.0)
+        defaults.update(kw)
+        return multiyear_seasonal_fate(self._coast_field(), self._sources(),
+                                       **defaults)
+
+    BBOX = (120.0, 125.0, 29.0, 34.0)
+
+    def _expected_annual_counts(self, my):
+        """独立核算: 逐年 bbox 内搁浅粒子数 (不经网格化)."""
+        from flotsam_pipeline.beaching import BEACHED
+        lon_min, lon_max, lat_min, lat_max = self.BBOX
+        out = {}
+        for y, ms in my["scenarios"].items():
+            res = ms[1].result
+            mask = res.state[:, -1] == BEACHED
+            blon, blat = res.lon[:, -1][mask], res.lat[:, -1][mask]
+            inb = ((blon >= lon_min) & (blon <= lon_max)
+                   & (blat >= lat_min) & (blat <= lat_max))
+            out[y] = int(inb.sum())
+        return out
+
+    def test_conservation(self):
+        """守恒: 逐格 mean_map 总和 × n_years == 各年 bbox 内搁浅数之和."""
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_beaching_climatology_map,
+        )
+
+        my = self._my(n_years=4)
+        m = multiyear_beaching_climatology_map(my, self.BBOX,
+                                               grid_res_deg=0.5)
+        expected = self._expected_annual_counts(my)
+        assert m["conserved"] is True
+        assert m["total_beached_in_bbox"] == sum(expected.values())
+        assert float(m["mean_map"].sum()) * 4 == pytest.approx(
+            float(sum(expected.values())), abs=1e-9)
+        for y in my["scenarios"]:
+            assert float(m["annual_maps"][y].sum()) == expected[y]
+
+    def test_single_year_degenerate(self):
+        """退化: n_years=1 → mean_map == 该年 annual_map, q_low == q_high."""
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_beaching_climatology_map,
+        )
+
+        my = self._my(n_years=1)
+        m = multiyear_beaching_climatology_map(my, self.BBOX,
+                                               grid_res_deg=0.5)
+        single = m["annual_maps"][2000]
+        np.testing.assert_allclose(m["mean_map"], single, atol=1e-12)
+        np.testing.assert_allclose(m["q_low"], single, atol=1e-12)
+        np.testing.assert_allclose(m["q_high"], single, atol=1e-12)
+        np.testing.assert_allclose(m["cv_map"], 0.0, atol=1e-12)
+
+    def test_cellwise_stats_match_numpy(self):
+        """逐格统计与 numpy 公式逐位一致 (mean/quantile/peak/cv)."""
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_beaching_climatology_map,
+        )
+
+        my = self._my(n_years=4)
+        m = multiyear_beaching_climatology_map(my, self.BBOX,
+                                               grid_res_deg=0.5,
+                                               quantiles=(0.25, 0.75))
+        years = sorted(my["scenarios"])
+        stack = np.stack([m["annual_maps"][y] for y in years])  # (ny,nlat,nlon)
+        np.testing.assert_allclose(m["mean_map"], stack.mean(axis=0),
+                                   atol=1e-12)
+        np.testing.assert_allclose(m["q_low"], np.quantile(stack, 0.25, axis=0),
+                                   atol=1e-12)
+        np.testing.assert_allclose(m["q_high"], np.quantile(stack, 0.75, axis=0),
+                                   atol=1e-12)
+        mean = stack.mean(axis=0)
+        cv_exp = np.where(mean > 0, stack.std(axis=0) / mean, 0.0)
+        np.testing.assert_allclose(m["cv_map"], cv_exp, atol=1e-12)
+        # peak_year: 逐年 argmax (平手取最早年); 全零格为 None
+        for i in range(stack.shape[1]):
+            for j in range(stack.shape[2]):
+                col = stack[:, i, j]
+                if col.max() == 0:
+                    assert m["peak_year_map"][i, j] is None
+                else:
+                    assert m["peak_year_map"][i, j] == years[int(np.argmax(col))]
+
+    def test_directional_nearshore(self):
+        """方向性 (数值预验证): 1 月释放, 强冬季风年 (amp>0) 离岸不搁浅,
+        弱年 (amp<0) 近岸大量搁浅 → 近岸格 mean>0/cv>0, 峰值年为弱年;
+        远海格 (lon<121) 全零."""
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_beaching_climatology_map,
+        )
+
+        my = self._my(n_years=4)
+        m = multiyear_beaching_climatology_map(my, self.BBOX,
+                                               grid_res_deg=0.5)
+        glon, glat = m["lon"], m["lat"]
+        near = (glon >= 122.5) & (glon <= 123.4)
+        assert m["mean_map"][:, near].sum() > 0
+        assert m["cv_map"][:, near].max() > 0
+        # 峰值年只可能是弱季风年 (2002/2003, amp<0; 数值核算 2000/2001 搁浅=0)
+        peaks = {p for p in m["peak_year_map"][:, near].ravel()
+                 if p is not None}
+        assert peaks <= {2002, 2003}, f"峰值年应为弱季风年, 得到 {peaks}"
+        far = glon < 121.0
+        assert m["mean_map"][:, far].sum() == 0
+
+    def test_invalid_grid_res(self):
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_beaching_climatology_map,
+        )
+        my = self._my(n_years=1)
+        with pytest.raises(ValueError):
+            multiyear_beaching_climatology_map(my, self.BBOX, grid_res_deg=0.0)
