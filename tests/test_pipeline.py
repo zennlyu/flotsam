@@ -9767,3 +9767,112 @@ class TestConsoleMultiyearEnsembleEndpoint:
                           params={"months": "abc"}).status_code == 422
         assert client.get("/api/run/me-run/multiyear-ensemble",
                           params={"horizon_days": 3}).status_code == 422
+
+
+class TestTrendMultiyearFate:
+    """P1: 年代际趋势归趋 (J1 × 线性趋势)."""
+
+    def _coast_field(self, u_const=0.0):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _sources(self, n=60):
+        from flotsam_pipeline.models import ReleaseSource
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
+                              label="p1_src")]
+
+    def test_zero_trend_degenerate_to_j1(self):
+        """退化: trend=0 → 与 multiyear_seasonal_fate 逐年逐位一致."""
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_seasonal_fate,
+            trend_multiyear_fate,
+        )
+
+        field = self._coast_field()
+        kw = dict(start_year=2000, n_years=2, months=[1], horizon_days=30,
+                  eps=0.5, windage=0.03,
+                  monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+                  seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
+                  eddy_diffusivity=0.0)
+        j1 = multiyear_seasonal_fate(field, self._sources(), **kw)
+        tr = trend_multiyear_fate(field, self._sources(), trend=0.0, **kw)
+        for y in (2000, 2001):
+            assert tr["annual_beached_by_year"][y] == pytest.approx(
+                j1["annual_beached_by_year"][y], abs=1e-12)
+        assert tr["trend_slope"] == pytest.approx(0.0, abs=1e-12)
+
+    def test_directional_positive_trend(self):
+        """方向性 (数值预验证): 夏季向岸敏感场景 (7 月 + 东向流 + 短时长
+        + windage 跨阈值), trend>0 (季风逐年增强) → 搁浅份额随年上升,
+        trend_slope > 0; trend=0 → slope ≈ 0."""
+        from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
+
+        field = self._coast_field(u_const=0.03)
+        kw = dict(start_year=2001, n_years=6, months=[7], horizon_days=4,
+                  eps=0.0, windage=0.015,
+                  monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+                  seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
+                  eddy_diffusivity=0.0)
+        tr = trend_multiyear_fate(field, self._sources(), trend=0.12, **kw)
+        assert tr["trend_slope"] > 0.0
+        # 末年搁浅份额 > 首年 (单调漂移)
+        vals = list(tr["annual_beached_by_year"].values())
+        assert vals[-1] > vals[0]
+        # 对照: trend=0 → 无漂移
+        tr0 = trend_multiyear_fate(field, self._sources(), trend=0.0, **kw)
+        assert tr0["trend_slope"] == pytest.approx(0.0, abs=1e-12)
+
+    def test_deterministic_same_seed(self):
+        """确定性: 同 seed 两次逐年结果逐位一致."""
+        from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
+
+        field = self._coast_field()
+        kw = dict(start_year=2000, n_years=2, months=[1], horizon_days=15,
+                  eps=0.4, trend=0.05, windage=0.03,
+                  monsoon_kwargs={"monsoon_u": 4.0}, seed=11,
+                  dt_s=6 * 3600, save_every=10, p_beach=0.6,
+                  eddy_diffusivity=0.0)
+        a = trend_multiyear_fate(field, self._sources(), **kw)
+        b = trend_multiyear_fate(field, self._sources(), **kw)
+        for y in (2000, 2001):
+            assert a["annual_beached_by_year"][y] == pytest.approx(
+                b["annual_beached_by_year"][y], abs=1e-12)
+        assert a["trend_slope"] == pytest.approx(b["trend_slope"], abs=1e-12)
+
+    def test_conservation_each_year_month(self):
+        """守恒: 逐年逐月账本 violation == 0."""
+        from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
+
+        field = self._coast_field(u_const=0.03)
+        tr = trend_multiyear_fate(field, self._sources(), start_year=2000,
+                                  n_years=2, months=[1, 7], horizon_days=20,
+                                  eps=0.4, trend=0.08, windage=0.03,
+                                  monsoon_kwargs={"monsoon_u": 4.0},
+                                  seed=5, dt_s=6 * 3600, save_every=10,
+                                  p_beach=0.6, p_resuspend=0.1)
+        for y, months in tr["scenarios"].items():
+            for m, fs in months.items():
+                assert fs.conservation["conserved"] is True, f"{y}/{m}"
+                assert fs.conservation["max_violation"] == 0
+
+    def test_invalid_trend(self):
+        """trend 越界 (缩放因子可能变负) → ValueError."""
+        from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
+        field = self._coast_field(u_const=0.03)
+        with pytest.raises(ValueError):
+            trend_multiyear_fate(field, self._sources(), start_year=2000,
+                                 n_years=1, months=[1], horizon_days=10,
+                                 trend=1.5, seed=1, dt_s=6 * 3600,
+                                 save_every=10)

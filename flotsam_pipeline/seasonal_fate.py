@@ -265,6 +265,7 @@ def multiyear_seasonal_fate(
     seed: int = 42,
     spread_deg: float = 0.05,
     interannual_seed: int = 0,
+    trend: float = 0.0,
     **fate_kwargs,
 ) -> dict:
     """多年季节归趋: 逐年 × 逐月长期归趋情景 + 年际变率聚合 (J1).
@@ -287,6 +288,9 @@ def multiyear_seasonal_fate(
             缩放, 其余键 (中心纬度/宽度) 逐年不变.
         interannual_seed: 年际指数序列的种子 (与粒子 seed 分离, 避免
             年际强迫与粒子散布共用随机流).
+        trend: 年代际线性趋势 (P1, 默认 0 = 无趋势, 向后兼容). 缩放因子
+            scale(y) = 1 + eps·a(y) + trend·(y − start_year). 代理气候变化
+            下季风长期增强/减弱; 须保证所有年 scale > 0 (否则 ValueError).
 
     Returns:
         {"scenarios": {year: {month: FateStatistics}},
@@ -310,10 +314,24 @@ def multiyear_seasonal_fate(
         raise ValueError(f"eps 须 ∈ [0, 1), 得到 {eps}")
     if n_years < 1:
         raise ValueError(f"n_years 须 >= 1, 得到 {n_years}")
+    if abs(trend) > 1.0:
+        raise ValueError(
+            f"|trend| 须 ≤ 1.0 (每年季风振幅相对变化不超 100%), 得到 {trend}"
+        )
 
     monsoon_kwargs = dict(monsoon_kwargs or {})
     base_u = float(monsoon_kwargs.get("monsoon_u", 2.0))
     base_v = float(monsoon_kwargs.get("monsoon_v", 2.5))
+
+    # 缩放因子下界检查: 最坏年 (a=−1) 且趋势最不利的一端仍须 > 0,
+    # 否则季风振幅反相 (物理上无意义) → 拒绝.
+    worst = min(1.0 + eps * (-1.0) + trend * 0.0,
+                1.0 + eps * (-1.0) + trend * (n_years - 1))
+    if worst <= 0.0:
+        raise ValueError(
+            f"eps={eps}/trend={trend}/n_years={n_years} 组合使某年季风缩放"
+            f"因子 ≤ 0 (振幅反相), 请减小 trend 或 eps"
+        )
 
     scenarios: dict[int, dict[int, FateStatistics]] = {}
     amplitudes: dict[int, float] = {}
@@ -323,7 +341,8 @@ def multiyear_seasonal_fate(
     for y_idx in range(n_years):
         year = start_year + y_idx
         a = interannual_amplitude(y_idx, seed=interannual_seed)
-        scale = 1.0 + eps * a  # ∈ (0, 2]; eps=0 时恒为 1.0 (逐位退化)
+        # ∈ (0, ...]; eps=0 且 trend=0 时恒为 1.0 (逐位退化)
+        scale = 1.0 + eps * a + trend * y_idx
         amplitudes[year] = a
         year_monsoon = {**monsoon_kwargs,
                         "monsoon_u": base_u * scale,
@@ -348,6 +367,13 @@ def multiyear_seasonal_fate(
     else:
         extreme = {"max": None, "min": None}
 
+    # 年代际趋势斜率 (P1): 逐年搁浅份额对年份的最小二乘斜率.
+    # n_years < 2 时无斜率可言 → 0.0.
+    if len(vals) >= 2:
+        trend_slope = float(np.polyfit(list(annual_beached), vals, 1)[0])
+    else:
+        trend_slope = 0.0
+
     return {
         "scenarios": scenarios,
         "annual_beached_by_year": annual_beached,
@@ -355,10 +381,12 @@ def multiyear_seasonal_fate(
         "extreme_years": extreme,
         "amplitudes": amplitudes,
         "annual_aggregates": annual_aggregates,
+        "trend_slope": trend_slope,
         "meta": {
             "start_year": start_year,
             "n_years": n_years,
             "eps": eps,
+            "trend": trend,
             "interannual_seed": interannual_seed,
             "months": sorted(next(iter(scenarios.values())).keys())
             if scenarios else [],
@@ -367,9 +395,38 @@ def multiyear_seasonal_fate(
                 "amplitude only (pseudo-random index, not ENSO/observed "
                 "modes); currents stay steady; leap-year dayofyear shifts "
                 "season phase by ~1 day after Feb 29"
+                + ("; trend is a prescribed linear parameterization of "
+                   "long-term monsoon change, not a climate-model "
+                   "projection" if trend != 0.0 else "")
             ),
         },
     }
+
+
+def trend_multiyear_fate(
+    field,
+    sources,
+    start_year: int,
+    n_years: int,
+    horizon_days: float,
+    trend: float,
+    **kwargs,
+) -> dict:
+    """年代际趋势归趋 (P1): J1 多年归趋 × 线性趋势的显式入口.
+
+    薄封装 `multiyear_seasonal_fate(..., trend=trend)`, 语义化命名 +
+    强制 trend 为显式参数 (调用方必须声明在用趋势情景). 返回与 J1 同构
+    的 dict, 其中 `trend_slope` 为逐年搁浅份额对年份的最小二乘斜率
+    (份额/年): > 0 = 归趋随年代恶化 (搁浅增多), < 0 = 缓解.
+
+    诚实边界: trend 是**人为设定的线性趋势参数化** (代理气候变化下季风
+    长期增强/减弱), 不是真实气候模式投影; 真实趋势需 CMIP6 降尺度
+    (数据工作, 接口已预留). 其余同 J1.
+    """
+    return multiyear_seasonal_fate(
+        field, sources, start_year=start_year, n_years=n_years,
+        horizon_days=horizon_days, trend=trend, **kwargs,
+    )
 
 
 def multiyear_fate_climatology(
