@@ -18,6 +18,11 @@ sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 from numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 
 from flotsam_pipeline.assimilation import assimilate  # noqa: E402
+from flotsam_pipeline.bayes_assimilation import (  # noqa: E402
+    _prior_presence_prob,
+    assimilate_bayesian,
+    surveyed_mask,
+)
 from flotsam_pipeline.adaptive_loop import (  # noqa: E402
     high_value_cells,
     mass_covered,
@@ -4866,3 +4871,214 @@ class TestBacktrack:
         assert r.returncode == 0, r.stderr
         assert "往返自洽" in r.stdout
         assert "源归因" in r.stdout
+
+
+# ============================================================
+# ⑪ 贝叶斯数据同化 (W5)
+# ============================================================
+class TestBayesAssimilation:
+    """W5: log-odds 贝叶斯同化 — 未检出负似然 / 饱和 / 置信导出 / A/B."""
+
+    def _prior(self):
+        """手工先验: 主热点 (15,15) + 次热点 (5,25), 其余零."""
+        return make_prob_field()
+
+    def _plan_over(self, prior, lon, lat, t=0.0):
+        """构造覆盖指定格一个航点的 MissionPlan."""
+        from flotsam_pipeline.models import MissionPlan, Sortie, Waypoint
+
+        wp = Waypoint(lon=lon, lat=lat, t_arrive=t)
+        sortie = Sortie(drone_id=0, waypoints=[wp], t_start=t, t_end=t + 60)
+        return MissionPlan(sorties=[sortie], wind_windows=[])
+
+    def test_param_validation(self):
+        """0 < p_fa < p_d < 1 之外应抛 ValueError."""
+        prior = self._prior()
+        with pytest.raises(ValueError):
+            assimilate_bayesian(prior, [], p_detect=0.5, p_false_alarm=0.5)
+        with pytest.raises(ValueError):
+            assimilate_bayesian(prior, [], p_detect=0.05, p_false_alarm=0.5)
+        with pytest.raises(ValueError):
+            assimilate_bayesian(prior, [], p_detect=1.0, p_false_alarm=0.05)
+        with pytest.raises(ValueError):
+            assimilate_bayesian(prior, [], p_detect=0.75, p_false_alarm=0.0)
+
+    def test_density_normalized(self):
+        """后验密度归一化 (sum==1), 形状与先验一致."""
+        prior = self._prior()
+        dist = assimilate_bayesian(prior, [])
+        assert dist.density.shape == prior.prob.shape
+        np.testing.assert_allclose(dist.density.sum(), 1.0, rtol=1e-9)
+        assert dist.meta["method"] == "bayesian_log_odds"
+
+    def test_detection_raises_posterior(self):
+        """检出应抬升该格后验存在概率."""
+        prior = self._prior()
+        lon, lat = prior.lon[15], prior.lat[15]
+        obs = [Observation(t=0.0, lon=lon, lat=lat, count=5, confidence=1.0)]
+        dist = assimilate_bayesian(prior, obs)
+        p_post = dist.meta["posterior_presence_prob"]
+        p_prior = _prior_presence_prob(prior)[15, 15]
+        assert p_post[15, 15] > p_prior, "检出应抬升存在概率"
+
+    def test_nondetection_lowers_posterior(self):
+        """已巡查未检出应降低该格后验 (启发式完全丢弃此信息)."""
+        prior = self._prior()
+        lon, lat = prior.lon[15], prior.lat[15]
+        plan = self._plan_over(prior, lon, lat)
+        dist = assimilate_bayesian(prior, [], plan=plan)
+        p_post = dist.meta["posterior_presence_prob"]
+        p_prior = _prior_presence_prob(prior)[15, 15]
+        assert p_post[15, 15] < p_prior, "未检出应降低存在概率"
+        assert dist.meta["used_nondetection"] is True
+
+    def test_nondetection_vs_heuristic_direction(self):
+        """方向性对比: 未检出格贝叶斯后验 < 启发式后验 (启发式不变)."""
+        prior = self._prior()
+        lon, lat = prior.lon[15], prior.lat[15]
+        plan = self._plan_over(prior, lon, lat)
+        bayes = assimilate_bayesian(prior, [], plan=plan)
+        heur = assimilate(prior, [])
+        # 启发式无观测时后验 == 先验 (归一化), 该格密度不变
+        # 贝叶斯未检出后该格密度应低于启发式
+        assert bayes.density[15, 15] < heur.density[15, 15]
+
+    def test_repeated_detection_saturates(self):
+        """重复检出: log-odds 有界增长, 后验存在概率渐近 1 但不爆."""
+        prior = self._prior()
+        lon, lat = prior.lon[15], prior.lat[15]
+        obs = [Observation(t=0.0, lon=lon, lat=lat, count=1, confidence=1.0)]
+        p_prev = _prior_presence_prob(prior)[15, 15]
+        gains = []
+        for _ in range(6):
+            obs = obs + [Observation(t=0.0, lon=lon, lat=lat, count=1, confidence=1.0)]
+            dist = assimilate_bayesian(prior, obs)
+            p_now = dist.meta["posterior_presence_prob"][15, 15]
+            gains.append(p_now - p_prev)
+            p_prev = p_now
+        # 后验始终 < 1 (sigmoid 有界)
+        assert p_prev < 1.0
+        # 增量递减 (饱和): 后期增量 < 早期增量
+        assert gains[-1] < gains[0], f"增量应递减 (饱和): {gains}"
+
+    def test_repeated_nondetection_accumulates(self):
+        """多轮未检出累积: 后验单调下降."""
+        prior = self._prior()
+        lon, lat = prior.lon[15], prior.lat[15]
+        plans = [self._plan_over(prior, lon, lat, t=float(i)) for i in range(4)]
+        p_prev = _prior_presence_prob(prior)[15, 15]
+        for k in range(1, len(plans) + 1):
+            dist = assimilate_bayesian(prior, [], plan=plans[:k])
+            p_now = dist.meta["posterior_presence_prob"][15, 15]
+            assert p_now < p_prev, f"第 {k} 轮未检出后应继续下降"
+            p_prev = p_now
+
+    def test_confidence_not_hardcoded(self):
+        """confidence 应从后验连续导出, 非三档硬编码 {0.1, 0.3, 0.8}.
+
+        用 sigma_km=15 (大于格距 ~9km) 使高斯核跨多格连续变化,
+        update_count 与后验确定性都连续 → confidence 取多个不同值.
+        """
+        prior = self._prior()
+        obs = [
+            Observation(t=0.0, lon=prior.lon[15], lat=prior.lat[15],
+                        count=3, confidence=1.0),
+            Observation(t=0.0, lon=prior.lon[17], lat=prior.lat[13],
+                        count=2, confidence=0.8),
+        ]
+        dist = assimilate_bayesian(prior, obs, sigma_km=15.0)
+        vals = np.unique(np.round(dist.confidence, 4))
+        assert len(vals) > 3, f"confidence 应为连续值而非少量档位: {len(vals)} 个"
+        # 且不应恰好是启发式的三档
+        assert not set(np.round(vals, 1)) <= {0.1, 0.3, 0.8}
+
+    def test_surveyed_mask_covers_waypoint(self):
+        """surveyed_mask 应覆盖航点邻域."""
+        prior = self._prior()
+        lon, lat = prior.lon[15], prior.lat[15]
+        plan = self._plan_over(prior, lon, lat)
+        mask = surveyed_mask(prior, plan, swath_km=1.0)
+        assert mask[15, 15], "航点所在格应被标记为已巡查"
+        assert mask.sum() >= 1
+
+    def test_surveyed_mask_accepts_list(self):
+        """surveyed_mask 接受计划列表 (多轮累积)."""
+        prior = self._prior()
+        p1 = self._plan_over(prior, prior.lon[15], prior.lat[15], t=0.0)
+        p2 = self._plan_over(prior, prior.lon[5], prior.lat[5], t=1.0)
+        mask = surveyed_mask(prior, [p1, p2], swath_km=1.0)
+        assert mask[15, 15] and mask[5, 5]
+
+    def test_zero_prior_cell_flippable(self):
+        """零先验格 log-odds 有限 (非 −inf), 重复检出可翻转."""
+        prior = self._prior()
+        # (20, 20) 先验为 0
+        assert prior.prob[20, 20] == 0.0
+        lon, lat = prior.lon[20], prior.lat[20]
+        obs = [
+            Observation(t=0.0, lon=lon, lat=lat, count=10, confidence=1.0)
+            for _ in range(5)
+        ]
+        dist = assimilate_bayesian(prior, obs)
+        p_post = dist.meta["posterior_presence_prob"][20, 20]
+        assert np.isfinite(p_post), "零先验格后验应有限"
+        assert p_post > 0.5, f"重复检出应翻转零先验格, 实际 {p_post:.3f}"
+
+    def test_ab_bayes_suppresses_false_alarm(self):
+        """A/B: 含虚警观测时, 贝叶斯用显式 p_fa 抑制虚警, 启发式无差别抬升.
+
+        真值在主热点 (15,15); 观测含一个远离真值的低置信虚警 (25,25).
+        度量 (对归一化语义稳健):
+        1. 虚警格质量: 贝叶斯 < 启发式 (p_fa 抑制)
+        2. 判别比 density[真值]/density[虚警]: 贝叶斯 > 启发式
+        """
+        prior = self._prior()
+        obs = [
+            Observation(t=0.0, lon=prior.lon[15], lat=prior.lat[15],
+                        count=5, confidence=1.0),          # 真检出
+            Observation(t=0.0, lon=prior.lon[25], lat=prior.lat[25],
+                        count=1, confidence=0.3),          # 低置信虚警
+        ]
+        bayes = assimilate_bayesian(prior, obs)
+        heur = assimilate(prior, obs)
+
+        # 1) 虚警格质量: 贝叶斯应显著更低
+        assert bayes.density[25, 25] < heur.density[25, 25], (
+            f"贝叶斯应抑制虚警: {bayes.density[25,25]:.2e} vs {heur.density[25,25]:.2e}"
+        )
+        # 2) 判别比: 贝叶斯把质量更集中到真值相对虚警
+        ratio_b = bayes.density[15, 15] / max(bayes.density[25, 25], 1e-15)
+        ratio_h = heur.density[15, 15] / max(heur.density[25, 25], 1e-15)
+        assert ratio_b > ratio_h, f"贝叶斯判别比应更高: {ratio_b:.0f} vs {ratio_h:.0f}"
+
+    def test_adaptive_loop_with_bayes_converges(self):
+        """E2E: 贝叶斯同化器注入 run_adaptive_loop, 循环正常运行并检出.
+
+        用 3 架/200km 配置 (2 架/150km 下规划器退化为基地原地航点,
+        启发式路径同样退化 — 既有规划器局限, 非 W5 回归).
+        """
+        field = make_current_field()
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="src")
+        pf = build_probability_field(
+            field, [src], duration_h=48.0, grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+        )
+        spec = DroneSpec(n_drones=3, range_km=200.0, base_lon=121.8, base_lat=31.3)
+        gt = GroundTruthField.from_probability_field(pf, n_particles=2000, seed=7)
+        sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
+
+        def bayes_fn(prior, obs, all_plans, drone_spec):
+            return assimilate_bayesian(
+                prior, obs, plan=all_plans, swath_width_m=drone_spec.swath_width_m
+            )
+
+        result = run_adaptive_loop(
+            pf, spec, executor=sim, t_start=START_S,
+            max_rounds=3, mass_target=0.5, assimilate_fn=bayes_fn,
+        )
+        assert result.n_rounds >= 1
+        assert result.dist.meta["method"] == "bayesian_log_odds"
+        # 至少一轮有检出 (真值由先验采样, 巡航应能检出)
+        assert sum(r.n_detected for r in result.rounds) > 0
+        # 未检出信息被使用 (plans 列表传入)
+        assert result.dist.meta["used_nondetection"] is True

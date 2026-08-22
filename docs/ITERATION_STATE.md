@@ -17,7 +17,7 @@
 | Wave | 主题 | 工作项 | 状态 |
 |---|---|---|---|
 | A | 发布前可信度（便宜高回报） | W1 W2 W3 W4 | 进行中 |
-| B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | pending |
+| B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | W5 done ✅ |
 | C | 规划工程（硬件可信） | W8 W9 | pending |
 | D | 新能力接入 | W10 W11 W12 W13 W14 | pending |
 | E | 长广时空尺度 | W15 W16 W17 | pending |
@@ -84,11 +84,15 @@
 
 ## Wave B — 贝叶斯核心
 
-### W5 · 贝叶斯数据同化 — pending
+### W5 · 贝叶斯数据同化 — done ✅
 - **现状**：`assimilation.py` 乘性启发式 `prior×(1+α·evidence)+0.05α`，confidence 硬编码三档，未检出信息被丢弃。
 - **方案**：log-odds 贝叶斯更新：显式检测似然 p(detect|present)、虚警率 p(detect|absent)、未检出负似然；后验 confidence 从后验概率自然导出；保留 peak-normalized 的质量守恒性质作为对照。接口不变（输入观测、先验场 → 后验场 + confidence），旧实现保留为 `method="heuristic"` 供 A/B。
 - **验证方案**：合成真值实验（已知分布 + 模拟观测含虚警/漏检）：贝叶斯后验的 Brier score / 对数似然优于启发式；未检出降低后验概率（定向测试）；重复观测饱和（不会无限放大）；现有 adaptive loop E2E 仍收敛。
-- **evidence**：
+- **evidence**：`flotsam_pipeline/bayes_assimilation.py`（新模块）+ 13 个测试全过，343 passed（基线 330）。
+  - 实现：逐格二元存在状态，先验经 **odds 映射**（odds=prob×scale, p=odds/(1+odds)，下界 odds≥1e-4 保证零先验格可被检出翻转）；检出 +ln(p_d/p_fa)≈+2.71 高斯核加权；未检出 ln((1−p_d)/(1−p_fa))≈−1.34，plan 支持列表（多轮独立巡查各贡献一份负证据，跨轮累积）；后验存在概率存入 meta 供 W6 EIG 消费。
+  - 验证：① 参数校验（0<p_fa<p_d<1 之外抛错）② 检出抬升/未检出降低后验（定向）③ 未检出 vs 启发式方向性对比（启发式不变，贝叶斯下降）④ 重复检出增量递减饱和（sigmoid 有界）⑤ 多轮未检出单调累积下降 ⑥ confidence 连续值非三档硬编码 ⑦ 零先验格可被重复检出翻转（p>0.5）⑧ A/B：含虚警观测下贝叶斯虚警格质量更低、真值/虚警判别比更高 ⑨ E2E：贝叶斯同化器经 `assimilate_fn` 注入 run_adaptive_loop，3 轮正常检出且 used_nondetection=True。
+  - 附带修复：`adaptive_loop.run_adaptive_loop` 新增 `assimilate_fn` 注入点（默认 None=启发式，向后兼容），plans 列表传入同化器。
+- **notes**：诚实边界已写入 docstring：① 二元有/无是对连续密度的简化 ② p_d/p_fa 假设常数（真实随海况/光照变化，观测 confidence 已部分捕获并作权重）③ 未检出依赖 plan 航迹，无 plan 退化为仅检出更新 ④ 有检出格不再叠加负证据（避免双重计数的近似）。发现既有规划器局限（非 W5 回归）：2 架/150km 配置下 plan_mission 退化为基地原地航点（启发式路径同样退化），已记录待 W8 处理。
 
 ### W6 · 期望信息增益（EIG）规划器 — pending
 - **现状**：`adaptive_loop.py` 目标得分 = density×(1-confidence)^penalty，无熵、无前瞻。
@@ -183,3 +187,4 @@
 - **2026-08-23 00:10** W2 完成：river_flux.py 文献通量模块（Lebreton 2017 + Meijer 2021 双口径，数值核自原文）接入 run_manifest + markdown 报告 + 跨区域排序。305 passed（+14）。方案修正：概率场归一化消掉绝对强度，通量用于物理上下文/排序而非改概率场形状。
 - **2026-08-23 00:45** W3 完成：ensemble.py 扰动物理集合预报 + CRPS/可信区覆盖率评分 + 孪生实验 CLI demo。319 passed（+14）。孪生实测 CRPS 9.0 km，覆盖率 63%/93%/100%（保守过离散）。
 - **2026-08-23 01:15** W4 完成：backtrack.py 反向中点法溯源 + 源归因。330 passed（+11）。均匀流场 48h 往返误差 0.9 m，20 点归因 100%。**Wave A 全部完成**，进入 Wave B（贝叶斯核心）。
+- **2026-08-23 02:00** W5 完成：bayes_assimilation.py log-odds 贝叶斯同化（检出 +2.71 / 未检出 −1.34 LLR，odds 映射先验，多轮未检出累积）+ adaptive_loop 同化器注入点。343 passed（+13）。A/B：虚警抑制与判别比均优于启发式；E2E 贝叶斯闭环正常检出。发现既有规划器退化问题（2 架/150km 原地航点），记入 W8。

@@ -114,6 +114,7 @@ def run_adaptive_loop(
     plateau_patience: int = 2,
     plateau_min_gain: float = 0.005,
     path_mode: str = "boustrophedon",
+    assimilate_fn=None,
 ) -> AdaptiveSurveyResult:
     """多轮自适应巡航: 规划→巡航→同化→评估→(重规划), 直到收敛.
 
@@ -128,11 +129,15 @@ def run_adaptive_loop(
         top_k: 每轮目标格数量
         cluster_radius_km: 目标聚类半径
         round_interval_h: 轮间隔 (小时, 用于下一轮 t_start)
-        alpha: 同化证据放大系数
+        alpha: 同化证据放大系数 (仅默认启发式同化器使用)
         wind_uv_fn: 风场函数 (风窗口判定); None = 无风约束
         plateau_patience: 连续多少轮无实质进展即提前停止 (避免空转)
         plateau_min_gain: 单轮已确认质量增益低于此值视为"无进展"
         path_mode: 覆盖路径模式 (boustrophedon | nearest)
+        assimilate_fn: 可注入同化器 fn(prior, observations, plans, spec)
+            → DistributionField; plans 为截至本轮的全部计划列表.
+            None = 默认启发式 assimilate (向后兼容).
+            贝叶斯同化器 (bayes_assimilation.assimilate_bayesian) 经此接入.
 
     Returns:
         AdaptiveSurveyResult: 最终分布场 + 各轮计划/观测/统计
@@ -140,7 +145,12 @@ def run_adaptive_loop(
     observations: list[Observation] = []
     plans: list[MissionPlan] = []
     rounds: list[RoundStats] = []
-    dist = assimilate(pf, [], alpha=alpha, swath_width_m=spec.swath_width_m)
+    if assimilate_fn is None:
+        def assimilate_fn(prior, obs, all_plans, drone_spec):
+            return assimilate(
+                prior, obs, alpha=alpha, swath_width_m=drone_spec.swath_width_m
+            )
+    dist = assimilate_fn(pf, [], [], spec)
     prev_mc = 0.0
     stagnant = 0  # 连续无实质进展的轮数
 
@@ -178,10 +188,8 @@ def run_adaptive_loop(
         new_obs = executor.execute_plan(plan)
         observations.extend(new_obs)
 
-        # 同化 (累积全部观测)
-        dist = assimilate(
-            pf, observations, alpha=alpha, swath_width_m=spec.swath_width_m
-        )
+        # 同化 (累积全部观测 + 全部计划航迹)
+        dist = assimilate_fn(pf, observations, plans, spec)
 
         # 收敛评估
         mc = mass_covered(dist, conf_target)
