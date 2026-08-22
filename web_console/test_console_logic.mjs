@@ -821,5 +821,60 @@ console.log("\n[describeTrendFluxSlope]");
   assert(none.rows.every((x) => x.worst === false), "无段标记 worst");
 }
 
+console.log("\n[describeTrendBasinSlope]");
+{
+  const d = ctx.describeTrendBasinSlope;
+  // null / 缺字段 → null (面板占位)
+  assert(d(null) === null, "null 载荷 → null");
+  assert(d({}) === null, "缺 slope → null");
+
+  const f = {
+    slope: {
+      "north_sea→outside": 0.128571,
+      "north_sea→north_sea": -0.128571,
+      "north_sea→exited": 0.0,
+    },
+    strengthening_pairs: ["north_sea→outside"],
+    weakening_pairs: ["north_sea→north_sea"],
+    worst_pair: "north_sea→outside",
+    dominant_dest_shift: {
+      north_sea: { first_year_dest: "north_sea", last_year_dest: "outside",
+                   shifted: true },
+    },
+    conserved: true,
+    meta: { trend: 0.12,
+            honest_boundary: "per-pair slope is descriptive least squares" },
+  };
+  const r = d(f);
+  assert(r.rows.length === 3, "输运对行 = 3");
+  // 行按斜率降序
+  assert(r.rows[0].pair === "north_sea→outside", "首行 = 最强增强对");
+  assert(r.rows[0].slope === "0.1286", "最强增强斜率 0.1286");
+  assert(r.rows[0].tag === "↑增强", "增强标签");
+  assert(r.rows[0].worst === true, "worst 标记");
+  assert(r.rows[1].pair === "north_sea→exited", "次行 = 平对");
+  assert(r.rows[1].tag === "·平", "平标签");
+  assert(r.rows[2].pair === "north_sea→north_sea", "末行 = 减弱对");
+  assert(r.rows[2].slope === "-0.1286", "减弱斜率 -0.1286");
+  assert(r.rows[2].tag === "↓减弱", "减弱标签");
+  assert(r.worstPair === "north_sea→outside", "最强增强对");
+  assert(r.nStrengthening === 1, "增强对数 = 1");
+  assert(r.nWeakening === 1, "减弱对数 = 1");
+  assert(r.shifts.length === 1, "翻转行 = 1");
+  assert(r.shifts[0].origin === "north_sea", "翻转 origin");
+  assert(r.shifts[0].from === "north_sea", "翻转首年去向");
+  assert(r.shifts[0].to === "outside", "翻转末年去向");
+  assert(r.shifts[0].shifted === true, "翻转标记");
+  assert(r.conserved === true, "守恒 = 是");
+  assert(/least squares/.test(r.note), "诚实边界透传");
+
+  // 无 worst_pair / 无翻转 → 占位
+  const none = d({ slope: { "a→b": 0 }, worst_pair: null,
+                   dominant_dest_shift: {}, conserved: true });
+  assert(none.worstPair === "—", "无最强增强对 → —");
+  assert(none.shifts.length === 0, "无翻转行");
+  assert(none.rows[0].tag === "·平", "零斜率 → 平");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);

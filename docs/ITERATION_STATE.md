@@ -41,7 +41,7 @@
 | S | 趋势斜率图控制台接入（循环自动选取 2026-08-23） | S1 | done ✅ |
 | T | 趋势岸段通量斜率（循环自动选取 2026-08-23） | T1 | done ✅ |
 | U | 趋势岸段通量斜率控制台接入（循环自动选取 2026-08-23） | U1 | done ✅ |
-| V | 趋势跨盆地输运斜率（循环自动选取 2026-08-23） | V1 V2 | V1 done ✅ / V2 pending |
+| V | 趋势跨盆地输运斜率（循环自动选取 2026-08-23） | V1 V2 | done ✅ |
 
 ---
 
@@ -1037,11 +1037,24 @@
   断言按实测值修正（方向与结构不变）；② polyfit 对常数序列有 ~1e-17
   浮点噪声，strengthening/weakening 分类加 |slope|<=1e-12 平带容差
   （否则 trend=0 退化测试误报减弱对）。全量回归 **593 passed**（587 + 6）。
+
+### V2 · 趋势跨盆地输运斜率控制台接入（V1 全栈）— `done` ✅
 - **方案**：`GET /api/run/{key}/trend-basin-slope`（basins 自动按区域 bbox
-  四分 + outside/exited；参数校验 422 / 缺 currents 404 / 粒子上限）+
-  前端 TREND BASIN SLOPE 面板 + describeTrendBasinSlope 纯函数 + mjs 断言。
+  经纬度中线四分 nw/ne/sw/se + outside/exited；参数校验 422 / 缺 currents
+  404 / 每源粒子上限 100）+ 前端 TREND BASIN SLOPE 面板 +
+  describeTrendBasinSlope 纯函数 + mjs 断言。
 - **验证方案**：端点 200/404/422 全路径；mjs 数值断言全绿；回归只增不减。
-- **Evidence**：待填。
+- **Evidence**（2026-08-23）：`TestConsoleTrendBasinSlopeEndpoint` 3 项全绿：
+  200 载荷齐全（slope 键为 "origin→dest" 字符串、strengthening/weakening
+  对列表、worst_pair ∈ slope 或 None、dominant_dest_shift 每 origin 有
+  first/last/shifted、诚实边界含 "least squares"、meta.trend 透传、
+  basins_quadrants = [nw,ne,sw,se]）；缺 currents 404；n_years=0/eps=1.5/
+  trend=1.5/months=abc/horizon=3 → 422。前端 describeTrendBasinSlope +
+  TREND BASIN SLOPE 面板（逐对斜率降序 + ↑增强/↓减弱/·平标签 + worst ⚠
+  标记 + 主导去向翻转首年→末年 + 守恒）；mjs 断言 214→**240 全绿**
+  （+26：null/缺字段、行降序、斜率格式 0.1286/-0.1286、三态标签、worst、
+  增强/减弱对数、翻转行 origin/from/to/shifted、无 worst → —、无翻转行、
+  零斜率 → 平、诚实边界透传）。全量回归 **596 passed**（593 + 3）。
 
 ---
 
@@ -1099,6 +1112,7 @@
 - **2026-08-23 02:30** Wave T 建立（趋势岸段通量斜率）。T1 完成：trend_coastal_flux_slope（P1 趋势 × L1 岸段通量：逐段年化通量对年份最小二乘 → slope + worst_segment）。584 passed（+4）。逐年守恒 True；trend=0 退化全零；逐段斜率与 numpy polyfit 逐位一致；方向性数值预验证（north 段逐年通量 [0,0,0,0,12,192] → slope=28.46 粒/年²、worst_segment=north；south 段全零）。**Wave T（T1）全部完成。**
 - **2026-08-23 03:00** Wave U 建立（趋势岸段通量斜率控制台接入）。U1 完成：GET /api/run/{key}/trend-flux-slope 端点 + TREND FLUX SLOPE 前端面板（describeTrendFluxSlope 纯函数 + 逐段斜率 + 最恶化段 ⚠ 标记）。587 passed（+3），mjs 断言 201→214 全绿（+13）。端点 200/404/422 全路径（含 trend=1.5 越界）。**Wave U（U1）全部完成。**
 - **2026-08-23 03:30** Wave V 建立（趋势跨盆地输运斜率，M1 × P1 融合，趋势交叉产品矩阵最后一块）。V1 完成：trend_basin_transport_slope 库层（逐 (origin,dest) 份额最小二乘斜率 + 增强/减弱对排序 + worst_pair + 首尾年主导去向翻转）。593 passed（+6）。诚实记录两处实现偏差（label 参与逐源种子致方向性数值 ±0.145238→±0.128571；polyfit 浮点噪声加 1e-12 平带容差）。
+- **2026-08-23 04:00** V2 完成：GET /api/run/{key}/trend-basin-slope 端点（盆地自动四分 nw/ne/sw/se）+ TREND BASIN SLOPE 前端面板（describeTrendBasinSlope 纯函数 + 逐对斜率降序 + ↑增强/↓减弱/·平三态标签 + 主导去向翻转首年→末年）。596 passed（+3），mjs 断言 214→240 全绿（+26）。端点 200/404/422 全路径（含 trend=1.5 越界）。**Wave V（V1+V2）全部完成。**
 
 ---
 

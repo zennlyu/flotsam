@@ -992,6 +992,93 @@ function renderTrendFluxSlope(j) {
 }
 
 // ------------------------------------------------------------
+// 趋势跨盆地输运斜率 (TREND BASIN SLOPE, V2): 哪条输运路径增强最快 (Wave V 产品)
+// ------------------------------------------------------------
+/**
+ * 把 /api/run/{key}/trend-basin-slope 载荷整理成面板渲染数据.
+ * 纯函数, vm 可测. 载荷缺失/非法 → null (面板显示占位).
+ */
+function describeTrendBasinSlope(f) {
+  if (!f || !f.slope) return null;
+  const pairs = Object.keys(f.slope).sort(
+    (a, b) => Number(f.slope[b] || 0) - Number(f.slope[a] || 0));
+  const rows = pairs.map((pair) => {
+    const s = Number(f.slope[pair] || 0);
+    return {
+      pair,
+      slope: s.toFixed(4),
+      worst: f.worst_pair === pair,
+      tag: s > 1e-12 ? "↑增强" : s < -1e-12 ? "↓减弱" : "·平",
+    };
+  });
+  const shifts = Object.keys(f.dominant_dest_shift || {}).sort().map((o) => {
+    const sh = f.dominant_dest_shift[o] || {};
+    return {
+      origin: o,
+      from: sh.first_year_dest != null ? String(sh.first_year_dest) : "—",
+      to: sh.last_year_dest != null ? String(sh.last_year_dest) : "—",
+      shifted: sh.shifted === true,
+    };
+  });
+  return {
+    rows,
+    worstPair: f.worst_pair != null ? String(f.worst_pair) : "—",
+    nStrengthening: Array.isArray(f.strengthening_pairs)
+      ? f.strengthening_pairs.length : 0,
+    nWeakening: Array.isArray(f.weakening_pairs)
+      ? f.weakening_pairs.length : 0,
+    shifts,
+    conserved: f.conserved === true,
+    note: (f.meta && f.meta.honest_boundary) || "",
+  };
+}
+
+async function runTrendBasinSlope() {
+  if (!S.runKey) return;
+  const btn = $("tbs-run");
+  const status = $("tbs-status");
+  btn.disabled = true;
+  status.textContent = "趋势跨盆地输运计算中（按需 ~数秒）…";
+  try {
+    const j = await getJSON(`/api/run/${S.runKey}/trend-basin-slope`);
+    renderTrendBasinSlope(j);
+    status.textContent = "";
+  } catch (err) {
+    status.textContent = `不可用: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderTrendBasinSlope(j) {
+  const body = $("tbs-body");
+  const d = describeTrendBasinSlope(j);
+  if (!d) {
+    body.innerHTML = "无趋势跨盆地输运数据";
+    return;
+  }
+  let html = `<div class="bt-attr-head">跨盆地输运份额趋势斜率 (份额/年)</div>`;
+  for (const r of d.rows) {
+    html += `<div class="bt-attr-row">
+      <span class="bt-attr-label">${r.pair}${r.worst ? " ⚠" : ""} ${r.tag}</span>
+      <span class="bt-attr-pct">${r.slope}</span>
+    </div>`;
+  }
+  html += `<div class="sf-summary">增强 ${d.nStrengthening} 对 · 减弱 ${d.nWeakening} 对 · 最强增强 <b>${d.worstPair}</b> · 守恒 ${d.conserved ? "是" : "否"}</div>`;
+  if (d.shifts.length) {
+    html += `<div class="bt-attr-head">主导去向翻转（首年 → 末年）</div>`;
+    for (const sh of d.shifts) {
+      html += `<div class="bt-attr-row">
+        <span class="bt-attr-label">${sh.origin}${sh.shifted ? " ⚠" : ""}</span>
+        <span class="bt-attr-pct">${sh.from} → ${sh.to}</span>
+      </div>`;
+    }
+  }
+  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
+  body.innerHTML = html;
+}
+
+// ------------------------------------------------------------
 // 预测演化 (FORECAST EVOLUTION): 概率场随时间扩散的帧序列
 // ------------------------------------------------------------
 function renderEvolutionControls() {
@@ -1886,6 +1973,7 @@ function bindControls() {
   $("tf-run").onclick = runTrendFate;
   $("ts-run").onclick = runTrendSlopeMap;
   $("tfs-run").onclick = runTrendFluxSlope;
+  $("tbs-run").onclick = runTrendBasinSlope;
 }
 
 // ------------------------------------------------------------
