@@ -18,7 +18,7 @@
 |---|---|---|---|
 | A | 发布前可信度（便宜高回报） | W1 W2 W3 W4 | 进行中 |
 | B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | done ✅ |
-| C | 规划工程（硬件可信） | W8 W9 | pending |
+| C | 规划工程（硬件可信） | W8 W9 | W8 done ✅ |
 | D | 新能力接入 | W10 W11 W12 W13 W14 | pending |
 | E | 长广时空尺度 | W15 W16 W17 | pending |
 | F | 全栈呈现与发布 | W18 W19 W20 | pending |
@@ -119,11 +119,14 @@
 
 ## Wave C — 规划工程
 
-### W8 · VRP/TSP 航线优化 — pending
+### W8 · VRP/TSP 航线优化 — done ✅
 - **现状**：farthest-first 聚类（固定 30km）、所有出击塞 windows[0]、风窗口单点、boustrophedon 固定东西向。
 - **方案**：扫描线按簇主轴旋转（PCA 主轴）；多风窗口时序调度；机间空间+时序分配（先做纯 numpy 启发式 VRP，OR-Tools 作为可选依赖不强制）。
 - **验证方案**：同场景总航程/覆盖价值对比旧实现；风窗口利用率；pytest 绿。
-- **evidence**：
+- **evidence**：`flotsam_pipeline/vrp_planner.py`（新模块）+ 9 个测试全过，369 passed（基线 360）。
+  - 实现：`cluster_principal_axis`（簇内格 PCA 主轴，局部切平面 km）；`pca_sweep_lines`（沿主轴旋转的 boustrophedon 扫描线）；`cells_under_segments`（点到线段距离覆盖判定，支持斜线）；`schedule_across_windows`（架次按时序贪心铺到多风窗口）。经 `plan_sortie(path_mode="boustrophedon_pca")` 与 `plan_mission(multi_window=True)` opt-in 接入，默认行为不变。
+  - 数值验证：致密 45° 斜向带（3 宽×10 长）PCA 完整航程 570 km vs 东西向 719 km，**节省 20.7%**（正确指标是含转场的完整航程，非线长）；PCA 覆盖 20/30 格；轴对齐带 PCA 不显著更差（≤15%）；多窗口调度把架次铺到 w2（w1 只够 1 个 1.5h 架次）。
+- **notes**：诚实边界已写入 docstring：① PCA 在局部切平面计算，高纬/大区域有投影误差（巡航区 <2° 可忽略）② 近圆簇特征值接近时主轴方向不稳定，但不会比东西向更差 ③ 多窗口调度是贪心时序铺排非全局最优 VRP，机间空间分配仍按簇价值。OR-Tools 未引入（纯 numpy 启发式已验证有效，避免重依赖）。
 
 ### W9 · 回收选址升级 — pending
 - **现状**：只平流每区 1 个质心，确定性，无不确定性。
@@ -199,3 +202,4 @@
 - **2026-08-23 02:00** W5 完成：bayes_assimilation.py log-odds 贝叶斯同化（检出 +2.71 / 未检出 −1.34 LLR，odds 映射先验，多轮未检出累积）+ adaptive_loop 同化器注入点。343 passed（+13）。A/B：虚警抑制与判别比均优于启发式；E2E 贝叶斯闭环正常检出。发现既有规划器退化问题（2 架/150km 原地航点），记入 W8。
 - **2026-08-23 02:30** W6 完成：eig_planner.py 解析二元 EIG（next-best-view，同时计入检出/未检出期望）+ adaptive_loop target_fn 注入点。351 passed（+8）。判别力：启发式失败场景（高密度已确认 vs 低密度未确认）EIG 正确选未确认格（比值 26×），启发式错选。EIG 性质：≥0、峰值 p≈0.5、两端趋零。
 - **2026-08-23 03:00** W7 完成：prob_validation.py 概率验证框架（CRPS+气候态对照 / Brier+BSS / reliability 分箱+对角线偏差，统一入口 score_probabilistic_field）+ 修复 score_ensemble 确定性对照 bug。360 passed（+9）。**Wave B 全部完成**，进入 Wave C（规划工程）。
+- **2026-08-23 03:30** W8 完成：vrp_planner.py（PCA 主轴扫描线 + 点到线段覆盖判定 + 多风窗口贪心调度），经 path_mode="boustrophedon_pca" 与 multi_window=True opt-in 接入，默认行为不变。369 passed（+9）。致密 45° 斜向带 PCA 完整航程节省 20.7%（570 vs 719 km）。

@@ -40,6 +40,7 @@ from flotsam_pipeline.drone_simulator import (  # noqa: E402
 from flotsam_pipeline.mission_planner import (  # noqa: E402
     cluster_targets,
     plan_mission,
+    plan_sortie,
     select_target_cells,
 )
 from flotsam_pipeline.models import (  # noqa: E402
@@ -5368,3 +5369,141 @@ class TestProbValidation:
         # 集合与确定性对照一般不同 (扰动产生离散度)
         # 不强制谁更优 (取决于扰动是否匹配真值误差), 只验证两者都被计算
         assert score["crps_mean_km"] > 0
+
+
+# ============================================================
+# ⑭ VRP 航线优化 (W8)
+# ============================================================
+class TestVRPPlanner:
+    """W8: PCA 主轴扫描线 + 多风窗口调度."""
+
+    def _diagonal_band(self):
+        """致密斜向带: 3 格宽 × 10 格长, 沿 ~45° 旋转."""
+        lon = np.linspace(120, 126, 61)
+        lat = np.linspace(29, 35, 61)
+        prob = np.zeros((61, 61))
+        cluster = []
+        for k in range(10):
+            cy, cx = 20 + k, 20 + k
+            for dy in (-1, 0, 1):
+                yi, xi = cy + dy, cx - dy
+                if 0 <= yi < 61 and 0 <= xi < 61:
+                    prob[yi, xi] = 1.0
+                    cluster.append((yi, xi, 1.0))
+        prob /= prob.sum()
+        pf = ProbabilityField(
+            lon=lon, lat=lat, prob=prob,
+            uncertainty=np.zeros_like(prob), meta={"grid_res_deg": 0.1},
+        )
+        return pf, cluster
+
+    def test_principal_axis_diagonal(self):
+        """斜向带的 PCA 主轴应接近 45°."""
+        from flotsam_pipeline.vrp_planner import cluster_principal_axis
+
+        pf, cluster = self._diagonal_band()
+        theta = cluster_principal_axis(cluster, pf)
+        deg = np.rad2deg(theta) % 180
+        assert 30 < deg < 60, f"主轴应接近 45°, 实际 {deg:.1f}°"
+
+    def test_principal_axis_single_cell(self):
+        """单格簇主轴 = 0 (东西向, 无定义时的安全默认)."""
+        from flotsam_pipeline.vrp_planner import cluster_principal_axis
+
+        pf, _ = self._diagonal_band()
+        assert cluster_principal_axis([(20, 20, 1.0)], pf) == 0.0
+
+    def test_pca_saves_route_on_diagonal_band(self):
+        """致密斜向带: PCA 完整航程 (含转场) 显著短于东西向."""
+        pf, cluster = self._diagonal_band()
+        spec = DroneSpec(n_drones=1, range_km=800.0, base_lon=121.0, base_lat=30.0)
+        s_ew = plan_sortie(0, cluster, pf, spec, 0.0, path_mode="boustrophedon")
+        s_pca = plan_sortie(0, cluster, pf, spec, 0.0, path_mode="boustrophedon_pca")
+        assert s_pca.distance_km < s_ew.distance_km, (
+            f"PCA 应更短: {s_pca.distance_km:.0f} vs {s_ew.distance_km:.0f} km"
+        )
+        # 节省幅度应显著 (>10%)
+        saving = (s_ew.distance_km - s_pca.distance_km) / s_ew.distance_km
+        assert saving > 0.10, f"节省应 >10%, 实际 {saving:.0%}"
+
+    def test_pca_covers_cluster_cells(self):
+        """PCA 扫描线应覆盖簇内绝大多数格."""
+        from flotsam_pipeline.vrp_planner import cells_under_segments, pca_sweep_lines
+
+        pf, cluster = self._diagonal_band()
+        spec = DroneSpec(n_drones=1, range_km=800.0, base_lon=121.0, base_lat=30.0)
+        lines = pca_sweep_lines(cluster, pf, spec)
+        covered = cells_under_segments(lines, cluster, pf, spec)
+        # 覆盖 ≥ 2/3 的簇内格
+        assert len(covered) >= len(cluster) * 2 / 3, (
+            f"覆盖 {len(covered)}/{len(cluster)} 格过少"
+        )
+
+    def test_pca_not_worse_on_axis_aligned_band(self):
+        """东西向对齐的带: PCA 不应显著更差 (主轴≈0 时退化为东西向)."""
+        lon = np.linspace(120, 126, 61)
+        lat = np.linspace(29, 35, 61)
+        prob = np.zeros((61, 61))
+        cluster = []
+        for xi in range(15, 35):  # 东西向一条带
+            for dy in (-1, 0, 1):
+                yi = 30 + dy
+                prob[yi, xi] = 1.0
+                cluster.append((yi, xi, 1.0))
+        prob /= prob.sum()
+        pf = ProbabilityField(
+            lon=lon, lat=lat, prob=prob,
+            uncertainty=np.zeros_like(prob), meta={"grid_res_deg": 0.1},
+        )
+        spec = DroneSpec(n_drones=1, range_km=800.0, base_lon=121.0, base_lat=30.0)
+        s_ew = plan_sortie(0, cluster, pf, spec, 0.0, path_mode="boustrophedon")
+        s_pca = plan_sortie(0, cluster, pf, spec, 0.0, path_mode="boustrophedon_pca")
+        # PCA 不应比东西向差超过 15%
+        assert s_pca.distance_km <= s_ew.distance_km * 1.15, (
+            f"轴对齐带 PCA 不应显著更差: {s_pca.distance_km:.0f} vs {s_ew.distance_km:.0f}"
+        )
+
+    def test_schedule_across_windows_spreads(self):
+        """多窗口调度: 架次铺到不同窗口, 不全塞第一个."""
+        from flotsam_pipeline.models import WindWindow
+        from flotsam_pipeline.vrp_planner import schedule_across_windows
+
+        w1 = WindWindow(t_start=0.0, t_end=2 * 3600)
+        w2 = WindWindow(t_start=5 * 3600, t_end=8 * 3600)
+        starts = schedule_across_windows(
+            3, [w1, w2], 0.0, sortie_duration_h=1.5, turnaround_h=0.25
+        )
+        assert len(starts) == 3
+        # 第一个架次在 w1
+        assert starts[0] == 0.0
+        # 至少一个架次被推到 w2 (w1 只够 1 个 1.5h 架次)
+        assert any(s >= 5 * 3600 for s in starts), f"应有架次进 w2: {starts}"
+
+    def test_schedule_no_windows_sequential(self):
+        """无窗口 (无风约束): 架次从 t_start 依次排."""
+        from flotsam_pipeline.vrp_planner import schedule_across_windows
+
+        starts = schedule_across_windows(
+            3, [], 100.0, sortie_duration_h=1.0, turnaround_h=0.0
+        )
+        assert starts == [100.0, 100.0 + 3600, 100.0 + 7200]
+
+    def test_plan_mission_multi_window_opt_in(self):
+        """plan_mission(multi_window=True) 正常运行, 默认行为不变."""
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=2)
+        # 默认 (multi_window=False) 仍单窗口
+        plan_default = plan_mission(pf, spec, t_start=START_S)
+        assert len(plan_default.wind_windows) == 1
+        # multi_window=True 不报错
+        plan_mw = plan_mission(pf, spec, t_start=START_S, multi_window=True)
+        assert plan_mw.n_sorties >= 0
+
+    def test_plan_mission_pca_mode_runs(self):
+        """plan_mission(path_mode='boustrophedon_pca') 正常运行."""
+        pf = make_prob_field()
+        spec = DroneSpec(n_drones=2, range_km=150.0)
+        plan = plan_mission(pf, spec, t_start=START_S, path_mode="boustrophedon_pca")
+        assert plan.n_sorties >= 0
+        for s in plan.sorties:
+            assert s.distance_km <= spec.range_km + 1e-6

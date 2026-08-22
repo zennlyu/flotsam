@@ -208,6 +208,14 @@ def plan_sortie(
         segs = []
         for i, (w, e) in enumerate(lines):
             segs.append([w, e] if i % 2 == 0 else [e, w])
+    elif path_mode == "boustrophedon_pca":
+        # W8: 沿簇 PCA 主轴的扫描线 (斜向狭长簇转场更短)
+        from .vrp_planner import pca_sweep_lines
+
+        lines = pca_sweep_lines(cluster, pf, spec)
+        segs = []
+        for i, (w, e) in enumerate(lines):
+            segs.append([w, e] if i % 2 == 0 else [e, w])
     elif path_mode == "nearest":
         points = [(pf.lon[xi], pf.lat[yi]) for yi, xi, _ in cluster]
         unvisited = list(points)
@@ -256,6 +264,12 @@ def plan_sortie(
             w, e = lines[i]
             flown_lines.append((w, e))
         target_cells = _cells_under_lines(flown_lines, cluster, pf, spec)
+    elif path_mode == "boustrophedon_pca":
+        # 斜线: 用点到线段距离判定覆盖 (W8)
+        from .vrp_planner import cells_under_segments
+
+        flown_lines = [lines[i] for i in range(len(included))]
+        target_cells = cells_under_segments(flown_lines, cluster, pf, spec)
 
     # 时间推算
     speed_kmh = spec.cruise_speed_ms * 3.6
@@ -330,6 +344,7 @@ def plan_mission(
     cluster_radius_km: float = 30.0,
     wind_uv_fn=None,
     path_mode: str = "boustrophedon",
+    multi_window: bool = False,
 ) -> MissionPlan:
     """端到端任务规划: 概率场 → 目标格 → 聚类 → 分机 → 风窗口调度.
 
@@ -339,7 +354,9 @@ def plan_mission(
         t_start: 规划起始时刻 (unix seconds)
         planning_horizon_h: 规划时长 (小时)
         wind_uv_fn: 风场函数 (用于风窗口判定); None = 无风约束
-        path_mode: 覆盖路径模式 (boustrophedon | nearest)
+        path_mode: 覆盖路径模式 (boustrophedon | boustrophedon_pca | nearest)
+        multi_window: True = 架次按时序铺到多个风窗口 (W8);
+            False = 全部塞第一个窗口 (v0.2 行为, 默认向后兼容)
     """
     t_end = t_start + planning_horizon_h * 3600
 
@@ -356,14 +373,22 @@ def plan_mission(
 
     # 3. 分机: 每架无人机领一个簇 (按期望价值降序分配)
     clusters.sort(key=lambda c: sum(t[2] for t in c), reverse=True)
+    chosen = clusters[: spec.n_drones]
+
+    # 4. 起飞时刻调度
+    if multi_window:
+        from .vrp_planner import schedule_across_windows
+
+        starts = schedule_across_windows(
+            len(chosen), windows, t_start, spec.endurance_h
+        )
+    else:
+        s_t = windows[0].t_start if windows else t_start
+        starts = [s_t] * len(chosen)
+
     sorties = []
-    for i, cluster in enumerate(clusters[: spec.n_drones]):
-        # 调度到第一个风窗口 (v0.2 简化: 所有机同窗口并行)
-        if windows:
-            s_t = windows[0].t_start
-        else:
-            s_t = t_start  # 无窗口 = 无风约束
-        sortie = plan_sortie(i, cluster, pf, spec, s_t, path_mode=path_mode)
+    for i, cluster in enumerate(chosen):
+        sortie = plan_sortie(i, cluster, pf, spec, starts[i], path_mode=path_mode)
         if sortie:
             sorties.append(sortie)
 
