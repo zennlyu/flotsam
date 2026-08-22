@@ -17,7 +17,7 @@
 | Wave | 主题 | 工作项 | 状态 |
 |---|---|---|---|
 | A | 发布前可信度（便宜高回报） | W1 W2 W3 W4 | 进行中 |
-| B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | W5 done ✅ |
+| B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | W5 W6 done ✅ |
 | C | 规划工程（硬件可信） | W8 W9 | pending |
 | D | 新能力接入 | W10 W11 W12 W13 W14 | pending |
 | E | 长广时空尺度 | W15 W16 W17 | pending |
@@ -94,11 +94,16 @@
   - 附带修复：`adaptive_loop.run_adaptive_loop` 新增 `assimilate_fn` 注入点（默认 None=启发式，向后兼容），plans 列表传入同化器。
 - **notes**：诚实边界已写入 docstring：① 二元有/无是对连续密度的简化 ② p_d/p_fa 假设常数（真实随海况/光照变化，观测 confidence 已部分捕获并作权重）③ 未检出依赖 plan 航迹，无 plan 退化为仅检出更新 ④ 有检出格不再叠加负证据（避免双重计数的近似）。发现既有规划器局限（非 W5 回归）：2 架/150km 配置下 plan_mission 退化为基地原地航点（启发式路径同样退化），已记录待 W8 处理。
 
-### W6 · 期望信息增益（EIG）规划器 — pending
+### W6 · 期望信息增益（EIG）规划器 — done ✅
 - **现状**：`adaptive_loop.py` 目标得分 = density×(1-confidence)^penalty，无熵、无前瞻。
 - **方案**：next-best-view：候选观测动作的 EIG = H[prior] − E_obs[H[posterior]]，用 W5 的贝叶斯更新模型解析/蒙特卡洛估计；贪心或 top-K 选择；旧启发式保留为 A/B 基线。
 - **验证方案**：合成真值实验：EIG 策略达到同等 confirmed mass 所需架次/航程 ≤ 启发式；信息增益单调性测试；plateau 检测仍有效。
-- **evidence**：
+- **evidence**：`flotsam_pipeline/eig_planner.py`（新模块）+ 8 个测试全过，351 passed（基线 343）。
+  - 实现：二元检测模型解析 EIG（无需蒙特卡洛）：q=p·p_d+(1−p)·p_fa，EIG=H(p)−q·H(p_det)−(1−q)·H(p_nod)，同时计入检出与未检出两种结果的期望信息；`select_eig_targets` 与 `high_value_cells` 同签名，经 `adaptive_loop.run_adaptive_loop` 新增的 `target_fn` 注入点接入（默认 None=启发式，向后兼容）。
+  - 数值验证：EIG≥0 恒成立；峰值在 p≈0.5（~0.29 nats @ p_d=0.75, p_fa=0.05）；p→0/1 趋零（不重访已定论格）。
+  - 判别力测试（启发式失败场景）：高密度已确认格 (p=0.99, density 0.9) vs 低密度未确认格 (p=0.4, density 0.1) — 启发式错选已确认格（得分 0.225 vs 0.09），EIG 正确选未确认格（0.290 vs 0.011，比值 26×）。
+  - E2E：EIG + 贝叶斯同化器双注入 run_adaptive_loop 正常运行并检出。
+- **notes**：诚实边界已写入 docstring：① 逐格独立 (mean-field) 近似，忽略观测高斯核的格间相关，簇内 EIG 被重复计数（排序语义不受影响）② 启发式后验无 posterior_presence_prob 时用 density odds 映射近似。E2E A/B 中两策略在孪生场景给出相同目标（后验排序巧合重合），判别力由单元测试的构造场景保证。
 
 ### W7 · 概率验证框架 — pending
 - **现状**：skill = 1−sep/baseline 只评确定性点预报。
@@ -188,3 +193,4 @@
 - **2026-08-23 00:45** W3 完成：ensemble.py 扰动物理集合预报 + CRPS/可信区覆盖率评分 + 孪生实验 CLI demo。319 passed（+14）。孪生实测 CRPS 9.0 km，覆盖率 63%/93%/100%（保守过离散）。
 - **2026-08-23 01:15** W4 完成：backtrack.py 反向中点法溯源 + 源归因。330 passed（+11）。均匀流场 48h 往返误差 0.9 m，20 点归因 100%。**Wave A 全部完成**，进入 Wave B（贝叶斯核心）。
 - **2026-08-23 02:00** W5 完成：bayes_assimilation.py log-odds 贝叶斯同化（检出 +2.71 / 未检出 −1.34 LLR，odds 映射先验，多轮未检出累积）+ adaptive_loop 同化器注入点。343 passed（+13）。A/B：虚警抑制与判别比均优于启发式；E2E 贝叶斯闭环正常检出。发现既有规划器退化问题（2 架/150km 原地航点），记入 W8。
+- **2026-08-23 02:30** W6 完成：eig_planner.py 解析二元 EIG（next-best-view，同时计入检出/未检出期望）+ adaptive_loop target_fn 注入点。351 passed（+8）。判别力：启发式失败场景（高密度已确认 vs 低密度未确认）EIG 正确选未确认格（比值 26×），启发式错选。EIG 性质：≥0、峰值 p≈0.5、两端趋零。

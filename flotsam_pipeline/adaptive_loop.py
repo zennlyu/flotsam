@@ -115,6 +115,7 @@ def run_adaptive_loop(
     plateau_min_gain: float = 0.005,
     path_mode: str = "boustrophedon",
     assimilate_fn=None,
+    target_fn=None,
 ) -> AdaptiveSurveyResult:
     """多轮自适应巡航: 规划→巡航→同化→评估→(重规划), 直到收敛.
 
@@ -138,6 +139,9 @@ def run_adaptive_loop(
             → DistributionField; plans 为截至本轮的全部计划列表.
             None = 默认启发式 assimilate (向后兼容).
             贝叶斯同化器 (bayes_assimilation.assimilate_bayesian) 经此接入.
+        target_fn: 可注入目标选择器 fn(dist, top_k) → [(lat_idx, lon_idx, score)]
+            降序. None = 默认启发式 high_value_cells (density×(1−conf)).
+            EIG 规划器 (eig_planner.select_eig_targets) 经此接入.
 
     Returns:
         AdaptiveSurveyResult: 最终分布场 + 各轮计划/观测/统计
@@ -150,6 +154,9 @@ def run_adaptive_loop(
             return assimilate(
                 prior, obs, alpha=alpha, swath_width_m=drone_spec.swath_width_m
             )
+    if target_fn is None:
+        def target_fn(d, k):
+            return high_value_cells(d, top_k=k)
     dist = assimilate_fn(pf, [], [], spec)
     prev_mc = 0.0
     stagnant = 0  # 连续无实质进展的轮数
@@ -169,7 +176,7 @@ def run_adaptive_loop(
                 path_mode=path_mode,
             )
         else:
-            targets = high_value_cells(dist, top_k=top_k)
+            targets = target_fn(dist, top_k)
             plan = _plan_from_targets(
                 targets,
                 dist,

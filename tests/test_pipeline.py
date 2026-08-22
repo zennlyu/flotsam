@@ -23,6 +23,11 @@ from flotsam_pipeline.bayes_assimilation import (  # noqa: E402
     assimilate_bayesian,
     surveyed_mask,
 )
+from flotsam_pipeline.eig_planner import (  # noqa: E402
+    binary_entropy,
+    cell_eig,
+    select_eig_targets,
+)
 from flotsam_pipeline.adaptive_loop import (  # noqa: E402
     high_value_cells,
     mass_covered,
@@ -5082,3 +5087,140 @@ class TestBayesAssimilation:
         assert sum(r.n_detected for r in result.rounds) > 0
         # 未检出信息被使用 (plans 列表传入)
         assert result.dist.meta["used_nondetection"] is True
+
+
+# ============================================================
+# ⑫ EIG 期望信息增益规划器 (W6)
+# ============================================================
+class TestEIGPlanner:
+    """W6: next-best-view — 二元熵 EIG 解析式 + 目标选择 + 注入."""
+
+    def test_binary_entropy_properties(self):
+        """H(0)=H(1)=0, H(0.5)=ln2, 对称性, 非负."""
+        assert binary_entropy(np.array([0.0]))[0] == pytest.approx(0.0, abs=1e-9)
+        assert binary_entropy(np.array([1.0]))[0] == pytest.approx(0.0, abs=1e-9)
+        assert binary_entropy(np.array([0.5]))[0] == pytest.approx(np.log(2), rel=1e-9)
+        # 对称: H(p) == H(1-p)
+        ps = np.array([0.1, 0.3, 0.7])
+        np.testing.assert_allclose(binary_entropy(ps), binary_entropy(1 - ps))
+        assert np.all(binary_entropy(np.linspace(0, 1, 101)) >= 0)
+
+    def test_eig_nonnegative_and_peaked(self):
+        """EIG ≥ 0 恒成立; 峰值在 p≈0.5; 两端趋零 (解析性质)."""
+        ps = np.linspace(0.001, 0.999, 999)
+        eigs = cell_eig(ps)
+        assert np.all(eigs >= -1e-12), "EIG 不应为负 (观测期望上减少不确定性)"
+        # 峰值接近 0.5
+        assert abs(ps[np.argmax(eigs)] - 0.5) < 0.05
+        # 两端远小于峰值
+        assert eigs[0] < 0.01 and eigs[-1] < 0.01
+        assert eigs.max() > 0.25  # p_d=0.75, p_fa=0.05 下峰值 ~0.29
+
+    def test_eig_param_validation(self):
+        """0 < p_fa < p_d < 1 之外应抛 ValueError."""
+        with pytest.raises(ValueError):
+            cell_eig(np.array([0.5]), p_detect=0.05, p_false_alarm=0.5)
+        with pytest.raises(ValueError):
+            cell_eig(np.array([0.5]), p_detect=0.5, p_false_alarm=0.5)
+
+    def test_eig_confirmed_cell_low(self):
+        """已定论格 (p→1 或 p→0) EIG 趋零 — 不重访."""
+        assert cell_eig(np.array([0.999]))[0] < 0.01
+        assert cell_eig(np.array([0.001]))[0] < 0.01
+        # 未确认格 (p=0.5) 显著更高
+        assert cell_eig(np.array([0.5]))[0] > 20 * cell_eig(np.array([0.999]))[0]
+
+    def test_select_targets_prefers_uncertain(self):
+        """EIG 选未确认格而非已确认的高密度格 (启发式失败场景).
+
+        A=(15,15): 高密度 0.9 + 已确认 (p=0.99) → 启发式得分高, EIG 低
+        B=(5,25):  低密度 0.1 + 未确认 (p=0.4)  → 启发式得分低, EIG 高
+        EIG 应选 B 为首目标 (信息增益最大), 启发式会错选 A.
+        """
+        from flotsam_pipeline.models import DistributionField
+
+        lon = np.linspace(121, 124, 31)
+        lat = np.linspace(30, 33, 31)
+        density = np.zeros((31, 31))
+        density[15, 15] = 0.9
+        density[5, 25] = 0.1
+        p_post = np.full((31, 31), 1e-4)
+        p_post[15, 15] = 0.99
+        p_post[5, 25] = 0.4
+        conf = np.zeros((31, 31))
+        conf[15, 15] = 0.75
+        conf[5, 25] = 0.1
+        dist = DistributionField(
+            lon=lon, lat=lat, density=density / density.sum(),
+            confidence=conf, meta={"posterior_presence_prob": p_post},
+        )
+        eig_targets = select_eig_targets(dist, top_k=2)
+        assert eig_targets[0][:2] == (5, 25), (
+            f"EIG 应首选未确认格 B: {eig_targets}"
+        )
+        # 对照: 启发式在此场景错选已确认格 A
+        heur_targets = high_value_cells(dist, top_k=2)
+        assert heur_targets[0][:2] == (15, 15), "启发式应错选 A (测试前提)"
+
+    def test_select_targets_format_and_order(self):
+        """返回格式 [(lat_idx, lon_idx, score)] 降序, 与 high_value_cells 兼容."""
+        from flotsam_pipeline.models import DistributionField
+
+        lon = np.linspace(121, 124, 31)
+        lat = np.linspace(30, 33, 31)
+        density = np.zeros((31, 31))
+        density[10, 10] = 0.5
+        density[20, 20] = 0.5
+        dist = DistributionField(
+            lon=lon, lat=lat, density=density / density.sum(),
+            confidence=np.zeros((31, 31)), meta={},
+        )
+        targets = select_eig_targets(dist, top_k=5)
+        assert len(targets) <= 5
+        scores = [t[2] for t in targets]
+        assert scores == sorted(scores, reverse=True), "应降序"
+        for yi, xi, s in targets:
+            assert 0 <= yi < 31 and 0 <= xi < 31
+            assert s > 0
+
+    def test_presence_prob_fallback_for_heuristic_dist(self):
+        """启发式后验 (无 posterior_presence_prob) 用 density odds 映射近似."""
+        from flotsam_pipeline.models import DistributionField
+
+        lon = np.linspace(121, 124, 31)
+        lat = np.linspace(30, 33, 31)
+        density = np.zeros((31, 31))
+        density[15, 15] = 1.0
+        dist = DistributionField(
+            lon=lon, lat=lat, density=density,
+            confidence=np.zeros((31, 31)), meta={},  # 无 posterior_presence_prob
+        )
+        targets = select_eig_targets(dist, top_k=3)
+        assert targets, "启发式后验也应能选目标"
+        assert targets[0][:2] == (15, 15)
+
+    def test_adaptive_loop_with_eig_runs(self):
+        """E2E: EIG 目标选择器 + 贝叶斯同化器注入 run_adaptive_loop."""
+        field = make_current_field()
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="src")
+        pf = build_probability_field(
+            field, [src], duration_h=48.0, grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+        )
+        spec = DroneSpec(n_drones=3, range_km=200.0, base_lon=121.8, base_lat=31.3)
+        gt = GroundTruthField.from_probability_field(pf, n_particles=2000, seed=7)
+        sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
+
+        def bayes_fn(prior, obs, all_plans, drone_spec):
+            return assimilate_bayesian(
+                prior, obs, plan=all_plans, swath_width_m=drone_spec.swath_width_m
+            )
+
+        result = run_adaptive_loop(
+            pf, spec, executor=sim, t_start=START_S,
+            max_rounds=3, mass_target=0.5,
+            assimilate_fn=bayes_fn, target_fn=select_eig_targets,
+        )
+        assert result.n_rounds >= 1
+        assert result.dist.meta["method"] == "bayesian_log_odds"
+        assert sum(r.n_detected for r in result.rounds) > 0
