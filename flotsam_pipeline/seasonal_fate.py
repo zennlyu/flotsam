@@ -20,6 +20,10 @@ Wave E 分别交付了**季节风** (W16 `seasonal.seasonal_wind_u_v`) 与**长�
    季节性搁浅指数 (月间变异系数) + 峰值月.
 4. `seasonal_beaching_map` — 逐季搁浅热点图 (把终态搁浅粒子位置网格化),
    回答"哪个季节哪段岸冲上的塑料最多".
+5. `multiyear_seasonal_fate` (J1) — 多年季节归趋: 逐年 × 逐月情景, 季风
+   振幅按确定性年际指数 a(y) ∈ [−1,1] 调制 (1 + eps·a(y)), 产出逐年
+   搁浅份额、年际变异系数与极端年, 把时间尺度从"单年季节循环"扩展到
+   "多年气候态 + 年际变率".
 
 验证 (见 tests/test_pipeline.py::TestSeasonalFate)
 --------------------------------------------------
@@ -30,6 +34,10 @@ Wave E 分别交付了**季节风** (W16 `seasonal.seasonal_wind_u_v`) 与**长�
   搁浅多; 冬季风向西 (离岸) → 搁浅少. 断言 summer > winter.
 - **质量账本**: 季节化长期积分每步 W10 恒等式 violation == 0.
 - **聚合守恒**: 逐月搁浅份额与情景一致; 搁浅热点图内计数 == 终态搁浅数.
+- **年际退化性质 (J1)**: eps=0 时 `multiyear_seasonal_fate` 逐年结果与
+  G1 单年情景逐位一致 (1-2 月; 闰年 3 月后 doy 相位差 1 天, 见诚实边界).
+- **年际变率 (J1)**: eps>0 多年 → 逐年年度搁浅份额 std > 0, 年际变异
+  系数 > 0; 同 seed 两次运行逐位一致; 逐年逐月账本 violation == 0.
 
 诚实边界
 --------
@@ -221,6 +229,146 @@ def aggregate_seasonal_fate(scenarios: dict[int, FateStatistics]) -> dict:
         "seasonality_index": seasonality_index,
         "peak_month": peak_month,
         "meta": {"months": months, "n_scenarios": len(months)},
+    }
+
+
+def interannual_amplitude(year_index: int, seed: int = 0) -> float:
+    """确定性年际指数 a(y) ∈ [−1, 1] (J1).
+
+    用 `np.random.default_rng(seed)` 的均匀序列第 `year_index` 项 (0 起).
+    性质:
+
+    - **确定性**: 同 seed → 同序列, 跨进程可复现 (不依赖 PYTHONHASHSEED).
+    - **前缀一致**: a(y) 只取决于 seed 与 y, 与模拟总年数无关 — 模拟
+      2000-2004 与模拟 2000-2019 得到的 2000 年指数相同 (年际强迫不应
+      依赖情景集长度).
+
+    诚实边界: 这是**伪随机年际调制指数**, 不代表 ENSO/PDO 等真实气候
+    模态; 真实年际强迫需再分析风场异常 (数据工作, 接口已预留).
+    """
+    if year_index < 0:
+        raise ValueError(f"year_index 须 >= 0, 得到 {year_index}")
+    rng = np.random.default_rng(seed)
+    return float(rng.uniform(-1.0, 1.0, size=year_index + 1)[-1])
+
+
+def multiyear_seasonal_fate(
+    field,
+    sources,
+    start_year: int,
+    n_years: int,
+    horizon_days: float,
+    months: list[int] | None = None,
+    eps: float = 0.3,
+    windage: float = 0.03,
+    monsoon_kwargs: dict | None = None,
+    seed: int = 42,
+    spread_deg: float = 0.05,
+    interannual_seed: int = 0,
+    **fate_kwargs,
+) -> dict:
+    """多年季节归趋: 逐年 × 逐月长期归趋情景 + 年际变率聚合 (J1).
+
+    在 G1 `monthly_release_fate_scenarios` 之上叠加**年际季风振幅调制**:
+    第 y 年的季风振幅缩放为 (1 + eps·a(y)), a(y) 为确定性年际指数
+    (`interannual_amplitude`). eps=0 时逐年风场与 G1 完全相同, 结果与
+    单年情景**逐位一致** (退化性质, 见测试).
+
+    Args:
+        field: 流场 (稳态背景)
+        sources: 释放源列表 (ReleaseSource)
+        start_year: 起始年 (逐年为 start_year .. start_year+n_years-1)
+        n_years: 模拟年数 (>= 1)
+        horizon_days, months, windage, seed, spread_deg, **fate_kwargs:
+            透传 monthly_release_fate_scenarios (每年共用同一套)
+        eps: 年际调制强度 ∈ [0, 1). 0 = 无年际变率 (退化为 G1 逐年重复);
+            接近 1 时最弱年季风振幅趋零. 缩放因子 1+eps·a ∈ (0, 2].
+        monsoon_kwargs: 季风参数 (同 G1); 其中 monsoon_u/monsoon_v 被逐年
+            缩放, 其余键 (中心纬度/宽度) 逐年不变.
+        interannual_seed: 年际指数序列的种子 (与粒子 seed 分离, 避免
+            年际强迫与粒子散布共用随机流).
+
+    Returns:
+        {"scenarios": {year: {month: FateStatistics}},
+         "annual_beached_by_year": {year: 该年各月终态搁浅份额均值},
+         "interannual_cv": 年度搁浅份额的变异系数 (std/mean),
+         "extreme_years": {"max": year, "min": year} (搁浅最多/最少年),
+         "amplitudes": {year: a(y)},
+         "annual_aggregates": {year: aggregate_seasonal_fate 输出},
+         "meta": {...}}
+
+    诚实边界
+    --------
+    - 年际变率仅调制**季风一阶谐波振幅**, 不含海流年际变化 (稳态背景)、
+      不含真实气候模态 (ENSO 等); 度量的是"季风振幅年际起伏对多年归趋
+      气候态的影响", 不是真实海洋年际预报.
+    - `seasonal_factor` 按 dayofyear 计算: 闰年 2/29 之后 doy 比平年多 1
+      天, 季节相位差约 1/365 周期 (亚日尺度, 可忽略但非逐位一致);
+      1-2 月不受影响.
+    """
+    if not 0.0 <= eps < 1.0:
+        raise ValueError(f"eps 须 ∈ [0, 1), 得到 {eps}")
+    if n_years < 1:
+        raise ValueError(f"n_years 须 >= 1, 得到 {n_years}")
+
+    monsoon_kwargs = dict(monsoon_kwargs or {})
+    base_u = float(monsoon_kwargs.get("monsoon_u", 2.0))
+    base_v = float(monsoon_kwargs.get("monsoon_v", 2.5))
+
+    scenarios: dict[int, dict[int, FateStatistics]] = {}
+    amplitudes: dict[int, float] = {}
+    annual_beached: dict[int, float] = {}
+    annual_aggregates: dict[int, dict] = {}
+
+    for y_idx in range(n_years):
+        year = start_year + y_idx
+        a = interannual_amplitude(y_idx, seed=interannual_seed)
+        scale = 1.0 + eps * a  # ∈ (0, 2]; eps=0 时恒为 1.0 (逐位退化)
+        amplitudes[year] = a
+        year_monsoon = {**monsoon_kwargs,
+                        "monsoon_u": base_u * scale,
+                        "monsoon_v": base_v * scale}
+        sc = monthly_release_fate_scenarios(
+            field, sources, year=year, horizon_days=horizon_days,
+            months=months, windage=windage, monsoon_kwargs=year_monsoon,
+            seed=seed, spread_deg=spread_deg, **fate_kwargs,
+        )
+        scenarios[year] = sc
+        annual_aggregates[year] = aggregate_seasonal_fate(sc)
+        annual_beached[year] = annual_aggregates[year]["annual_beached"]
+
+    vals = np.array(list(annual_beached.values()), dtype=np.float64)
+    mean = float(np.mean(vals)) if len(vals) else 0.0
+    std = float(np.std(vals)) if len(vals) else 0.0
+    interannual_cv = std / mean if mean > 0 else 0.0
+    if len(vals):
+        years = list(annual_beached)
+        extreme = {"max": years[int(np.argmax(vals))],
+                   "min": years[int(np.argmin(vals))]}
+    else:
+        extreme = {"max": None, "min": None}
+
+    return {
+        "scenarios": scenarios,
+        "annual_beached_by_year": annual_beached,
+        "interannual_cv": interannual_cv,
+        "extreme_years": extreme,
+        "amplitudes": amplitudes,
+        "annual_aggregates": annual_aggregates,
+        "meta": {
+            "start_year": start_year,
+            "n_years": n_years,
+            "eps": eps,
+            "interannual_seed": interannual_seed,
+            "months": sorted(next(iter(scenarios.values())).keys())
+            if scenarios else [],
+            "honest_boundary": (
+                "interannual variability modulates monsoon first-harmonic "
+                "amplitude only (pseudo-random index, not ENSO/observed "
+                "modes); currents stay steady; leap-year dayofyear shifts "
+                "season phase by ~1 day after Feb 29"
+            ),
+        },
     }
 
 

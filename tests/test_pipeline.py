@@ -8770,3 +8770,136 @@ class TestSeasonalSubbasinComparison:
         assert out["per_month"][7]["n_floating"] == 0
         assert np.isnan(out["mean_endpoint_lon"][7])
         assert np.isnan(out["centroid_shift_km"][(1, 7)])
+
+
+class TestInterannualSeasonalFate:
+    """J1: 年际调制风 + 多年季节归趋 (G1 × 年际变率)."""
+
+    def _coast_field(self, u_const=0.0):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _sources(self):
+        from flotsam_pipeline.models import ReleaseSource
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=40,
+                              label="j1_src")]
+
+    def test_interannual_amplitude_properties(self):
+        """年际指数: 值域 [-1,1], 确定性 (同 seed 同序列), 不同 seed 不同."""
+        from flotsam_pipeline.seasonal_fate import interannual_amplitude
+
+        a = [interannual_amplitude(y, seed=7) for y in range(20)]
+        assert all(-1.0 <= x <= 1.0 for x in a)
+        b = [interannual_amplitude(y, seed=7) for y in range(20)]
+        assert a == b  # 确定性
+        c = [interannual_amplitude(y, seed=8) for y in range(20)]
+        assert a != c  # 不同 seed 不同序列
+        # 序列非全同 (有年际起伏)
+        assert len(set(a)) > 1
+
+    def test_zero_eps_degenerate_to_g1(self):
+        """退化: eps=0 → 与 G1 monthly_release_fate_scenarios 逐位一致.
+
+        只用 1 月 (闰日 2/29 之前): seasonal_factor 按 dayofyear 计算,
+        闰年 2000 与平年 2001 在 1-2 月的 dayofyear 相同 → 季节相位逐位
+        一致; 3 月后闰年相位差 1 天 (诚实边界, 见 seasonal_fate 注释).
+        """
+        from flotsam_pipeline.seasonal_fate import (
+            monthly_release_fate_scenarios,
+            multiyear_seasonal_fate,
+        )
+
+        field = self._coast_field(u_const=0.03)
+        kw = dict(months=[1], horizon_days=30, windage=0.03,
+                  monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.0},
+                  seed=5, dt_s=6 * 3600, save_every=10, p_beach=0.6,
+                  eddy_diffusivity=0.0)
+        det = monthly_release_fate_scenarios(field, self._sources(),
+                                             year=2000, **kw)
+        my = multiyear_seasonal_fate(field, self._sources(), start_year=2000,
+                                     n_years=2, eps=0.0, **kw)
+        for y in (2000, 2001):
+            assert my["scenarios"][y][1].beached_fraction_final == \
+                pytest.approx(det[1].beached_fraction_final, abs=1e-12)
+
+    def test_interannual_variability(self):
+        """年际变率: eps>0 多年 → 逐年年度搁浅份额不同 (std > 0).
+
+        情景设计 (数值预验证): 1 月释放, 纯风驱 (洋流=0). 冬季风西向
+        对抗气候风东向本底 (~2.2 m/s): 强年 (a>0) 净离岸 → 不搁浅;
+        弱年 (a<0) 净向岸 → 大量搁浅. 故年际指数与搁浅份额应**负相关**
+        (方向性断言, 非仅 std>0).
+        """
+        from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
+
+        field = self._coast_field()
+        my = multiyear_seasonal_fate(field, self._sources(), start_year=2000,
+                                     n_years=4, months=[1], horizon_days=30,
+                                     windage=0.03, eps=0.6,
+                                     monsoon_kwargs={"monsoon_u": 4.0,
+                                                     "monsoon_v": 2.5},
+                                     seed=11, dt_s=6 * 3600, save_every=20,
+                                     p_beach=0.6, eddy_diffusivity=0.0)
+        annual = my["annual_beached_by_year"]
+        assert len(annual) == 4
+        vals = list(annual.values())
+        assert np.std(vals) > 0.0  # 逐年不同
+        assert my["interannual_cv"] > 0.0
+        # 方向性: 年际指数越大 (冬季风越强) → 离岸越多 → 搁浅越少
+        amps = np.array([my["amplitudes"][y] for y in annual])
+        corr = np.corrcoef(amps, np.array(vals))[0, 1]
+        assert corr < -0.8, f"期望强负相关, 得到 {corr}"
+
+    def test_deterministic_same_seed(self):
+        """确定性: 同 seed 两次逐年结果逐位一致."""
+        from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
+
+        field = self._coast_field()
+        kw = dict(start_year=2000, n_years=2, months=[7], horizon_days=15,
+                  windage=0.03, eps=0.5,
+                  monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
+                  seed=11, dt_s=6 * 3600, save_every=10, p_beach=1.0,
+                  eddy_diffusivity=0.0)
+        a = multiyear_seasonal_fate(field, self._sources(), **kw)
+        b = multiyear_seasonal_fate(field, self._sources(), **kw)
+        for y in (2000, 2001):
+            fa = a["scenarios"][y][7].beached_fraction_final
+            fb = b["scenarios"][y][7].beached_fraction_final
+            assert fa == pytest.approx(fb, abs=1e-12)
+
+    def test_conservation_each_year_month(self):
+        """守恒: 逐年逐月账本 violation == 0."""
+        from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
+
+        field = self._coast_field(u_const=0.03)
+        my = multiyear_seasonal_fate(field, self._sources(), start_year=2000,
+                                     n_years=2, months=[1, 7],
+                                     horizon_days=20, windage=0.03, eps=0.4,
+                                     monsoon_kwargs={"monsoon_u": 4.0},
+                                     seed=5, dt_s=6 * 3600, save_every=10,
+                                     p_beach=0.6, p_resuspend=0.1)
+        for y, months in my["scenarios"].items():
+            for m, fs in months.items():
+                assert fs.conservation["conserved"] is True, f"{y}/{m}"
+                assert fs.conservation["max_violation"] == 0
+
+    def test_invalid_eps(self):
+        from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
+        field = self._coast_field(u_const=0.03)
+        with pytest.raises(ValueError):
+            multiyear_seasonal_fate(field, self._sources(), start_year=2000,
+                                    n_years=1, months=[1], horizon_days=10,
+                                    eps=1.5, seed=1, dt_s=6 * 3600,
+                                    save_every=10)

@@ -29,6 +29,7 @@
 | G | 超广域·超长时程（用户新方向 2026-08-22） | G1 G2 G3 G4 G5 | done ✅ |
 | H | 动力学 × 季节融合（循环自动选取 2026-08-22） | H1 H2 | done ✅ |
 | I | 亚盆地空间聚类（循环自动选取 2026-08-22） | I1 I2 | done ✅ |
+| J | 年际变率·多年归趋（循环自动选取 2026-08-22） | J1 J2 | J1 done ✅ / J2 pending |
 
 ---
 
@@ -472,6 +473,65 @@
 
 ---
 
+## Wave J — 年际变率·多年归趋（循环自动选取 2026-08-22）
+
+> Wave G/H/I 覆盖了季节时间尺度与空间细化，但时间尺度仍限于**单年
+> 气候态**（季节风是纯年谐波，year 只用于定时刻）。真实海洋塑料归宿
+> 受 ENSO 类低频气候变率影响，逐年不同。Wave J 把时间尺度推到年际/
+> 多年：在季节风上叠加确定性年际调制，产出多年归趋气候态与年际变率。
+
+### J1 · 年际调制风 + 多年季节归趋（G1×年际变率）— `done` ✅
+- **现状**：`seasonal_wind_u_v` 是纯年谐波，任何年份同月同风；多年模拟
+  只是重复同一年，无年际变率。
+- **方案**：
+  1. `seasonal_fate.interannual_amplitude(year_index, seed)` — 确定性
+     伪随机年际指数 a(y) ∈ [−1, 1]（default_rng(seed) 序列第 y 项）；
+  2. `seasonal_fate.interannual_wind_u_v(lat, lon, t, year_index, eps, ...)`
+     — 在 seasonal_wind_u_v 上把季风幅度乘以 (1 + eps·a(y))；eps=0 严格
+     退化为 seasonal_wind_u_v；eps ∈ [0, 1) 保证幅度非负（不反相）；
+  3. `seasonal_fate.multiyear_seasonal_fate(field, sources, start_year,
+     n_years, months, eps, ...)` — 逐年 × 逐月季节化长期归趋 →
+     {year: {month: FateStatistics}} + 聚合（逐年搁浅份额、年际变异系数、
+     极端年）。
+- **验证方案**：
+  1. 退化：eps=0 → 与 G1 monthly_release_fate_scenarios 逐位一致（同 seed
+     同粒子，seasonal_factor 纯年内谐波跨年相同）；
+  2. 年际变率：eps>0 多年 → 逐年年度搁浅份额不同（std > 0）；
+  3. 方向性（先数值核算）：构造向岸风敏感场景，强调制年搁浅更多；
+  4. 确定性：同 seed 两次逐年结果逐位一致；
+  5. 守恒：逐年逐月账本 violation==0；
+  6. 回归：全套 pytest 绿（基线 525，只增不减）。
+- **诚实边界**（预写）：年际调制是**确定性伪随机参数化**（代理 ENSO 类
+  低频变率的幅度起伏），不是真实 ENSO 指数/再分析；季节风仍为一阶谐波；
+  海流稳态；搁浅常数假设。真实年际风场（ERA5 逐年月平均）接入是数据工作。
+- **实现偏差（诚实记录）**：
+  - 未单独实现 `interannual_wind_u_v` 函数：年际调制直接在
+    `multiyear_seasonal_fate` 内逐年缩放 `monsoon_u/monsoon_v` 后复用
+    `seasonal_wind_u_v`，等价且避免重复风函数（缩放因子 1+eps·a ∈ (0,2]）。
+  - 退化测试只用 **1 月**：`seasonal_factor` 按 dayofyear，闰年 2/29 后
+    doy 比平年多 1 天，7 月相位差 ~1/365 周期，破坏逐位一致（1-2 月不受
+    影响）。已写入模块诚实边界。
+  - 变率测试初版（7 月释放、p_beach=1.0）全饱和（annual 全 1.0，std=0）：
+    夏季风向岸 + 气候风东向本底 2.2 m/s，任何年际缩放都 30 天内全搁浅。
+    按 G4 纪律**重设计场景而非放宽断言**：改 1 月释放（冬季风西向对抗
+    气候风：强年净离岸不搁浅、弱年净向岸大量搁浅），数值预验证
+    annual=[0, 0, 0.975, 1.0]，std=0.49。
+- **Evidence**（2026-08-22）：
+  - `TestInterannualSeasonalFate` 6 项全绿：指数性质（值域/确定性/前缀
+    一致）、eps=0 退化逐位一致（abs=1e-12）、年际变率 + **方向性负相关**
+    （corr(amps, annual) < −0.8，实测强负相关：强冬季风年离岸多搁浅少）、
+    同 seed 逐位一致、逐年逐月守恒 violation==0、eps=1.5 → ValueError。
+  - 全量回归 **531 passed**（525 + 6，基线只增不减）。
+  - 数值证据：4 年 1 月情景 annual=[0, 0, 0.975, 1.0]，amps=
+    [0.27, −0.46, −0.92, −0.97]，极端年 max=2003/min=2000，逐年守恒 True。
+
+### J2 · 多年归趋气候态产品（J1 产品化）— `pending`
+- 多年逐年搁浅份额 → 多年均值/分位区间（"气候态归趋 + 年际不确定性"）
+  + markdown 报告段。验证：多年均值收敛性（年数增加均值稳定）、分位
+  区间包含各年值。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -511,6 +571,7 @@
 - **2026-08-22 18:30** H2 完成：季节动力学输运（G1 情景 × N3 归趋图 dest × G2 聚合）。516 passed（+4）。basin_labels_at 最近邻查询 helper（N3 重构复用，6 项回归全绿）；seasonal_dynamic_transport 粒子终点动力学分类。方向性先数值核算：冬季 dest=floating 1.0 / 夏季 dest=beached 1.0，主导 dest 严格翻转，对比度 1.0；每季行和==1、计数==粒子总数。修复：无情景月份季节跳过（与 G2 一致）。**Wave H（H1-H2）全部完成。**
 - **2026-08-22 19:00** Wave H 清空 → 循环自动选取新方向，建立 Wave I（亚盆地空间聚类）。I1 完成：归趋图亚盆地聚类（FLOATING 终点纯 numpy k-means，k-means++ 初始化 + Lloyd 迭代，局部切平面 km，无 sklearn 依赖）。521 passed（+5）。退化 k=1 单簇；解析可分（零流场 k=2 沿经向干净分裂，每列同标签、切换一次、簇中心落 1/4 与 3/4 经度）；同 seed 逐位一致；混合三态场结构/份额守恒；n_clusters=0 → ValueError。
 - **2026-08-22 19:30** I2 完成：亚盆地季节对比（I1 聚类 × H1 季节归趋图）。525 passed（+4）。seasonal_subbasin_comparison：逐月聚类 + FLOATING 终点均值 + 跨月最近邻贪心配対质心位移。方向性先数值核算：夏季向岸东风 → 终点均值 7 月 ~122.6° > 1 月 ~121.1° 东移，配对质心位移 >50km（核算 ~140km）；零季风退化位移≈0；同 seed 逐位一致；全搁浅月 NaN 不崩溃。**Wave I（I1-I2）全部完成。**
+- **2026-08-22 20:30** Wave J 建立（年际变率·多年归趋）。J1 完成：interannual_amplitude（确定性年际指数，前缀一致）+ multiyear_seasonal_fate（逐年×逐月季节归趋，季风振幅 ×(1+eps·a(y))，逐年搁浅份额/年际 CV/极端年）。531 passed（+6）。eps=0 退化与 G1 逐位一致（1 月，闰年 doy 边界已注明）；变率场景按 G4 纪律重设计（7 月全饱和 → 改 1 月冬季风对抗气候风，annual=[0,0,0.975,1.0]）并加方向性断言 corr(amps, annual)<−0.8；逐年逐月守恒 violation==0；同 seed 逐位一致。
 
 ---
 
