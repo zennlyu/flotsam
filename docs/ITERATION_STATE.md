@@ -17,7 +17,7 @@
 | Wave | 主题 | 工作项 | 状态 |
 |---|---|---|---|
 | A | 发布前可信度（便宜高回报） | W1 W2 W3 W4 | 进行中 |
-| B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | W5 W6 done ✅ |
+| B | 贝叶斯核心（闭环的脑子） | W5 W6 W7 | done ✅ |
 | C | 规划工程（硬件可信） | W8 W9 | pending |
 | D | 新能力接入 | W10 W11 W12 W13 W14 | pending |
 | E | 长广时空尺度 | W15 W16 W17 | pending |
@@ -105,11 +105,15 @@
   - E2E：EIG + 贝叶斯同化器双注入 run_adaptive_loop 正常运行并检出。
 - **notes**：诚实边界已写入 docstring：① 逐格独立 (mean-field) 近似，忽略观测高斯核的格间相关，簇内 EIG 被重复计数（排序语义不受影响）② 启发式后验无 posterior_presence_prob 时用 density odds 映射近似。E2E A/B 中两策略在孪生场景给出相同目标（后验排序巧合重合），判别力由单元测试的构造场景保证。
 
-### W7 · 概率验证框架 — pending
+### W7 · 概率验证框架 — done ✅
 - **现状**：skill = 1−sep/baseline 只评确定性点预报。
 - **方案**：CRPS、reliability diagram、Brier score 接入 external_validation；集合预报（W3）+ 概率同化（W5）的统一评估入口。
 - **验证方案**：对完美集合（孪生实验）CRPS 有界且小于气候态基线；reliability 对角线偏差量化。
-- **evidence**：
+- **evidence**：`flotsam_pipeline/prob_validation.py`（新模块）+ 9 个测试全过，360 passed（基线 351）。
+  - 实现：三类 proper scoring rules 统一入口 `score_probabilistic_field`：① CRPS（复用 ensemble.crps_grid）+ 气候态（均匀分布）对照 + crps_skill ② Brier score + Brier skill score（相对气候态）③ reliability diagram 分箱 + 加权对角线偏差。样本型 CRPS（集合点值）供快速评分。
+  - 数值验证：Brier 完美=0/气候态=0.25/BSS 完美=1/反向预报<0；校准预报 rel dev≈0.03、过自信≈0.42；样本 CRPS 点质量=0/偏移 d→d；点质量恰在观测 CRPS=0 skill=1 Brier=0。
+  - 附带修复：`ensemble.score_ensemble` 确定性对照 bug — 原 crps_det 与 crps_ens 都用 mean（对照失效且从未返回），改为 member 0 单场 vs 集合混合场，新增 crps_deterministic_km 字段。
+- **notes**：诚实边界已写入 docstring：① 二元有/无沿用 W5 简化，真值存在场需外部提供（孪生实验可生成）② reliability 需足够样本量，n_per_bin 一并返回供判断，样本过少时偏差仅作诊断不构成校准结论。
 
 ---
 
@@ -194,3 +198,4 @@
 - **2026-08-23 01:15** W4 完成：backtrack.py 反向中点法溯源 + 源归因。330 passed（+11）。均匀流场 48h 往返误差 0.9 m，20 点归因 100%。**Wave A 全部完成**，进入 Wave B（贝叶斯核心）。
 - **2026-08-23 02:00** W5 完成：bayes_assimilation.py log-odds 贝叶斯同化（检出 +2.71 / 未检出 −1.34 LLR，odds 映射先验，多轮未检出累积）+ adaptive_loop 同化器注入点。343 passed（+13）。A/B：虚警抑制与判别比均优于启发式；E2E 贝叶斯闭环正常检出。发现既有规划器退化问题（2 架/150km 原地航点），记入 W8。
 - **2026-08-23 02:30** W6 完成：eig_planner.py 解析二元 EIG（next-best-view，同时计入检出/未检出期望）+ adaptive_loop target_fn 注入点。351 passed（+8）。判别力：启发式失败场景（高密度已确认 vs 低密度未确认）EIG 正确选未确认格（比值 26×），启发式错选。EIG 性质：≥0、峰值 p≈0.5、两端趋零。
+- **2026-08-23 03:00** W7 完成：prob_validation.py 概率验证框架（CRPS+气候态对照 / Brier+BSS / reliability 分箱+对角线偏差，统一入口 score_probabilistic_field）+ 修复 score_ensemble 确定性对照 bug。360 passed（+9）。**Wave B 全部完成**，进入 Wave C（规划工程）。

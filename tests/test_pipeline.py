@@ -5224,3 +5224,147 @@ class TestEIGPlanner:
         assert result.n_rounds >= 1
         assert result.dist.meta["method"] == "bayesian_log_odds"
         assert sum(r.n_detected for r in result.rounds) > 0
+
+
+# ============================================================
+# ⑬ 概率验证框架 (W7)
+# ============================================================
+class TestProbValidation:
+    """W7: proper scoring rules — Brier / reliability / CRPS 统一评分."""
+
+    def test_brier_perfect_and_climatology(self):
+        """Brier: 完美=0; 气候态预报 = base×(1−base)."""
+        from flotsam_pipeline.prob_validation import brier_score
+
+        assert brier_score(np.array([1.0, 0.0]), np.array([1, 0])) == 0.0
+        o = np.array([1, 1, 0, 0])
+        assert brier_score(np.full(4, 0.5), o) == pytest.approx(0.25)
+        # 形状不一致 / 空 / 越界 抛错
+        with pytest.raises(ValueError):
+            brier_score(np.array([0.5]), np.array([1, 0]))
+        with pytest.raises(ValueError):
+            brier_score(np.array([]), np.array([]))
+        with pytest.raises(ValueError):
+            brier_score(np.array([1.5]), np.array([1]))
+
+    def test_brier_skill_score(self):
+        """BSS: 完美=1, 气候态=0, 比气候态差<0."""
+        from flotsam_pipeline.prob_validation import brier_skill_score
+
+        o = np.array([1, 1, 0, 0])
+        assert brier_skill_score(np.array([1.0, 1.0, 0.0, 0.0]), o) == pytest.approx(1.0)
+        assert brier_skill_score(np.full(4, 0.5), o) == pytest.approx(0.0)
+        # 反向预报 (总是报错) → 负 skill
+        assert brier_skill_score(np.array([0.0, 0.0, 1.0, 1.0]), o) < 0
+
+    def test_reliability_calibrated_vs_overconfident(self):
+        """校准预报 dev≈0; 系统性过自信 dev 显著 (>0.3)."""
+        from flotsam_pipeline.prob_validation import reliability_deviation
+
+        rng = np.random.default_rng(0)
+        # 完美校准: 观测按预报概率发生
+        p_cal = rng.uniform(0, 1, 2000)
+        o_cal = (rng.uniform(0, 1, 2000) < p_cal).astype(float)
+        assert reliability_deviation(p_cal, o_cal) < 0.06
+        # 过自信: 预报 0.9 但实际 50% 发生
+        p_over = np.full(1000, 0.9)
+        o_over = (rng.uniform(0, 1, 1000) < 0.5).astype(float)
+        assert reliability_deviation(p_over, o_over) > 0.3
+
+    def test_reliability_bins_structure(self):
+        """reliability_bins: 分箱结构完整, 计数总和 = 样本数."""
+        from flotsam_pipeline.prob_validation import reliability_bins
+
+        rng = np.random.default_rng(1)
+        p = rng.uniform(0, 1, 500)
+        o = (rng.uniform(0, 1, 500) < p).astype(float)
+        b = reliability_bins(p, o, n_bins=5)
+        assert b["n_bins"] == 5
+        assert len(b["bin_center"]) == 5
+        assert b["count"].sum() == 500
+        # 空箱 obs_freq 为 NaN
+        b2 = reliability_bins(np.array([0.1, 0.2]), np.array([0, 1]), n_bins=10)
+        assert np.isnan(b2["obs_freq"]).sum() == 8  # 8 个空箱
+
+    def test_crps_sample_properties(self):
+        """样本型 CRPS: 点质量在观测处=0; 偏移 d → d; 非负."""
+        from flotsam_pipeline.prob_validation import crps_ensemble_sample
+
+        assert crps_ensemble_sample(np.array([5.0, 5.0, 5.0]), 5.0) == pytest.approx(0.0)
+        assert crps_ensemble_sample(np.array([5.0, 5.0]), 8.0) == pytest.approx(3.0)
+        rng = np.random.default_rng(2)
+        x = rng.normal(0, 1, 50)
+        assert crps_ensemble_sample(x, 0.0) >= 0
+        with pytest.raises(ValueError):
+            crps_ensemble_sample(np.array([]), 0.0)
+
+    def test_score_probabilistic_field_point_mass(self):
+        """点质量恰在观测: CRPS=0, skill=1; 配真值时 Brier=0, BSS=1."""
+        from flotsam_pipeline.prob_validation import score_probabilistic_field
+
+        lon = np.linspace(0, 2, 21)
+        lat = np.linspace(0, 2, 21)
+        prob = np.zeros((21, 21))
+        prob[10, 10] = 1.0
+        r = score_probabilistic_field(prob, lon, lat, [(1.0, 1.0)])
+        assert r["crps_mean_km"] == pytest.approx(0.0, abs=1e-6)
+        assert r["crps_skill"] == pytest.approx(1.0, abs=1e-6)
+        assert r["crps_climatology_km"] > 0
+
+        truth = np.zeros((21, 21))
+        truth[10, 10] = 1
+        r2 = score_probabilistic_field(
+            prob, lon, lat, [(1.0, 1.0)], truth_presence=truth
+        )
+        assert r2["brier"] == pytest.approx(0.0, abs=1e-9)
+        assert r2["brier_skill"] == pytest.approx(1.0, abs=1e-9)
+        assert r2["reliability_dev"] == pytest.approx(0.0, abs=1e-9)
+        assert r2["n_cells"] == 441
+
+    def test_score_probabilistic_field_beats_climatology(self):
+        """有信息的预报 CRPS < 气候态 (skill > 0)."""
+        from flotsam_pipeline.prob_validation import score_probabilistic_field
+
+        lon = np.linspace(0, 2, 21)
+        lat = np.linspace(0, 2, 21)
+        # 预报集中在 (1.0, 1.0) 附近 (高斯), 观测就在 (1.0, 1.0)
+        LON, LAT = np.meshgrid(lon, lat)
+        prob = np.exp(-((LON - 1.0) ** 2 + (LAT - 1.0) ** 2) / 0.1)
+        r = score_probabilistic_field(prob, lon, lat, [(1.0, 1.0)])
+        assert r["crps_skill"] > 0.5, f"集中预报应显著优于气候态: {r['crps_skill']}"
+
+    def test_score_probabilistic_field_validation(self):
+        """空观测 / 全零场 / 形状不一致 抛错."""
+        from flotsam_pipeline.prob_validation import score_probabilistic_field
+
+        lon = np.linspace(0, 2, 5)
+        lat = np.linspace(0, 2, 5)
+        prob = np.ones((5, 5))
+        with pytest.raises(ValueError):
+            score_probabilistic_field(prob, lon, lat, [])
+        with pytest.raises(ValueError):
+            score_probabilistic_field(np.zeros((5, 5)), lon, lat, [(1.0, 1.0)])
+        with pytest.raises(ValueError):
+            score_probabilistic_field(
+                prob, lon, lat, [(1.0, 1.0)],
+                truth_presence=np.zeros((3, 3)),
+            )
+
+    def test_score_ensemble_deterministic_contrast(self):
+        """score_ensemble 确定性对照 = member 0 单场 (修复: 原与集合相同)."""
+        from flotsam_pipeline.ensemble import (
+            EnsembleConfig, build_ensemble, score_ensemble, twin_truth_endpoints,
+        )
+
+        field, sources, kw = TestEnsemble()._field_and_sources()
+        ens = build_ensemble(field, sources, EnsembleConfig(n_members=4), **kw)
+        truth_kw = {k: v for k, v in kw.items() if k != "seed"}
+        truth = twin_truth_endpoints(
+            field, sources, n_truth=20, seed=777, **truth_kw
+        )
+        score = score_ensemble(ens, truth, levels=(0.5, 0.95))
+        assert "crps_deterministic_km" in score
+        assert score["crps_deterministic_km"] > 0
+        # 集合与确定性对照一般不同 (扰动产生离散度)
+        # 不强制谁更优 (取决于扰动是否匹配真值误差), 只验证两者都被计算
+        assert score["crps_mean_km"] > 0

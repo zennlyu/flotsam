@@ -272,18 +272,20 @@ def score_ensemble(
         levels: 可信区水平
 
     Returns:
-        dict: crps_mean / crps_of_mean (确定性对照) /
+        dict: crps_mean_km (集合=成员混合分布的 CRPS) /
+              crps_deterministic_km (确定性对照=member 0 单场 CRPS) /
               coverage_{level} (经验覆盖率) / n_obs
     """
     if not obs_points:
         raise ValueError("obs_points 为空")
     mean = ens.mean if ens.mean is not None else np.stack(ens.members).mean(axis=0)
+    # 确定性对照: member 0 (无扰动基础成员) 的单场分布
+    det = ens.members[0] if ens.members else mean
 
     crps_ens, crps_det = [], []
     for olon, olat in obs_points:
         crps_ens.append(crps_grid(mean, ens.lon, ens.lat, olon, olat))
-        # 对照: 只用成员平均 (等价确定性预报) 的 CRPS 无离散度收益
-        crps_det.append(crps_grid(mean, ens.lon, ens.lat, olon, olat))
+        crps_det.append(crps_grid(det, ens.lon, ens.lat, olon, olat))
 
     coverage = {}
     for lv in levels:
@@ -296,6 +298,7 @@ def score_ensemble(
     return {
         "n_obs": len(obs_points),
         "crps_mean_km": float(np.mean(crps_ens)),
+        "crps_deterministic_km": float(np.mean(crps_det)),
         "coverage": coverage,
         "levels": list(levels),
     }
