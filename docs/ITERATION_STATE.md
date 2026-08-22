@@ -1,10 +1,17 @@
 # Flotsam 迭代状态机（ITERATION_STATE）
 
-> 本文档是自主迭代循环（每 25 分钟）的唯一状态源。每次循环：读本文件 → 找 in_progress 项继续 / 取下一个 pending 项 → 实现 → 验证 → 记录 evidence → git commit → 更新本文件。
+> **⏹ 循环已停止（2026-08-23）**：每 25 分钟的自主迭代 cron 已按用户要求
+> 删除（automation-27e14816 与旧副本 automation-5d0dc86b 均已删除，
+> CronList 确认为空）。**接手开发者请先读 `docs/HANDOVER.md`**（交接
+> 入口：现状数字、可信度分层、下一步建议 Wave AA、工程纪律、关键入口）。
+>
+> 本文档仍是逐项工作的唯一状态源。历史循环规则：读本文件 → 找 in_progress
+> 项继续 / 取下一个 pending 项 → 实现 → 验证 → 记录 evidence → git commit
+> → 更新本文件。
 >
 > **科学严谨性铁律**：每个工作项必须先定义验证方案（解析解基准 / 对照实验 / 与旧实现 A/B），先写测试再实现。禁止虚构能力。保持 honest-boundary 注释风格。
 >
-> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（基线 280 passed，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
+> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（当前基线 **626 passed**，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
 
 ---
 
@@ -1286,6 +1293,7 @@
 - **2026-08-23 06:30** Wave Z 建立（年际熵变率·可预测性漂移，Y1 × J1/P1，信息论 × 长时间尺度首个交叉产品）。Z1 完成：interannual_entropy_trend 库层（逐年输运路径熵 + 逐 origin 熵斜率 + most_dispersing_origin）。623 passed（+5）。
 - **2026-08-23 07:00** Z2 完成：GET /api/run/{key}/entropy-trend 端点（basins 自动四分）+ ENTROPY TREND 前端面板（describeEntropyTrend 纯函数 + 逐 origin 熵斜率降序 + ↑趋弥散/↓趋集中/·稳定三态标签）。626 passed（+3），mjs 断言 286→306 全绿（+20）。端点 200/404/422 全路径（含 trend=1.5 越界）。**Wave Z（Z1+Z2）全部完成。**
 - **2026-08-23 07:00** 用户提出落地诉求（真实海洋/水网精准预测可信度、统计数据支持、真实实验、价值叙事闭环、开源宣传、合作对象、深圳扶持）。盘点结论：内核解析基准 6/6 + 75 条真实 NOAA GDP 浮标 × HYCOM 24h 验证战役（中位技巧 0.225，黑潮最好 0.558/加州流最差 −0.273，加风拖累）已有；**最大缺口 = 季节/年际/趋势/搁浅产品族未经真实数据验证、浮标≠塑料的 windage 系统偏差未量化、无搁浅 vs 真实海滩垃圾验证、无真实投放-回收闭环**。下一 Wave 转向真实数据验证（Wave AA）。
+- **2026-08-23 08:00** **收尾（用户指令）**：① 每 25 分钟自主迭代 cron 已删除（automation-27e14816 活跃实例 + automation-5d0dc86b 旧副本，CronList 确认列表为空；删除后的一次触发为删除前已入队的派发，非残留任务）。② 新增 `docs/HANDOVER.md` 交接文档：项目定位、现状数字（626 passed / mjs 306 / 解析基准 6/6 / 160+ 本地提交未 push）、能力地图（天气→季节→年际→年代际→信息论五层）、可信度分层（强证据 vs 未验证缺口的诚实版）、下一步建议（Wave AA windage 敏感性真实验证战役，可行性已勘察：ERDDAP 4.4s 可拉浮标 / HYCOM 缓存 2.1GB / ERA5 可达）、工程纪律、关键入口、落地合作备忘。③ 本文件头部标注循环已停止 + 基线更新为 626 passed。**项目移交下一位开发者，入口 = docs/HANDOVER.md。**
 
 ---
 

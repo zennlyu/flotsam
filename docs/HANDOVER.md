@@ -1,0 +1,125 @@
+# Flotsam 项目交接文档（HANDOVER）
+
+> 写给下一位接手开发者。截至 2026-08-23，自主迭代循环已停止（cron 已删除），
+> 本文档是接手入口；`ITERATION_STATE.md` 仍是逐项工作的唯一状态源。
+
+---
+
+## 1. 项目是什么
+
+Flotsam = 建在 The Ocean Cleanup 的 ADVECT V1.0 之上的**海漂塑料预测 +
+回收规划全栈系统**。核心链路：
+
+```
+洋流/风强迫 → 拉格朗日粒子漂移（纯 NumPy 内核，无 GPU）
+  → 概率搁浅（三态机 + 质量守恒）
+  → 无人机群勘察仿真 → 贝叶斯同化 → 污染报告
+  → 被动回收规划 + 反向溯源归因
+  → FastAPI + Leaflet 控制台（31 个端点，蓝图风格前端）
+```
+
+与上游 ADVECT 的差异见 `README.md` 的对照表（NumPy 内核、Web 控制台、
+agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键部署）。
+
+## 2. 当前状态（数字说话）
+
+| 项 | 数值 |
+|---|---|
+| pytest 回归 | **626 passed**（`python3 -m pytest tests/ -q --ignore=tests/src`，约 90s） |
+| 前端逻辑断言 | **306 条**（`node web_console/test_console_logic.mjs`，vm 沙箱纯数值） |
+| 解析基准 | 6/6 通过（`pipeline_output/benchmark_scorecard.md`） |
+| 本地提交 | 160+ 次，**从未 push**；每个工作项一次提交，feat/docs/data 前缀 |
+| Wave 进度 | A–F、G1-G5、H、I、J、K、L、M、N、O、P、Q、R、S、T、U、V、X、Y、Z 全部 done |
+| 部署 | `docker compose up --build` → http://localhost:8300，离线闭环 ~15s，镜像 506MB |
+
+## 3. 能力地图（按时间尺度）
+
+- **天气尺度（小时-天）**：2D 漂移内核（Taylor-2 + 双线性插值）、风漂
+  （windage）、涡扩散、概率搁浅、反向溯源、贝叶斯同化、EIG 观测规划
+- **季节尺度**：一阶谐波季风参数化 × 长期搁浅引擎（G1）、跨盆地输运
+  矩阵（G2）、逐岸段通量（G3）、动力学归趋图（H1/H2）、亚盆地聚类（I）
+- **年际尺度**：确定性伪随机年际调制（J1）、气候态产品族（J2/K/L/M）、
+  集合方差分解（N1/O1：年际 vs 参数不确定性）
+- **年代际尺度**：线性趋势参数化 × 归趋/空间热点/岸段通量/跨盆地输运
+  （P–V 趋势产品族完整）
+- **信息论层**：输运路径 Shannon 熵·可预测性（Y）、年际熵变率（Z）、
+  重现期风险水平（X：T 年一遇搁浅份额）
+- **全栈呈现**：每个库层产品都有对应 API 端点（404/422/200 全路径校验）
+  + 前端面板 + mjs 数值断言
+
+## 4. 可信度分层（接手前必读，诚实版）
+
+**强证据**：
+- 内核物理：6/6 解析基准（位置误差 <0.04 km 量级）
+- 24h 开阔洋面漂移：**75 条真实 NOAA GDP 浮标 × HYCOM 1/12° 历史流场**
+  验证战役（`pipeline_output/validation_campaign_report.md`）：纯洋流
+  中位技巧 0.225、59% 优于不动基线；区域分化大——黑潮延续体最好
+  （中位 0.558，100%>0），加利福尼亚流最差（中位 −0.273）；
+  **加 2% 风漂反而拖累技巧**（中位 0.225→0.006，负结果已如实记录）
+
+**参数化、未经真实数据验证（最大缺口）**：
+- 季节/年际/趋势/重现期/熵产品族全部建立在伪随机年际调制与人为线性
+  趋势上——是"相对风险排序"，不是真实海洋概率预报（代码内 honest
+  boundary 均已标注）
+- **浮标 ≠ 塑料**：GDP 浮标带 15m 拖伞，塑料是表层高 windage 物体，
+  系统偏差未量化
+- 无搁浅预测 vs 真实海滩垃圾调查的验证
+- 无真实塑料投放-追踪-回收闭环实验
+- 河网模块（river_flux/river_forcing）无真实河流数据验证
+
+## 5. 建议的下一步（按优先级）
+
+1. **Wave AA：windage 敏感性真实验证战役**（已完成可行性勘察，未动手）
+   - ERDDAP 浮标实时可拉（实测 4.4s/6 条）、HYCOM 历史流场已缓存
+     2.1GB（`simulation_output/hycom_cache/`）、ERA5 风（Open-Meteo）可达
+   - 科学问题：windage 扫描（0/0.5%/1%/2%/3%/5%）× 多海域，找"技巧
+     最优 windage"，量化塑料 vs 浮标的系统偏差——直接产出可写进
+     README 的真实数字
+   - 接入点：`flotsam_pipeline/validation_campaign.py` 的 `run_campaign`
+     （现只测 windage=0 vs 0.02 两档）+ `external_validation.py` 的
+     `validate_against_drifters(field, tracks, windage=...)`
+2. 搁浅验证：对接海滩垃圾监测公开数据（NOAA MDP / 国内沿海调查）
+3. 一次小规模真实投放实验（与清理组织合作）——叙事闭环的临门一脚
+4. 素材缺口（`docs/WOW_DEMO.md`）：hero 图、30s GIF、GitHub Release
+   tag、把 75 浮标验证做成 README 顶部案例图
+
+## 6. 工程纪律（继续开发请保持）
+
+- **铁律**：先定义验证方案（解析基准/对照/A-B）→ 先写测试 → 实现 →
+  跑验证 → 记录 evidence 到 ITERATION_STATE.md → git commit（仅本地）
+- 回归只增不减；**绝不改 `tests/src`**（上游 ADVECT 原始测试）
+- 方向性断言的数值必须先用探针脚本预验证再写死（G4 纪律：情景饱和
+  改情景数值，不放松断言）
+- 每个函数/端点保持 honest-boundary 注释，禁止虚构能力
+- 前端验证不读图：`node web_console/test_console_logic.mjs` 数值断言 +
+  curl 检查 API JSON
+- 平台注意：macOS 无 `timeout` 命令；python3 用系统 miniconda；
+  源 label 参与逐源种子（`seed + sha256(label) % 10000`），改 label
+  会改变 RNG 流
+
+## 7. 关键入口
+
+| 文件 | 作用 |
+|---|---|
+| `docs/ITERATION_STATE.md` | 逐项工作状态源（Wave 总览表 + Evidence + Progress Log） |
+| `docs/WOW_DEMO.md` | 演示路径 + 素材缺口 + 发布前检查 |
+| `flotsam_pipeline/seasonal_fate.py` | 季节/多年/趋势/信息论产品族（~2400 行） |
+| `flotsam_pipeline/validation_campaign.py` | 真实浮标验证战役（Wave AA 接入点） |
+| `flotsam_pipeline/external_validation.py` | 浮标验证内核 + ERDDAP/合成数据源 |
+| `web_console/app.py` | FastAPI 控制台（31 端点） |
+| `web_console/static/console.js` | 前端（describe* 纯函数均可 vm 测试） |
+| `tests/test_pipeline.py` | 主测试文件（~11000 行，按 Wave 分测试类） |
+
+## 8. 落地/合作备忘（2026-08-23 与用户讨论结论）
+
+- **叙事闭环现状**：软件闭环完整（预测→勘察→同化→报告→回收→溯源），
+  现实世界闭环未闭合——没有"用了系统多捞了 X 吨"的证据，这是融资/
+  合作谈判最缺的筹码
+- **合作对象**：The Ocean Cleanup（上游）、NOAA AOML（浮标数据方）、
+  国内海洋研究所/高校海洋塑料方向、实际打捞执行机构（他们手里有真实
+  回收结果数据）
+- **深圳扶持**：可以谈，但项目现状是"技术验证充分、商业闭环未证明"，
+  建议先以科研合作/开源影响力切入；做出第 5 节第 3 条的真实闭环实验
+  后再谈扶持最有利
+- **PyPI 发布**：有意挂起（setup.cfg 目前打包的是上游 ADVECTOR 包，
+  发 flotsam-pipeline 需独立打包元数据 + 名称冲突检查，见 WOW_DEMO.md）
