@@ -1622,6 +1622,27 @@ class TestConsoleAPI:
             bbox=(121.0, 124.0, 30.0, 33.0),
         )
         plan_to_json(plan, run_dir / "mission_plan.json", region_name="控制台测试海域")
+        # 归档流场 (W18 反向溯源端点的前提)
+        from flotsam_pipeline.hycom_currents import save_current_field_nc
+
+        save_current_field_nc(
+            make_current_field(), run_dir / "currents.nc",
+            region_name="控制台测试海域",
+        )
+        # 归档集合 (W18 不确定性图层端点的前提)
+        from flotsam_pipeline.ensemble import (
+            EnsembleConfig,
+            build_ensemble,
+            save_ensemble_nc,
+        )
+
+        ens = build_ensemble(
+            make_current_field(),
+            [ReleaseSource(lon=122.0, lat=31.0, n_particles=200, label="测试源")],
+            EnsembleConfig(n_members=3),
+            duration_h=12, grid_res_deg=0.25, dt_s=3600.0, windage=0.02, seed=42,
+        )
+        save_ensemble_nc(ens, run_dir / "ensemble.nc", region_name="控制台测试海域")
 
         from fastapi.testclient import TestClient
 
@@ -1712,6 +1733,75 @@ class TestConsoleAPI:
         assert j["total_count"] == 21
         assert "citizen_obs.json" in j["saved_to"]
         assert "replay_command" in j
+
+    def test_backtrack_endpoint(self, client):
+        """W18: 反向溯源 + 源归因 (东向流 → 回溯向西, 归因到清单源)."""
+        payload = {"points": [{"lon": 122.5, "lat": 31.5}], "duration_h": 48}
+        r = client.post("/api/run/test-run/backtrack", json=payload)
+        assert r.status_code == 200, r.text
+        j = r.json()
+        assert len(j["back_points"]) == 1
+        # 均匀东向流: 反向积分终点在观测点西侧
+        assert j["back_points"][0]["lon"] < 122.5
+        attr = j["attribution"]
+        assert attr["n_points"] == 1
+        # 清单源 (122.0, 31.0) 在 50km 归因半径内可达
+        assert attr["dominant_source"] == "测试源"
+        assert attr["fractions"][0] == pytest.approx(1.0)
+        assert attr["unattributed"] == pytest.approx(0.0)
+        assert j["meta"]["n_sources"] == 1
+
+    def test_backtrack_validation_errors(self, client):
+        """W18: 非法请求 → 422 (空点/越界时长/越界半径/坏坐标)."""
+        assert client.post(
+            "/api/run/test-run/backtrack", json={"points": []}
+        ).status_code == 422
+        assert client.post(
+            "/api/run/test-run/backtrack",
+            json={"points": [{"lon": 122.5, "lat": 31.5}], "duration_h": 1.0},
+        ).status_code == 422
+        assert client.post(
+            "/api/run/test-run/backtrack",
+            json={"points": [{"lon": 122.5, "lat": 31.5}], "radius_km": 9999.0},
+        ).status_code == 422
+        assert client.post(
+            "/api/run/test-run/backtrack",
+            json={"points": [{"lon": 122.5, "lat": 95.0}]},
+        ).status_code == 422
+        assert client.post(
+            "/api/run/test-run/backtrack",
+            json={"points": [{"lon": "abc", "lat": 31.5}]},
+        ).status_code == 422
+
+    def test_backtrack_missing_currents_404(self, client):
+        """W18: 运行无 currents.nc (旧版运行) → 404."""
+        import web_console.app as wc
+
+        (wc.RUNS_DIR / "test-run" / "currents.nc").unlink()
+        r = client.post(
+            "/api/run/test-run/backtrack",
+            json={"points": [{"lon": 122.5, "lat": 31.5}]},
+        )
+        assert r.status_code == 404
+
+    def test_ensemble_endpoint(self, client):
+        """W18: 集合均值 + 离散度端点 (均值归一化, 离散度非负)."""
+        r = client.get("/api/run/test-run/ensemble")
+        assert r.status_code == 200, r.text
+        j = r.json()
+        assert j["n_members"] == 3
+        assert len(j["lon"]) > 1 and len(j["lat"]) > 1
+        mean_sum = sum(sum(row) for row in j["mean"])
+        assert mean_sum == pytest.approx(1.0, abs=1e-3)
+        assert all(v >= 0 for row in j["spread"] for v in row)
+        assert max(v for row in j["spread"] for v in row) > 0
+
+    def test_ensemble_missing_404(self, client):
+        """W18: 运行无 ensemble.nc (未启用 --ensemble) → 404."""
+        import web_console.app as wc
+
+        (wc.RUNS_DIR / "test-run" / "ensemble.nc").unlink()
+        assert client.get("/api/run/test-run/ensemble").status_code == 404
 
     def test_citizen_upload_rejects_bad_report(self, client):
         """W12: 非法报告 (越界 abundance / 缺字段) → 422."""
@@ -6715,3 +6805,121 @@ class TestFateStats:
         p0, t0 = self._particles(field, n=5)
         with pytest.raises(ValueError):
             run_long_term_fate(field, p0, t0, horizon_days=0.001, dt_s=6 * 3600)
+
+
+# ============================================================
+# 流场归档 I/O (W18 反向溯源前提)
+# ============================================================
+class TestCurrentsIO:
+    """currents.nc 归档/重建往返一致性."""
+
+    def test_round_trip_identical(self, tmp_path):
+        """save → load: U/V/lon/lat/time 逐位一致, bilinear 插值."""
+        from flotsam_pipeline.hycom_currents import (
+            load_current_field_nc,
+            save_current_field_nc,
+        )
+
+        field = make_current_field(u_const=0.3, v_const=0.1)
+        p = tmp_path / "currents.nc"
+        save_current_field_nc(field, p, region_name="测试海域")
+        f2 = load_current_field_nc(p)
+        np.testing.assert_allclose(f2.U, field.U)
+        np.testing.assert_allclose(f2.V, field.V)
+        np.testing.assert_allclose(f2.lon, field.lon)
+        np.testing.assert_allclose(f2.lat, field.lat)
+        np.testing.assert_allclose(f2.time, field.time)
+        assert f2.interpolation == "bilinear"
+
+    def test_round_trip_preserves_nan_land(self, tmp_path):
+        """陆地 NaN 掩码往返保持 (in_ocean 判定不变)."""
+        from flotsam_pipeline.hycom_currents import (
+            load_current_field_nc,
+            save_current_field_nc,
+        )
+
+        lon = np.linspace(120, 125, 21)
+        lat = np.linspace(29, 34, 21)
+        U = np.full((len(lat), len(lon)), 0.2)
+        U[:, 15:] = np.nan  # 东侧陆地
+        times = pd.date_range("2000-01-01", periods=2, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 2, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(np.zeros_like(U)[:, :, None], 2, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        field = CurrentField2D(ds)
+        p = tmp_path / "currents.nc"
+        save_current_field_nc(field, p)
+        f2 = load_current_field_nc(p)
+        # U 形状 (time, lat, lon): 东侧 lon>=15 为陆地 NaN
+        assert np.isnan(f2.U[0, 5, 18]) and not np.isnan(f2.U[0, 5, 5])
+        # in_ocean 判定一致
+        assert f2.in_ocean_2d(np.array([121.0]), np.array([31.0]))[0]
+        assert not f2.in_ocean_2d(np.array([124.5]), np.array([31.0]))[0]
+
+    def test_backtrack_on_archived_field_moves_west(self, tmp_path):
+        """归档场驱动反向积分: 东向流 → 回溯终点在西侧 (往返自洽)."""
+        from flotsam_pipeline.backtrack import backtrack_2d
+        from flotsam_pipeline.hycom_currents import (
+            load_current_field_nc,
+            save_current_field_nc,
+        )
+
+        field = make_current_field(u_const=0.3, v_const=0.0)
+        p = tmp_path / "currents.nc"
+        save_current_field_nc(field, p)
+        f2 = load_current_field_nc(p)
+        t_end = float(f2.time[-1])
+        blon, blat = backtrack_2d(
+            f2, np.array([122.5]), np.array([31.5]), t_end, duration_h=24
+        )
+        # 0.3 m/s × 24h ≈ 25.9 km ≈ 0.27° (31.5°N)
+        assert blon[0] < 122.5
+        assert 122.5 - blon[0] == pytest.approx(0.27, abs=0.05)
+        assert blat[0] == pytest.approx(31.5, abs=0.01)
+
+
+# ============================================================
+# 集合预报 I/O (W18 不确定性图层前提)
+# ============================================================
+class TestEnsembleIO:
+    """ensemble.nc 归档/重建往返一致性."""
+
+    def _small_ensemble(self):
+        from flotsam_pipeline.ensemble import EnsembleConfig, build_ensemble
+
+        field = make_current_field(u_const=0.3, v_const=0.1)
+        src = ReleaseSource(lon=122.0, lat=31.0, n_particles=200, label="源")
+        return build_ensemble(
+            field, [src], EnsembleConfig(n_members=3),
+            duration_h=12, grid_res_deg=0.25, dt_s=3600.0, windage=0.02, seed=42,
+        )
+
+    def test_round_trip_identical(self, tmp_path):
+        """save → load: 成员/均值/离散度/坐标逐位一致."""
+        from flotsam_pipeline.ensemble import load_ensemble_nc, save_ensemble_nc
+
+        ens = self._small_ensemble()
+        p = tmp_path / "ensemble.nc"
+        save_ensemble_nc(ens, p, region_name="测试")
+        e2 = load_ensemble_nc(p)
+        assert e2.n_members == ens.n_members == 3
+        np.testing.assert_allclose(e2.lon, ens.lon)
+        np.testing.assert_allclose(e2.lat, ens.lat)
+        np.testing.assert_allclose(e2.mean, ens.mean)
+        np.testing.assert_allclose(e2.spread, ens.spread)
+        for i in range(3):
+            np.testing.assert_allclose(e2.members[i], ens.members[i])
+
+    def test_mean_normalized_spread_positive(self, tmp_path):
+        """均值归一化 (sum≈1), 扰动成员间离散度 > 0."""
+        from flotsam_pipeline.ensemble import load_ensemble_nc, save_ensemble_nc
+
+        ens = self._small_ensemble()
+        p = tmp_path / "ensemble.nc"
+        save_ensemble_nc(ens, p)
+        e2 = load_ensemble_nc(p)
+        assert e2.mean.sum() == pytest.approx(1.0, abs=1e-6)
+        assert e2.spread.max() > 0
+        assert (e2.spread >= 0).all()

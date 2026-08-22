@@ -13,6 +13,7 @@ const S = {
   manifest: null,
   plan: null,
   field: null,
+  ensemble: null,
   recovery: null,
   trace: null,
   evolution: null,
@@ -24,6 +25,10 @@ const S = {
   evoLastTick: -1,
   evoCache: null, // 帧号 → 等值线层级数据缓存 (播放期间复用)
   evoSpeed: 1, // 播放速度倍率 (0.5× / 1× / 2×)
+  // 反向溯源 (W18)
+  btPoints: [], // 用户点选的观测点 [{lon, lat}]
+  btPicking: false,
+  btLayer: null,
   layers: {
     density: null,
     confidence: null,
@@ -34,6 +39,7 @@ const S = {
     sources: null,
     grid: null,
     compare: null,
+    ensemble: null,
   },
   visible: {
     density: true,
@@ -45,6 +51,7 @@ const S = {
     sources: true,
     grid: true,
     compare: true,
+    ensemble: false,
   },
   // 时间轴
   tMin: 0,
@@ -285,6 +292,7 @@ async function loadRun(key) {
   stopPlayback();
   stopEvoPlayback(); // 切换运行时停止上一运行的演化播放
   clearCompare(); // 切换运行时清除上一次对比 (差值场绑定特定运行对)
+  clearBt(); // 切换运行时清除反向溯源 (回溯绑定特定运行的归档流场)
   try {
     const [plan, field] = await Promise.all([
       getJSON(`/api/run/${key}/plan`),
@@ -314,12 +322,19 @@ async function loadRun(key) {
     } catch {
       evolution = null; // 旧版运行无预测演化
     }
+    let ensemble = null;
+    try {
+      ensemble = await getJSON(`/api/run/${key}/ensemble`);
+    } catch {
+      ensemble = null; // 未启用 --ensemble 的运行无集合产物
+    }
     S.plan = plan;
     S.field = field;
     S.manifest = manifest;
     S.recovery = recovery;
     S.trace = trace;
     S.evolution = evolution;
+    S.ensemble = ensemble;
     S.evoEnabled = false;
     S.evoFrame = 0;
     S.evoCache = null; // 新运行的演化数据不同, 清空等值线缓存
@@ -765,6 +780,136 @@ function renderCompare(cmp) {
 }
 
 // ------------------------------------------------------------
+// 反向溯源 (W18): 点选观测点 → 反向积分 → 源归因
+// ------------------------------------------------------------
+function setBtPicking(on) {
+  S.btPicking = on;
+  $("bt-pick-toggle").checked = on;
+  S.map.getContainer().style.cursor = on ? "crosshair" : "";
+}
+
+function addBtPoint(lon, lat) {
+  if (S.btPoints.length >= 200) {
+    toast("反向溯源最多 200 个观测点");
+    return;
+  }
+  S.btPoints.push({ lon, lat });
+  renderBtMarkers();
+  updateBtRunBtn();
+}
+
+function renderBtMarkers() {
+  if (S.btLayer) {
+    S.map.removeLayer(S.btLayer);
+    S.btLayer = null;
+  }
+  if (!S.btPoints.length) return;
+  const group = L.layerGroup();
+  S.btPoints.forEach((p, i) => {
+    L.circleMarker([p.lat, p.lon], {
+      radius: 5, color: "#ffb454", weight: 1.5, fillColor: "#ffb454", fillOpacity: 0.9,
+    }).bindTooltip(`观测点 #${i + 1}`).addTo(group);
+  });
+  S.btLayer = group.addTo(S.map);
+}
+
+function updateBtRunBtn() {
+  $("bt-run").disabled = !(S.runKey && S.btPoints.length > 0);
+  $("bt-status").textContent = S.btPoints.length
+    ? `已选 ${S.btPoints.length} 个观测点`
+    : "";
+}
+
+function clearBt() {
+  S.btPoints = [];
+  if (S.btLayer) {
+    S.map.removeLayer(S.btLayer);
+    S.btLayer = null;
+  }
+  $("bt-attribution").innerHTML = "";
+  $("bt-clear").style.display = "none";
+  setBtPicking(false);
+  updateBtRunBtn();
+}
+
+async function runBacktrack() {
+  if (!S.runKey || !S.btPoints.length) return;
+  const duration_h = Number($("bt-duration").value) || 48;
+  const radius_km = Number($("bt-radius").value) || 50;
+  $("bt-run").disabled = true;
+  $("bt-status").textContent = "反向积分中…";
+  try {
+    const r = await fetch(`/api/run/${S.runKey}/backtrack`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ points: S.btPoints, duration_h, radius_km }),
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      toast(`反向溯源失败: ${(err && err.detail) || "HTTP " + r.status}`);
+      $("bt-status").textContent = "";
+      return;
+    }
+    const j = await r.json();
+    renderBtResult(j);
+  } catch (e) {
+    toast(`反向溯源失败: ${e.message}`);
+  } finally {
+    updateBtRunBtn();
+  }
+}
+
+function renderBtResult(j) {
+  // 回溯终点 + 观测点→回溯点连线
+  if (S.btLayer) {
+    S.map.removeLayer(S.btLayer);
+    S.btLayer = null;
+  }
+  const group = L.layerGroup();
+  j.back_points.forEach((bp, i) => {
+    const op = S.btPoints[i];
+    if (!op) return;
+    L.polyline([[op.lat, op.lon], [bp.lat, bp.lon]], {
+      color: "#5eead4", weight: 1.2, dashArray: [4, 3], opacity: 0.8,
+    }).addTo(group);
+    L.circleMarker([bp.lat, bp.lon], {
+      radius: 4, color: "#5eead4", weight: 1.5, fillColor: "#5eead4", fillOpacity: 0.7,
+    }).bindTooltip(`回溯终点 #${i + 1}`).addTo(group);
+  });
+  S.btLayer = group.addTo(S.map);
+  $("bt-clear").style.display = "block";
+
+  // 归因面板
+  const a = j.attribution;
+  let html = `<div class="bt-attr-head">源归因 SOURCE ATTRIBUTION · ${a.n_points} 点 · r=${a.radius_km} km</div>`;
+  const rows = [];
+  (a.source_labels || []).forEach((label, i) => {
+    const f = a.fractions[i] || 0;
+    rows.push({ label: label || "(未命名源)", f });
+  });
+  rows.sort((x, y) => y.f - x.f);
+  for (const r of rows) {
+    const pct = (r.f * 100).toFixed(1);
+    const dom = r.label === a.dominant_source ? " bt-attr-dom" : "";
+    html += `<div class="bt-attr-row${dom}">
+      <span class="bt-attr-label">${r.label}</span>
+      <span class="bt-attr-bar"><span class="bt-attr-fill" style="width:${pct}%"></span></span>
+      <span class="bt-attr-pct">${pct}%</span>
+    </div>`;
+  }
+  html += `<div class="bt-attr-row bt-attr-unattr">
+      <span class="bt-attr-label">未归因 UNATTRIBUTED</span>
+      <span class="bt-attr-bar"><span class="bt-attr-fill" style="width:${(a.unattributed * 100).toFixed(1)}%"></span></span>
+      <span class="bt-attr-pct">${(a.unattributed * 100).toFixed(1)}%</span>
+    </div>`;
+  if (a.dominant_source) {
+    html += `<div class="bt-attr-dom-note">主导源 DOMINANT: <b>${a.dominant_source}</b></div>`;
+  }
+  $("bt-attribution").innerHTML = html;
+  $("bt-status").textContent = `完成 · 回溯 ${j.meta.duration_h}h`;
+}
+
+// ------------------------------------------------------------
 // 地图图层
 // ------------------------------------------------------------
 function initMap() {
@@ -790,6 +935,12 @@ function initMap() {
       if (d) txt += ` · ρ ${d.density.toExponential(2)} · conf ${d.confidence.toFixed(2)}`;
     }
     $("cursor-readout").textContent = txt;
+  });
+
+  // 反向溯源点选 (W18): 拾取模式下点击地图添加观测点
+  S.map.on("click", (e) => {
+    if (!S.btPicking) return;
+    addBtPoint(e.latlng.lng, e.latlng.lat);
   });
 
   // 图层开关
@@ -877,6 +1028,31 @@ function renderMapLayers() {
   S.layers.confidence = new ContourLayer({ color: "#8a8a8a", width: 1.0, alpha: 0.7, dash: [5, 4] });
   S.layers.confidence.setData(confLevels);
   S.layers.confidence.addTo(m);
+
+  // ---- 集合离散度等值线 (W18 不确定性图层; 仅 --ensemble 运行可用) ----
+  clearLayerGroup("ensemble");
+  const ensRow = $("ensemble-toggle-row");
+  if (S.ensemble && S.ensemble.spread) {
+    ensRow.style.display = "";
+    const sp = S.ensemble.spread;
+    let spmax = 0;
+    for (const row of sp) for (const v of row) if (v > spmax) spmax = v;
+    if (spmax > 0) {
+      const ensLevels = [0.25, 0.5, 0.75].map((f, i) => ({
+        level: spmax * f,
+        segs: contourSegments(S.ensemble.lon, S.ensemble.lat, sp, spmax * f),
+        major: i === 2,
+      }));
+      S.layers.ensemble = new ContourLayer({ color: "#c792ea", width: 1.0, alpha: 0.75, dash: [2, 3] });
+      S.layers.ensemble.setData(ensLevels);
+      S.layers.ensemble.addTo(m);
+    }
+  } else {
+    ensRow.style.display = "none";
+    const cb = ensRow.querySelector("input");
+    if (cb) cb.checked = false;
+    S.visible.ensemble = false;
+  }
 
   // ---- 经纬网格 ----
   clearLayerGroup("grid");
@@ -1231,6 +1407,11 @@ function bindControls() {
   $("run-btn").onclick = () => { openRunModal(); loadRunRegions(); };
   $("run-close").onclick = closeRunModal;
   $("run-start").onclick = startPipelineRun;
+
+  // 反向溯源 (W18)
+  $("bt-pick-toggle").onchange = (e) => setBtPicking(e.target.checked);
+  $("bt-run").onclick = runBacktrack;
+  $("bt-clear").onclick = clearBt;
 }
 
 // ------------------------------------------------------------

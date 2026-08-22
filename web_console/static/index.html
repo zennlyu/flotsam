@@ -84,6 +84,7 @@
       <div class="layer-toggles" id="layer-toggles">
         <label class="layer-toggle"><input type="checkbox" data-layer="density" checked /><span class="lt-line"></span>密度等值线 DENSITY</label>
         <label class="layer-toggle"><input type="checkbox" data-layer="confidence" /><span class="lt-line"></span>置信度 CONFIDENCE</label>
+        <label class="layer-toggle" id="ensemble-toggle-row" style="display:none"><input type="checkbox" data-layer="ensemble" /><span class="lt-line"></span>集合离散度 ENSEMBLE SPREAD</label>
         <label class="layer-toggle"><input type="checkbox" data-layer="tracks" checked /><span class="lt-line"></span>航迹 TRACKS</label>
         <label class="layer-toggle"><input type="checkbox" data-layer="observations" checked /><span class="lt-line"></span>观测点 OBSERVATIONS</label>
         <label class="layer-toggle"><input type="checkbox" data-layer="hotspots" checked /><span class="lt-line"></span>热点 HOTSPOTS</label>
@@ -161,6 +162,29 @@
       <div class="tl-head"><span class="tl-marker"></span>DECISION TRACE <span class="tl-cn">决策轨迹</span></div>
       <div class="trace-summary" id="trace-summary"></div>
       <div class="trace-list" id="trace-list"></div>
+    </section>
+
+    <section class="tl-section">
+      <div class="tl-head"><span class="tl-marker"></span>BACKTRACK <span class="tl-cn">反向溯源</span></div>
+      <div class="bt-controls">
+        <label class="layer-toggle"><input type="checkbox" id="bt-pick-toggle" /><span class="lt-line"></span>点选观测点（在地图上点击添加）</label>
+        <div class="bt-params">
+          <label class="bt-param">
+            <span class="bt-param-key">回溯时长 h</span>
+            <input class="upload-input bt-input" id="bt-duration" type="number" value="48" min="6" max="120" step="6" />
+          </label>
+          <label class="bt-param">
+            <span class="bt-param-key">归因半径 km</span>
+            <input class="upload-input bt-input" id="bt-radius" type="number" value="50" min="1" max="500" step="5" />
+          </label>
+        </div>
+        <div class="bt-actions">
+          <button class="compare-btn" id="bt-run" disabled>▸ 反向溯源 BACKTRACK</button>
+          <button class="compare-btn compare-btn-ghost" id="bt-clear" style="display:none">清除 CLEAR</button>
+        </div>
+        <div class="bt-status" id="bt-status"></div>
+      </div>
+      <div class="bt-attribution" id="bt-attribution"></div>
     </section>
 
     <section class="tl-section tl-foot-actions">

@@ -59,6 +59,8 @@ LATEST_ARTIFACTS = (
     "distribution_field.nc",
     "evolution.nc",
     "prior.nc",
+    "currents.nc",
+    "ensemble.nc",
     "pollution_report.md",
     "distribution_map.png",
 )
@@ -458,6 +460,17 @@ def main():
         help="无人机数量 (默认 2; 增大可单轮覆盖更多目标簇)",
     )
     parser.add_argument(
+        "--ensemble",
+        type=int,
+        default=0,
+        metavar="N",
+        help=(
+            "集合预报成员数 (默认 0 = 关闭). N≥2 时在预测阶段额外构建扰动物理"
+            "集合并归档 ensemble.nc (成员均值 + 离散度), 供控制台渲染集合/不确定"
+            "性图层 (W18). 增加 N× 预测耗时."
+        ),
+    )
+    parser.add_argument(
         "--observations",
         default=None,
         metavar="JSON",
@@ -566,6 +579,14 @@ def main():
         f"[0] 流场加载完成 ({current_source}): {field.U.shape}, "
         f"起始 {np.datetime64(int(start_unix), 's')}"
     )
+
+    # ---- 0a. 流场归档 (currents.nc) — 供控制台离线反向溯源 (W18) ----
+    # 反向积分需要与正向同一份流场; 落盘后控制台无需重拉 HYCOM 即可
+    # 对任意观测点做 backtrack + 源归因.
+    from .hycom_currents import save_current_field_nc
+
+    save_current_field_nc(field, out_dir / "currents.nc", region_name=region.name)
+    print(f"[0a] 流场已归档 → {out_dir / 'currents.nc'}")
 
     # ---- 0b. 风场: ERA5 真实风优先, 离线自动降级气候态 ----
     # 覆盖 48h 漂移 + 多轮巡航 + 规划 horizon, 取 7 天窗口
@@ -691,6 +712,31 @@ def main():
         f"[1b] 概率场时间演化: {evo.nt} 帧 (t+{evo.time_h[0]:.0f}h → "
         f"t+{evo.time_h[-1]:.0f}h, 间隔 {evo.meta['slice_h']:.0f}h) → {evo_path}"
     )
+
+    # ---- 1c. 集合预报 (opt-in, --ensemble N≥2) — 不确定性显式量化 (W18) ----
+    # 扰动物理集合 (windage/扩散系数扰动), 归档 ensemble.nc 供控制台渲染
+    # 集合均值 + 离散度图层. 默认关闭 (0) 保持既有运行成本不变.
+    if args.ensemble >= 2:
+        from .ensemble import EnsembleConfig, build_ensemble, save_ensemble_nc
+
+        ens = build_ensemble(
+            field,
+            sources,
+            EnsembleConfig(n_members=args.ensemble),
+            duration_h=args.duration,
+            grid_res_deg=0.1,
+            bbox=bbox,
+            windage=0.02,
+            wind_uv_fn=wind_uv_fn,
+            stokes_uv_fn=stokes_uv_fn,
+        )
+        ens_path = out_dir / "ensemble.nc"
+        save_ensemble_nc(ens, ens_path, region_name=region.name)
+        print(
+            f"[1c] 集合预报: {ens.n_members} 成员 (windage/扩散扰动) → {ens_path}"
+        )
+    elif args.ensemble == 1:
+        print("[1c] --ensemble 1 无效 (集合需 ≥2 成员), 跳过集合预报")
 
     # ---- 2-4. 多轮自适应闭环: 规划 → 巡航 → 同化 → 重规划 ----
     # 默认 2 架机 + 小聚类半径: 每轮只能服务部分目标簇 → 逼出多轮自适应重规划

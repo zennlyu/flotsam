@@ -21,7 +21,7 @@
 | C | 规划工程（硬件可信） | W8 W9 | done ✅ |
 | D | 新能力接入 | W10 W11 W12 W13 W14 | W10 W11 W12 W13 done ✅ |
 | E | 长广时空尺度 | W15 W16 W17 | done ✅ |
-| F | 全栈呈现与发布 | W18 W19 W20 | pending |
+| F | 全栈呈现与发布 | W18 W19 W20 | W18 done ✅ |
 
 ---
 
@@ -202,9 +202,14 @@
 
 ## Wave F — 全栈呈现与发布
 
-### W18 · Console 升级 — pending
+### W18 · Console 升级 — done ✅
 - 集合/不确定性图层、反向溯源视图、溯源归因面板。
-- **evidence**：
+- **evidence**：后端 + 前端 + 10 项测试（443 passed）。
+  - **流场归档**：`hycom_currents.save_current_field_nc/load_current_field_nc`（currents.nc 往返逐位一致、陆地 NaN 掩码保持）；在线运行自动归档（run_pipeline [0a]），`currents.nc` 加入 LATEST_ARTIFACTS。
+  - **集合归档**：`ensemble.save_ensemble_nc/load_ensemble_nc`（成员/均值/离散度往返逐位一致）；`--ensemble N≥2` opt-in 构建扰动物理集合并归档 ensemble.nc（默认 0 关闭，成本不变），`ensemble.nc` 加入 LATEST_ARTIFACTS；`GET /api/run/{key}/ensemble`（均值归一化 + 离散度非负；无产物 → 404）。
+  - **反向溯源端点**：`POST /api/run/{key}/backtrack` — 用归档流场反向积分（backtrack_and_attribute）+ 清单源归因；参数校验（1-200 点、duration 6-120h、radius 1-500km、lat 越界）→ 422；无 currents.nc（旧版运行）→ 404。
+  - **前端**：BACKTRACK 面板（点选观测点 → 反向积分 → 归因条形图 + 主导源 + 观测点/回溯终点连线图层）；ENSEMBLE SPREAD 图层开关（仅 --ensemble 运行显示，紫色虚线等值线 = 集合离散度）；切换运行自动清除。
+  - 诚实边界：回溯无扩散项（不可逆，见 backtrack 模块边界）；集合仅覆盖参数不确定性（windage/扩散），不含流场/模式结构误差（见 ensemble 模块边界）。
 
 ### W19 · 一键部署 — pending
 - docker-compose + 一条命令起 console（含样例数据，无需网络拉 HYCOM）。验证：干净环境冒烟。
@@ -235,3 +240,4 @@
 - **2026-08-23 06:30** W15 完成：nesting.py 单向多尺度嵌套（余弦缓坡权重 + 粗场双线性插值到细网格 + 边界一致性 RMS 诊断）。414 passed（+7）。解析验证：边界上嵌套场与粗场插值 RMS<1e-6、过渡带内严格等于细场、权重单调且 0/1 边界正确、嵌套场可直接驱动 advect_2d。W14 标记 deferred（依赖 W3 数据积累，低优先），按用户"更长更广时空尺度"要求优先 Wave E。
 - **2026-08-23 07:00** W16 完成：seasonal.py 季节/季风预报模式（一阶谐波季风风函数 + 12 月度释放情景 + 四季/年度概率图 + 季节性指数/峰值月 + 按季热点 + 浮标自洽性检验）。425 passed（+11）。解析验证：谐波相位（1 月 +1/7 月 −1）、冬夏风向反转、南半球季风趋零；E2E：冬季质心严格位于夏季质心西南（≈1.7° 分离）、独立种子自洽性 r>0.998。build_probability_field 新增 start_unix 参数（默认行为不变）。
 - **2026-08-23 07:30** W17 完成：fate_stats.py 长期归趋统计（大 dt 长时程搁浅模拟 + 月度搁浅累积 + 跨盆地输运矩阵 + 真实释放 origin 归因）。433 passed（+8）。验证：150 天积分账本恒等式 violation==0、无再悬浮曲线单调、慢流月度累积跨月渐进（0.12→0.52→0.93→1.0）、输运矩阵行和闭合。**Wave E（长广时空尺度）全部完成**，进入 Wave F（全栈呈现与发布）。
+- **2026-08-23 08:00** W18 完成：Console 升级三件套（集合/不确定性图层 + 反向溯源视图 + 溯源归因面板）。后端：hycom_currents 流场归档（currents.nc 往返逐位一致）+ ensemble 集合归档（ensemble.nc 成员/均值/离散度往返一致，--ensemble N≥2 opt-in）+ POST /api/run/{key}/backtrack（反向积分 + 清单源归因，校验 422 / 无流场 404）+ GET /api/run/{key}/ensemble（均值归一化 + 离散度，无产物 404）。前端：BACKTRACK 面板（点选 → 反向积分 → 归因条形图 + 主导源 + 连线图层）+ ENSEMBLE SPREAD 图层开关（仅 --ensemble 运行显示）。443 passed（+10）。

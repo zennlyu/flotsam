@@ -973,6 +973,80 @@ body { display: flex; flex-direction: column; }
 .run-param .upload-input { min-height: 0; padding: 6px 10px; }
 .run-select-input { background: var(--bg); }
 
+/* ═══ 反向溯源 (W18) ═══ */
+.bt-controls { display: flex; flex-direction: column; gap: 7px; }
+.bt-params { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bt-param { display: flex; flex-direction: column; gap: 3px; }
+.bt-param-key {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--ink-faint);
+  text-transform: uppercase;
+}
+.bt-input { min-height: 0; padding: 5px 8px; font-size: 11px; }
+.bt-actions { display: flex; gap: 8px; }
+.bt-status {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink-dim);
+  letter-spacing: 0.06em;
+  min-height: 14px;
+}
+.bt-attribution {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.bt-attr-head {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--ink-faint);
+  text-transform: uppercase;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.bt-attr-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 10px;
+}
+.bt-attr-label {
+  flex: 0 0 96px;
+  color: var(--ink-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bt-attr-dom .bt-attr-label { color: var(--white); }
+.bt-attr-bar {
+  flex: 1;
+  height: 6px;
+  background: var(--bg-raise);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.bt-attr-fill {
+  display: block;
+  height: 100%;
+  background: var(--ink-dim);
+}
+.bt-attr-dom .bt-attr-fill { background: var(--white); }
+.bt-attr-unattr .bt-attr-fill { background: var(--ink-faint); }
+.bt-attr-pct { flex: 0 0 44px; text-align: right; color: var(--ink); }
+.bt-attr-dom-note {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink-dim);
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.bt-attr-dom-note b { color: var(--white); font-weight: 500; }
+
 /* 滚动条 */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: var(--bg); }

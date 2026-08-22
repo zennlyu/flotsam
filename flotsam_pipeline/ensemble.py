@@ -38,6 +38,7 @@ from dataclasses import dataclass, field as dc_field
 from pathlib import Path
 
 import numpy as np
+import xarray as xr
 
 WEB_DEMO_DIR = Path(__file__).parent.parent / "web_demo"
 if str(WEB_DEMO_DIR) not in sys.path:
@@ -184,6 +185,75 @@ def build_ensemble(
             ),
         },
     )
+
+
+def save_ensemble_nc(ens: EnsembleForecast, path: str | Path, region_name: str = ""):
+    """EnsembleForecast → CF NetCDF (member × lat × lon).
+
+    归档集合成员 + 均值 + 离散度, 供控制台渲染集合/不确定性图层 (W18).
+    """
+    members = np.stack(ens.members, axis=0)  # (n_members, nlat, nlon)
+    ds = xr.Dataset(
+        {
+            "member_prob": (
+                ["member", "lat", "lon"],
+                members,
+                {"long_name": "Per-member drift probability",
+                 "units": "normalized (sum=1 per member)"},
+            ),
+            "ensemble_mean": (
+                ["lat", "lon"],
+                ens.mean,
+                {"long_name": "Ensemble mean probability",
+                 "units": "normalized (sum=1)"},
+            ),
+            "ensemble_spread": (
+                ["lat", "lon"],
+                ens.spread,
+                {"long_name": "Ensemble spread (per-cell std across members)",
+                 "units": "probability std"},
+            ),
+        },
+        coords={
+            "lon": ens.lon,
+            "lat": ens.lat,
+            "member": np.arange(ens.n_members, dtype=np.int64),
+        },
+        attrs={
+            "title": f"Flotsam ensemble drift probability — {region_name}",
+            "Conventions": "CF-1.6",
+            "source": "Flotsam agentic pipeline (ensemble)",
+            "n_members": ens.n_members,
+            "windage_rel_spread": ens.meta.get("windage_rel_spread", ""),
+            "diffusivity_rel_spread": ens.meta.get("diffusivity_rel_spread", ""),
+            "honest_boundary": ens.meta.get("honest_boundary", ""),
+        },
+    )
+    ds.to_netcdf(path)
+
+
+def load_ensemble_nc(path: str | Path) -> EnsembleForecast:
+    """CF NetCDF → EnsembleForecast (save_ensemble_nc 的逆)."""
+    ds = xr.open_dataset(path)
+    members = [
+        np.asarray(ds["member_prob"].values[i], dtype=np.float64)
+        for i in range(ds.sizes["member"])
+    ]
+    ens = EnsembleForecast(
+        lon=np.asarray(ds["lon"].values, dtype=np.float64),
+        lat=np.asarray(ds["lat"].values, dtype=np.float64),
+        members=members,
+        mean=np.asarray(ds["ensemble_mean"].values, dtype=np.float64),
+        spread=np.asarray(ds["ensemble_spread"].values, dtype=np.float64),
+        meta={
+            "n_members": int(ds.attrs.get("n_members", len(members))),
+            "windage_rel_spread": ds.attrs.get("windage_rel_spread", ""),
+            "diffusivity_rel_spread": ds.attrs.get("diffusivity_rel_spread", ""),
+            "honest_boundary": ds.attrs.get("honest_boundary", ""),
+        },
+    )
+    ds.close()
+    return ens
 
 
 # ============================================================

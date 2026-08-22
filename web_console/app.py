@@ -277,6 +277,34 @@ async def run_field(key: str):
     return payload
 
 
+@app.get("/api/run/{key}/ensemble")
+async def run_ensemble(key: str):
+    """集合预报 NetCDF → JSON (均值 + 离散度; W18 不确定性图层数据源).
+
+    仅当运行以 --ensemble N≥2 归档了 ensemble.nc 时可用; 否则 404
+    (前端据此隐藏集合图层开关).
+    """
+    import xarray as xr
+
+    d = _run_dir(key)
+    p = d / "ensemble.nc"
+    if not p.exists():
+        raise HTTPException(
+            404, f"运行 {key} 缺少 ensemble.nc — 该运行未启用集合预报 (--ensemble)"
+        )
+    ds = xr.open_dataset(p)
+    payload = {
+        "lon": np.round(ds["lon"].values, 6).tolist(),
+        "lat": np.round(ds["lat"].values, 6).tolist(),
+        "mean": np.round(np.asarray(ds["ensemble_mean"].values, dtype=np.float64), 8).tolist(),
+        "spread": np.round(np.asarray(ds["ensemble_spread"].values, dtype=np.float64), 8).tolist(),
+        "n_members": int(ds.sizes["member"]),
+        "attrs": {k: str(v) for k, v in ds.attrs.items()},
+    }
+    ds.close()
+    return payload
+
+
 def _load_field_arrays(key: str):
     """运行键 → (lon, lat, density, confidence) numpy 数组."""
     import xarray as xr
@@ -294,6 +322,108 @@ def _load_field_arrays(key: str):
     )
     ds.close()
     return out
+
+
+@app.post("/api/run/{key}/backtrack")
+async def run_backtrack(key: str, request: Request):
+    """反向溯源 + 源归因 (W18 反向溯源视图 / 归因面板的数据源).
+
+    对给定观测点, 用该运行归档的流场 (currents.nc) 反向积分 duration_h
+    小时, 再把回溯终点归因到运行清单里的释放源 (radius_km 内最近源).
+
+    请求体:
+        {"points": [{"lon": 122.1, "lat": 31.0}, ...],   # 必填, 1-200 点
+         "t_end": <unix seconds>,      # 可选; 缺省 = 流场最后时刻
+         "duration_h": 48,             # 可选, 6-120
+         "radius_km": 50}              # 可选, 归因半径
+
+    返回:
+        {"back_points": [...], "attribution": {labels, fractions,
+         unattributed, dominant_source}, "meta": {...}}
+
+    前提: 运行归档了 currents.nc (在线运行自动归档; 旧版运行 → 404).
+    """
+    d = _run_dir(key)
+    currents_path = d / "currents.nc"
+    if not currents_path.exists():
+        raise HTTPException(
+            404, f"运行 {key} 缺少 currents.nc — 反向溯源需要归档流场 (旧版运行?)"
+        )
+    try:
+        body = await request.json()
+    except Exception as e:  # noqa: BLE001 - 非法 JSON
+        raise HTTPException(422, f"请求体不是合法 JSON: {e}") from e
+
+    points = body.get("points")
+    if not isinstance(points, list) or not (1 <= len(points) <= 200):
+        raise HTTPException(422, "points 须为 1-200 个 {lon, lat} 对象的数组")
+    try:
+        lons = np.array([float(p["lon"]) for p in points], dtype=np.float64)
+        lats = np.array([float(p["lat"]) for p in points], dtype=np.float64)
+    except (KeyError, TypeError, ValueError) as e:
+        raise HTTPException(422, f"points 每项须含数值 lon/lat: {e}") from e
+    if np.any(np.abs(lats) > 90):
+        raise HTTPException(422, "lat 须在 [-90, 90]")
+
+    duration_h = float(body.get("duration_h", 48.0))
+    if not (6.0 <= duration_h <= 120.0):
+        raise HTTPException(422, "duration_h 须在 [6, 120]")
+    radius_km = float(body.get("radius_km", 50.0))
+    if not (1.0 <= radius_km <= 500.0):
+        raise HTTPException(422, "radius_km 须在 [1, 500]")
+
+    from flotsam_pipeline.backtrack import backtrack_and_attribute
+    from flotsam_pipeline.hycom_currents import load_current_field_nc
+    from flotsam_pipeline.models import ReleaseSource
+
+    field = load_current_field_nc(currents_path)
+    t_end = body.get("t_end")
+    t_end = float(t_end) if t_end is not None else float(field.time[-1])
+
+    # 释放源: 优先运行清单 (该运行实际用的源), 缺清单 → 空源 (只回溯不归因)
+    sources: list[ReleaseSource] = []
+    manifest_path = d / "run_manifest.json"
+    if manifest_path.exists():
+        try:
+            m = json.loads(manifest_path.read_text("utf-8"))
+            for s in m.get("sources", []):
+                sources.append(
+                    ReleaseSource(
+                        lon=float(s["lon"]),
+                        lat=float(s["lat"]),
+                        strength=float(s.get("strength", 1.0)),
+                        label=str(s.get("label", "")),
+                    )
+                )
+        except Exception:  # noqa: BLE001 - 损坏清单退回无源归因
+            sources = []
+
+    attr = backtrack_and_attribute(
+        field, lons, lats, t_end, sources,
+        duration_h=duration_h, radius_km=radius_km,
+    )
+    return {
+        "back_points": [
+            {"lon": round(float(lo), 6), "lat": round(float(la), 6)}
+            for lo, la in zip(attr.back_lons, attr.back_lats)
+        ],
+        "attribution": {
+            "source_labels": attr.source_labels,
+            "fractions": [round(f, 4) for f in attr.fractions],
+            "unattributed": round(attr.unattributed, 4),
+            "dominant_source": attr.dominant_source,
+            "radius_km": attr.radius_km,
+            "n_points": attr.n_points,
+        },
+        "meta": {
+            "t_end": t_end,
+            "duration_h": duration_h,
+            "currents_file": str(currents_path.relative_to(REPO_ROOT))
+            if currents_path.is_relative_to(REPO_ROOT)
+            else str(currents_path),
+            "n_sources": len(sources),
+        },
+    }
 
 
 @app.get("/api/compare")

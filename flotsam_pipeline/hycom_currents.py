@@ -397,3 +397,52 @@ def load_current_field(
         return CurrentField2D(xr.open_dataset(nc)), "ecco"
 
     raise ValueError(f"未知流场源: {source!r} (可选 'hycom' | 'ecco')")
+
+
+def save_current_field_nc(field, path: str | Path, region_name: str = "") -> None:
+    """把 CurrentField2D 归档为 NetCDF (currents.nc), 供离线反向溯源 (W18).
+
+    反向积分需要与正向同一份流场; 运行归档时把流场落盘, 控制台之后
+    无需重拉 HYCOM 即可对任意观测点做 backtrack + 源归因.
+
+    Args:
+        field: CurrentField2D (U/V 已转置为 (time, lat, lon))
+        path: 输出 .nc 路径
+        region_name: 写入 attrs 的区域名 (可选)
+    """
+    time_dt = (
+        pd.to_datetime(field.time, unit="s").to_numpy().astype("datetime64[s]")
+    )
+    ds = xr.Dataset(
+        {
+            "U": (["time", "lat", "lon"], field.U),
+            "V": (["time", "lat", "lon"], field.V),
+        },
+        coords={
+            "lon": field.lon,
+            "lat": field.lat,
+            "time": time_dt,
+        },
+        attrs={
+            "schema": "flotsam.currents/v1",
+            "region": region_name,
+            "interpolation": field.interpolation,
+        },
+    )
+    ds.to_netcdf(path)
+
+
+def load_current_field_nc(path: str | Path):
+    """从归档 NetCDF 重建 CurrentField2D (save_current_field_nc 的逆).
+
+    Returns:
+        CurrentField2D (bilinear 插值, 与在线运行一致)
+    """
+    import sys
+
+    WEB_DEMO_DIR = Path(__file__).parent.parent / "web_demo"
+    if str(WEB_DEMO_DIR) not in sys.path:
+        sys.path.insert(0, str(WEB_DEMO_DIR))
+    from numpy_advector import CurrentField2D  # noqa: E402
+
+    return CurrentField2D(xr.open_dataset(path), interpolation="bilinear")
