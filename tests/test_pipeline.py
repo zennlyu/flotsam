@@ -7148,3 +7148,130 @@ class TestClassFate:
                             save_every=4, p_beach=0.6, seed=42)
         assert set(cf.class_results) == {"film", "fragment", "pellet", "macro"}
         assert 0.0 <= cf.overall_beached_fraction_final <= 1.0
+
+
+# ============================================================
+# ⑲ 动力学盆地划分 / 拉格朗日归趋图 (N3: W17 升级)
+# ============================================================
+class TestDynamicBasins:
+    """fate map: 逐格示踪 → 三态归趋盆地 + 份额 + 动力学输运."""
+
+    def _coast_field(self, u_const=0.05):
+        """合成海岸: 东侧 lon>123 陆地, 东向流."""
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def test_fate_map_structure_and_fractions(self):
+        """归趋图: 形状正确, 陆地 -1, 三态份额和 = 1, 混合归趋."""
+        from flotsam_pipeline.dynamic_basins import build_fate_map, fate_map_summary
+
+        field = self._coast_field()
+        fm = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                            grid_res_deg=0.25, horizon_days=15,
+                            dt_s=6 * 3600, p_beach=0.8, seed=42)
+        assert fm.basin_id.shape == (17, 17)
+        assert (fm.basin_id < 0).sum() > 0  # 东侧陆地
+        s = fate_map_summary(fm)
+        assert s["n_ocean"] > 0
+        assert s["beached"]["cells"] > 0 and s["floating"]["cells"] > 0
+        fr = (s["beached"]["fraction"] + s["exited"]["fraction"]
+              + s["floating"]["fraction"])
+        assert fr == pytest.approx(1.0)
+
+    def test_nearshore_beaches_more_than_offshore(self):
+        """动力学结构: 近岸列搁浅比例严格高于远岸列 (东向流推向岸)."""
+        from flotsam_pipeline.beaching import BEACHED
+        from flotsam_pipeline.dynamic_basins import build_fate_map
+
+        field = self._coast_field()
+        fm = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                            grid_res_deg=0.25, horizon_days=15,
+                            dt_s=6 * 3600, p_beach=0.8, seed=42)
+
+        def col_beach_frac(col_idx):
+            col = fm.basin_id[:, col_idx]
+            oc = col >= 0
+            return (col[oc] == BEACHED).sum() / oc.sum() if oc.sum() else None
+
+        west = col_beach_frac(0)
+        east = col_beach_frac(-8)  # 近岸但仍在海
+        assert west is not None and east is not None
+        assert east > west
+
+    def test_no_flow_all_floating(self):
+        """零流场 (无搁浅无出界): 所有海洋单元归趋 FLOATING."""
+        from flotsam_pipeline.beaching import FLOATING
+        from flotsam_pipeline.dynamic_basins import build_fate_map, fate_map_summary
+
+        field = self._coast_field(u_const=0.0)
+        fm = build_fate_map(field, bbox=(120.5, 122.5, 29.5, 33.5),
+                            grid_res_deg=0.25, horizon_days=10,
+                            dt_s=6 * 3600, p_beach=0.8, seed=42)
+        s = fate_map_summary(fm)
+        assert s["floating"]["fraction"] == pytest.approx(1.0)
+        ocean = fm.ocean_mask
+        assert np.all(fm.basin_id[ocean] == FLOATING)
+
+    def test_certain_beaching_near_coast(self):
+        """p_beach=1 + 强向岸流: 近岸单元全部 BEACHED."""
+        from flotsam_pipeline.beaching import BEACHED
+        from flotsam_pipeline.dynamic_basins import build_fate_map
+
+        field = self._coast_field(u_const=0.5)
+        fm = build_fate_map(field, bbox=(122.0, 122.9, 30.0, 33.0),
+                            grid_res_deg=0.25, horizon_days=15,
+                            dt_s=6 * 3600, p_beach=1.0, seed=42)
+        ocean = fm.ocean_mask
+        assert ocean.sum() > 0
+        assert np.all(fm.basin_id[ocean] == BEACHED)
+
+    def test_basin_transport_from_fate_map(self):
+        """释放点 → 动力学盆地 dest 份额; 份额和 = 1 (已分配点)."""
+        from flotsam_pipeline.dynamic_basins import (
+            basin_transport_from_fate_map,
+            build_fate_map,
+        )
+
+        field = self._coast_field()
+        fm = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                            grid_res_deg=0.25, horizon_days=15,
+                            dt_s=6 * 3600, p_beach=0.8, seed=42)
+        # 近岸释放点 → beached; 远岸释放点 → floating
+        res = basin_transport_from_fate_map(
+            fm, np.array([122.75, 120.75]), np.array([31.5, 31.5])
+        )
+        assert res["n_points"] == 2
+        assert res["n_unassigned"] == 0
+        assert res["dest_counts"]["beached"] == 1
+        assert res["dest_counts"]["floating"] == 1
+        fr = sum(res["dest_fractions"].values())
+        assert fr == pytest.approx(1.0)
+
+    def test_transport_unassigned_on_land(self):
+        """释放点落在陆地单元 → 未分配."""
+        from flotsam_pipeline.dynamic_basins import (
+            basin_transport_from_fate_map,
+            build_fate_map,
+        )
+
+        field = self._coast_field()
+        fm = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
+                            grid_res_deg=0.25, horizon_days=15,
+                            dt_s=6 * 3600, p_beach=0.8, seed=42)
+        res = basin_transport_from_fate_map(
+            fm, np.array([124.0]), np.array([31.5])  # 陆地 (lon>123)
+        )
+        assert res["n_unassigned"] == 1
+        assert sum(res["dest_counts"].values()) == 0
