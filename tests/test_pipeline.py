@@ -8137,3 +8137,122 @@ class TestCoastalBeachingFlux:
         assert "诚实边界" in md
         # 行数 = 表头 2 + 岸段 2 + 空行/守恒/边界
         assert md.count("\n| ") >= 2
+
+
+class TestEnsembleSeasonalFate:
+    """G4: 集合化季节归趋 (G1 × W3) — 搁浅份额的参数不确定性区间."""
+
+    def _coast_field(self, u_const=0.0):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _sources(self):
+        from flotsam_pipeline.models import ReleaseSource
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=40,
+                              label="g4_src")]
+
+    def test_degenerate_single_member_zero_spread(self):
+        """退化: 1 成员 + 零扰动 → 与确定性月度情景逐位一致."""
+        from flotsam_pipeline.ensemble import EnsembleConfig
+        from flotsam_pipeline.seasonal_fate import (
+            ensemble_seasonal_fate,
+            monthly_release_fate_scenarios,
+        )
+
+        field = self._coast_field(u_const=0.03)
+        kw = dict(year=2000, horizon_days=30, months=[1, 7],
+                  windage=0.03, monsoon_kwargs={"monsoon_u": 4.0},
+                  seed=5, dt_s=6 * 3600, save_every=10, p_beach=0.6,
+                  eddy_diffusivity=0.0)
+        det = monthly_release_fate_scenarios(field, self._sources(), **kw)
+        ens = ensemble_seasonal_fate(
+            field, self._sources(),
+            cfg=EnsembleConfig(n_members=1, windage_rel_spread=0.0,
+                               diffusivity_rel_spread=0.0),
+            **kw)
+        for m in (1, 7):
+            assert ens["monthly_median"][m] == pytest.approx(
+                det[m].beached_fraction_final, abs=1e-12)
+            assert ens["monthly_members"][m] == [det[m].beached_fraction_final]
+
+    def test_interval_ordering_and_structure(self):
+        """区间有序 q25 ≤ median ≤ q75; 季节/年度聚合 = 月度中位均值."""
+        from flotsam_pipeline.ensemble import EnsembleConfig
+        from flotsam_pipeline.seasonal_fate import ensemble_seasonal_fate
+
+        field = self._coast_field()
+        ens = ensemble_seasonal_fate(
+            field, self._sources(), year=2000, horizon_days=45,
+            months=[1, 4, 7, 10],
+            cfg=EnsembleConfig(n_members=4, windage_rel_spread=0.5,
+                               diffusivity_rel_spread=0.0),
+            windage=0.03, monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
+            seed=11, dt_s=6 * 3600, save_every=15, p_beach=1.0,
+            eddy_diffusivity=0.0)
+        for m in (1, 4, 7, 10):
+            q = ens["monthly_q"][m]
+            med = ens["monthly_median"][m]
+            assert q[0.25] <= med <= q[0.75]
+            assert len(ens["monthly_members"][m]) == 4
+            assert min(ens["monthly_members"][m]) <= med <= max(
+                ens["monthly_members"][m])
+        # 季节中位 = 该季月度中位均值 (1 月独属 winter)
+        assert ens["season_median"]["winter"] == pytest.approx(
+            ens["monthly_median"][1])
+        assert ens["season_median"]["summer"] == pytest.approx(
+            ens["monthly_median"][7])
+        assert ens["annual_median"] == pytest.approx(
+            np.mean([ens["monthly_median"][m] for m in (1, 4, 7, 10)]))
+
+    def test_spread_grows_with_perturbation(self):
+        """敏感性: 扰动半宽 0.5 的 spread_index 严格大于零扰动 (=0).
+
+        场景调在 windage 敏感窗口 (先数值核算: horizon=3d 时搁浅阈值在
+        windage≈0.021; base=0.015 的 ±50% 扰动成员落在 0.019-0.022,
+        跨越阈值 → IQR>0): 零扰动全成员同值 → IQR = 0.
+        """
+        from flotsam_pipeline.ensemble import EnsembleConfig
+        from flotsam_pipeline.seasonal_fate import ensemble_seasonal_fate
+
+        field = self._coast_field()  # 纯风驱, 搁浅对 windage 敏感
+        kw = dict(year=2000, horizon_days=3, months=[7],
+                  windage=0.015, monsoon_kwargs={"monsoon_u": 8.0,
+                                                 "monsoon_v": 2.5},
+                  seed=11, dt_s=6 * 3600, save_every=12, p_beach=1.0,
+                  eddy_diffusivity=0.0)
+        zero = ensemble_seasonal_fate(
+            field, self._sources(),
+            cfg=EnsembleConfig(n_members=4, windage_rel_spread=0.0,
+                               diffusivity_rel_spread=0.0), **kw)
+        pert = ensemble_seasonal_fate(
+            field, self._sources(),
+            cfg=EnsembleConfig(n_members=4, windage_rel_spread=0.5,
+                               diffusivity_rel_spread=0.0), **kw)
+        assert zero["spread_index"] == 0.0  # 全成员相同 → IQR=0
+        assert pert["spread_index"] > 0.0  # windage 扰动 → 成员分散
+        # 成员确实不同 (非全同)
+        assert len(set(pert["monthly_members"][7])) > 1
+
+    def test_meta_honest_boundary(self):
+        from flotsam_pipeline.ensemble import EnsembleConfig
+        from flotsam_pipeline.seasonal_fate import ensemble_seasonal_fate
+
+        field = self._coast_field(u_const=0.03)
+        ens = ensemble_seasonal_fate(
+            field, self._sources(), year=2000, horizon_days=10, months=[1],
+            cfg=EnsembleConfig(n_members=2), windage=0.03, seed=3,
+            dt_s=6 * 3600, save_every=10, p_beach=0.5)
+        assert ens["meta"]["n_members"] == 2
+        assert "parameter" in ens["meta"]["honest_boundary"]

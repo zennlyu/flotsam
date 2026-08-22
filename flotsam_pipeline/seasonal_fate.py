@@ -51,6 +51,7 @@ import pandas as pd
 import xarray as xr
 
 from .beaching import BEACHED
+from .ensemble import EnsembleConfig
 from .fate_stats import (
     FateStatistics,
     _assign_basin,
@@ -496,6 +497,107 @@ def format_beaching_flux_markdown(flux: dict, title: str = "季节岸线搁浅�
         "谐波参数化, 搁浅概率为常数假设 — 本产品是相对风险排序, 非绝对通量预报.",
     ]
     return "\n".join(lines)
+
+
+def ensemble_seasonal_fate(
+    field,
+    sources,
+    year: int,
+    horizon_days: float,
+    months: list[int] | None = None,
+    cfg: EnsembleConfig | None = None,
+    windage: float = 0.03,
+    monsoon_kwargs: dict | None = None,
+    seed: int = 42,
+    spread_deg: float = 0.05,
+    **fate_kwargs,
+) -> dict:
+    """集合化季节归趋 (G4: G1 × W3 融合) — 搁浅份额的参数不确定性区间.
+
+    对每个释放月, 用 W3 `EnsembleConfig.member_params` 生成 N 个扰动物理
+    成员 (windage/扩散相对扰动 + 成员种子偏移), 各跑一次季节化长期归趋,
+    得到该月搁浅份额的**成员分布** → 中位数 + 分位区间. 回答"季节搁浅
+    份额对物理参数不确定性有多敏感".
+
+    退化性质 (测试保证): n_members=1 且零扰动 → 成员搁浅份额与确定性
+    `monthly_release_fate_scenarios` 逐位一致 (成员 0 seed_offset=0).
+
+    Args:
+        field, sources, year, horizon_days, months, windage, monsoon_kwargs,
+        seed, spread_deg, **fate_kwargs: 同 monthly_release_fate_scenarios
+        cfg: W3 集合配置 (默认 EnsembleConfig(n_members=4))
+
+    Returns:
+        {"monthly_median": {month: 成员中位搁浅份额},
+         "monthly_q": {month: {q: 分位值}},
+         "monthly_members": {month: [逐成员份额]},
+         "season_median": {季节: 该季各月中位份额均值},
+         "annual_median": 全年中位均值,
+         "spread_index": 成员离散度指标 (各月 IQR 的均值),
+         "meta": {...}}
+    """
+    if months is None:
+        months = list(range(1, 13))
+    cfg = cfg or EnsembleConfig(n_members=4)
+    base_K = fate_kwargs.get("eddy_diffusivity", 0.0)
+
+    monthly_members: dict[int, list[float]] = {}
+    for m in months:
+        start_unix = float(pd.Timestamp(year=year, month=m, day=15).timestamp())
+        p0 = _particles_from_sources(sources, start_unix, seed, spread_deg)
+        member_fracs: list[float] = []
+        for i in range(cfg.n_members):
+            p = cfg.member_params(i, windage, base_K)
+            fs = run_seasonal_long_term_fate(
+                field, p0, start_unix, horizon_days,
+                windage=p["windage"],
+                monsoon_kwargs=monsoon_kwargs,
+                seed=seed + p["seed_offset"],
+                eddy_diffusivity=p["eddy_diffusivity"],
+                **{k: v for k, v in fate_kwargs.items()
+                   if k != "eddy_diffusivity"},
+            )
+            member_fracs.append(fs.beached_fraction_final)
+        monthly_members[m] = member_fracs
+
+    monthly_median = {
+        m: float(np.median(v)) for m, v in monthly_members.items()
+    }
+    monthly_q = {
+        m: {q: float(np.quantile(v, q)) for q in (0.25, 0.75)}
+        for m, v in monthly_members.items()
+    }
+
+    season_median: dict[str, float] = {}
+    for season, season_months in SEASON_DEF.items():
+        sel = [monthly_median[m] for m in months if m in season_months]
+        if sel:
+            season_median[season] = float(np.mean(sel))
+
+    all_med = list(monthly_median.values())
+    annual_median = float(np.mean(all_med)) if all_med else 0.0
+    iqr = [monthly_q[m][0.75] - monthly_q[m][0.25] for m in months]
+    spread_index = float(np.mean(iqr)) if iqr else 0.0
+
+    return {
+        "monthly_median": monthly_median,
+        "monthly_q": monthly_q,
+        "monthly_members": monthly_members,
+        "season_median": season_median,
+        "annual_median": annual_median,
+        "spread_index": spread_index,
+        "meta": {
+            "months": months,
+            "n_members": cfg.n_members,
+            "windage_rel_spread": cfg.windage_rel_spread,
+            "diffusivity_rel_spread": cfg.diffusivity_rel_spread,
+            "honest_boundary": (
+                "ensemble perturbs windage/diffusivity only (parameter "
+                "uncertainty), not current-field or model-structure error; "
+                "seasonal wind is a first-harmonic parameterization"
+            ),
+        },
+    }
 
 
 def _demo() -> int:
