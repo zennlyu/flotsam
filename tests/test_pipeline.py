@@ -6538,3 +6538,180 @@ class TestSeasonal:
         bad = np.zeros((5, 5))
         with pytest.raises(ValueError):
             validate_seasonal_with_drifters(sm, {"winter": bad})
+
+
+# ============================================================
+# ⑰ 长期归趋统计 (W17)
+# ============================================================
+class TestFateStats:
+    """W17: 跨月搁浅累积 + 跨盆地输运矩阵 + 质量账本闭合."""
+
+    def _slow_coast_field(self, u_const=0.03):
+        """合成海岸: 东侧 lon>123 陆地, 慢速东向流 (到岸时间跨月)."""
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), u_const)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _particles(self, field, n=100):
+        """释放经度展开 (120.5-122.5) → 到岸时间跨月."""
+        t0 = float(field.time[0])
+        return xr.Dataset(
+            {"lon": ("p_id", np.linspace(120.5, 122.5, n)),
+             "lat": ("p_id", np.full(n, 31.5)),
+             "release_date": ("p_id", np.full(
+                 n, pd.Timestamp(t0, unit="s").to_datetime64()))},
+            coords={"p_id": np.arange(n, dtype=np.int64)},
+        ), t0
+
+    def test_conservation_closed_long_horizon(self):
+        """150 天长期积分: 每步账本恒等式 violation == 0."""
+        from flotsam_pipeline.fate_stats import run_long_term_fate
+
+        field = self._slow_coast_field()
+        p0, t0 = self._particles(field)
+        fate = run_long_term_fate(field, p0, t0, horizon_days=150,
+                                  dt_s=6 * 3600, save_every=4,
+                                  p_beach=0.6, seed=42)
+        assert fate.conservation["conserved"] is True
+        assert fate.conservation["max_violation"] == 0
+        assert fate.conservation["n_total"] == 100
+
+    def test_beaching_curve_monotonic_no_resuspend(self):
+        """无再悬浮: 搁浅累积曲线单调不减, 终态 ∈ (0, 1]."""
+        from flotsam_pipeline.fate_stats import run_long_term_fate
+
+        field = self._slow_coast_field()
+        p0, t0 = self._particles(field)
+        fate = run_long_term_fate(field, p0, t0, horizon_days=150,
+                                  dt_s=6 * 3600, save_every=4,
+                                  p_beach=0.6, p_resuspend=0.0, seed=42)
+        d = np.diff(fate.beached_fraction_curve)
+        assert np.all(d >= -1e-12)
+        assert 0.0 < fate.beached_fraction_final <= 1.0
+        # 时间轴与步长一致
+        assert fate.time_h[0] == pytest.approx(6 * 4)  # dt*save_every 小时
+
+    def test_monthly_accumulation_gradual(self):
+        """月度累积: 非递减, 首月 < 1 (慢流不立即全搁浅), 跨月增长."""
+        from flotsam_pipeline.fate_stats import (
+            monthly_beaching_accumulation,
+            run_long_term_fate,
+        )
+
+        field = self._slow_coast_field()
+        p0, t0 = self._particles(field)
+        fate = run_long_term_fate(field, p0, t0, horizon_days=150,
+                                  dt_s=6 * 3600, save_every=4,
+                                  p_beach=0.6, seed=42)
+        mon = monthly_beaching_accumulation(fate)
+        assert mon["n_full_months"] >= 3
+        fr = mon["beached_fraction"]
+        assert all(fr[i] <= fr[i + 1] + 1e-12 for i in range(len(fr) - 1))
+        assert fr[0] < 1.0
+        assert fr[-1] > fr[0]
+        assert mon["month_index"] == list(range(1, len(fr) + 1))
+
+    def test_monthly_accumulation_empty(self):
+        """空曲线返回空结构."""
+        from flotsam_pipeline.fate_stats import (
+            FateStatistics,
+            monthly_beaching_accumulation,
+        )
+
+        from flotsam_pipeline.beaching import BeachingResult
+
+        res = BeachingResult(
+            lon=np.zeros((1, 0)), lat=np.zeros((1, 0)),
+            state=np.zeros((1, 0), dtype=np.int8),
+            exit_code=np.zeros(1, dtype=np.int8),
+            ledger={}, meta={"n_particles": 1},
+        )
+        fate = FateStatistics(result=res, time_h=np.array([]),
+                              beached_fraction_curve=np.array([]))
+        mon = monthly_beaching_accumulation(fate)
+        assert mon["n_full_months"] == 0 and mon["month_index"] == []
+
+    def test_basin_transport_conserved(self):
+        """输运矩阵行和 == n_total; west 释放的粒子到达 east 岸区."""
+        from flotsam_pipeline.fate_stats import (
+            basin_transport_matrix,
+            run_long_term_fate,
+        )
+
+        field = self._slow_coast_field()
+        p0, t0 = self._particles(field)
+        fate = run_long_term_fate(field, p0, t0, horizon_days=150,
+                                  dt_s=6 * 3600, save_every=4,
+                                  p_beach=0.6, seed=42)
+        basins = {"west_release": (120.0, 122.0, 29.0, 34.0),
+                  "east_coast": (122.0, 123.1, 29.0, 34.0)}
+        tm = basin_transport_matrix(fate, basins)
+        assert tm["conserved"] is True
+        assert sum(tm["row_sums"].values()) == tm["n_total"] == 100
+        assert "west_release" in tm["origins"]
+        # 从 west 释放的粒子最终到达 east 岸区
+        assert tm["matrix"].get(("west_release", "east_coast"), 0) > 0
+
+    def test_basin_transport_uses_real_release_origin(self):
+        """origin 用真实释放位置 (不是第一个 save 步的已平流位置)."""
+        from flotsam_pipeline.fate_stats import (
+            basin_transport_matrix,
+            run_long_term_fate,
+        )
+
+        field = self._slow_coast_field(u_const=0.3)  # 快流: 首 save 步已近岸
+        p0, t0 = self._particles(field, n=40)
+        fate = run_long_term_fate(field, p0, t0, horizon_days=60,
+                                  dt_s=6 * 3600, save_every=4,
+                                  p_beach=0.8, seed=42)
+        basins = {"west_release": (120.0, 122.0, 29.0, 34.0),
+                  "east_coast": (122.0, 123.1, 29.0, 34.0)}
+        tm = basin_transport_matrix(fate, basins)
+        # 释放经度 120.5-122.5: 前 ~30 个在 west_release
+        assert tm["row_sums"].get("west_release", 0) >= 20
+
+    def test_basin_transport_explicit_origin_and_validation(self):
+        """显式 origin 参数生效; 长度不匹配抛错."""
+        from flotsam_pipeline.fate_stats import (
+            basin_transport_matrix,
+            run_long_term_fate,
+        )
+
+        field = self._slow_coast_field()
+        p0, t0 = self._particles(field, n=20)
+        fate = run_long_term_fate(field, p0, t0, horizon_days=60,
+                                  dt_s=6 * 3600, save_every=4,
+                                  p_beach=0.6, seed=42)
+        basins = {"west_release": (120.0, 122.0, 29.0, 34.0)}
+        # 显式 origin: 全部指定在 west
+        tm = basin_transport_matrix(
+            fate, basins,
+            origin_lon=np.full(20, 121.0), origin_lat=np.full(20, 31.5),
+        )
+        assert tm["origins"] == ["west_release"]
+        assert tm["row_sums"]["west_release"] == 20
+        # 长度不匹配
+        with pytest.raises(ValueError):
+            basin_transport_matrix(fate, basins,
+                                   origin_lon=np.full(5, 121.0),
+                                   origin_lat=np.full(5, 31.5))
+
+    def test_horizon_too_short_raises(self):
+        """horizon 不足一个 dt 步抛错."""
+        from flotsam_pipeline.fate_stats import run_long_term_fate
+
+        field = self._slow_coast_field()
+        p0, t0 = self._particles(field, n=5)
+        with pytest.raises(ValueError):
+            run_long_term_fate(field, p0, t0, horizon_days=0.001, dt_s=6 * 3600)
