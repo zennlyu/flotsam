@@ -51,7 +51,7 @@ import pandas as pd
 import xarray as xr
 
 from .beaching import BEACHED
-from .fate_stats import FateStatistics, run_long_term_fate
+from .fate_stats import FateStatistics, basin_transport_matrix, run_long_term_fate
 from .seasonal import SEASON_DEF, seasonal_wind_u_v
 
 
@@ -269,6 +269,109 @@ def seasonal_beaching_map(
                 "beached particles outside bbox are not counted; constant "
                 "p_beach/p_resuspend; seasonal wind is a first-harmonic "
                 "parameterization, not reanalysis"
+            ),
+        },
+    }
+
+
+def seasonal_basin_transport(
+    scenarios: dict[int, FateStatistics],
+    basins: dict[str, tuple[float, float, float, float]],
+) -> dict:
+    """季节化跨盆地输运矩阵 (G2: G1 情景 × W17 输运统计).
+
+    对每个逐月归趋情景调用 W17 `basin_transport_matrix` (origin 盆地 →
+    终点盆地/outside/exited 粒子数), 再按季节累加并归一化为份额. 回答
+    "某河口释放的塑料, 冬天去哪片海域/哪段岸, 夏天又去哪".
+
+    守恒性直接继承 W17: 每月矩阵行和 == n_total; 季节份额按行和归一,
+    每个 origin 的各 dest 份额之和 == 1 (只要该 origin 在该季有粒子).
+
+    Args:
+        scenarios: monthly_release_fate_scenarios 输出 {month: FateStatistics}
+        basins: {盆地名: (lon_min, lon_max, lat_min, lat_max)}
+
+    Returns:
+        {"season_matrix": {季节: {(origin, dest): 份额}},
+         "annual_matrix": {(origin, dest): 份额},
+         "season_counts": {季节: {(origin, dest): 粒子数}},
+         "origins": [...], "dests": [...],
+         "dominant_dest": {季节: {origin: 份额最大的 dest}},
+         "seasonal_contrast": {(origin, dest): 四季份额极差 (max-min)},
+         "meta": {...}}
+    """
+    months = sorted(scenarios)
+    # 逐月 W17 矩阵 (粒子数)
+    monthly_counts: dict[int, dict[tuple[str, str], int]] = {}
+    origins_set: set[str] = set()
+    for m in months:
+        tm = basin_transport_matrix(scenarios[m], basins)
+        if not tm["conserved"]:
+            raise ValueError(f"月份 {m} 的 W17 输运矩阵不守恒, 拒绝聚合")
+        monthly_counts[m] = tm["matrix"]
+        origins_set.update(tm["origins"])
+
+    origins = sorted(origins_set)
+    dests = list(basins) + ["outside", "exited"]
+
+    def _aggregate(month_list: list[int]) -> tuple[dict, dict]:
+        """累加指定月份的计数 → (counts, fractions)."""
+        counts: dict[tuple[str, str], int] = {}
+        for m in month_list:
+            for key, cnt in monthly_counts[m].items():
+                counts[key] = counts.get(key, 0) + cnt
+        row_sums: dict[str, int] = {o: 0 for o in origins}
+        for (o, _d), cnt in counts.items():
+            row_sums[o] = row_sums.get(o, 0) + cnt
+        fractions = {
+            key: (cnt / row_sums[o] if row_sums.get(o, 0) else 0.0)
+            for key, cnt in counts.items()
+        }
+        return counts, fractions
+
+    season_matrix: dict[str, dict] = {}
+    season_counts: dict[str, dict] = {}
+    dominant_dest: dict[str, dict] = {}
+    for season, season_months in SEASON_DEF.items():
+        sel = [m for m in months if m in season_months]
+        if not sel:
+            continue
+        counts, fractions = _aggregate(sel)
+        season_counts[season] = counts
+        season_matrix[season] = fractions
+        dom: dict[str, str] = {}
+        for o in origins:
+            row = {d: fractions.get((o, d), 0.0) for d in dests}
+            if any(v > 0 for v in row.values()):
+                dom[o] = max(row, key=row.get)
+        dominant_dest[season] = dom
+
+    annual_counts, annual_matrix = _aggregate(months)
+
+    # 季节对比: 每个 (origin, dest) 的四季份额极差
+    seasonal_contrast: dict[tuple[str, str], float] = {}
+    for o in origins:
+        for d in dests:
+            vals = [season_matrix[s].get((o, d), 0.0)
+                    for s in season_matrix]
+            if len(vals) >= 2:
+                seasonal_contrast[(o, d)] = float(max(vals) - min(vals))
+
+    return {
+        "season_matrix": season_matrix,
+        "annual_matrix": annual_matrix,
+        "season_counts": season_counts,
+        "origins": origins,
+        "dests": dests,
+        "dominant_dest": dominant_dest,
+        "seasonal_contrast": seasonal_contrast,
+        "meta": {
+            "months": months,
+            "basins": {k: list(v) for k, v in basins.items()},
+            "honest_boundary": (
+                "geometric bbox basins (not dynamic, see N3 for dynamic "
+                "fate-map basins); seasonal wind is a first-harmonic "
+                "parameterization; per-month scenarios anchored at mid-month"
             ),
         },
     }

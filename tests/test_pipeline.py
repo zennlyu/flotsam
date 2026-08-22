@@ -7941,3 +7941,102 @@ class TestSeasonalFate:
         summer_col_sums = bm["season_map"]["summer"].sum(axis=0)
         assert int(np.argmax(summer_col_sums)) >= len(bm["lon"]) - 4
         assert bm["meta"]["months_used"] == [1, 4, 7, 10]
+
+
+class TestSeasonalBasinTransport:
+    """G2: 季节跨盆地输运矩阵 (G1 情景 × W17 输运统计)."""
+
+    def _wide_ocean_field(self):
+        """全域海洋 (无陆地), 零洋流 → 纯风驱, 粒子不搁浅不出界."""
+        lon = np.linspace(110, 135, 51)
+        lat = np.linspace(25, 38, 27)
+        U = np.zeros((len(lat), len(lon)))
+        V = np.zeros_like(U)
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _scenarios(self, field, months=None):
+        from flotsam_pipeline.models import ReleaseSource
+        from flotsam_pipeline.seasonal_fate import monthly_release_fate_scenarios
+        sources = [ReleaseSource(lon=122.0, lat=31.5, n_particles=30,
+                                 label="g2_src")]
+        return monthly_release_fate_scenarios(
+            field, sources, year=2000, horizon_days=30, months=months,
+            windage=0.03, monsoon_kwargs={"monsoon_u": 12.0, "monsoon_v": 2.5},
+            dt_s=6 * 3600, save_every=20, p_beach=0.0, p_resuspend=0.0,
+            eddy_diffusivity=0.0, seed=9)
+
+    def test_seasonal_dominant_dest_flips(self):
+        """解析方向性: 冬季向西漂入 west 盆地, 夏季向东漂入 east 盆地."""
+        from flotsam_pipeline.seasonal_fate import seasonal_basin_transport
+
+        field = self._wide_ocean_field()
+        sc = self._scenarios(field, months=[1, 7])
+        basins = {"west": (110.0, 121.5, 25.0, 38.0),
+                  "east": (122.5, 135.0, 25.0, 38.0)}
+        out = seasonal_basin_transport(sc, basins)
+        # origin 名来自 W17 _assign_basin: 源在 122 → 落在 121.5-122.5 间隙
+        # → outside. 用实际 origins 键
+        origin = out["origins"][0]
+        assert out["dominant_dest"]["winter"][origin] == "west"
+        assert out["dominant_dest"]["summer"][origin] == "east"
+
+    def test_row_fractions_sum_to_one(self):
+        """守恒: 每季每 origin 的各 dest 份额之和 == 1."""
+        from flotsam_pipeline.seasonal_fate import seasonal_basin_transport
+
+        field = self._wide_ocean_field()
+        sc = self._scenarios(field)  # 全 12 月
+        basins = {"west": (110.0, 121.5, 25.0, 38.0),
+                  "east": (122.5, 135.0, 25.0, 38.0)}
+        out = seasonal_basin_transport(sc, basins)
+        for season, fr in out["season_matrix"].items():
+            for o in out["origins"]:
+                row_sum = sum(fr.get((o, d), 0.0) for d in out["dests"])
+                assert row_sum == pytest.approx(1.0), f"{season}/{o} 行和 {row_sum}"
+        # 年度矩阵同样守恒
+        for o in out["origins"]:
+            row_sum = sum(out["annual_matrix"].get((o, d), 0.0)
+                          for d in out["dests"])
+            assert row_sum == pytest.approx(1.0)
+
+    def test_seasonal_contrast_positive(self):
+        """季节对比: west/east 盆地的四季份额极差 > 0 (冬夏去向不同)."""
+        from flotsam_pipeline.seasonal_fate import seasonal_basin_transport
+
+        field = self._wide_ocean_field()
+        sc = self._scenarios(field)
+        basins = {"west": (110.0, 121.5, 25.0, 38.0),
+                  "east": (122.5, 135.0, 25.0, 38.0)}
+        out = seasonal_basin_transport(sc, basins)
+        origin = out["origins"][0]
+        contrast_west = out["seasonal_contrast"][(origin, "west")]
+        contrast_east = out["seasonal_contrast"][(origin, "east")]
+        assert contrast_west > 0.3  # 冬季几乎全去 west
+        assert contrast_east > 0.3  # 夏季几乎全去 east
+
+    def test_counts_match_scenarios(self):
+        """季节计数 == 对应月份 W17 矩阵计数之和 (聚合不丢粒子)."""
+        from flotsam_pipeline.fate_stats import basin_transport_matrix
+        from flotsam_pipeline.seasonal_fate import seasonal_basin_transport
+
+        field = self._wide_ocean_field()
+        sc = self._scenarios(field, months=[1, 2, 7])
+        basins = {"west": (110.0, 121.5, 25.0, 38.0),
+                  "east": (122.5, 135.0, 25.0, 38.0)}
+        out = seasonal_basin_transport(sc, basins)
+        # winter = 1,2 月计数之和
+        winter_total = sum(out["season_counts"]["winter"].values())
+        expected = 0
+        for m in (1, 2):
+            tm = basin_transport_matrix(sc[m], basins)
+            expected += sum(tm["matrix"].values())
+        assert winter_total == expected
+        summer_total = sum(out["season_counts"]["summer"].values())
+        tm7 = basin_transport_matrix(sc[7], basins)
+        assert summer_total == sum(tm7["matrix"].values())
