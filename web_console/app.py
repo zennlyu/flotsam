@@ -1020,6 +1020,122 @@ async def run_trend_slope_map(
     }
 
 
+@app.get("/api/run/{key}/trend-flux-slope")
+async def run_trend_flux_slope(
+    key: str,
+    n_years: int = 5,
+    eps: float = 0.3,
+    trend: float = 0.0,
+    months: str = "1,4,7,10",
+    horizon_days: float = 30.0,
+):
+    """趋势岸段通量斜率 (U1: T1 全栈接入).
+
+    用该运行归档的流场 + 清单释放源, 按需计算趋势情景 (P1
+    trend_multiyear_fate) + 岸段通量趋势斜率 (T1 trend_coastal_flux_slope):
+    逐岸段年化通量对年份最小二乘回归 → 斜率 (粒/年²), 回答"趋势情景下
+    哪段岸的通量恶化最快". 岸段 = 区域 bbox 按纬度中线自动南北划分.
+
+    查询参数:
+        n_years: 模拟年数 (1-50, 默认 5)
+        eps: 年际调制强度 ∈ [0, 1) (默认 0.3)
+        trend: 年代际线性趋势 ∈ [-1, 1] (默认 0 = 无趋势)
+        months: 逗号分隔月份子集 (默认 "1,4,7,10" 四季代表月)
+        horizon_days: 每情景长期积分时长 (7-90, 默认 30)
+
+    前提: 运行归档了 currents.nc 与 run_manifest.json; 缺失 → 404.
+    每源粒子上限 100 防超时.
+
+    诚实边界: 年化沿用 G3 约定; 几何岸段; 逐段斜率描述性最小二乘 (低
+    自由度, 不做显著性推断); trend 为人为线性参数化; 计数为粒子数非质量.
+    """
+    d = _run_dir(key)
+    currents_path = d / "currents.nc"
+    if not currents_path.exists():
+        raise HTTPException(
+            404, f"运行 {key} 缺少 currents.nc — 趋势岸段通量需要归档流场 (旧版运行?)"
+        )
+    manifest_path = d / "run_manifest.json"
+    if not manifest_path.exists():
+        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
+
+    if not (1 <= n_years <= 50):
+        raise HTTPException(422, "n_years 须在 [1, 50]")
+    if not (0.0 <= eps < 1.0):
+        raise HTTPException(422, "eps 须在 [0, 1)")
+    if abs(trend) > 1.0:
+        raise HTTPException(422, "|trend| 须在 [0, 1]")
+    try:
+        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
+    except ValueError as e:
+        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
+    if not month_list or any(m < 1 or m > 12 for m in month_list):
+        raise HTTPException(422, "months 每项须在 [1, 12]")
+    if not (7.0 <= horizon_days <= 90.0):
+        raise HTTPException(422, "horizon_days 须在 [7, 90]")
+
+    try:
+        m = json.loads(manifest_path.read_text("utf-8"))
+        region_bbox = m["region"]["bbox"]
+        raw_sources = m["sources"]
+    except (KeyError, json.JSONDecodeError) as e:
+        raise HTTPException(422, f"run_manifest.json 缺 region.bbox/sources: {e}") from e
+    if not raw_sources:
+        raise HTTPException(422, "运行清单无释放源, 无法计算趋势岸段通量")
+
+    from flotsam_pipeline.hycom_currents import load_current_field_nc
+    from flotsam_pipeline.models import ReleaseSource
+    from flotsam_pipeline.seasonal_fate import (
+        trend_coastal_flux_slope,
+        trend_multiyear_fate,
+    )
+
+    field = load_current_field_nc(currents_path)
+    sources = [
+        ReleaseSource(
+            lon=float(s["lon"]), lat=float(s["lat"]),
+            strength=float(s.get("strength", 1.0)),
+            n_particles=min(int(s.get("n_particles", 100)), 100),
+            label=str(s.get("label", "")),
+        )
+        for s in raw_sources
+    ]
+
+    tr = trend_multiyear_fate(
+        field, sources, start_year=2000, n_years=n_years,
+        horizon_days=horizon_days, months=month_list, eps=eps, trend=trend,
+        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+    )
+
+    # 岸段自动划分: 区域 bbox 按纬度中线分南北两段 (同 G5 seasonal-fate)
+    lon_min, lon_max, lat_min, lat_max = (float(x) for x in region_bbox)
+    lat_mid = (lat_min + lat_max) / 2
+    segments = {
+        "north": (lon_min, lon_max, lat_mid, lat_max),
+        "south": (lon_min, lon_max, lat_min, lat_mid),
+    }
+    out = trend_coastal_flux_slope(tr, segments)
+
+    return {
+        "slope": {seg: round(v, 4) for seg, v in out["slope"].items()},
+        "worst_segment": out["worst_segment"],
+        "annual_flux_by_year": {
+            seg: {str(y): round(v, 1) for y, v in years.items()}
+            for seg, years in out["annual_flux_by_year"].items()
+        },
+        "conserved": out["conserved"],
+        "meta": {
+            "months": month_list,
+            "horizon_days": horizon_days,
+            "eps": eps,
+            "trend": trend,
+            "n_sources": len(sources),
+            "honest_boundary": out["meta"]["honest_boundary"],
+        },
+    }
+
+
 @app.get("/api/compare")
 async def compare_runs(a: str, b: str):
     """同区域两次运行的分布场对比: 差值场 + 数值变化统计.

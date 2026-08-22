@@ -40,6 +40,7 @@
 | R | 趋势空间化·逐格热点漂移（循环自动选取 2026-08-23） | R1 | done ✅ |
 | S | 趋势斜率图控制台接入（循环自动选取 2026-08-23） | S1 | done ✅ |
 | T | 趋势岸段通量斜率（循环自动选取 2026-08-23） | T1 | done ✅ |
+| U | 趋势岸段通量斜率控制台接入（循环自动选取 2026-08-23） | U1 | done ✅ |
 
 ---
 
@@ -958,6 +959,40 @@
 
 ---
 
+## Wave U — 趋势岸段通量斜率控制台接入（循环自动选取 2026-08-23）
+
+> T1 产出了岸段通量趋势斜率（trend_coastal_flux_slope），但只在库层。
+> Wave U 把它接入控制台：端点返回逐段斜率 + worst_segment + 逐年通量，
+> 前端面板展示"趋势下哪段岸的通量恶化最快"，完成趋势岸段的全栈闭环。
+
+### U1 · 趋势岸段通量斜率端点 + 前端面板（T1 全栈）— `done` ✅
+- **现状**：`trend_coastal_flux_slope` 只在库层；控制台无趋势岸段视图。
+- **方案**：
+  1. `GET /api/run/{key}/trend-flux-slope`：读归档 currents.nc + manifest，
+     按需计算 trend_multiyear_fate + trend_coastal_flux_slope（岸段 = 区域
+     bbox 按纬度中线自动南北划分；n_years/eps/trend/months/horizon 校验
+     422，缺 currents 404，每源粒子上限防超时）。返回 slope/worst_segment/
+     annual_flux_by_year/conserved。
+  2. 前端 TREND FLUX SLOPE 面板 + describeTrendFluxSlope 纯函数 + mjs 数值
+     断言（逐段斜率、worst_segment、斜率格式）。
+- **验证方案**：
+  1. 端点 200 载荷齐全（slope/worst_segment/conserved/诚实边界）；
+  2. 缺 currents 404；非法参数 422（含 trend 越界）；
+  3. mjs 断言全绿（describeTrendFluxSlope 数值）；
+  4. 回归：全套 pytest 绿（基线 584，只增不减）。
+- **诚实边界**（预写）：同 T1（年化 G3 约定；几何岸段；逐段斜率描述性
+  最小二乘，低自由度不做显著性推断；trend 人为线性参数化；计数为粒子数）。
+- **Evidence**（2026-08-23）：`TestConsoleTrendFluxSlopeEndpoint` 3 项全绿：
+  200 载荷齐全（slope 含 north/south、conserved True、annual_flux_by_year
+  逐年 3 项、worst_segment ∈ 岸段或 None、诚实边界含 "least squares"、
+  meta.trend 透传）；缺 currents 404；n_years=0/eps=1.5/trend=1.5/
+  months=abc/horizon=3 → 422。前端 describeTrendFluxSlope + TREND FLUX
+  SLOPE 面板（逐段斜率 + 最恶化段 ⚠ 标记 + 守恒）；mjs 断言 201→**214
+  全绿**（+13：null/缺字段、北/南段标签与斜率格式、worst 标记、无最恶化段
+  占位、诚实边界透传）。全量回归 **587 passed**（584 + 3）。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -1010,6 +1045,7 @@
 - **2026-08-23 01:30** Wave R 建立（趋势空间化·逐格热点漂移）。R1 完成：trend_beaching_slope_map（P1 趋势 × K1 网格化：逐格搁浅计数对年份最小二乘 → slope_map + n_worsening/n_improving + 最恶化格）。577 passed（+5）。守恒与独立核算逐位相等；trend=0 退化全零；逐格斜率与 numpy polyfit 逐位一致；方向性数值预验证（逐年搁浅 [0,0,0,0,2,14] → 最恶化格近岸、无缓解格）。**Wave R（R1）全部完成。**
 - **2026-08-23 02:00** Wave S 建立（趋势斜率图控制台接入）。S1 完成：GET /api/run/{key}/trend-slope-map 端点 + TREND SLOPE MAP 前端面板（describeTrendSlopeMap 纯函数 + 恶化/缓解格数 + 最恶化格坐标/斜率 + 最大/最小/非零均值斜率）。580 passed（+3），mjs 断言 188→201 全绿（+13）。端点 200/404/422 全路径（含 trend=1.5、grid_res=0/5 越界）。**Wave S（S1）全部完成。**
 - **2026-08-23 02:30** Wave T 建立（趋势岸段通量斜率）。T1 完成：trend_coastal_flux_slope（P1 趋势 × L1 岸段通量：逐段年化通量对年份最小二乘 → slope + worst_segment）。584 passed（+4）。逐年守恒 True；trend=0 退化全零；逐段斜率与 numpy polyfit 逐位一致；方向性数值预验证（north 段逐年通量 [0,0,0,0,12,192] → slope=28.46 粒/年²、worst_segment=north；south 段全零）。**Wave T（T1）全部完成。**
+- **2026-08-23 03:00** Wave U 建立（趋势岸段通量斜率控制台接入）。U1 完成：GET /api/run/{key}/trend-flux-slope 端点 + TREND FLUX SLOPE 前端面板（describeTrendFluxSlope 纯函数 + 逐段斜率 + 最恶化段 ⚠ 标记）。587 passed（+3），mjs 断言 201→214 全绿（+13）。端点 200/404/422 全路径（含 trend=1.5 越界）。**Wave U（U1）全部完成。**
 
 ---
 

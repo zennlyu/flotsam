@@ -783,5 +783,43 @@ console.log("\n[describeTrendSlopeMap]");
   assert(none.conserved === true, "守恒透传");
 }
 
+console.log("\n[describeTrendFluxSlope]");
+{
+  const d = ctx.describeTrendFluxSlope;
+  // null / 缺字段 → null (面板占位)
+  assert(d(null) === null, "null 载荷 → null");
+  assert(d({}) === null, "缺 slope → null");
+
+  const f = {
+    slope: { north: 28.46, south: 0.0 },
+    worst_segment: "north",
+    annual_flux_by_year: {
+      north: { "2001": 0, "2005": 12, "2006": 192 },
+      south: { "2001": 0, "2005": 0, "2006": 0 },
+    },
+    conserved: true,
+    meta: { trend: 0.12,
+            honest_boundary: "per-segment slope is descriptive least squares" },
+  };
+  const r = d(f);
+  assert(r.rows.length === 2, "岸段行 = 2");
+  const north = r.rows.find((x) => x.seg === "north");
+  const south = r.rows.find((x) => x.seg === "south");
+  assert(north.label === "北段 NORTH", "北段标签");
+  assert(north.slope === "28.46", "北段斜率 28.46");
+  assert(north.worst === true, "北段为最恶化段");
+  assert(south.slope === "0.00", "南段斜率 0.00");
+  assert(south.worst === false, "南段非最恶化段");
+  assert(r.worstSegment === "north", "最恶化段 north");
+  assert(r.conserved === true, "守恒 = 是");
+  assert(/least squares/.test(r.note), "诚实边界透传");
+
+  // 无最恶化段 → 占位
+  const none = d({ slope: { north: 0, south: 0 }, worst_segment: null,
+                   conserved: true });
+  assert(none.worstSegment === "—", "无最恶化段 → —");
+  assert(none.rows.every((x) => x.worst === false), "无段标记 worst");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);

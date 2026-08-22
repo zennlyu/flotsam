@@ -932,6 +932,66 @@ function renderTrendSlopeMap(j) {
 }
 
 // ------------------------------------------------------------
+// 趋势岸段通量斜率 (TREND FLUX SLOPE, U1): 哪段岸恶化最快 (Wave T 产品)
+// ------------------------------------------------------------
+/**
+ * 把 /api/run/{key}/trend-flux-slope 载荷整理成面板渲染数据.
+ * 纯函数, vm 可测. 载荷缺失/非法 → null (面板显示占位).
+ */
+function describeTrendFluxSlope(f) {
+  if (!f || !f.slope) return null;
+  const segs = Object.keys(f.slope).sort();
+  const rows = segs.map((seg) => ({
+    seg,
+    label: seg === "north" ? "北段 NORTH" : seg === "south" ? "南段 SOUTH" : seg,
+    slope: Number(f.slope[seg] || 0).toFixed(2),
+    worst: f.worst_segment === seg,
+  }));
+  return {
+    rows,
+    worstSegment: f.worst_segment != null ? String(f.worst_segment) : "—",
+    conserved: f.conserved === true,
+    note: (f.meta && f.meta.honest_boundary) || "",
+  };
+}
+
+async function runTrendFluxSlope() {
+  if (!S.runKey) return;
+  const btn = $("tfs-run");
+  const status = $("tfs-status");
+  btn.disabled = true;
+  status.textContent = "趋势岸段通量计算中（按需 ~数秒）…";
+  try {
+    const j = await getJSON(`/api/run/${S.runKey}/trend-flux-slope`);
+    renderTrendFluxSlope(j);
+    status.textContent = "";
+  } catch (err) {
+    status.textContent = `不可用: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderTrendFluxSlope(j) {
+  const body = $("tfs-body");
+  const d = describeTrendFluxSlope(j);
+  if (!d) {
+    body.innerHTML = "无趋势岸段通量数据";
+    return;
+  }
+  let html = `<div class="bt-attr-head">岸段通量趋势斜率 FLUX SLOPE (粒/年²)</div>`;
+  for (const r of d.rows) {
+    html += `<div class="bt-attr-row">
+      <span class="bt-attr-label">${r.label}${r.worst ? " ⚠" : ""}</span>
+      <span class="bt-attr-pct">${r.slope}</span>
+    </div>`;
+  }
+  html += `<div class="sf-summary">最恶化段 <b>${d.worstSegment}</b> · 守恒 ${d.conserved ? "是" : "否"}</div>`;
+  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
+  body.innerHTML = html;
+}
+
+// ------------------------------------------------------------
 // 预测演化 (FORECAST EVOLUTION): 概率场随时间扩散的帧序列
 // ------------------------------------------------------------
 function renderEvolutionControls() {
@@ -1825,6 +1885,7 @@ function bindControls() {
   $("me-run").onclick = runMultiyearEnsemble;
   $("tf-run").onclick = runTrendFate;
   $("ts-run").onclick = runTrendSlopeMap;
+  $("tfs-run").onclick = runTrendFluxSlope;
 }
 
 // ------------------------------------------------------------
