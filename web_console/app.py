@@ -665,6 +665,121 @@ async def run_multiyear_fate(
     }
 
 
+@app.get("/api/run/{key}/multiyear-ensemble")
+async def run_multiyear_ensemble(
+    key: str,
+    n_years: int = 3,
+    eps: float = 0.3,
+    n_members: int = 3,
+    months: str = "1,7",
+    horizon_days: float = 30.0,
+):
+    """多年集合方差分解 (O1: N1 全栈接入).
+
+    用该运行归档的流场 + 清单释放源, 按需计算多年集合预报 (N1
+    ensemble_multiyear_fate): 成员 × 年矩阵 → 年际变率 vs 参数不确定性
+    方差分解 (variance_ratio), 回答"多年归趋的不确定性主要来自哪一年
+    (年际) 还是参数没标定好 (参数)".
+
+    查询参数:
+        n_years: 模拟年数 (1-20, 默认 3; 集合 × 年数 × 月数, 限速)
+        eps: 年际调制强度 ∈ [0, 1) (默认 0.3)
+        n_members: 集合成员数 (1-8, 默认 3)
+        months: 逗号分隔月份子集 (默认 "1,7" 冬夏代表月)
+        horizon_days: 每情景长期积分时长 (7-90, 默认 30)
+
+    前提: 运行归档了 currents.nc 与 run_manifest.json; 缺失 → 404.
+    每源粒子上限 60 防超时 (成员 × 年 × 月情景数多).
+
+    诚实边界: 成员只扰动 windage/扩散 (parameter uncertainty), 不含流场/
+    模型结构误差; 年际为伪随机调制; 方差分解是描述性样本方差, 非统计推断.
+    """
+    d = _run_dir(key)
+    currents_path = d / "currents.nc"
+    if not currents_path.exists():
+        raise HTTPException(
+            404, f"运行 {key} 缺少 currents.nc — 多年集合需要归档流场 (旧版运行?)"
+        )
+    manifest_path = d / "run_manifest.json"
+    if not manifest_path.exists():
+        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
+
+    if not (1 <= n_years <= 20):
+        raise HTTPException(422, "n_years 须在 [1, 20]")
+    if not (0.0 <= eps < 1.0):
+        raise HTTPException(422, "eps 须在 [0, 1)")
+    if not (1 <= n_members <= 8):
+        raise HTTPException(422, "n_members 须在 [1, 8]")
+    try:
+        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
+    except ValueError as e:
+        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
+    if not month_list or any(m < 1 or m > 12 for m in month_list):
+        raise HTTPException(422, "months 每项须在 [1, 12]")
+    if not (7.0 <= horizon_days <= 90.0):
+        raise HTTPException(422, "horizon_days 须在 [7, 90]")
+
+    try:
+        m = json.loads(manifest_path.read_text("utf-8"))
+        raw_sources = m["sources"]
+    except (KeyError, json.JSONDecodeError) as e:
+        raise HTTPException(422, f"run_manifest.json 缺 sources: {e}") from e
+    if not raw_sources:
+        raise HTTPException(422, "运行清单无释放源, 无法计算多年集合")
+
+    from flotsam_pipeline.ensemble import EnsembleConfig
+    from flotsam_pipeline.hycom_currents import load_current_field_nc
+    from flotsam_pipeline.models import ReleaseSource
+    from flotsam_pipeline.seasonal_fate import ensemble_multiyear_fate
+
+    field = load_current_field_nc(currents_path)
+    sources = [
+        ReleaseSource(
+            lon=float(s["lon"]), lat=float(s["lat"]),
+            strength=float(s.get("strength", 1.0)),
+            n_particles=min(int(s.get("n_particles", 60)), 60),
+            label=str(s.get("label", "")),
+        )
+        for s in raw_sources
+    ]
+
+    cfg = EnsembleConfig(n_members=n_members)
+    ens = ensemble_multiyear_fate(
+        field, sources, start_year=2000, n_years=n_years,
+        horizon_days=horizon_days, months=month_list, eps=eps, cfg=cfg,
+        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+    )
+
+    ratio = ens["variance_ratio"]
+    total = ens["interannual_var"] + ens["param_var"]
+    dominant = ("none" if total <= 0
+                else ("interannual" if ratio > 0.5 else "parameter"))
+
+    return {
+        "n_years": n_years,
+        "n_members": n_members,
+        "annual_median": {
+            str(y): round(v, 4) for y, v in ens["annual_median"].items()
+        },
+        "annual_q": {
+            str(y): {f"{q:.2f}": round(v, 4) for q, v in qq.items()}
+            for y, qq in ens["annual_q"].items()
+        },
+        "interannual_var": round(ens["interannual_var"], 6),
+        "param_var": round(ens["param_var"], 6),
+        "variance_ratio": round(ratio, 4),
+        "dominant_source": dominant,
+        "meta": {
+            "months": month_list,
+            "horizon_days": horizon_days,
+            "eps": eps,
+            "n_sources": len(sources),
+            "honest_boundary": ens["meta"]["honest_boundary"],
+        },
+    }
+
+
 @app.get("/api/compare")
 async def compare_runs(a: str, b: str):
     """同区域两次运行的分布场对比: 差值场 + 数值变化统计.

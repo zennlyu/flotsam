@@ -656,5 +656,54 @@ console.log("\n[describeMultiyearFate]");
   assert(over.extremeMax === "—" && over.extremeMin === "—", "缺极端年 → —");
 }
 
+console.log("\n[describeMultiyearEnsemble]");
+{
+  const d = ctx.describeMultiyearEnsemble;
+  // null / 缺字段 → null (面板占位)
+  assert(d(null) === null, "null 载荷 → null");
+  assert(d({ annual_median: {} }) === null, "缺 variance_ratio → null");
+  assert(d({ variance_ratio: 0.5 }) === null, "缺 annual_median → null");
+
+  const e = {
+    n_years: 3,
+    n_members: 4,
+    annual_median: { "2000": 0.1, "2001": 0.5, "2002": 0.9 },
+    annual_q: {
+      "2000": { "0.25": 0.05, "0.75": 0.15 },
+      "2001": { "0.25": 0.4, "0.75": 0.6 },
+      "2002": { "0.25": 0.85, "0.75": 0.95 },
+    },
+    interannual_var: 0.1067,
+    param_var: 0.0033,
+    variance_ratio: 0.97,
+    dominant_source: "interannual",
+    meta: { months: [1, 7], eps: 0.4,
+            honest_boundary: "members perturb windage/diffusivity only " +
+                             "(parameter uncertainty)" },
+  };
+  const r = d(e);
+  assert(r.nYears === 3 && r.nMembers === 4, "年数/成员数透传");
+  assert(r.ratioPct === "97%", "年际占比 97%");
+  assert(r.ratioBar === 97, "年际占比条 97");
+  assert(r.dominant === "年际主导 INTERANNUAL", "主导来源标签");
+  assert(r.interannualVar === "0.1067", "年际方差格式");
+  assert(r.paramVar === "0.0033", "参数方差格式");
+  assert(r.rows.length === 3, "逐年行 = 3");
+  assert(r.rows[1].pct === "50.0%", "2001 中位 50.0%");
+  assert(r.rows[1].iqr === "40.0%–60.0%", "2001 IQR 40-60%");
+  assert(r.rows[2].bar === 90, "2002 条形宽 90");
+  assert(/parameter uncertainty/.test(r.note), "诚实边界透传");
+
+  // 参数主导标签 + 缺 annual_q → IQR 占位
+  const p = d({ annual_median: { "2000": 0.5 }, variance_ratio: 0.2,
+                dominant_source: "parameter", annual_q: {} });
+  assert(p.dominant === "参数主导 PARAMETER", "参数主导标签");
+  assert(p.rows[0].iqr === "—%–—%", "缺分位 → IQR 占位");
+  // 无显著不确定性
+  const n = d({ annual_median: { "2000": 0.5 }, variance_ratio: 0,
+                dominant_source: "none" });
+  assert(n.dominant === "无显著不确定性 NONE", "none 标签");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);

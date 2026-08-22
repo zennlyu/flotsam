@@ -34,6 +34,7 @@
 | L | 多年岸段通量气候态（循环自动选取 2026-08-22） | L1 | done ✅ |
 | M | 跨盆地输运年际气候态（循环自动选取 2026-08-22） | M1 | done ✅ |
 | N | 多年集合预报·方差分解（循环自动选取 2026-08-22） | N1 | done ✅ |
+| O | 多年集合方差分解控制台接入（循环自动选取 2026-08-22） | O1 | done ✅ |
 
 ---
 
@@ -740,6 +741,41 @@
 
 ---
 
+## Wave O — 多年集合方差分解控制台接入（循环自动选取 2026-08-22）
+
+> N1 产出了年际/参数方差分解，但只在库层。Wave O 把它接入控制台：
+> 端点返回 variance_ratio + 逐年成员中位/区间，前端面板展示"该担心
+> 哪一年 vs 该担心参数"，完成多年集合的全栈闭环。
+
+### O1 · 多年集合方差分解端点 + 前端面板（N1 全栈）— `done` ✅
+- **现状**：`ensemble_multiyear_fate` 只在库层；控制台无年际/参数
+  方差分解视图，运营看不到"不确定性主要来自哪"。
+- **方案**：
+  1. `GET /api/run/{key}/multiyear-ensemble`：读归档 currents.nc +
+     manifest，按需计算 ensemble_multiyear_fate（n_years/eps/n_members/
+     months/horizon 校验 422，缺 currents 404，每源粒子上限防超时）。
+     返回 annual_median/annual_q/interannual_var/param_var/variance_ratio。
+  2. 前端 MULTIYEAR ENSEMBLE 面板 + describeMultiyearEnsemble 纯函数 +
+     mjs 数值断言（variance_ratio 格式化、主导来源标签）。
+- **验证方案**：
+  1. 端点 200 载荷齐全（variance_ratio ∈ [0,1]、诚实边界）；
+  2. 缺 currents 404；非法参数 422；
+  3. mjs 断言全绿（describeMultiyearEnsemble 数值）；
+  4. 回归：全套 pytest 绿（基线 561，只增不减）。
+- **诚实边界**（预写）：同 N1（成员只扰动 windage/扩散；年际伪随机；
+  方差分解描述性）。
+- **Evidence**（2026-08-22）：`TestConsoleMultiyearEnsembleEndpoint` 3 项
+  全绿：200 载荷齐全（variance_ratio ∈ [0,1]、annual_q 0.25≤0.75、
+  dominant_source ∈ {interannual, parameter, none}、诚实边界含
+  "parameter uncertainty"）；缺 currents 404；n_years=0/eps=1.5/
+  n_members=0/100/months=abc/horizon=3 → 422。前端 describeMultiyearEnsemble
+  + MULTIYEAR ENSEMBLE 面板（方差分解条 + 主导来源标签 + 逐年中位/IQR）；
+  mjs 断言 156→**173 全绿**（+17：null/缺字段、ratio 格式/条宽、三种主导
+  标签、方差格式、逐年行/IQR、缺分位占位、诚实边界透传）。全量回归
+  **564 passed**（561 + 3）。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -786,6 +822,7 @@
 - **2026-08-22 22:30** Wave L 建立（多年岸段通量气候态）。L1 完成：multiyear_coastal_flux_climatology + markdown 报表（G3 岸段通量 × J1 年际：逐段多年均值/分位区间/峰值年/年际 CV）。551 passed（+5）。逐年守恒 True；n_years=1 退化；逐段统计与 numpy 逐位一致；方向性数值预验证（强冬季风年通量 0、弱年 300-492 粒/年 → 峰值年 ∈ 弱年集）。**Wave L（L1）全部完成。**
 - **2026-08-22 23:00** Wave M 建立（跨盆地输运年际气候态）。M1 完成：multiyear_basin_transport_climatology（G2 输运份额 × J1 年际：逐对多年均值/分位/峰值年/CV + 主导去向稳定性众数/一致率）。556 passed（+5）。逐年矩阵与独立核算逐位一致；n_years=1 退化；逐对统计与 numpy 逐位一致；方向性数值预验证（强年 offshore→offshore=1.0、弱年 offshore→nearshore=1.0 → cv>0、一致率 0.5）；eps=0 一致率 1.0。**Wave M（M1）全部完成。**
 - **2026-08-22 23:30** Wave N 建立（多年集合预报·方差分解）。N1 完成：ensemble_multiyear_fate（G4 成员扰动 × J1 年际：成员×年矩阵 + 年际/参数方差分解 variance_ratio）。561 passed（+5）。单成员退化与确定性 J1 逐位一致；方向性 A 年际主导 ratio>0.9（种子噪声 <1e-3，诚实记录成员种子扰动搁浅掷骰的固有 MC 噪声）；方向性 B 参数主导 ratio<0.1（G4 纪律重设计：7 月+东向流+4d+windage 跨阈值，start_year=2001 避闰年 doy）；同 seed 逐位一致。**Wave N（N1）全部完成。**
+- **2026-08-23 00:00** Wave O 建立（多年集合方差分解控制台接入）。O1 完成：GET /api/run/{key}/multiyear-ensemble 端点 + MULTIYEAR ENSEMBLE 前端面板（describeMultiyearEnsemble 纯函数 + 方差分解条 + 主导来源标签 + 逐年中位/IQR）。564 passed（+3），mjs 断言 156→173 全绿（+17）。端点 200/404/422 全路径测试；三种主导标签（年际/参数/无）数值断言。**Wave O（O1）全部完成。**
 
 ---
 

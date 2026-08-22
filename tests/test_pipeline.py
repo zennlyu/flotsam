@@ -9673,3 +9673,97 @@ class TestEnsembleMultiyearFate:
         for y in (2000, 2001):
             assert a["annual_median"][y] == pytest.approx(
                 b["annual_median"][y], abs=1e-12)
+
+
+class TestConsoleMultiyearEnsembleEndpoint:
+    """O1: GET /api/run/{key}/multiyear-ensemble — 多年集合方差分解数据源."""
+
+    def _make_run(self, tmp_path, monkeypatch, key="me-run"):
+        import web_console.app as wc
+        from flotsam_pipeline.hycom_currents import save_current_field_nc
+
+        runs_dir = tmp_path / "runs"
+        run_dir = runs_dir / key
+        run_dir.mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), 0.03)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
+                              region_name="测试海域")
+        manifest = {
+            "schema": "flotsam.run-manifest/v1",
+            "region": {"key": "test", "name": "测试海域",
+                       "bbox": [120.0, 125.0, 29.0, 34.0]},
+            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
+                         "strength": 1.0, "n_particles": 1200}],
+        }
+        (run_dir / "run_manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False), "utf-8")
+        return wc
+
+    def test_multiyear_ensemble_endpoint_200(self, tmp_path, monkeypatch):
+        """200: 方差分解 + 逐年成员中位/区间 + 诚实边界齐全."""
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        r = client.get("/api/run/me-run/multiyear-ensemble",
+                       params={"n_years": 2, "eps": 0.4, "n_members": 2,
+                               "months": "1", "horizon_days": 20})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["n_years"] == 2
+        assert body["n_members"] == 2
+        assert 0.0 <= body["variance_ratio"] <= 1.0
+        assert body["interannual_var"] >= 0.0
+        assert body["param_var"] >= 0.0
+        assert len(body["annual_median"]) == 2
+        for y, q in body["annual_q"].items():
+            assert q["0.25"] <= q["0.75"]
+        assert body["dominant_source"] in ("interannual", "parameter",
+                                           "none")
+        assert "parameter uncertainty" in body["meta"]["honest_boundary"]
+
+    def test_multiyear_ensemble_missing_currents_404(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+        from fastapi.testclient import TestClient
+
+        runs_dir = tmp_path / "runs"
+        (runs_dir / "old-run").mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        client = TestClient(wc.app)
+        assert client.get(
+            "/api/run/old-run/multiyear-ensemble").status_code == 404
+
+    def test_multiyear_ensemble_bad_params_422(self, tmp_path, monkeypatch):
+        """非法 n_years / eps / n_members / months / horizon → 422."""
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        assert client.get("/api/run/me-run/multiyear-ensemble",
+                          params={"n_years": 0}).status_code == 422
+        assert client.get("/api/run/me-run/multiyear-ensemble",
+                          params={"eps": 1.5}).status_code == 422
+        assert client.get("/api/run/me-run/multiyear-ensemble",
+                          params={"n_members": 0}).status_code == 422
+        assert client.get("/api/run/me-run/multiyear-ensemble",
+                          params={"n_members": 100}).status_code == 422
+        assert client.get("/api/run/me-run/multiyear-ensemble",
+                          params={"months": "abc"}).status_code == 422
+        assert client.get("/api/run/me-run/multiyear-ensemble",
+                          params={"horizon_days": 3}).status_code == 422

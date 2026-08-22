@@ -706,6 +706,93 @@ function renderMultiyearFate(j) {
 }
 
 // ------------------------------------------------------------
+// 多年集合方差分解 (MULTIYEAR ENSEMBLE, O1): 年际 vs 参数不确定性 (Wave N 产品)
+// ------------------------------------------------------------
+const DOMINANT_LABELS = {
+  interannual: "年际主导 INTERANNUAL",
+  parameter: "参数主导 PARAMETER",
+  none: "无显著不确定性 NONE",
+};
+
+/**
+ * 把 /api/run/{key}/multiyear-ensemble 载荷整理成面板渲染数据.
+ * 纯函数, vm 可测. 载荷缺失/非法 → null (面板显示占位).
+ */
+function describeMultiyearEnsemble(e) {
+  if (!e || !e.annual_median || e.variance_ratio == null) return null;
+  const years = Object.keys(e.annual_median)
+    .map(Number)
+    .sort((a, b) => a - b);
+  const rows = years.map((y) => {
+    const v = Number(e.annual_median[String(y)] || 0);
+    const q = (e.annual_q && e.annual_q[String(y)]) || {};
+    const lo = q["0.25"] != null ? (q["0.25"] * 100).toFixed(1) : "—";
+    const hi = q["0.75"] != null ? (q["0.75"] * 100).toFixed(1) : "—";
+    return {
+      year: y,
+      pct: `${(v * 100).toFixed(1)}%`,
+      bar: Math.max(0, Math.min(100, v * 100)),
+      iqr: `${lo}%–${hi}%`,
+    };
+  });
+  const ratio = Number(e.variance_ratio || 0);
+  return {
+    nYears: e.n_years != null ? e.n_years : years.length,
+    nMembers: e.n_members != null ? e.n_members : 0,
+    ratioPct: `${(ratio * 100).toFixed(0)}%`,
+    ratioBar: Math.max(0, Math.min(100, ratio * 100)),
+    dominant: DOMINANT_LABELS[e.dominant_source] || e.dominant_source || "—",
+    interannualVar: Number(e.interannual_var || 0).toFixed(4),
+    paramVar: Number(e.param_var || 0).toFixed(4),
+    rows,
+    note: (e.meta && e.meta.honest_boundary) || "",
+  };
+}
+
+async function runMultiyearEnsemble() {
+  if (!S.runKey) return;
+  const btn = $("me-run");
+  const status = $("me-status");
+  btn.disabled = true;
+  status.textContent = "多年集合计算中（成员×年×月，按需 ~数秒）…";
+  try {
+    const j = await getJSON(`/api/run/${S.runKey}/multiyear-ensemble`);
+    renderMultiyearEnsemble(j);
+    status.textContent = "";
+  } catch (err) {
+    status.textContent = `不可用: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderMultiyearEnsemble(j) {
+  const body = $("me-body");
+  const d = describeMultiyearEnsemble(j);
+  if (!d) {
+    body.innerHTML = "无多年集合数据";
+    return;
+  }
+  let html = `<div class="bt-attr-head">方差分解 VARIANCE DECOMPOSITION</div>`;
+  html += `<div class="bt-attr-row">
+    <span class="bt-attr-label">年际占比</span>
+    <span class="bt-attr-bar"><span class="bt-attr-fill" style="width:${d.ratioBar.toFixed(1)}%"></span></span>
+    <span class="bt-attr-pct">${d.ratioPct}</span>
+  </div>`;
+  html += `<div class="sf-summary">${d.nYears} 年 × ${d.nMembers} 成员 · 主导来源 <b>${d.dominant}</b> · 年际方差 ${d.interannualVar} / 参数方差 ${d.paramVar}</div>`;
+  html += `<div class="bt-attr-head">逐年成员中位 + 参数区间 ANNUAL MEDIAN (IQR)</div>`;
+  for (const r of d.rows) {
+    html += `<div class="bt-attr-row">
+      <span class="bt-attr-label">${r.year}</span>
+      <span class="bt-attr-bar"><span class="bt-attr-fill" style="width:${r.bar.toFixed(1)}%"></span></span>
+      <span class="bt-attr-pct">${r.pct} (${r.iqr})</span>
+    </div>`;
+  }
+  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
+  body.innerHTML = html;
+}
+
+// ------------------------------------------------------------
 // 预测演化 (FORECAST EVOLUTION): 概率场随时间扩散的帧序列
 // ------------------------------------------------------------
 function renderEvolutionControls() {
@@ -1596,6 +1683,7 @@ function bindControls() {
   // 季节归趋 (G5)
   $("sf-run").onclick = runSeasonalFate;
   $("my-run").onclick = runMultiyearFate;
+  $("me-run").onclick = runMultiyearEnsemble;
 }
 
 // ------------------------------------------------------------
