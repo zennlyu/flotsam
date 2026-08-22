@@ -1496,6 +1496,129 @@ async def run_transport_entropy(
     }
 
 
+@app.get("/api/run/{key}/entropy-trend")
+async def run_entropy_trend(
+    key: str,
+    n_years: int = 5,
+    eps: float = 0.3,
+    trend: float = 0.0,
+    months: str = "1,4,7,10",
+    horizon_days: float = 30.0,
+):
+    """年际熵变率·可预测性漂移 (Z2: Z1 全栈接入).
+
+    用该运行归档的流场 + 清单释放源, 按需计算趋势情景 (P1
+    trend_multiyear_fate) + 年际熵变率 (Z1 interannual_entropy_trend):
+    逐年输运路径 Shannon 熵对年份最小二乘回归 → 熵斜率 (bit/年),
+    回答"趋势情景下可预测性是否逐年漂移". 盆地 = 区域 bbox 按经纬度
+    中线自动四分 (nw/ne/sw/se).
+
+    查询参数:
+        n_years: 模拟年数 (1-50, 默认 5)
+        eps: 年际调制强度 ∈ [0, 1) (默认 0.3)
+        trend: 年代际线性趋势 ∈ [-1, 1] (默认 0 = 无趋势)
+        months: 逗号分隔月份子集 (默认 "1,4,7,10" 四季代表月)
+        horizon_days: 每情景长期积分时长 (7-90, 默认 30)
+
+    前提: 运行归档了 currents.nc 与 run_manifest.json; 缺失 → 404.
+    每源粒子上限 100 防超时.
+
+    诚实边界: 熵斜率描述性最小二乘 (低自由度不做显著性推断); 几何盆地;
+    trend 人为线性参数化; 熵单位 bit.
+    """
+    d = _run_dir(key)
+    currents_path = d / "currents.nc"
+    if not currents_path.exists():
+        raise HTTPException(
+            404, f"运行 {key} 缺少 currents.nc — 年际熵变率需要归档流场 (旧版运行?)"
+        )
+    manifest_path = d / "run_manifest.json"
+    if not manifest_path.exists():
+        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
+
+    if not (1 <= n_years <= 50):
+        raise HTTPException(422, "n_years 须在 [1, 50]")
+    if not (0.0 <= eps < 1.0):
+        raise HTTPException(422, "eps 须在 [0, 1)")
+    if abs(trend) > 1.0:
+        raise HTTPException(422, "|trend| 须在 [0, 1]")
+    try:
+        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
+    except ValueError as e:
+        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
+    if not month_list or any(m < 1 or m > 12 for m in month_list):
+        raise HTTPException(422, "months 每项须在 [1, 12]")
+    if not (7.0 <= horizon_days <= 90.0):
+        raise HTTPException(422, "horizon_days 须在 [7, 90]")
+
+    try:
+        m = json.loads(manifest_path.read_text("utf-8"))
+        region_bbox = m["region"]["bbox"]
+        raw_sources = m["sources"]
+    except (KeyError, json.JSONDecodeError) as e:
+        raise HTTPException(422, f"run_manifest.json 缺 region.bbox/sources: {e}") from e
+    if not raw_sources:
+        raise HTTPException(422, "运行清单无释放源, 无法计算年际熵变率")
+
+    from flotsam_pipeline.hycom_currents import load_current_field_nc
+    from flotsam_pipeline.models import ReleaseSource
+    from flotsam_pipeline.seasonal_fate import (
+        interannual_entropy_trend,
+        trend_multiyear_fate,
+    )
+
+    field = load_current_field_nc(currents_path)
+    sources = [
+        ReleaseSource(
+            lon=float(s["lon"]), lat=float(s["lat"]),
+            strength=float(s.get("strength", 1.0)),
+            n_particles=min(int(s.get("n_particles", 100)), 100),
+            label=str(s.get("label", "")),
+        )
+        for s in raw_sources
+    ]
+
+    tr = trend_multiyear_fate(
+        field, sources, start_year=2000, n_years=n_years,
+        horizon_days=horizon_days, months=month_list, eps=eps, trend=trend,
+        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+    )
+
+    # 盆地自动四分: 区域 bbox 按经度/纬度中线切四象限 (同 V2/Y2)
+    lon_min, lon_max, lat_min, lat_max = (float(x) for x in region_bbox)
+    lon_mid = (lon_min + lon_max) / 2
+    lat_mid = (lat_min + lat_max) / 2
+    basins = {
+        "nw": (lon_min, lon_mid, lat_mid, lat_max),
+        "ne": (lon_mid, lon_max, lat_mid, lat_max),
+        "sw": (lon_min, lon_mid, lat_min, lat_mid),
+        "se": (lon_mid, lon_max, lat_min, lat_mid),
+    }
+    out = interannual_entropy_trend(tr, basins)
+
+    return {
+        "entropy_by_year": {
+            str(y): {o: round(h, 4) for o, h in origins.items()}
+            for y, origins in out["entropy_by_year"].items()
+        },
+        "entropy_slope": {
+            o: round(s, 6) for o, s in out["entropy_slope"].items()
+        },
+        "most_dispersing_origin": out["most_dispersing_origin"],
+        "conserved": out["conserved"],
+        "meta": {
+            "months": month_list,
+            "horizon_days": horizon_days,
+            "eps": eps,
+            "trend": trend,
+            "n_sources": len(sources),
+            "base": out["meta"]["base"],
+            "honest_boundary": out["meta"]["honest_boundary"],
+        },
+    }
+
+
 @app.get("/api/compare")
 async def compare_runs(a: str, b: str):
     """同区域两次运行的分布场对比: 差值场 + 数值变化统计.

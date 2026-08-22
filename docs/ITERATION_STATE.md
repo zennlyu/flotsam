@@ -44,7 +44,7 @@
 | V | 趋势跨盆地输运斜率（循环自动选取 2026-08-23） | V1 V2 | done ✅ |
 | X | 极值统计·重现期风险（循环自动选取 2026-08-23） | X1 X2 | done ✅ |
 | Y | 输运路径熵·可预测性（循环自动选取 2026-08-23） | Y1 Y2 | done ✅ |
-| Z | 年际熵变率·可预测性漂移（循环自动选取 2026-08-23） | Z1 Z2 | Z1 done ✅ / Z2 pending |
+| Z | 年际熵变率·可预测性漂移（循环自动选取 2026-08-23） | Z1 Z2 | done ✅ |
 
 ---
 
@@ -1206,12 +1206,21 @@
   0.987,0.960]，斜率 ≈ +0.231348 bit/年，most_dispersing = north_sea）；
   空 scenarios → ValueError。全量回归 **623 passed**（618 + 5）。
 
-### Z2 · 年际熵变率控制台接入（Z1 全栈）— `pending`
+### Z2 · 年际熵变率控制台接入（Z1 全栈）— `done` ✅
 - **方案**：`GET /api/run/{key}/entropy-trend`（basins 自动四分 +
   n_years/eps/trend/months/horizon 校验）+ 前端 ENTROPY TREND 面板 +
   describeEntropyTrend 纯函数 + mjs 断言。
 - **验证方案**：端点 200/404/422 全路径；mjs 数值断言全绿；回归只增不减。
-- **Evidence**：待填。
+- **Evidence**（2026-08-23）：`TestConsoleEntropyTrendEndpoint` 3 项全绿：
+  200 载荷齐全（entropy_by_year 逐年 3 项、entropy_slope 逐 origin、
+  most_dispersing ∈ slope 或 None、conserved True、meta.base=2、诚实
+  边界含 "least squares"、meta.trend 透传）；缺 currents 404；
+  n_years=0/eps=1.5/trend=1.5/months=abc/horizon=3 → 422。前端
+  describeEntropyTrend + ENTROPY TREND 面板（逐 origin 熵斜率降序 +
+  ↑趋弥散/↓趋集中/·稳定三态标签 + 最趋弥散 ⚠ 标记 + 年数 + 守恒）；
+  mjs 断言 286→**306 全绿**（+20：null/缺字段、行按斜率降序、斜率格式
+  0.2313/-0.0500、三态标签、most 标记、年数/首年、守恒、对数底、占位 —、
+  诚实边界透传）。全量回归 **626 passed**（623 + 3）。
 
 ---
 
@@ -1275,6 +1284,8 @@
 - **2026-08-23 05:30** Wave Y 建立（输运路径熵·可预测性，概率信息论产品层）。Y1 完成：transport_path_entropy 库层（逐 origin Shannon 熵 + 活跃 dest 归一化 + most/least predictable origin）。614 passed（+7）。
 - **2026-08-23 06:00** Y2 完成：GET /api/run/{key}/transport-entropy 端点（basins 自动四分）+ TRANSPORT ENTROPY 前端面板（describeTransportEntropy 纯函数 + 逐 origin 熵升序 + 最可预测 ⚑/最弥散 ⚠ 标记）。618 passed（+4），mjs 断言 264→286 全绿（+22）。端点 200/404/422 全路径。**重要：Y2 测试暴露并修复 seasonal_basin_transport._aggregate 潜在真实 bug（fractions 字典推导误用泄漏裸变量 o 作行和分母，多 origin 行和不等时份额行和≠1），新增 TestBasinTransportRowSumInvariant 回归锁定。** **Wave Y（Y1+Y2）全部完成。**
 - **2026-08-23 06:30** Wave Z 建立（年际熵变率·可预测性漂移，Y1 × J1/P1，信息论 × 长时间尺度首个交叉产品）。Z1 完成：interannual_entropy_trend 库层（逐年输运路径熵 + 逐 origin 熵斜率 + most_dispersing_origin）。623 passed（+5）。
+- **2026-08-23 07:00** Z2 完成：GET /api/run/{key}/entropy-trend 端点（basins 自动四分）+ ENTROPY TREND 前端面板（describeEntropyTrend 纯函数 + 逐 origin 熵斜率降序 + ↑趋弥散/↓趋集中/·稳定三态标签）。626 passed（+3），mjs 断言 286→306 全绿（+20）。端点 200/404/422 全路径（含 trend=1.5 越界）。**Wave Z（Z1+Z2）全部完成。**
+- **2026-08-23 07:00** 用户提出落地诉求（真实海洋/水网精准预测可信度、统计数据支持、真实实验、价值叙事闭环、开源宣传、合作对象、深圳扶持）。盘点结论：内核解析基准 6/6 + 75 条真实 NOAA GDP 浮标 × HYCOM 24h 验证战役（中位技巧 0.225，黑潮最好 0.558/加州流最差 −0.273，加风拖累）已有；**最大缺口 = 季节/年际/趋势/搁浅产品族未经真实数据验证、浮标≠塑料的 windage 系统偏差未量化、无搁浅 vs 真实海滩垃圾验证、无真实投放-回收闭环**。下一 Wave 转向真实数据验证（Wave AA）。
 
 ---
 

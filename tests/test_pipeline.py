@@ -11167,3 +11167,93 @@ class TestInterannualEntropyTrend:
 
         with pytest.raises(ValueError, match="scenarios"):
             interannual_entropy_trend({"scenarios": {}}, self.BASINS)
+
+
+class TestConsoleEntropyTrendEndpoint:
+    """Z2: GET /api/run/{key}/entropy-trend — 年际熵变率数据源."""
+
+    def _make_run(self, tmp_path, monkeypatch, key="et-run"):
+        import web_console.app as wc
+        from flotsam_pipeline.hycom_currents import save_current_field_nc
+
+        runs_dir = tmp_path / "runs"
+        run_dir = runs_dir / key
+        run_dir.mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), 0.03)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
+                              region_name="测试海域")
+        manifest = {
+            "schema": "flotsam.run-manifest/v1",
+            "region": {"key": "test", "name": "测试海域",
+                       "bbox": [120.0, 125.0, 29.0, 34.0]},
+            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
+                         "strength": 1.0, "n_particles": 1200}],
+        }
+        (run_dir / "run_manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False), "utf-8")
+        return wc
+
+    def test_entropy_trend_endpoint_200(self, tmp_path, monkeypatch):
+        """200: 逐年熵 + 熵斜率 + most_dispersing + 诚实边界齐全."""
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        r = client.get("/api/run/et-run/entropy-trend",
+                       params={"n_years": 3, "eps": 0.3, "trend": 0.05,
+                               "months": "1,7", "horizon_days": 10})
+        assert r.status_code == 200
+        body = r.json()
+        assert len(body["entropy_by_year"]) == 3
+        assert len(body["entropy_slope"]) > 0
+        for o, s in body["entropy_slope"].items():
+            assert isinstance(s, float)
+        if body["most_dispersing_origin"] is not None:
+            assert body["most_dispersing_origin"] in body["entropy_slope"]
+        assert body["conserved"] is True
+        assert body["meta"]["base"] == 2
+        assert "least squares" in body["meta"]["honest_boundary"]
+        assert body["meta"]["trend"] == 0.05
+
+    def test_entropy_trend_missing_currents_404(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+        from fastapi.testclient import TestClient
+
+        runs_dir = tmp_path / "runs"
+        (runs_dir / "old-run").mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        client = TestClient(wc.app)
+        assert client.get(
+            "/api/run/old-run/entropy-trend").status_code == 404
+
+    def test_entropy_trend_bad_params_422(self, tmp_path, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        wc = self._make_run(tmp_path, monkeypatch)
+        client = TestClient(wc.app)
+        assert client.get("/api/run/et-run/entropy-trend",
+                          params={"n_years": 0}).status_code == 422
+        assert client.get("/api/run/et-run/entropy-trend",
+                          params={"eps": 1.5}).status_code == 422
+        assert client.get("/api/run/et-run/entropy-trend",
+                          params={"trend": 1.5}).status_code == 422
+        assert client.get("/api/run/et-run/entropy-trend",
+                          params={"months": "abc"}).status_code == 422
+        assert client.get("/api/run/et-run/entropy-trend",
+                          params={"horizon_days": 3}).status_code == 422

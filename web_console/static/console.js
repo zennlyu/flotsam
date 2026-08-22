@@ -1236,6 +1236,76 @@ function renderTransportEntropy(j) {
 }
 
 // ------------------------------------------------------------
+// 年际熵变率 (ENTROPY TREND, Z2): 可预测性逐年漂移 (Wave Z 产品)
+// ------------------------------------------------------------
+/**
+ * 把 /api/run/{key}/entropy-trend 载荷整理成面板渲染数据.
+ * 纯函数, vm 可测. 载荷缺失/非法 → null (面板显示占位).
+ */
+function describeEntropyTrend(f) {
+  if (!f || !f.entropy_slope) return null;
+  const origins = Object.keys(f.entropy_slope).sort(
+    (a, b) => Number(f.entropy_slope[b] || 0)
+      - Number(f.entropy_slope[a] || 0));
+  const rows = origins.map((o) => {
+    const s = Number(f.entropy_slope[o] || 0);
+    return {
+      origin: o,
+      slope: s.toFixed(4),
+      most: f.most_dispersing_origin === o,
+      tag: s > 1e-12 ? "↑趋弥散" : s < -1e-12 ? "↓趋集中" : "·稳定",
+    };
+  });
+  const years = Object.keys(f.entropy_by_year || {}).sort(
+    (a, b) => Number(a) - Number(b));
+  return {
+    rows,
+    years,
+    mostDispersing: f.most_dispersing_origin != null
+      ? String(f.most_dispersing_origin) : "—",
+    conserved: f.conserved === true,
+    base: Number((f.meta && f.meta.base) || 2),
+    note: (f.meta && f.meta.honest_boundary) || "",
+  };
+}
+
+async function runEntropyTrend() {
+  if (!S.runKey) return;
+  const btn = $("et-run");
+  const status = $("et-status");
+  btn.disabled = true;
+  status.textContent = "年际熵变率计算中（按需 ~数秒）…";
+  try {
+    const j = await getJSON(`/api/run/${S.runKey}/entropy-trend`);
+    renderEntropyTrend(j);
+    status.textContent = "";
+  } catch (err) {
+    status.textContent = `不可用: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderEntropyTrend(j) {
+  const body = $("et-body");
+  const d = describeEntropyTrend(j);
+  if (!d) {
+    body.innerHTML = "无年际熵变率数据";
+    return;
+  }
+  let html = `<div class="bt-attr-head">可预测性漂移 ENTROPY SLOPE (bit/年)</div>`;
+  for (const r of d.rows) {
+    html += `<div class="bt-attr-row">
+      <span class="bt-attr-label">${r.origin}${r.most ? " ⚠" : ""} ${r.tag}</span>
+      <span class="bt-attr-pct">${r.slope}</span>
+    </div>`;
+  }
+  html += `<div class="sf-summary">最趋弥散 <b>${d.mostDispersing}</b> · ${d.years.length} 年 · 守恒 ${d.conserved ? "是" : "否"}</div>`;
+  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
+  body.innerHTML = html;
+}
+
+// ------------------------------------------------------------
 // 预测演化 (FORECAST EVOLUTION): 概率场随时间扩散的帧序列
 // ------------------------------------------------------------
 function renderEvolutionControls() {
@@ -2133,6 +2203,7 @@ function bindControls() {
   $("tbs-run").onclick = runTrendBasinSlope;
   $("rpr-run").onclick = runReturnPeriodRisk;
   $("te-run").onclick = runTransportEntropy;
+  $("et-run").onclick = runEntropyTrend;
 }
 
 // ------------------------------------------------------------

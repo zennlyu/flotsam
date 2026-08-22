@@ -967,5 +967,50 @@ console.log("\n[describeTransportEntropy]");
   assert(none.base === 2, "缺 base 默认 2");
 }
 
+console.log("\n[describeEntropyTrend]");
+{
+  const d = ctx.describeEntropyTrend;
+  // null / 缺字段 → null (面板占位)
+  assert(d(null) === null, "null 载荷 → null");
+  assert(d({}) === null, "缺 entropy_slope → null");
+
+  const f = {
+    entropy_by_year: {
+      "2001": { north_sea: 0.0 }, "2002": { north_sea: 0.0 },
+      "2003": { north_sea: 0.353 }, "2004": { north_sea: 0.687 },
+    },
+    entropy_slope: { north_sea: 0.231348, south_sea: 0.0,
+                     east_sea: -0.05 },
+    most_dispersing_origin: "north_sea",
+    conserved: true,
+    meta: { base: 2,
+            honest_boundary: "entropy slope is descriptive least squares" },
+  };
+  const r = d(f);
+  assert(r.rows.length === 3, "origin 行 = 3");
+  // 行按斜率降序
+  assert(r.rows[0].origin === "north_sea", "首行 = 最趋弥散");
+  assert(r.rows[0].slope === "0.2313", "north_sea 斜率 0.2313");
+  assert(r.rows[0].tag === "↑趋弥散", "趋弥散标签");
+  assert(r.rows[0].most === true, "most 标记");
+  assert(r.rows[1].origin === "south_sea", "次行 = south_sea");
+  assert(r.rows[1].tag === "·稳定", "零斜率 → 稳定");
+  assert(r.rows[2].origin === "east_sea", "末行 = east_sea");
+  assert(r.rows[2].slope === "-0.0500", "east_sea 斜率 -0.0500");
+  assert(r.rows[2].tag === "↓趋集中", "趋集中标签");
+  assert(r.years.length === 4, "年数 = 4");
+  assert(r.years[0] === "2001", "首年 2001");
+  assert(r.mostDispersing === "north_sea", "最趋弥散 origin");
+  assert(r.conserved === true, "守恒 = 是");
+  assert(r.base === 2, "对数底 2");
+  assert(/least squares/.test(r.note), "诚实边界透传");
+
+  // 无 most_dispersing → 占位
+  const none = d({ entropy_slope: { a: 0 }, entropy_by_year: {},
+                   most_dispersing_origin: null, conserved: true });
+  assert(none.mostDispersing === "—", "无最趋弥散 → —");
+  assert(none.rows[0].tag === "·稳定", "零斜率 → 稳定");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);
