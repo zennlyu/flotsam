@@ -1544,6 +1544,81 @@ def trend_basin_transport_slope(
     }
 
 
+def transport_path_entropy(
+    bt: dict,
+    base: float = 2.0,
+) -> dict:
+    """输运路径 Shannon 熵·可预测性 (Y1: G2/M1 份额矩阵信息论度量).
+
+    对 `seasonal_basin_transport` 输出的 annual_matrix, 逐 origin 计算
+    Shannon 熵 H = −Σ p·log_b(p) (p = 该 origin 到各 dest 的份额,
+    0·log0 按极限取 0). 熵低 = 去向集中可预测 (好布防), 熵高 = 去向
+    弥散 (难清理). 归一化 H/log_b(k), k = 该 origin 有正份额的 dest 数
+    (k≤1 时归一化记 0), 避免空 dest 稀释.
+
+    Args:
+        bt: seasonal_basin_transport 输出 (需 annual_matrix/origins)
+        base: 对数底 (默认 2 → 单位 bit; base=e → nat)
+
+    Returns:
+        {"entropy_by_origin": {origin: H},
+         "normalized_by_origin": {origin: H/log_b(k)},
+         "n_active_dests_by_origin": {origin: k},
+         "most_predictable_origin": 熵最低的 origin,
+         "least_predictable_origin": 熵最高的 origin,
+         "meta"}
+
+    诚实边界: 熵度量的是份额矩阵的分散度 (几何盆地划分下), 不是动力学
+    混沌或真实海洋不确定性; 归一化用活跃 dest 数 (非全部 dest 数);
+    0·log0 按极限取 0; 份额为粒子数比例非质量.
+    """
+    if base <= 0 or base == 1:
+        raise ValueError(f"base 须 > 0 且 ≠ 1, 得到 {base}")
+    matrix = bt.get("annual_matrix", {})
+    origins = bt.get("origins", [])
+    if not matrix or not origins:
+        raise ValueError("bt['annual_matrix']/origins 为空")
+
+    entropy_by_origin: dict[str, float] = {}
+    normalized_by_origin: dict[str, float] = {}
+    n_active: dict[str, int] = {}
+    for o in origins:
+        ps = np.array([v for (oo, _d), v in matrix.items()
+                       if oo == o and v > 0], dtype=np.float64)
+        k = int(ps.size)
+        n_active[o] = k
+        if k == 0:
+            entropy_by_origin[o] = 0.0
+            normalized_by_origin[o] = 0.0
+            continue
+        h = float(-(ps * np.log(ps) / np.log(base)).sum())
+        entropy_by_origin[o] = h
+        normalized_by_origin[o] = (h / float(np.log(k) / np.log(base))
+                                   if k > 1 else 0.0)
+
+    most = min(entropy_by_origin, key=entropy_by_origin.get)
+    least = max(entropy_by_origin, key=entropy_by_origin.get)
+    return {
+        "entropy_by_origin": entropy_by_origin,
+        "normalized_by_origin": normalized_by_origin,
+        "n_active_dests_by_origin": n_active,
+        "most_predictable_origin": most,
+        "least_predictable_origin": least,
+        "meta": {
+            "base": float(base),
+            "origins": list(origins),
+            "honest_boundary": (
+                "Shannon entropy of the transport-fraction matrix under "
+                "geometric bbox basins — a dispersion measure, not dynamic "
+                "chaos or real-ocean uncertainty; normalized by log_b of "
+                "the active-destination count (empty dests excluded); "
+                "0*log0 taken as the 0 limit; fractions are particle-"
+                "number ratios, not mass"
+            ),
+        },
+    }
+
+
 def seasonal_fate_maps(
     field,
     bbox: tuple[float, float, float, float],

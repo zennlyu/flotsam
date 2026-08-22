@@ -10801,3 +10801,123 @@ class TestConsoleReturnPeriodRiskEndpoint:
                           params={"months": "abc"}).status_code == 422
         assert client.get("/api/run/rpr-run/return-period-risk",
                           params={"horizon_days": 3}).status_code == 422
+
+
+class TestTransportPathEntropy:
+    """Y1: 输运路径 Shannon 熵·可预测性 (G2/M1 份额矩阵信息论度量)."""
+
+    def _bt(self, fractions, origins=None, dests=None):
+        """合成 seasonal_basin_transport 同构输出."""
+        return {
+            "annual_matrix": dict(fractions),
+            "origins": origins or sorted({o for o, _ in fractions}),
+            "dests": dests or ["a", "b", "c", "outside", "exited"],
+        }
+
+    def test_analytic_single_dest_zero_entropy(self):
+        """解析: 单去向 → H = 0."""
+        from flotsam_pipeline.seasonal_fate import transport_path_entropy
+
+        bt = self._bt({("src", "a"): 1.0})
+        out = transport_path_entropy(bt)
+        assert out["entropy_by_origin"]["src"] == pytest.approx(0.0, abs=1e-12)
+        assert out["normalized_by_origin"]["src"] == pytest.approx(0.0)
+        assert out["n_active_dests_by_origin"]["src"] == 1
+
+    def test_analytic_uniform_k_dests(self):
+        """解析: 均匀 k 去向 → H = log2(k) 逐位一致, 归一化 = 1."""
+        from flotsam_pipeline.seasonal_fate import transport_path_entropy
+
+        for k in (2, 3, 4):
+            fracs = {("src", f"d{i}"): 1.0 / k for i in range(k)}
+            bt = self._bt(fracs, origins=["src"],
+                          dests=[f"d{i}" for i in range(k)])
+            out = transport_path_entropy(bt)
+            assert out["entropy_by_origin"]["src"] == pytest.approx(
+                np.log2(k), abs=1e-12), k
+            assert out["normalized_by_origin"]["src"] == pytest.approx(
+                1.0, abs=1e-12)
+            assert out["n_active_dests_by_origin"]["src"] == k
+
+    def test_monotone_concentration(self):
+        """单调性: 更集中的分布熵更低."""
+        from flotsam_pipeline.seasonal_fate import transport_path_entropy
+
+        bt = self._bt({
+            ("concentrated", "a"): 0.9, ("concentrated", "b"): 0.1,
+            ("spread", "a"): 0.5, ("spread", "b"): 0.5,
+        }, origins=["concentrated", "spread"], dests=["a", "b"])
+        out = transport_path_entropy(bt)
+        assert out["entropy_by_origin"]["concentrated"] < \
+            out["entropy_by_origin"]["spread"]
+        assert out["most_predictable_origin"] == "concentrated"
+        assert out["least_predictable_origin"] == "spread"
+
+    def test_base_change_consistency(self):
+        """换底一致: H_e = H_2 · ln2."""
+        from flotsam_pipeline.seasonal_fate import transport_path_entropy
+
+        bt = self._bt({("src", "a"): 0.7, ("src", "b"): 0.2,
+                       ("src", "c"): 0.1})
+        h2 = transport_path_entropy(bt, base=2)["entropy_by_origin"]["src"]
+        he = transport_path_entropy(bt, base=np.e)["entropy_by_origin"]["src"]
+        assert he == pytest.approx(h2 * np.log(2), abs=1e-12)
+
+    def test_zero_fraction_ignored(self):
+        """零份额 dest 不计入活跃数, 不贡献熵 (0·log0 = 0)."""
+        from flotsam_pipeline.seasonal_fate import transport_path_entropy
+
+        bt = self._bt({("src", "a"): 0.5, ("src", "b"): 0.5,
+                       ("src", "c"): 0.0})
+        out = transport_path_entropy(bt)
+        assert out["entropy_by_origin"]["src"] == pytest.approx(1.0, abs=1e-12)
+        assert out["n_active_dests_by_origin"]["src"] == 2
+
+    def test_empty_matrix_raises(self):
+        """空 annual_matrix → ValueError."""
+        from flotsam_pipeline.seasonal_fate import transport_path_entropy
+
+        with pytest.raises(ValueError, match="annual_matrix"):
+            transport_path_entropy({"annual_matrix": {}, "origins": [],
+                                    "dests": []})
+
+    def test_end_to_end_with_basin_transport(self):
+        """端到端: 接真实 seasonal_basin_transport 输出, 结构齐全."""
+        from flotsam_pipeline.seasonal_fate import (
+            monthly_release_fate_scenarios,
+            seasonal_basin_transport,
+            transport_path_entropy,
+        )
+
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.full((len(lat), len(lon)), 0.03)
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        field = CurrentField2D(ds)
+        from flotsam_pipeline.models import ReleaseSource
+        src = [ReleaseSource(lon=122.5, lat=31.5, n_particles=60,
+                             label="y1_src")]
+        sc = monthly_release_fate_scenarios(
+            field, src, year=2001, months=[7], horizon_days=4,
+            windage=0.015, monsoon_kwargs={"monsoon_u": 4.0,
+                                           "monsoon_v": 2.5},
+            seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
+            eddy_diffusivity=0.0)
+        basins = {"north_sea": (120.0, 123.0, 31.0, 34.0),
+                  "south_sea": (120.0, 123.0, 29.0, 31.0)}
+        bt = seasonal_basin_transport(sc, basins)
+        out = transport_path_entropy(bt)
+        assert set(out["entropy_by_origin"]) == set(bt["origins"])
+        for o in bt["origins"]:
+            assert out["entropy_by_origin"][o] >= 0
+            assert 0.0 <= out["normalized_by_origin"][o] <= 1.0 + 1e-12
+        assert "Shannon" in out["meta"]["honest_boundary"]

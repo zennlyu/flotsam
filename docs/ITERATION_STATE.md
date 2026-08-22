@@ -43,6 +43,7 @@
 | U | 趋势岸段通量斜率控制台接入（循环自动选取 2026-08-23） | U1 | done ✅ |
 | V | 趋势跨盆地输运斜率（循环自动选取 2026-08-23） | V1 V2 | done ✅ |
 | X | 极值统计·重现期风险（循环自动选取 2026-08-23） | X1 X2 | done ✅ |
+| Y | 输运路径熵·可预测性（循环自动选取 2026-08-23） | Y1 Y2 | Y1 done ✅ / Y2 pending |
 
 ---
 
@@ -1114,6 +1115,49 @@
 
 ---
 
+## Wave Y — 输运路径熵·可预测性（循环自动选取 2026-08-23）
+
+> 概率信息论产品层：目标要求"概率信息论驱动"，但近期 Wave 均为统计
+> 趋势类，尚无专门信息论度量。Y 用 Shannon 熵度量"某源释放的塑料
+> 去向有多分散"——熵低 = 路径集中可预测（好布防），熵高 = 去向弥散
+> （难清理）。建立在 G2/M1 输运份额矩阵上，有干净解析基准。
+
+### Y1 · transport_path_entropy（库层）— `done` ✅
+- **现状**：G2/M1 给输运份额矩阵，但无"去向分散度"的信息论度量；
+  决策者无法量化"这个源的塑料去向可预测吗"。
+- **方案**：新增 `transport_path_entropy(bt, base=2)`：对
+  `seasonal_basin_transport` 输出的 annual_matrix，逐 origin 计算
+  Shannon 熵 H = −Σ p·log_b(p)（p = 该 origin 到各 dest 的份额，
+  0·log0 = 0）；归一化 H/log_b(k)（k = 该 origin 有正份额的 dest 数，
+  k≤1 时归一化记 0）；返回 entropy_by_origin / normalized_by_origin /
+  n_active_dests_by_origin / most_predictable_origin（熵最低）/
+  least_predictable_origin（熵最高）/ meta。
+- **验证方案**（先写测试）：
+  1. 解析：单去向 → H = 0；均匀 k 去向 → H = log₂k（逐位一致）；
+  2. 归一化：均匀分布 → normalized = 1；单去向 → 0；
+  3. 单调性：更集中的分布熵更低（构造两分布对照）；
+  4. base 参数：base=e 时 H 换底一致（H₂·ln2 = Hₑ）；
+  5. 校验：空 annual_matrix → ValueError。
+- **诚实边界**（预写）：熵度量的是份额矩阵的分散度（几何盆地划分下），
+  不是动力学混沌或真实海洋不确定性；归一化用活跃 dest 数（非全部
+  dest 数），避免空 dest 稀释；0·log0 按极限取 0；份额为粒子数比例。
+- **Evidence**（2026-08-23）：`TestTransportPathEntropy` 7 项全绿：
+  单去向 H=0/归一化 0/活跃数 1；均匀 k∈{2,3,4} → H=log₂k 逐位一致 +
+  归一化 1；集中 vs 分散对照（0.9/0.1 < 0.5/0.5）+ most/least
+  predictable 命中；换底一致 Hₑ = H₂·ln2 逐位；零份额 dest 不计活跃数
+  不贡献熵（0.5/0.5/0 → H=1, k=2）；空矩阵 → ValueError；端到端接真实
+  seasonal_basin_transport（七月释放）结构齐全 + 熵非负 + 归一化 ∈[0,1]
+  + 诚实边界含 "Shannon"。全量回归 **614 passed**（607 + 7）。
+
+### Y2 · 输运路径熵控制台接入（Y1 全栈）— `pending`
+- **方案**：`GET /api/run/{key}/transport-entropy`（复用 seasonal-fate
+  参数族，basins 自动四分）+ 前端 TRANSPORT ENTROPY 面板 +
+  describeTransportEntropy 纯函数 + mjs 断言。
+- **验证方案**：端点 200/404/422 全路径；mjs 数值断言全绿；回归只增不减。
+- **Evidence**：待填。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -1171,6 +1215,7 @@
 - **2026-08-23 04:00** V2 完成：GET /api/run/{key}/trend-basin-slope 端点（盆地自动四分 nw/ne/sw/se）+ TREND BASIN SLOPE 前端面板（describeTrendBasinSlope 纯函数 + 逐对斜率降序 + ↑增强/↓减弱/·平三态标签 + 主导去向翻转首年→末年）。596 passed（+3），mjs 断言 214→240 全绿（+26）。端点 200/404/422 全路径（含 trend=1.5 越界）。**Wave V（V1+V2）全部完成。**
 - **2026-08-23 04:30** Wave X 建立（极值统计·重现期风险，编号 X 跳过 W 避免与历史 W1-W20 冲突）。X1 完成：return_period_risk 库层（T 年一遇搁浅份额 = 年样本 (1−1/T) 经验分位 + Weibull 绘图位置超越概率 + T>N 外推标记）。604 passed（+8）。
 - **2026-08-23 05:00** X2 完成：GET /api/run/{key}/return-period-risk 端点（return_periods 逗号列表校验，默认 2,5,10,20）+ RETURN PERIOD RISK 前端面板（describeReturnPeriodRisk 纯函数 + 重现期水平 % + 样本内/外推标签 + 逐年 Weibull 超越概率 + 观测最大/最差年）。607 passed（+3），mjs 断言 240→264 全绿（+24）。端点 200/404/422 全路径（含 return_periods=0.5/abc 越界）。**Wave X（X1+X2）全部完成。**
+- **2026-08-23 05:30** Wave Y 建立（输运路径熵·可预测性，概率信息论产品层）。Y1 完成：transport_path_entropy 库层（逐 origin Shannon 熵 + 活跃 dest 归一化 + most/least predictable origin）。614 passed（+7）。
 
 ---
 
