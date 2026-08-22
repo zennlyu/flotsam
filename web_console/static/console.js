@@ -581,8 +581,8 @@ function evoFrameLevels(f) {
 function ensureEvoLayers() {
   if (Array.isArray(S.layers.density)) return;
   clearLayerGroup("density");
-  const out = new ContourLayer({ color: "#53c8f0", width: 1.0, alpha: 0.85 });
-  const inn = new ContourLayer({ color: "#53c8f0", width: 1.0, alpha: 0.85 });
+  const out = new ContourLayer({ color: "#ffffff", width: 1.0, alpha: 0.85 });
+  const inn = new ContourLayer({ color: "#ffffff", width: 1.0, alpha: 0.85 });
   out.addTo(S.map);
   inn.addTo(S.map);
   S.layers.density = [out, inn];
@@ -732,7 +732,7 @@ function renderCompare(cmp) {
       segs: contourSegments(lon, lat, diff, lv),
       major: i === n - 1,
     }));
-    const posLayer = new ContourLayer({ color: "#53c8f0", width: 1.2, alpha: 0.9 });
+    const posLayer = new ContourLayer({ color: "#ffffff", width: 1.2, alpha: 0.9 });
     posLayer.setData(posLevels);
     group.addLayer(posLayer);
 
@@ -744,7 +744,7 @@ function renderCompare(cmp) {
       major: i === n - 1,
     }));
     const negLayer = new ContourLayer({
-      color: "#f0b429", width: 1.2, alpha: 0.9, dash: [4, 3],
+      color: "#8a8a8a", width: 1.2, alpha: 0.9, dash: [4, 3],
     });
     negLayer.setData(negLevels);
     group.addLayer(negLayer);
@@ -837,7 +837,7 @@ function renderDensityContours() {
     segs: contourSegments(lons, lats, values, lv),
     major: i % 2 === 1,
   }));
-  S.layers.density = new ContourLayer({ color: "#53c8f0", width: 1.0, alpha: 0.85 });
+  S.layers.density = new ContourLayer({ color: "#ffffff", width: 1.0, alpha: 0.85 });
   S.layers.density.setData(levelsData);
   S.layers.density.addTo(S.map);
 }
@@ -874,7 +874,7 @@ function renderMapLayers() {
     segs: contourSegments(field.lon, field.lat, field.confidence, lv),
     major: lv === 0.5,
   }));
-  S.layers.confidence = new ContourLayer({ color: "#f0b429", width: 1.0, alpha: 0.7, dash: [5, 4] });
+  S.layers.confidence = new ContourLayer({ color: "#8a8a8a", width: 1.0, alpha: 0.7, dash: [5, 4] });
   S.layers.confidence.setData(confLevels);
   S.layers.confidence.addTo(m);
 
@@ -887,12 +887,12 @@ function renderMapLayers() {
   const step = (lonMax - lonMin) > 8 ? 2 : 1;
   for (let lon = Math.ceil(lonMin - pad); lon <= lonMax + pad; lon += step) {
     gridGroup.addLayer(L.polyline([[latMin - pad, lon], [latMax + pad, lon]], {
-      color: "#16283f", weight: 1, interactive: false,
+      color: "#1c1c1c", weight: 1, interactive: false,
     }));
   }
   for (let lat = Math.ceil(latMin - pad); lat <= latMax + pad; lat += step) {
     gridGroup.addLayer(L.polyline([[lat, lonMin - pad], [lat, lonMax + pad]], {
-      color: "#16283f", weight: 1, interactive: false,
+      color: "#1c1c1c", weight: 1, interactive: false,
     }));
   }
   S.layers.grid = gridGroup.addTo(m);
@@ -905,9 +905,9 @@ function renderMapLayers() {
     const pts = (s.waypoints || []).map((w) => [w.lat, w.lon]);
     if (pts.length < 2) continue;
     trackGroup.addLayer(L.polyline(pts, {
-      color: "#24405f", weight: 1, dashArray: "3 4", interactive: false,
+      color: "#3a3a3a", weight: 1, dashArray: "3 4", interactive: false,
     }));
-    const flown = L.polyline([], { color: "#8fe3ff", weight: 1.4, interactive: false });
+    const flown = L.polyline([], { color: "#ffffff", weight: 1.4, interactive: false });
     trackGroup.addLayer(flown);
     S.flownLines.push({ droneId: s.drone_id, sortie: s, line: flown });
   }
@@ -972,7 +972,7 @@ function renderMapLayers() {
         recGroup.addLayer(
           L.polyline(
             [[z.lat, z.lon], [z.intercept_lat, z.intercept_lon]],
-            { color: "#3ddc97", weight: 1, dashArray: "2 4", interactive: false }
+            { color: "#3fb950", weight: 1, dashArray: "2 4", interactive: false }
           )
         );
       }
