@@ -25,7 +25,6 @@ external_validation — 用漂流浮标轨迹验证漂移预测
 
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -33,11 +32,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-WEB_DEMO_DIR = Path(__file__).parent.parent / "web_demo"
-if str(WEB_DEMO_DIR) not in sys.path:
-    sys.path.insert(0, str(WEB_DEMO_DIR))
-
-from numpy_advector import CurrentField2D, advect_2d  # noqa: E402
+from .numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 
 AOML_ERDDAP = (
     "https://erddap.aoml.noaa.gov/gdp/erddap/tabledap/drifter_6hour_qc.json"

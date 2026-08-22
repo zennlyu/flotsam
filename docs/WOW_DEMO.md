@@ -1,7 +1,7 @@
 # Wow Demo 素材清单 (W20 开源发布准备)
 
 > 目标：给开源访客/投资人/合作方一条 **5 分钟内能跑完、能记住** 的演示路径。
-> 所有命令均已在本机验证（2026-08-23，465 passed）。诚实边界：合成样例场
+> 所有命令均已在本机验证（2026-08-23，471 passed）。诚实边界：合成样例场
 > 仅用于离线演示，真实技巧数字来自 NOAA 浮标验证（见 README）。
 
 ---
@@ -50,7 +50,7 @@ python -m flotsam_pipeline.external_validation --source erddap   # NOAA 浮标�
 ## 路径 4 · 科学深度（给学术/技术观众）
 
 ```bash
-python -m pytest tests/ -q --ignore=tests/src        # 465 项, 解析解验证
+python -m pytest tests/ -q --ignore=tests/src        # 471 项, 解析解验证
 python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
 ```
 
@@ -67,7 +67,7 @@ python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
 - [ ] 一张 hero 图：控制台蓝图风格截图（密度等值线 + 航迹 + 归因面板）
 - [ ] README 顶部嵌入 hero 图 + GIF
 - [ ] 真实数据运行的 PDF 报告样例（挂到 docs/ 或 release assets）
-- [ ] GitHub Release tag + release notes（引用 465 tests / 浮标技巧数字）
+- [ ] GitHub Release tag + release notes（引用 471 tests / 浮标技巧数字）
 
 ## 发布前检查（PyPI / 仓库卫生）
 
@@ -76,6 +76,8 @@ python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
       matplotlib/fastapi/uvicorn/pydantic，无 GPU 重依赖）
 - [x] `.gitignore` 排除大文件（simulation_output/*.nc、ocean data/）
 - [x] `.dockerignore` 排除上游 ADVECTOR/大产物，镜像上下文小
+- [x] **打包准备（N5）**：`flotsam_pipeline` 已自洽 — 内核/风场 vendored 进包、
+      无 sys.path hack、隔离 wheel 构建 + 干净目录安装导入验证通过（TestPackaging 6 项）。
 - [ ] **PyPI 决策**：当前 `setup.cfg` 打包的是上游 `ADVECTOR` 包（非 flotsam）。
       发布 flotsam 到 PyPI 需新增独立打包元数据（如 `pyproject` 的
       `[project] name="flotsam-pipeline"`），并与上游 ADVECTOR 的 PyPI 名做

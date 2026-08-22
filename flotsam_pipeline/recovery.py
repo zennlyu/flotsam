@@ -229,16 +229,12 @@ def _advect_endpoints(
 ) -> list[tuple[float, float]]:
     """把若干点沿流场平流 horizon 小时, 返回终点 (lon, lat).
 
-    复用 web_demo/numpy_advector.advect_2d (与预测子系统同一内核).
+    复用包内 numpy_advector.advect_2d (与预测子系统同一内核).
     搁浅/NaN 粒子回退到最后有效位置.
     """
-    import sys
-
     import xarray as xr
 
-    repo_root = Path(__file__).parent.parent
-    sys.path.insert(0, str(repo_root / "web_demo"))
-    from numpy_advector import advect_2d  # noqa: E402
+    from .numpy_advector import advect_2d  # noqa: E402
 
     n = len(points)
     lons = np.array([p[0] for p in points], dtype=np.float64)

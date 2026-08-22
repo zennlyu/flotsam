@@ -20,18 +20,13 @@ benchmark — 漂移预测标准验证基准
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import xarray as xr
 
-WEB_DEMO_DIR = Path(__file__).parent.parent / "web_demo"
-if str(WEB_DEMO_DIR) not in sys.path:
-    sys.path.insert(0, str(WEB_DEMO_DIR))
-
-from numpy_advector import CurrentField2D, advect_2d  # noqa: E402
+from .numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 
 START = np.datetime64("2000-01-01")
 START_S = float(START.astype("datetime64[s]").astype(np.float64))

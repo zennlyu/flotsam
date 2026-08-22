@@ -35,7 +35,6 @@ from pathlib import Path
 import numpy as np
 
 REPO_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 
 # --json 运行摘要契约 (stdout 末行单行 JSON, 见 docs/contracts.md)
 RUN_SUMMARY_SCHEMA = "flotsam.run-summary/v1"

@@ -2,7 +2,7 @@
 ① probability_field — 多源粒子释放 → 漂移概率场 (默认 48h)
 ====================================================
 
-复用 web_demo/numpy_advector 的 advect_2d 内核:
+复用包内 numpy_advector 的 advect_2d 内核:
 每个释放源放 N 粒子, 终点落格归一化为概率密度, 多源按强度加权叠加.
 
 设计参考: docs/agentic_pipeline_architecture.md §2.①
@@ -11,18 +11,13 @@
 from __future__ import annotations
 
 import hashlib
-import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import xarray as xr
 
-# 复用 web_demo 的 numpy 内核
-WEB_DEMO_DIR = Path(__file__).parent.parent / "web_demo"
-sys.path.insert(0, str(WEB_DEMO_DIR))
-
-from numpy_advector import CurrentField2D, advect_2d  # noqa: E402
+# NumPy 平流内核 (vendored 进包, N5: 原 web_demo/numpy_advector.py 的包内副本)
+from .numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 
 from .models import ProbabilityField, ReleaseSource  # noqa: E402
 

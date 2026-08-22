@@ -7374,3 +7374,100 @@ class TestDynamicBasins:
         )
         assert res["n_unassigned"] == 1
         assert sum(res["dest_counts"].values()) == 0
+
+
+# ============================================================
+# N5 · 打包自洽性 (flotsam_pipeline 可独立安装, 不依赖 web_demo)
+# ============================================================
+class TestPackaging:
+    """N5: flotsam_pipeline 自洽性回归 — 内核/风场已 vendored 进包.
+
+    背景: 打包 (pip install) 的包不能靠 sys.path hack 引用仓库内 web_demo/
+    的模块. N5 把 numpy_advector / wind_climate / wind_era5 复制进包并改为
+    相对导入. 这组测试固化"包自洽"这一不变量, 防止回退到 sys.path hack.
+    """
+
+    PKG_DIR = REPO_ROOT / "flotsam_pipeline"
+
+    def test_vendored_kernel_importable_from_package(self):
+        """包内 numpy_advector 可直接相对导入, 暴露内核公共 API."""
+        from flotsam_pipeline.numpy_advector import (
+            CurrentField2D,
+            XorshiftRNG,
+            advect_2d,
+            constrain_longitude,
+            degrees_lat_to_meters,
+            degrees_lon_to_meters,
+            eddy_diffusion_step_2d,
+            meters_to_degrees_lat,
+            meters_to_degrees_lon,
+            taylor2_displacement_2d,
+            update_position_no_beaching_2d,
+        )
+
+        assert callable(advect_2d)
+        assert CurrentField2D is not None
+
+    def test_vendored_wind_modules_importable(self):
+        """包内 wind_climate / wind_era5 可直接相对导入."""
+        from flotsam_pipeline.wind_climate import climate_wind_u_v
+        from flotsam_pipeline.wind_era5 import make_era5_wind_fn
+
+        assert callable(climate_wind_u_v)
+        assert callable(make_era5_wind_fn)
+
+    def test_vendored_kernel_matches_web_demo_source(self):
+        """防漂移: 包内内核与 web_demo 原始副本逐字节一致.
+
+        诚实边界: 这是"单一事实源仍在 web_demo"的过渡期守卫. 一旦 web_demo
+        内核演进, 需同步更新包内副本 (或反过来以包内为源). 测试失败 =
+        两份副本已分叉, 必须人工裁决.
+        """
+        vendored = (self.PKG_DIR / "numpy_advector.py").read_bytes()
+        original = (REPO_ROOT / "web_demo" / "numpy_advector.py").read_bytes()
+        assert vendored == original, (
+            "flotsam_pipeline/numpy_advector.py 与 web_demo/numpy_advector.py "
+            "已分叉 — 请同步两份副本"
+        )
+
+    def test_vendored_wind_matches_web_demo_source(self):
+        """防漂移: 包内风场模块与 web_demo/web 原始副本逐字节一致."""
+        for name in ("wind_climate.py", "wind_era5.py"):
+            vendored = (self.PKG_DIR / name).read_bytes()
+            original = (REPO_ROOT / "web_demo" / "web" / name).read_bytes()
+            assert vendored == original, f"{name} 与 web_demo/web 副本已分叉"
+
+    def test_no_sys_path_hack_into_web_demo(self):
+        """包内任何模块不得再向 sys.path 注入 web_demo (打包不兼容)."""
+        offenders = []
+        for py in self.PKG_DIR.glob("*.py"):
+            text = py.read_text(encoding="utf-8")
+            if "sys.path.insert" in text and "web_demo" in text:
+                offenders.append(py.name)
+        assert not offenders, f"发现 sys.path→web_demo hack: {offenders}"
+
+    def test_package_imports_without_repo_on_path(self):
+        """子进程从干净 sys.path 导入包 (仅包目录), 不依赖仓库其它部分.
+
+        模拟 pip 安装后的导入环境: sys.path 只含 flotsam_pipeline 的父目录
+        (即包本身可被找到的最小路径), 不含 web_demo. 若包仍靠 hack 引用
+        web_demo, 此导入会失败.
+        """
+        import subprocess
+
+        code = (
+            "import sys\n"
+            f"sys.path.insert(0, {str(REPO_ROOT)!r})\n"
+            # 显式移除任何 web_demo 路径, 模拟安装环境
+            "sys.path[:] = [p for p in sys.path if 'web_demo' not in p]\n"
+            "import flotsam_pipeline as fp\n"
+            "from flotsam_pipeline.numpy_advector import advect_2d\n"
+            "from flotsam_pipeline.wind import get_wind_uv_fn\n"
+            "print('IMPORT_OK', fp.__version__)\n"
+        )
+        r = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True, text=True, timeout=120,
+        )
+        assert r.returncode == 0, r.stderr
+        assert "IMPORT_OK" in r.stdout

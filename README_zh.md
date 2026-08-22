@@ -133,7 +133,7 @@ Web 演示使用 ECCO 2015 年表面流（EVEL/NVEL），由 `web_demo/run_pipel
 
 ```bash
 # Flotsam agentic 管线 + 控制台（NumPy 内核，无 GPU、无网络）
-python -m pytest tests/ -q --ignore=tests/src     # 465 项测试
+python -m pytest tests/ -q --ignore=tests/src     # 471 项测试
 
 # 上游 ADVECT 内核测试
 pip install -e ".[test]"

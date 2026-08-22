@@ -21,7 +21,7 @@ Meteorology and Oceanography Center, 经 HYCOM.org 免费发布):
     - 经度从 HYCOM 的 [0,360) 归一到 [-180,180), 与 ECCO/管线一致.
     - 拉取结果缓存为本地 NetCDF, 重复运行零网络开销.
     - 输出 xarray.Dataset (U, V, lat, lon, time), 可直接喂给
-      web_demo/numpy_advector.CurrentField2D.
+      包内 numpy_advector.CurrentField2D.
 
 与 ECCO 的关系: 两者都产出签名一致的 CurrentField2D, 可在管线里互换.
 ECCO = 离线历史气候态 (零网络, 快); HYCOM = 近实时高分辨率 (需网络).
@@ -368,12 +368,7 @@ def load_current_field(
     Returns:
         (CurrentField2D, source_used)
     """
-    import sys
-
-    WEB_DEMO_DIR = Path(__file__).parent.parent / "web_demo"
-    if str(WEB_DEMO_DIR) not in sys.path:
-        sys.path.insert(0, str(WEB_DEMO_DIR))
-    from numpy_advector import CurrentField2D  # noqa: E402
+    from .numpy_advector import CurrentField2D  # noqa: E402
 
     if source == "hycom":
         lon_min, lon_max, lat_min, lat_max = bbox
@@ -448,11 +443,6 @@ def load_current_field_nc(path: str | Path):
     Returns:
         CurrentField2D (bilinear 插值, 与在线运行一致)
     """
-    import sys
-
-    WEB_DEMO_DIR = Path(__file__).parent.parent / "web_demo"
-    if str(WEB_DEMO_DIR) not in sys.path:
-        sys.path.insert(0, str(WEB_DEMO_DIR))
-    from numpy_advector import CurrentField2D  # noqa: E402
+    from .numpy_advector import CurrentField2D  # noqa: E402
 
     return CurrentField2D(xr.open_dataset(path), interpolation="bilinear")

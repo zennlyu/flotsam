@@ -32,19 +32,12 @@ build_probability_field 输出 bit-identical.
 
 from __future__ import annotations
 
-import hashlib
-import sys
 from dataclasses import dataclass, field as dc_field
-from pathlib import Path
 
 import numpy as np
 import xarray as xr
 
-WEB_DEMO_DIR = Path(__file__).parent.parent / "web_demo"
-if str(WEB_DEMO_DIR) not in sys.path:
-    sys.path.insert(0, str(WEB_DEMO_DIR))
-
-from numpy_advector import CurrentField2D  # noqa: E402
+from .numpy_advector import CurrentField2D  # noqa: E402
 
 from .models import ProbabilityField, ReleaseSource  # noqa: E402
 from .probability_field import build_probability_field  # noqa: E402

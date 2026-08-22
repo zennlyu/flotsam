@@ -12,7 +12,7 @@
 
 把 Flotsam 从"闭环骨架 + 启发式脑子"迭代成"更长更广时空尺度的、概率信息论驱动的全栈海漂塑料预测系统"，同时保持每一步可验证、可复现、开源可信。
 
-> **✅ 里程碑（2026-08-23）**：Wave A-F 全部完成（W1-W20，W14 ML 代理模型 deferred 待 W3 数据积累）；后续迭代进入"下一步候选 N1-N7"（N4、N3、N2 已完成）。测试基线 280 → **465 passed**。系统已具备：贝叶斯同化 + EIG 规划 + 概率评分、概率搁浅 + 质量守恒、季节/季风漂移图、长期归趋 + 跨盆地输运（含动力学盆地划分/拉格朗日归趋图）、多尺度嵌套 + 多类别粒子（含逐类搁浅/归趋）、卫星/公民观测接入、反向溯源 + 源归因、集合不确定性（默认开启 N=4）、一条命令 Docker 离线部署、开源发布定位。后续迭代方向见文末"下一步候选"。
+> **✅ 里程碑（2026-08-23）**：Wave A-F 全部完成（W1-W20，W14 ML 代理模型 deferred 待 W3 数据积累）；后续迭代进入"下一步候选 N1-N7"（N4、N3、N2、N5 打包准备已完成）。测试基线 280 → **471 passed**。系统已具备：贝叶斯同化 + EIG 规划 + 概率评分、概率搁浅 + 质量守恒、季节/季风漂移图、长期归趋 + 跨盆地输运（含动力学盆地划分/拉格朗日归趋图）、多尺度嵌套 + 多类别粒子（含逐类搁浅/归趋）、卫星/公民观测接入、反向溯源 + 源归因、集合不确定性（默认开启 N=4）、一条命令 Docker 离线部署、开源发布定位、flotsam_pipeline 自洽可独立安装（wheel 验证通过）。后续迭代方向见文末"下一步候选"。
 
 ## Wave 总览
 
@@ -257,6 +257,7 @@
 - **2026-08-23 09:30** N4 完成：class_fate.py 逐类搁浅/归趋（W13×W10×W17 融合）。run_class_fate 逐类长期搁浅模拟（配对设计隔离类别参数效应）+ 按 fraction 加权总体曲线 + class_basin_transport 逐类输运矩阵。454 passed（+7）。验证：向岸风场下高 windage 类别搁浅严格更多（pellet 0.0 vs macro 1.0）、加权曲线逐点 = Σ fraction × 类别曲线、逐类账本 violation==0、逐类输运矩阵行和闭合、fraction 归一化、p_beach_by_class 覆盖（未知键抛错）。
 - **2026-08-23 10:00** N3 完成：dynamic_basins.py 动力学盆地划分 / 拉格朗日归趋图（W17 升级）。build_fate_map 逐格示踪粒子正向平流（含 W10 搁浅）→ 三态归趋图 + fate_map_summary 份额 + basin_transport_from_fate_map 动力学输运。460 passed（+6）。验证：近岸列搁浅比例严格高于远岸列（1.0 vs 0.0）、三态份额和=1、零流场全 FLOATING、p_beach=1 近岸全 BEACHED、陆地释放点未分配。
 - **2026-08-23 10:30** N2 完成：集合默认接入。A/B 评估（孪生实验 3 种子 × 40 真值点，合成剪切流场）：CRPS 集合 5.10km vs 确定性 5.13km（−0.6% 无技巧损失）、50% 可信区覆盖率 80% vs 58%（集合更诚实）、成本 +0.8s（全离线管线 1.2→2.0s，N=4）。决策：--ensemble 默认 0→4（0 显式关闭）；dry-run 预览 + --json artifacts 接线。465 passed（+5，A/B 结论固化为回归：CRPS 集合 ≤ 确定性 ×1.05）。
+- **2026-08-23 11:30** N5 打包准备完成：flotsam_pipeline 自洽化。(a) vendoring numpy_advector + wind_climate + wind_era5 进包（逐字节一致）；(b) 16 处导入改包内相对导入，删除全部 sys.path→web_demo hack；(c) 隔离 wheel 构建 + pip install --target 干净目录导入 + 端到端冒烟全通过。471 passed（+6 TestPackaging：包内导入/防漂移守卫/无 hack/干净路径导入）。诚实边界：未发布 PyPI（命名/发布策略待用户决策；根 setup.cfg 仍打包上游 ADVECTOR）。
 
 ---
 
@@ -279,8 +280,17 @@
   验证，不声称真实海洋技巧；集合扰动仍仅覆盖参数不确定性。
 - **N3 · 动力学盆地划分（W17 升级）— done ✅**：`flotsam_pipeline/dynamic_basins.py`（6 项测试，460 passed）。build_fate_map 逐格放示踪粒子正向平流（含 W10 概率搁浅）→ 三态归趋图（FLOATING/BEACHED/EXITED，陆地 −1）；fate_map_summary 各盆地份额；basin_transport_from_fate_map 释放点→动力学盆地 dest（W17 几何矩阵的动力学版本）。验证：慢流向岸流下近岸列搁浅比例严格高于远岸列（1.0 vs 0.0）、三态份额和=1、零流场全 FLOATING、p_beach=1 强向岸流近岸全 BEACHED、陆地释放点未分配。诚实边界：每单元单示踪粒子（无扩散/集合）、三态不做亚盆地空间聚类、搁浅沿用 W10 常数假设。
 - **N4 · 逐类搁浅/归趋（W13×W10×W17 融合）— done ✅**：`flotsam_pipeline/class_fate.py`（7 项测试，454 passed）。run_class_fate 逐类跑 run_long_term_fate（各类用自己的 windage/eddy_diffusivity，同一初始粒子/种子配对设计）+ 按 fraction 加权总体搁浅曲线 + class_basin_transport 逐类输运矩阵。验证：向岸风场下高 windage 类别搁浅比例严格更高（pellet 0.0 vs macro 1.0）、总体曲线 = Σ fraction × 类别曲线（期望意义逐点成立）、逐类账本 violation==0、逐类输运矩阵行和闭合、fraction 自动归一化、p_beach_by_class 覆盖生效（未知键抛错）。诚实边界：逐类 p_beach 仅显式覆盖，不内置类别依赖搁浅物理；加权曲线是期望意义非混合平流。
-- **N5 · PyPI 独立打包（W20 收尾）**：为 flotsam_pipeline 建独立打包元数据 + 名冲突检查后发布。
-  需先确认命名与发布策略（诚实边界：未执行）。
+- **N5 · PyPI 独立打包（W20 收尾）— 打包准备 done ✅（发布待命名决策）**：
+  `flotsam_pipeline` 已自洽可独立安装（6 项测试，471 passed）。
+  (a) vendoring：`numpy_advector.py` + `wind_climate.py` + `wind_era5.py` 逐字节复制进包
+  （MD5 校验一致）；(b) 去 sys.path hack：14 处内核导入 + 2 处风场导入全部改为包内相对导入，
+  删除全部 `sys.path.insert(...web_demo...)`（模块级 8 处 + 函数内 6 处）；
+  (c) wheel 验证：隔离 scratch 包 `python -m build --wheel` 成功产出
+  `flotsam_pipeline-0.2.0-py3-none-any.whl`（含 fonts 数据），`pip install --target` 到
+  干净目录后从 /tmp 导入 + 端到端概率场冒烟全通过（解析到安装副本、sys.path 无 web_demo）。
+  回归固化：TestPackaging 6 项（包内导入 / 逐字节防漂移守卫 / 无 sys.path hack / 干净路径导入）。
+  诚实边界：**未发布到 PyPI** — 根 pyproject/setup.cfg 仍打包上游 ADVECTOR（README 方式 B 依赖），
+  发布 flotsam 需独立打包元数据 + 名冲突检查 + 命名/发布策略决策（留给用户）。
 - **N6 · 容器内冒烟（W19 收尾）**：docker daemon 可用时跑 docker compose up --build 冒烟，
   补齐 W19 的诚实边界。
 - **N7 · W14 ML 代理模型（deferred 复活条件）**：待 W3 数据积累或合成训练集就绪后，

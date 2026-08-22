@@ -172,11 +172,7 @@ def run_campaign(
         result.error = f"历史流场拉取失败: {e}"
         return result
 
-    import sys
-
-    if str(REPO_ROOT / "web_demo") not in sys.path:
-        sys.path.insert(0, str(REPO_ROOT / "web_demo"))
-    from numpy_advector import CurrentField2D  # noqa: E402
+    from .numpy_advector import CurrentField2D  # noqa: E402
 
     field_obj = CurrentField2D(ds)
 
@@ -232,8 +228,6 @@ def run_leadtime_study(
     Returns:
         {lead_h: [ValidationResult]}
     """
-    import sys
-
     if lead_times_h is None:
         lead_times_h = [24.0, 48.0, 72.0]
     max_lead = max(lead_times_h)
@@ -272,9 +266,7 @@ def run_leadtime_study(
     except RuntimeError:
         return {}
 
-    if str(REPO_ROOT / "web_demo") not in sys.path:
-        sys.path.insert(0, str(REPO_ROOT / "web_demo"))
-    from numpy_advector import CurrentField2D  # noqa: E402
+    from .numpy_advector import CurrentField2D  # noqa: E402
 
     field_obj = CurrentField2D(ds)
 
@@ -410,14 +402,9 @@ def run_estuary_selfcheck(
     Returns:
         {region_key: [ValidationResult]}
     """
-    import sys
-
     from .external_validation import make_synthetic_drifters
     from .hycom_currents import load_current_field
     from .regions import get_region
-
-    if str(REPO_ROOT / "web_demo") not in sys.path:
-        sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 
     keys = region_keys or ["yangtze", "pearl"]
     out: dict[str, list[ValidationResult]] = {}

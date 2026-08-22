@@ -33,18 +33,11 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import xarray as xr
 
-WEB_DEMO_DIR = Path(__file__).parent.parent / "web_demo"
-if str(WEB_DEMO_DIR) not in sys.path:
-    sys.path.insert(0, str(WEB_DEMO_DIR))
-
-from numpy_advector import advect_2d  # noqa: E402
+from .numpy_advector import advect_2d  # noqa: E402
 
 KM_PER_DEG = 111.32
 

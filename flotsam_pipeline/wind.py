@@ -12,22 +12,15 @@ wind — 管线风场接入 (ERA5 优先, 气候态回退)
 1. ERA5 真实再分析风 (Open-Meteo, 零注册) — 需网络
 2. 气候态解析风 (wind_climate) — 零依赖永不失败, 网络不可用时自动降级
 
-复用 web_demo/web 的两个实现, 签名一致可互换.
+两个实现已 vendored 进包 (wind_climate / wind_era5), 签名一致可互换.
 设计参考: docs/rfcs/0001-weather-data-api.md
 """
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
-# 复用 web_demo 的风场实现
-WEB_DIR = Path(__file__).parent.parent / "web_demo" / "web"
-if str(WEB_DIR) not in sys.path:
-    sys.path.insert(0, str(WEB_DIR))
-
-from wind_climate import climate_wind_u_v  # noqa: E402
-from wind_era5 import make_era5_wind_fn  # noqa: E402
+# 风场实现 (vendored 进包, N5: 原 web_demo/web/{wind_climate,wind_era5}.py 的包内副本)
+from .wind_climate import climate_wind_u_v  # noqa: E402
+from .wind_era5 import make_era5_wind_fn  # noqa: E402
 
 
 def get_wind_uv_fn(

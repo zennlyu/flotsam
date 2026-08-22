@@ -31,17 +31,11 @@
 
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass, field as dc_field
-from pathlib import Path
 
 import numpy as np
 
-WEB_DEMO_DIR = Path(__file__).parent.parent / "web_demo"
-if str(WEB_DEMO_DIR) not in sys.path:
-    sys.path.insert(0, str(WEB_DEMO_DIR))
-
-from numpy_advector import (  # noqa: E402
+from .numpy_advector import (  # noqa: E402
     CurrentField2D,
     constrain_longitude,
     meters_to_degrees_lat,
@@ -278,7 +272,7 @@ def _demo() -> int:
 
     src = ReleaseSource(lon=122.0, lat=31.0, n_particles=1, label="源")
     # 正向: 从源漂 48h (纯平流, 无扩散 → 确定性终点)
-    from numpy_advector import advect_2d
+    from .numpy_advector import advect_2d
 
     p0 = xr.Dataset(
         {

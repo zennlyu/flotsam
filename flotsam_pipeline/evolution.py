@@ -20,18 +20,13 @@ build_probability_field 相同的网格/散布/种子 → 末帧与单帧概率�
 from __future__ import annotations
 
 import hashlib
-import sys
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import xarray as xr
 
-WEB_DEMO_DIR = Path(__file__).parent.parent / "web_demo"
-sys.path.insert(0, str(WEB_DEMO_DIR))
-
-from numpy_advector import advect_2d  # noqa: E402
+from .numpy_advector import advect_2d  # noqa: E402
 
 from .models import ReleaseSource  # noqa: E402
 
