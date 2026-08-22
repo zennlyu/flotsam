@@ -793,6 +793,80 @@ function renderMultiyearEnsemble(j) {
 }
 
 // ------------------------------------------------------------
+// 年代际趋势情景 (TREND FATE, Q1): 归趋随年代的漂移 (Wave P 产品)
+// ------------------------------------------------------------
+const TREND_LABELS = {
+  worsening: "恶化 WORSENING",
+  improving: "缓解 IMPROVING",
+  flat: "平稳 FLAT",
+};
+
+/**
+ * 把 /api/run/{key}/trend-fate 载荷整理成面板渲染数据.
+ * 纯函数, vm 可测. 载荷缺失/非法 → null (面板显示占位).
+ */
+function describeTrendFate(t) {
+  if (!t || !t.annual_beached_by_year || t.trend_slope == null) return null;
+  const years = Object.keys(t.annual_beached_by_year)
+    .map(Number)
+    .sort((a, b) => a - b);
+  const rows = years.map((y) => {
+    const v = Number(t.annual_beached_by_year[String(y)] || 0);
+    return {
+      year: y,
+      pct: `${(v * 100).toFixed(1)}%`,
+      bar: Math.max(0, Math.min(100, v * 100)),
+    };
+  });
+  const slope = Number(t.trend_slope || 0);
+  return {
+    nYears: t.n_years != null ? t.n_years : years.length,
+    slopePctPerYr: `${(slope * 100).toFixed(2)}%/年`,
+    direction: TREND_LABELS[t.trend_direction] || t.trend_direction || "—",
+    cv: Number(t.interannual_cv || 0).toFixed(2),
+    rows,
+    note: (t.meta && t.meta.honest_boundary) || "",
+  };
+}
+
+async function runTrendFate() {
+  if (!S.runKey) return;
+  const btn = $("tf-run");
+  const status = $("tf-status");
+  btn.disabled = true;
+  status.textContent = "趋势情景计算中（按需 ~数秒）…";
+  try {
+    const j = await getJSON(`/api/run/${S.runKey}/trend-fate`);
+    renderTrendFate(j);
+    status.textContent = "";
+  } catch (err) {
+    status.textContent = `不可用: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderTrendFate(j) {
+  const body = $("tf-body");
+  const d = describeTrendFate(j);
+  if (!d) {
+    body.innerHTML = "无趋势情景数据";
+    return;
+  }
+  let html = `<div class="bt-attr-head">逐年搁浅份额 ANNUAL BEACHED (TREND)</div>`;
+  for (const r of d.rows) {
+    html += `<div class="bt-attr-row">
+      <span class="bt-attr-label">${r.year}</span>
+      <span class="bt-attr-bar"><span class="bt-attr-fill" style="width:${r.bar.toFixed(1)}%"></span></span>
+      <span class="bt-attr-pct">${r.pct}</span>
+    </div>`;
+  }
+  html += `<div class="sf-summary">${d.nYears} 年趋势 <b>${d.slopePctPerYr}</b> · 方向 <b>${d.direction}</b> · 年际 CV ${d.cv}</div>`;
+  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
+  body.innerHTML = html;
+}
+
+// ------------------------------------------------------------
 // 预测演化 (FORECAST EVOLUTION): 概率场随时间扩散的帧序列
 // ------------------------------------------------------------
 function renderEvolutionControls() {
@@ -1684,6 +1758,7 @@ function bindControls() {
   $("sf-run").onclick = runSeasonalFate;
   $("my-run").onclick = runMultiyearFate;
   $("me-run").onclick = runMultiyearEnsemble;
+  $("tf-run").onclick = runTrendFate;
 }
 
 // ------------------------------------------------------------

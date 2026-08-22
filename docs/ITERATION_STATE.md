@@ -36,6 +36,7 @@
 | N | 多年集合预报·方差分解（循环自动选取 2026-08-22） | N1 | done ✅ |
 | O | 多年集合方差分解控制台接入（循环自动选取 2026-08-22） | O1 | done ✅ |
 | P | 年代际趋势·十年际归趋（循环自动选取 2026-08-23） | P1 | done ✅ |
+| Q | 趋势情景控制台接入（循环自动选取 2026-08-23） | Q1 | done ✅ |
 
 ---
 
@@ -816,6 +817,39 @@
 
 ---
 
+## Wave Q — 趋势情景控制台接入（循环自动选取 2026-08-23）
+
+> P1 产出了年代际趋势归趋（trend_slope），但只在库层。Wave Q 把它接入
+> 控制台：端点返回 trend_slope + 逐年搁浅份额 + 趋势方向标签，前端面板
+> 展示"归趋随年代往哪漂、漂多快"，完成趋势情景的全栈闭环。
+
+### Q1 · 年代际趋势端点 + 前端面板（P1 全栈）— `done` ✅
+- **现状**：`trend_multiyear_fate` 只在库层；控制台无趋势情景视图。
+- **方案**：
+  1. `GET /api/run/{key}/trend-fate`：读归档 currents.nc + manifest，
+     按需计算 trend_multiyear_fate（n_years/eps/trend/months/horizon 校验
+     422，缺 currents 404，每源粒子上限防超时）。返回 annual_beached_by_year/
+     trend_slope/trend_direction（worsening/improving/flat）/interannual_cv。
+  2. 前端 TREND FATE 面板 + describeTrendFate 纯函数 + mjs 数值断言
+     （trend_slope 格式化、趋势方向标签）。
+- **验证方案**：
+  1. 端点 200 载荷齐全（trend_slope、trend_direction ∈ {worsening,
+     improving, flat}、诚实边界）；
+  2. 缺 currents 404；非法参数 422（含 trend 越界）；
+  3. mjs 断言全绿（describeTrendFate 数值）；
+  4. 回归：全套 pytest 绿（基线 569，只增不减）。
+- **诚实边界**（预写）：同 P1（trend 为人为线性趋势参数化，非气候模式
+  投影；伪随机年际 + 一阶谐波 + 稳态海流 + 常数搁浅）。
+- **Evidence**（2026-08-23）：`TestConsoleTrendFateEndpoint` 3 项全绿：
+  200 载荷齐全（trend_slope float、trend_direction ∈ 三枚举、逐年份额、
+  诚实边界含 "linear"、meta.trend 透传）；缺 currents 404；n_years=0/
+  eps=1.5/trend=±1.5/months=abc/horizon=3 → 422。前端 describeTrendFate +
+  TREND FATE 面板（逐年条形 + 斜率%/年 + 方向标签）；mjs 断言 173→**188
+  全绿**（+15：null/缺字段、斜率格式 "4.33%/年"、三种方向标签、逐年行、
+  诚实边界透传；条形宽浮点用容差断言）。全量回归 **572 passed**（569 + 3）。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -864,6 +898,7 @@
 - **2026-08-22 23:30** Wave N 建立（多年集合预报·方差分解）。N1 完成：ensemble_multiyear_fate（G4 成员扰动 × J1 年际：成员×年矩阵 + 年际/参数方差分解 variance_ratio）。561 passed（+5）。单成员退化与确定性 J1 逐位一致；方向性 A 年际主导 ratio>0.9（种子噪声 <1e-3，诚实记录成员种子扰动搁浅掷骰的固有 MC 噪声）；方向性 B 参数主导 ratio<0.1（G4 纪律重设计：7 月+东向流+4d+windage 跨阈值，start_year=2001 避闰年 doy）；同 seed 逐位一致。**Wave N（N1）全部完成。**
 - **2026-08-23 00:00** Wave O 建立（多年集合方差分解控制台接入）。O1 完成：GET /api/run/{key}/multiyear-ensemble 端点 + MULTIYEAR ENSEMBLE 前端面板（describeMultiyearEnsemble 纯函数 + 方差分解条 + 主导来源标签 + 逐年中位/IQR）。564 passed（+3），mjs 断言 156→173 全绿（+17）。端点 200/404/422 全路径测试；三种主导标签（年际/参数/无）数值断言。**Wave O（O1）全部完成。**
 - **2026-08-23 00:30** Wave P 建立（年代际趋势·十年际归趋）。P1 完成：multiyear_seasonal_fate 加 opt-in trend 参数（scale=1+eps·a(y)+trend·y_idx，向后兼容）+ trend_multiyear_fate 薄封装 + trend_slope 最小二乘斜率 + 两道域校验（|trend|≤1、最坏年缩放>0 防反相）。569 passed（+5）。trend=0 退化与 J1 逐位一致；方向性数值预验证（trend=+0.12 → slope=0.0433/yr、末年>首年；trend=0 对照 slope==0）；逐年逐月守恒；trend=1.5 → ValueError。**Wave P（P1）全部完成。**
+- **2026-08-23 01:00** Wave Q 建立（趋势情景控制台接入）。Q1 完成：GET /api/run/{key}/trend-fate 端点 + TREND FATE 前端面板（describeTrendFate 纯函数 + 斜率%/年 + 三方向标签）。572 passed（+3），mjs 断言 173→188 全绿（+15）。端点 200/404/422 全路径（含 trend=±1.5 越界）；方向标签数值断言。**Wave Q（Q1）全部完成。**
 
 ---
 

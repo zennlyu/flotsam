@@ -705,5 +705,45 @@ console.log("\n[describeMultiyearEnsemble]");
   assert(n.dominant === "无显著不确定性 NONE", "none 标签");
 }
 
+console.log("\n[describeTrendFate]");
+{
+  const d = ctx.describeTrendFate;
+  // null / 缺字段 → null (面板占位)
+  assert(d(null) === null, "null 载荷 → null");
+  assert(d({ annual_beached_by_year: {} }) === null, "缺 trend_slope → null");
+  assert(d({ trend_slope: 0.01 }) === null, "缺 annual_beached_by_year → null");
+
+  const t = {
+    n_years: 6,
+    annual_beached_by_year: { "2001": 0.0, "2002": 0.0, "2003": 0.0,
+                              "2004": 0.0, "2005": 0.033, "2006": 0.283 },
+    trend_slope: 0.0433,
+    trend_direction: "worsening",
+    interannual_cv: 0.9,
+    extreme_years: { max: 2006, min: 2001 },
+    meta: { months: [7], trend: 0.12,
+            honest_boundary: "trend is a prescribed linear parameterization" },
+  };
+  const r = d(t);
+  assert(r.nYears === 6, "年数 6");
+  assert(r.slopePctPerYr === "4.33%/年", "斜率 4.33%/年");
+  assert(r.direction === "恶化 WORSENING", "恶化标签");
+  assert(r.cv === "0.90", "年际 CV 0.90");
+  assert(r.rows.length === 6, "逐年行 = 6");
+  assert(r.rows[0].pct === "0.0%", "2001 行 0.0%");
+  assert(r.rows[5].pct === "28.3%", "2006 行 28.3%");
+  assert(Math.abs(r.rows[5].bar - 28.3) < 1e-9, "2006 条形宽 28.3");
+  assert(/linear/.test(r.note), "诚实边界透传");
+
+  // 缓解/平稳标签
+  const imp = d({ annual_beached_by_year: { "2000": 0.5 },
+                  trend_slope: -0.02, trend_direction: "improving" });
+  assert(imp.direction === "缓解 IMPROVING", "缓解标签");
+  const flat = d({ annual_beached_by_year: { "2000": 0.5 },
+                   trend_slope: 0.0, trend_direction: "flat" });
+  assert(flat.direction === "平稳 FLAT", "平稳标签");
+  assert(flat.slopePctPerYr === "0.00%/年", "零斜率格式");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);
