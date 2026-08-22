@@ -9409,3 +9409,135 @@ class TestMultiyearCoastalFluxClimatology:
         assert "north" in md and "south" in md
         assert "2002" in md or "2003" in md  # 峰值年
         assert "诚实边界" in md
+
+
+class TestMultiyearBasinTransportClimatology:
+    """M1: 跨盆地输运年际气候态 (G2 × J1 年际)."""
+
+    def _coast_field(self):
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        U = np.zeros((len(lat), len(lon)))
+        V = np.zeros_like(U)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=3, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _sources(self, n=60):
+        from flotsam_pipeline.models import ReleaseSource
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
+                              label="m1_src")]
+
+    BASINS = {"nearshore": (122.6, 125.0, 29.0, 34.0),
+              "offshore": (120.0, 122.6, 29.0, 34.0)}
+
+    def _my(self, n_years=4, **kw):
+        from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
+        defaults = dict(start_year=2000, n_years=n_years, months=[1],
+                        horizon_days=30, windage=0.03, eps=0.6,
+                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
+                        eddy_diffusivity=0.0)
+        defaults.update(kw)
+        return multiyear_seasonal_fate(self._coast_field(), self._sources(),
+                                       **defaults)
+
+    def test_structure_and_bounds(self):
+        """结构 + 份额 ∈ [0,1]; 逐年矩阵与独立核算一致."""
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_basin_transport_climatology,
+            seasonal_basin_transport,
+        )
+
+        my = self._my(n_years=4)
+        clim = multiyear_basin_transport_climatology(my, self.BASINS)
+        assert clim["n_years"] == 4
+        # 独立核算逐年 annual_matrix
+        for y, ms in my["scenarios"].items():
+            tr = seasonal_basin_transport(ms, self.BASINS)
+            for key, v in tr["annual_matrix"].items():
+                assert clim["annual_matrix_by_year"][key][y] == \
+                    pytest.approx(v, abs=1e-12)
+        for key, mean in clim["mean_matrix"].items():
+            assert 0.0 <= mean <= 1.0, f"{key} 均值越界 {mean}"
+
+    def test_single_year_degenerate(self):
+        """退化: n_years=1 → mean == 该年 annual_matrix, q_low == q_high."""
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_basin_transport_climatology,
+            seasonal_basin_transport,
+        )
+
+        my = self._my(n_years=1)
+        clim = multiyear_basin_transport_climatology(my, self.BASINS)
+        single = seasonal_basin_transport(my["scenarios"][2000], self.BASINS)
+        for key, v in single["annual_matrix"].items():
+            assert clim["mean_matrix"][key] == pytest.approx(v, abs=1e-12)
+            assert clim["q_low"][key] == pytest.approx(v, abs=1e-12)
+            assert clim["q_high"][key] == pytest.approx(v, abs=1e-12)
+            assert clim["cv"][key] == pytest.approx(0.0, abs=1e-12)
+
+    def test_stats_match_numpy(self):
+        """逐对统计与 numpy 公式逐位一致 (mean/quantile/peak/cv)."""
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_basin_transport_climatology,
+        )
+
+        my = self._my(n_years=4)
+        clim = multiyear_basin_transport_climatology(my, self.BASINS,
+                                                     quantiles=(0.25, 0.75))
+        years = sorted(my["scenarios"])
+        for key in clim["mean_matrix"]:
+            vals = np.array([clim["annual_matrix_by_year"][key][y]
+                             for y in years])
+            assert clim["mean_matrix"][key] == pytest.approx(
+                float(vals.mean()), abs=1e-12)
+            assert clim["q_low"][key] == pytest.approx(
+                float(np.quantile(vals, 0.25)), abs=1e-12)
+            assert clim["q_high"][key] == pytest.approx(
+                float(np.quantile(vals, 0.75)), abs=1e-12)
+            mean = vals.mean()
+            cv_exp = vals.std() / mean if mean > 0 else 0.0
+            assert clim["cv"][key] == pytest.approx(cv_exp, abs=1e-12)
+            if vals.max() > 0:
+                assert clim["peak_year"][key] == years[int(np.argmax(vals))]
+            else:
+                assert clim["peak_year"][key] is None
+
+    def test_directional_interannual_shift(self):
+        """方向性 (数值预验证): 1 月释放, 强冬季风年 (amp>0) 粒子留在
+        offshore; 弱年 (amp<0) 输运到 nearshore. 故 offshore→nearshore
+        份额在 0 与 1 之间摆动, cv>0, 峰值年为弱年."""
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_basin_transport_climatology,
+        )
+
+        my = self._my(n_years=4)
+        clim = multiyear_basin_transport_climatology(my, self.BASINS)
+        key = ("offshore", "nearshore")
+        assert key in clim["mean_matrix"]
+        assert clim["cv"][key] > 0
+        assert clim["peak_year"][key] in (2002, 2003)
+        # 主导去向稳定性: 4 年中 2 年 offshore→offshore, 2 年 offshore→nearshore
+        dom = clim["dominant_dest_stability"]["offshore"]
+        assert dom["consistency"] == pytest.approx(0.5, abs=1e-9)
+        assert dom["mode"] in ("offshore", "nearshore")
+
+    def test_dominant_stability_all_same(self):
+        """主导去向一致率: eps=0 (无年际) → 各年主导去向相同, 一致率 1.0."""
+        from flotsam_pipeline.seasonal_fate import (
+            multiyear_basin_transport_climatology,
+        )
+
+        my = self._my(n_years=3, eps=0.0)
+        clim = multiyear_basin_transport_climatology(my, self.BASINS)
+        for o in clim["dominant_dest_stability"]:
+            assert clim["dominant_dest_stability"][o]["consistency"] == \
+                pytest.approx(1.0, abs=1e-9)

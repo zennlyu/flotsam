@@ -776,6 +776,130 @@ def seasonal_basin_transport(
     }
 
 
+def multiyear_basin_transport_climatology(
+    my: dict,
+    basins: dict[str, tuple[float, float, float, float]],
+    quantiles: tuple[float, float] = (0.05, 0.95),
+) -> dict:
+    """跨盆地输运年际气候态: G2 输运份额 × J1 年际 (M1).
+
+    对 J1 输出逐年调用 `seasonal_basin_transport` 得
+    annual_matrix[year][(origin, dest)] (份额, 行和归一), 再逐
+    (origin, dest) 对跨多年统计:
+
+    - `mean_matrix[key]`: 多年平均输运份额
+    - `q_low/q_high[key]`: 年际分位区间
+    - `peak_year[key]`: 该对份额最高的年份 (平手取最早年; 全零 None)
+    - `cv[key]`: 年际变异系数 (mean>0 处 std/mean, 否则 0)
+    - `dominant_dest_stability[origin]`: 各年主导去向 (份额最大 dest) 的
+      众数与一致率 (主导年数/年数; 1.0 = 去向稳定, <1 = 年际翻转)
+
+    Args:
+        my: multiyear_seasonal_fate 输出
+        basins: {盆地名: (lon_min, lon_max, lat_min, lat_max)}
+        quantiles: (q_low, q_high), 各 ∈ [0, 1]
+
+    Returns:
+        {"n_years", "mean_matrix", "q_low", "q_high", "peak_year", "cv",
+         "annual_matrix_by_year": {(o,d): {year: 份额}},
+         "dominant_dest_stability": {origin: {"mode", "consistency",
+                                              "by_year"}},
+         "origins", "dests", "meta"}
+
+    诚实边界: 盆地为几何 bbox (同 G2, 非动力学盆地); 年际分位采样伪随机
+    调制参数化; 多年均值是份额的算术平均 (非跨年重归一), 故 mean_matrix
+    行和可能 ≠ 1 (各年行和均为 1, 平均后仍 ∈ [0,1] 但不保证归一).
+    """
+    q_lo, q_hi = quantiles
+    if not (0.0 <= q_lo <= 1.0 and 0.0 <= q_hi <= 1.0):
+        raise ValueError(f"quantiles 须 ∈ [0, 1], 得到 {quantiles}")
+
+    scenarios = my["scenarios"]
+    years = sorted(scenarios)
+    if not years:
+        raise ValueError("my['scenarios'] 为空")
+
+    per_year: dict[int, dict] = {}
+    for y in years:
+        # seasonal_basin_transport 内部校验逐月 W17 矩阵守恒, 不守恒抛错
+        per_year[y] = seasonal_basin_transport(scenarios[y], basins)
+
+    origins = per_year[years[0]]["origins"]
+    dests = per_year[years[0]]["dests"]
+
+    # 收集所有出现过的 (origin, dest) 对 (缺失年按 0.0 补齐)
+    all_keys: set[tuple[str, str]] = set()
+    for y in years:
+        all_keys.update(per_year[y]["annual_matrix"].keys())
+
+    annual_by_key: dict[tuple[str, str], dict[int, float]] = {}
+    for key in sorted(all_keys):
+        annual_by_key[key] = {
+            y: float(per_year[y]["annual_matrix"].get(key, 0.0))
+            for y in years
+        }
+
+    mean_matrix: dict[tuple[str, str], float] = {}
+    q_low: dict[tuple[str, str], float] = {}
+    q_high: dict[tuple[str, str], float] = {}
+    peak_year: dict[tuple[str, str], int | None] = {}
+    cv: dict[tuple[str, str], float] = {}
+    for key in sorted(all_keys):
+        vals = np.array([annual_by_key[key][y] for y in years],
+                        dtype=np.float64)
+        mean = float(vals.mean())
+        mean_matrix[key] = mean
+        q_low[key] = float(np.quantile(vals, q_lo))
+        q_high[key] = float(np.quantile(vals, q_hi))
+        cv[key] = float(vals.std() / mean) if mean > 0 else 0.0
+        peak_year[key] = (years[int(np.argmax(vals))]
+                          if vals.max() > 0 else None)
+
+    # 主导去向稳定性: 每年每 origin 的主导 dest (份额最大; 全零年记 None)
+    stability: dict[str, dict] = {}
+    for o in origins:
+        by_year: dict[int, str | None] = {}
+        for y in years:
+            row = {d: per_year[y]["annual_matrix"].get((o, d), 0.0)
+                   for d in dests}
+            by_year[y] = max(row, key=row.get) if any(
+                v > 0 for v in row.values()) else None
+        modes = [d for d in by_year.values() if d is not None]
+        if modes:
+            # 众数 (平手取字典序最小, 保证确定性)
+            counts = {d: modes.count(d) for d in set(modes)}
+            mode = min(counts, key=lambda d: (-counts[d], d))
+            consistency = counts[mode] / len(years)
+        else:
+            mode, consistency = None, 0.0
+        stability[o] = {"mode": mode, "consistency": float(consistency),
+                        "by_year": by_year}
+
+    return {
+        "n_years": len(years),
+        "mean_matrix": mean_matrix,
+        "q_low": q_low,
+        "q_high": q_high,
+        "peak_year": peak_year,
+        "cv": cv,
+        "annual_matrix_by_year": annual_by_key,
+        "dominant_dest_stability": stability,
+        "origins": origins,
+        "dests": dests,
+        "meta": {
+            "years": years,
+            "basins": {k: list(v) for k, v in basins.items()},
+            "quantiles": [float(q_lo), float(q_hi)],
+            "honest_boundary": (
+                "geometric bbox basins (not dynamic); interannual quantiles "
+                "sample the pseudo-random modulation parameterization; "
+                "mean_matrix is the arithmetic mean of per-year fractions "
+                "(rows not re-normalized across years)"
+            ),
+        },
+    }
+
+
 def coastal_beaching_flux(
     scenarios: dict[int, FateStatistics],
     segments: dict[str, tuple[float, float, float, float]],

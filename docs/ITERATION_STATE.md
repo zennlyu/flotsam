@@ -32,6 +32,7 @@
 | J | 年际变率·多年归趋（循环自动选取 2026-08-22） | J1 J2 | done ✅ |
 | K | 多年空间气候态 + 全栈接入（循环自动选取 2026-08-22） | K1 K2 | done ✅ |
 | L | 多年岸段通量气候态（循环自动选取 2026-08-22） | L1 | done ✅ |
+| M | 跨盆地输运年际气候态（循环自动选取 2026-08-22） | M1 | done ✅ |
 
 ---
 
@@ -651,6 +652,42 @@
 
 ---
 
+## Wave M — 跨盆地输运年际气候态（循环自动选取 2026-08-22）
+
+> K1/L1 把年际气候态空间化到热点图与岸段通量，但**跨盆地输运**
+> （G2 seasonal_basin_transport：塑料最终去哪片海域）还没有年际版本。
+> Wave M 把 G2 输运份额推到多年：逐年输运矩阵 → 多年均值/分位/
+> 峰值年 + 主导去向稳定性诊断。
+
+### M1 · 跨盆地输运年际气候态（G2 × J1 年际）— `done` ✅
+- **现状**：`seasonal_basin_transport` 只吃单年逐月情景；多年模拟的
+  输运份额从未被逐年聚合，"塑料去某盆地的份额年际摆动多大、最坏年
+  是哪年、主导去向是否稳定"无产品回答。
+- **方案**：`seasonal_fate.multiyear_basin_transport_climatology(my,
+  basins)` — 对 J1 输出逐年调用 seasonal_basin_transport 得
+  annual_matrix[year][(origin,dest)]（份额），再逐 (origin,dest) 跨多年
+  统计：mean/q_low/q_high/peak_year/cv + 主导去向稳定性
+  （各年主导 dest 的众数与一致率）。
+- **验证方案**：
+  1. 守恒：逐年输运矩阵行和守恒（seasonal_basin_transport 内部已校验，
+     不守恒抛错）；均值份额 ∈ [0,1]；
+  2. 退化：n_years=1 → mean == 该年 annual_matrix，q_low == q_high；
+  3. 逐对统计与 numpy 公式逐位一致（mean/quantile/peak/cv）；
+  4. 方向性（先数值核算）：1 月释放弱季风年向岸 → nearshore 份额高、
+     强季风年 offshore 份额高 → 份额年际摆动 cv>0；
+  5. 回归：全套 pytest 绿（基线 551，只增不减）。
+- **诚实边界**（预写）：盆地为几何 bbox（同 G2）；年际采样为伪随机
+  调制参数化；份额按行和归一，年际均值是份额的算术平均（非重归一）。
+- **Evidence**（2026-08-22）：`TestMultiyearBasinTransportClimatology` 5 项
+  全绿。逐年矩阵与独立核算逐位一致（abs=1e-12）、均值份额 ∈ [0,1]；
+  n_years=1 退化 mean==q_low==q_high、cv==0；逐对 mean/quantile/peak/cv
+  与 numpy 逐位一致；方向性数值预验证：1 月释放 4 年，强冬季风年
+  offshore→offshore=1.0、弱年 offshore→nearshore=1.0 → 该对 cv>0、峰值年
+  ∈ {2002,2003}，主导去向一致率 0.5（2/4 年翻转）；eps=0 退化一致率 1.0
+  （无年际 → 去向稳定）。全量回归 **556 passed**（551 + 5）。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -695,6 +732,7 @@
 - **2026-08-22 21:30** Wave K 建立（多年空间气候态 + 全栈接入）。K1 完成：multiyear_beaching_climatology_map（J1 × 空间网格化：逐格多年均值/分位区间/峰值年/年际 CV）。542 passed（+5）。守恒与独立核算逐位相等；n_years=1 退化；逐格统计与 numpy 逐位一致；方向性数值预验证（强冬季风年搁浅 0、弱年近岸 59/60 → 峰值年 ∈ 弱年集）；grid_res=0 拒绝。
 - **2026-08-22 22:00** K2 完成：控制台多年归趋端点 + 前端面板（全栈接入）。546 passed（+4），mjs 断言 137→156 全绿（+19）。GET /api/run/{key}/multiyear-fate（n_years/eps/months/horizon 校验 422、缺 currents 404、每源粒子上限 100）；describeMultiyearFate 纯函数 + MULTIYEAR FATE 面板；真实归档 curl 冒烟 200 + 422/404 实测（双极饱和 → cv=0 为诚实物理结果）。**Wave K（K1-K2）全部完成。**
 - **2026-08-22 22:30** Wave L 建立（多年岸段通量气候态）。L1 完成：multiyear_coastal_flux_climatology + markdown 报表（G3 岸段通量 × J1 年际：逐段多年均值/分位区间/峰值年/年际 CV）。551 passed（+5）。逐年守恒 True；n_years=1 退化；逐段统计与 numpy 逐位一致；方向性数值预验证（强冬季风年通量 0、弱年 300-492 粒/年 → 峰值年 ∈ 弱年集）。**Wave L（L1）全部完成。**
+- **2026-08-22 23:00** Wave M 建立（跨盆地输运年际气候态）。M1 完成：multiyear_basin_transport_climatology（G2 输运份额 × J1 年际：逐对多年均值/分位/峰值年/CV + 主导去向稳定性众数/一致率）。556 passed（+5）。逐年矩阵与独立核算逐位一致；n_years=1 退化；逐对统计与 numpy 逐位一致；方向性数值预验证（强年 offshore→offshore=1.0、弱年 offshore→nearshore=1.0 → cv>0、一致率 0.5）；eps=0 一致率 1.0。**Wave M（M1）全部完成。**
 
 ---
 
