@@ -2,6 +2,16 @@
 
 **Predict where marine debris drifts.**
 
+![Flotsam hero — drift probability field, survey tracks, and recovery siting for the Yangtze Estuary demo run](docs/assets/hero.png)
+
+<p align="center">
+  <img src="docs/assets/demo_evolution.gif" alt="48-hour drift probability field evolution with recovery zones appearing at the end" width="640">
+  <br>
+  <sub>48 h forecast evolution from a real demo run (Yangtze Estuary) — probability
+  field advected forward in time, recovery zones fade in at the end. Data-driven
+  animation of <code>pipeline_output/evolution.nc</code>, not a screen recording.</sub>
+</p>
+
 Flotsam is an ocean debris transport modeling project built on top of
 [ADVECT V1.0](https://github.com/TheOceanCleanupAlgorithms/ADVECTOR) by
 The Ocean Cleanup. It extends the original GPU-accelerated model with a

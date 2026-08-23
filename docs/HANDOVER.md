@@ -29,7 +29,7 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
 | 前端逻辑断言 | **306 条**（`node web_console/test_console_logic.mjs`，vm 沙箱纯数值） |
 | 解析基准 | 6/6 通过（`pipeline_output/benchmark_scorecard.md`） |
 | 本地提交 | 160+ 次，**从未 push**；每个工作项一次提交，feat/docs/data 前缀 |
-| Wave 进度 | A–F、G1-G5、H、I、J、K、L、M、N、O、P、Q、R、S、T、U、V、X、Y、Z、AA、AB 全部 done |
+| Wave 进度 | A–F、G1-G5、H、I、J、K、L、M、N、O、P、Q、R、S、T、U、V、X、Y、Z、AA、AB、AD 全部 done |
 | 部署 | `docker compose up --build` → http://localhost:8300，离线闭环 ~15s，镜像 506MB |
 
 ## 3. 能力地图（按时间尺度）
@@ -82,7 +82,8 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
 - **搁浅验证完成两种源口径的负结果**（Wave AB + AC 探针）：模型缺
   波浪-潮汐向岸输运过程是明确的能力缺口；真实投放-追踪数据是闭合
   搁浅验证的最可靠路径
-- 无真实塑料投放-追踪-回收闭环实验
+- 无真实塑料投放-追踪-回收闭环实验（**实验设计+合作提案已就绪**：
+  `docs/FIELD_EXPERIMENT_PROPOSAL.md`，Wave AD；缺的是外部合作执行）
 - 河网模块（river_flux/river_forcing）无真实河流数据验证
 
 ## 5. 建议的下一步（按优先级）
@@ -93,9 +94,18 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
 2. ~~搁浅验证：对接海滩垃圾监测公开数据~~ **已完成（2026-08-23，Wave AB，
    诚实负结果）**：OSPAR 南海 12 海滩，ρ=−0.113 不显著；明确后续路径 =
    逐岸段/逐河口**源解析释放**口径的搁浅验证（把负结果翻正）
-3. 一次小规模真实投放实验（与清理组织合作）——叙事闭环的临门一脚
-4. 素材缺口（`docs/WOW_DEMO.md`）：hero 图、30s GIF、GitHub Release
-   tag、把 75 浮标验证做成 README 顶部案例图
+3. 一次小规模真实投放实验（与清理组织合作）——叙事闭环的临门一脚。
+   **实验设计 + 合作提案已就绪（Wave AD，2026-08-23）**：
+   `docs/FIELD_EXPERIMENT_PROPOSAL.md`（目标海域 criteria-driven 首选
+   长江口—舟山；windage 差分标定法；追踪采样协议复用 observations/v1
+   上传端点零新增代码；回收口径 = 回收率 + 预测命中率 + 实测 windage 分布；
+   分机构谈判要点 TOC/NOAA AOML/国内打捞）。**剩余工作 = 外部合作洽谈，
+   非代码工作**
+4. 素材缺口（`docs/WOW_DEMO.md`）：hero 图、30s GIF、真实数据 PDF 样例
+   **已本地生成（Wave AD）**：`docs/assets/hero.png` /
+   `demo_evolution.gif` / `sample_report.pdf`，README 顶部已嵌入 hero+GIF。
+   **仅剩 GitHub Release tag 依赖 push（与铁律冲突，留待用户决策）**；
+   控制台交互录屏（反向溯源）仍需人工补录
 
 ## 6. 工程纪律（继续开发请保持）
 
@@ -117,6 +127,7 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
 |---|---|
 | `docs/ITERATION_STATE.md` | 逐项工作状态源（Wave 总览表 + Evidence + Progress Log） |
 | `docs/WOW_DEMO.md` | 演示路径 + 素材缺口 + 发布前检查 |
+| `docs/FIELD_EXPERIMENT_PROPOSAL.md` | 真实投放-追踪-回收实验设计 + 合作提案（Wave AD，对接 TOC/NOAA/国内执行方） |
 | `flotsam_pipeline/seasonal_fate.py` | 季节/多年/趋势/信息论产品族（~2400 行） |
 | `flotsam_pipeline/validation_campaign.py` | 真实浮标验证战役（Wave AA 接入点） |
 | `flotsam_pipeline/external_validation.py` | 浮标验证内核 + ERDDAP/合成数据源 |

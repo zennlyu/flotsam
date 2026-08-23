@@ -54,6 +54,7 @@
 | Z | 年际熵变率·可预测性漂移（循环自动选取 2026-08-23） | Z1 Z2 | done ✅ |
 | AA | windage 敏感性真实验证战役（交接任务 2026-08-23） | AA1 | done ✅ |
 | AB | 搁浅预测 vs 真实海滩垃圾监测（交接任务 #2，2026-08-23） | AB1 AB2 AB3 | done ✅ |
+| AD | 真实投放-追踪-回收实验设计 + 合作提案 + W20 素材补齐（交接任务 #3/#4，2026-08-23） | AD1 AD2 | done ✅（实验执行依赖外部合作） |
 
 ---
 
@@ -1412,6 +1413,26 @@
   窗口表层流输运结构。这是完整的、可辩护的科学陈述，不应通过"折磨数据"
   （反复调参直到正相关）伪造正技巧。若后续正式立项 Wave AC，须先写测试、
   明确以"复现观测排序"为通过判据，且诚实接受可能仍为负结果。
+- **2026-08-23（接手后）** **Wave AD 完成（交接任务 #3/#4，文档+素材，无新代码）**：
+  ① **AD1 合作提案**：`docs/FIELD_EXPERIMENT_PROPOSAL.md` — 小规模真实
+  投放-追踪-回收实验设计（目标海域 criteria-driven：首选长江口—舟山，
+  备选北海南部/黑潮开阔洋面；windage 差分标定法 = 同址参照浮标 + 待标定
+  塑料物，v_obj − v_drifter ≈ w·v_wind，不依赖流场绝对精度；4 类投放物对齐
+  particle_classes.py 先验 0.1/0.5/1/3%；追踪采样 5-15min GPS × ≥48h × ≥3 风况
+  窗口；回收口径 = 回收率 + 预测命中率 + 实测 windage 分布 + 搁浅对照；
+  数据回流复用 POST /api/run/{key}/upload 的 observations/v1 契约，零新增代码）
+  + 分机构谈判要点（TOC/NOAA AOML/国内打捞执行机构）+ 通过判据（含诚实
+  负结果条款）。所有引用数字溯源 §2 证据基线表。② **AD2 W20 素材补齐
+  （本地可完成部分）**：`scripts/make_hero.py` → `docs/assets/hero.png`
+  （1600×1000 蓝图风格，真实 evolution.nc 概率场 + 2 回收区 + 10 架次航迹 +
+  遥测面板）；`scripts/make_demo_gif.py` → `docs/assets/demo_evolution.gif`
+  （43 帧 × ~625ms ≈ 30.4s，8 切片概率场时序插值动画 + 末段回收区淡入 +
+  时间轴进度条；诚实边界：数据驱动等价动画，非屏幕录制，反向溯源交互仍需
+  人工补录）；`docs/assets/sample_report.pdf`（render_run_pdf 对真实
+  pipeline_output 渲染，4 页蓝图风格，51.8KB）。素材均经魔数/尺寸/帧数/
+  页数程序化验证（不读图）。**未做（依赖 push，与"绝不 push"铁律冲突，
+  留待用户决策）**：README 顶部嵌入 hero/GIF、GitHub Release tag。
+  回归未变 **658 passed**（本 Wave 无代码改动，仅文档/素材/脚本）。
 
 ---
 
@@ -1540,6 +1561,66 @@
     的物理错位**——闭合它需要逐岸段/逐河口的源解析释放（而非均匀离岸），
     属后续 Wave 工作。此负结果已如实写入报告与 README（不虚构正技巧）。
   - 全量回归 **658 passed**（636 + 6 AB1 + 11 AB2 + 5 AB3）。
+
+---
+
+## Wave AD — 真实投放-追踪-回收实验设计 + 合作提案 + W20 素材补齐（交接任务 #3/#4，2026-08-23）
+
+> 性质：**文档 + 素材 Wave，无新管线代码**。目标：把"无真实投放-回收闭环
+> 证据"（可信度分层最大缺口）转化为可直接对接执行方的提案；同时补齐
+> WOW_DEMO.md 中不依赖 push 的素材。实验**执行**依赖外部合作，本 Wave
+> 只完成"可谈判"状态。
+
+### AD1 · 实验设计 + 合作提案 — `done` ✅
+
+- **产物**：`docs/FIELD_EXPERIMENT_PROPOSAL.md`（v0.1 草案）。
+- **设计要点**：
+  - **目标海域**（criteria-driven）：首选长江口—舟山（旗舰演示区 + 国内
+    执行方便利 + 舟山搁浅岸段；诚实边界：潮差大/浑浊/近岸分辨率不足，
+    缓解 = 投放点选舟山以东 + 差分法扣流场项）；备选北海南部（已有 OSPAR
+    管线，但 AB/AC 负结果区，实验目的须明确为"单物体轨迹搁浅预测"）、
+    黑潮/湾流开阔洋面（Wave AA 技巧最高，纯 windage 标定最优，无搁浅分量）。
+  - **windage 差分标定**（核心创新）：同址同刻布放参照浮标（windage≈0）
+    + 待标定塑料物，`w ≈ [(v_obj − v_drifter)·v̂_wind]/|v_wind|`，流场项被
+    参照浮标实时扣除，**不依赖流场模型绝对精度**，直接闭合 Wave AA 留下的
+    浮标→塑料偏差缺口。4 类投放物对齐 `particle_classes.py` 先验
+    （颗粒 0.1% / 薄膜 0.5% / 碎片 1% / 大件 3%），每类 ≥5 件 × ≥3 风况窗口。
+  - **追踪采样协议**：GPS 5-15min × ≥48h（目标 72h）；同步 ERA5/实测风；
+    每定位点可表示为 observations/v1（count=1, drone_id=object_id）→
+    直接走现有 `POST /api/run/{key}/upload`，**数据回流零新增代码**。
+  - **回收口径**：回收率（分类别）+ **预测命中率**（落在模型 top-Y% 概率格
+    内被回收的占比，支撑回收规划现实有效性）+ 实测 windage 分布（回填
+    particle_classes.py）+ 搁浅时刻/位置 vs 预测概率场。
+  - **通过判据含诚实负结果条款**：命中率不高于随机基线则如实记录并修正
+    模型（与 AB/AC 处理一致）。
+  - **分机构谈判要点**：TOC（共用船时/许可 + 联合署名 windage 实测）、
+    NOAA AOML（参照浮标硬件 + drifter/debris 分离经典问题）、国内打捞/
+    研究所/高校（执行船时 + 真实回收数据 + 先科研合作后谈扶持）。
+- **Evidence**：提案 §2 证据基线表全部溯源本仓库已验证产物
+  （benchmark_scorecard / validation_campaign_report / windage_sweep_report /
+  beaching_validation_report / particle_classes.py / observation_io.py）。
+
+### AD2 · W20 素材补齐（本地可完成部分）— `done` ✅
+
+- **产物**（均程序化验证：魔数/尺寸/帧数/页数，不读图）：
+  - `docs/assets/hero.png`（1600×1000 PNG，127.8KB）：`scripts/make_hero.py`
+    从真实 `pipeline_output/`（evolution.nc 最终时刻概率场 + recovery_plan
+    2 回收区 + mission_plan 10 架次航迹 + manifest 源）渲染蓝图风格 hero +
+    遥测面板（决策轮次/架次/航程/质量覆盖/确认回收份额/验证基线数字）。
+    CJK 用系统完整字体（Arial Unicode MS；打包子集字体缺 16 字形，PNG 烘焙
+    场景不需要跨平台一致性——与 report_pdf 的 PDF 场景取舍相反，已注释说明）。
+  - `docs/assets/demo_evolution.gif`（1280×800，43 可寻址帧，总时长 30.4s，
+    551.8KB）：`scripts/make_demo_gif.py` 把 evolution.nc 8 切片做时序线性
+    插值动画（每切片间 6 插值帧）+ 末段 6 帧停留展示回收区淡入 + 时间轴
+    进度条。PIL optimize 将末段相同帧合并为 1 帧长时长（4370ms），视觉等价。
+    **诚实边界**：数据驱动等价动画，非控制台屏幕录制；"新运行→反向溯源"
+    交互录屏仍需人工补录（WOW_DEMO 已标注）。
+  - `docs/assets/sample_report.pdf`（%PDF-1.4，4 页，51.8KB）：
+    `render_run_pdf('pipeline_output')` 对真实演示运行渲染（摘要/分布场/
+    演化/被动回收 4 页）。
+- **未做（依赖 push，与"绝不 push"铁律冲突）**：README 顶部嵌入 hero/GIF、
+  GitHub Release tag + release notes。留待用户决策发布策略后执行。
+- 回归未变 **658 passed**（无代码改动）。
 
 ---
 

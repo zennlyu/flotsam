@@ -1,7 +1,7 @@
 # Wow Demo 素材清单 (W20 开源发布准备)
 
 > 目标：给开源访客/投资人/合作方一条 **5 分钟内能跑完、能记住** 的演示路径。
-> 所有命令均已在本机验证（2026-08-23，485 passed）。诚实边界：合成样例场
+> 所有命令均已在本机验证（2026-08-23，658 passed）。诚实边界：合成样例场
 > 仅用于离线演示，真实技巧数字来自 NOAA 浮标验证（见 README）。
 
 ---
@@ -54,7 +54,7 @@ python -m flotsam_pipeline.external_validation --source erddap   # NOAA 浮标�
 ## 路径 4 · 科学深度（给学术/技术观众）
 
 ```bash
-python -m pytest tests/ -q --ignore=tests/src        # 485 项, 解析解验证
+python -m pytest tests/ -q --ignore=tests/src        # 658 项, 解析解验证
 python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
 ```
 
@@ -68,11 +68,23 @@ python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
 
 ## 素材缺口（发布前补齐）
 
-- [ ] 30 秒 GIF/视频：路径 1 的屏幕录制（新运行 → 时间轴播放 → 反向溯源）
-- [ ] 一张 hero 图：控制台蓝图风格截图（密度等值线 + 航迹 + 归因面板）
-- [ ] README 顶部嵌入 hero 图 + GIF
-- [ ] 真实数据运行的 PDF 报告样例（挂到 docs/ 或 release assets）
-- [ ] GitHub Release tag + release notes（引用 485 tests / 浮标技巧数字）
+- [x] 30 秒 GIF：`docs/assets/demo_evolution.gif`（1280×800，43 帧，总时长
+      ~30.4s，`scripts/make_demo_gif.py` 从真实 `pipeline_output/evolution.nc`
+      8 切片时序插值生成，末段回收区淡入 + 时间轴进度条）。
+      **诚实边界**：这是数据驱动的预报演化动画，非控制台屏幕录制；
+      "新运行 → 反向溯源"的交互录屏仍需人工补录（需要真实屏幕操作）。
+- [x] hero 图：`docs/assets/hero.png`（1600×1000，`scripts/make_hero.py`
+      从真实运行产物渲染：概率场 + 2 回收区 + 10 架次航迹 + 遥测面板，
+      蓝图风格）。非控制台截图，是同源数据的 matplotlib 渲染。
+- [x] README 顶部嵌入 hero 图 + GIF —— 本地 markdown 编辑，不依赖 push
+      （相对路径 `docs/assets/`，push 后在 GitHub 正常渲染）
+- [x] 真实数据运行的 PDF 报告样例：`docs/assets/sample_report.pdf`
+      （`render_run_pdf('pipeline_output')`，蓝图风格 4 页，51.8KB）
+- [ ] GitHub Release tag + release notes（引用 658 tests / 浮标技巧数字）
+      —— **依赖 push，与"仅本地绝不 push"铁律冲突，留待用户决策**
+
+> 素材再生成：`python3 scripts/make_hero.py && python3 scripts/make_demo_gif.py`
+> （依赖 pillow；CJK 用系统字体 Arial Unicode MS，打包子集字体缺部分字形）。
 
 ## 发布前检查（PyPI / 仓库卫生）
 
