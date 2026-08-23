@@ -61,6 +61,7 @@
 | AH | 生态整合基础：技术借鉴诚实标注 + Stokes 风查表降级 + 先验溯源 + Parcels oracle（用户方向 2026-08-23） | AH0 AH2 AH3 AH4 | done ✅ |
 | AI | 真实掩码场 oracle 对照 (闭合 AH4 边界) + HYCOM time 维自适应修复 + 集合扰动维度扩展（2026-08-23） | AI1 AI1b AI2 | done ✅ |
 | AJ | plasticparcels Leeway 风滑内核移植 (MIT) + CMEMS GLORYS12 接入 + polyfit 数值稳定性根因修复（2026-08-23） | AJ1 AJ2 AJ3 | done ✅ |
+| AK | CMEMS 波浪 Stokes 三级降级链补齐 + HYCOM×GLORYS 双源交叉对照工具（2026-08-23） | AK1 AK2 | done ✅ |
 
 ---
 
@@ -2035,3 +2036,45 @@ tests/test_wave_ai.py 文档头。
 全量回归 **742 passed + 2 skipped**（734+11 AJ − 修复前后一致口径 +
 trend 3 项恢复; skip = parcels-missing 无法测 + GLORYS 无凭据）。
 测试文件 tests/test_wave_aj.py 9 项。
+
+---
+
+## Wave AK — 波浪 Stokes 三级链 + 双源交叉对照工具（2026-08-23）
+
+> 性质：补齐 AJ 留下的两个尾巴 — CMEMS 波浪 Stokes（正式业务路径）与
+> 双源交叉对照工具（让 GLORYS12 从"可接入"变成"产生价值"）。
+
+### AK1 · CMEMS 波浪 Stokes（三级降级链第二级）— `done` ✅
+
+- **产物**：`flotsam_pipeline/stokes_cmems.py`：
+  `grid_from_cmems_ds`（VSDX/VSDY → StokesDriftGrid, [0,360)→[-180,180)
+  升序, unix 时间轴, 形状转置为网格约定的 (nlat,nlon,ntime)——首版即
+  此处踩坑, 测试抓出）、`fetch_wave_stokes_cmems`（懒加载+登录指引,
+  `_open_cmems` 隔离依赖供测试替换）、`make_stokes_uv_fn_cmems`
+  （与 Open-Meteo 版同签名）。
+- **接线**：`run_pipeline.resolve_stokes` 升级为三级链：
+  marine(零注册) → **cmems-waves(正式路径, VSDX/VSDY 谱积分产品)** →
+  wind-table(AH2 近似) → off。每级失败打印诚实原因。
+- 测试（TestCmemsWaveStokesGrid 4 + TestResolveStokesChain 2）：归一化/
+  采样保真/时间轴/闭包一致性/错误包装指引/二级与三级降级路径。
+- 诚实边界：数据集 ID 按新门户目录可能需参数覆盖；真实凭据路径以
+  skip 标注。
+
+### AK2 · HYCOM × GLORYS12 双源交叉对照工具 — `done` ✅
+
+- **产物**：`flotsam_pipeline/source_crossval.py`：
+  `load_pair`（诚实部分结果, 任一源失败不抛异常只记错误）、
+  `compare_fields_stats`(A 网格视角采样 B: bias/RMSE/corr 逐分量)、
+  `compare_trajectories`（同抖动起点同内核积分两场 → 终点分离 km,
+  复用 oracle_crossval）、markdown 报告渲染 + CLI。
+- 口径声明（写进报告诚实边界）：轨迹对照度量**流场输入差异**的下游
+  影响（同一积分器）；积分器差异归 oracle_crossval 管。
+- 测试（TestSourceCrossvalOffline 5）：零场零分离；偏移场 bias/RMSE
+  解析精确 (Δu=0.04) 且轨迹中位分离 >0.5km；报告章节；CLI 落盘；
+  live 双源拉取离线自动 skip。
+
+### Evidence
+
+全量回归 **752 passed + 3 skipped**（742 + 11）。AJ3 的教训再次应验：
+本波首版 grid_from_cmems_ds 的形状转置错误被自己的测试当场抓住
+（StokesDriftGrid 的 (nlat,nlon,ntime) 约定），未进入提交。

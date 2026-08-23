@@ -107,7 +107,8 @@
 4. ~~**copernicusmarine 工具箱**~~ **数据侧已落地（Wave AJ2，2026-08-23）**：
    `flotsam_pipeline/cmems_currents.py` 接入 GLORYS12 流场（uo/vo 归一化离线可测；
    真实拉取需免费注册 `copernicusmarine login`，无凭据环境自动 skip），
-   `load_current_field(source="glorys")` 已接线。波浪 Stokes 侧仍待接。
+   `load_current_field(source="glorys")` 已接线。波浪 Stokes 侧已接
+   （Wave AK1：`stokes_cmems.py` VSDX/VSDY 三级降级链第二级）。
 5. **从 plasticparcels 移植 Stokes/风漂 kernel** 为 numpy 版（MIT 许可兼容）——
    风漂侧已落地（Wave AJ1，2026-08-23）：WindageDrift 的 Leeway 风滑形式
    已移植为 numpy 内核 opt-in `wind_slip_form="leeway"`；Stokes 侧已有自研

@@ -424,19 +424,32 @@ def resolve_stokes(
         if verbose:
             print("[stokes] 使用 Open-Meteo Marine 波浪 Stokes 漂移")
         return fn, "marine"
-    except Exception as e:  # noqa: BLE001 - 网络失败降级
-        if fallback_enabled and wind_uv_fn is not None:
-            from .stokes_fallback import FALLBACK_META, make_stokes_wind_fallback
+    except Exception as e:  # noqa: BLE001 - 网络失败进入降级链
+        # AK1: 二级降级 — CMEMS 波浪 VSDX/VSDY (正式业务路径, 需免费登录)
+        try:
+            from .stokes_cmems import make_stokes_uv_fn_cmems
 
+            fn = make_stokes_uv_fn_cmems(region_lat, region_lon, start_unix, stokes_end)
             if verbose:
                 print(
-                    f"[stokes] 波浪获取失败 ({e}), 降级为风查表近似 "
-                    f"(~1.4% 风速; {FALLBACK_META['assumption']})"
+                    f"[stokes] 波浪获取失败 ({e}), 使用 CMEMS 波浪 Stokes "
+                    f"(VSDX/VSDY, 正式路径)"
                 )
-            return make_stokes_wind_fallback(wind_uv_fn), "wind-table"
-        if verbose:
-            print(f"[stokes] 获取失败 ({e}), 本次预测不含 Stokes 项")
-        return None, "off"
+            return fn, "cmems-waves"
+        except Exception as e2:  # noqa: BLE001 - 继续降级
+            if fallback_enabled and wind_uv_fn is not None:
+                from .stokes_fallback import FALLBACK_META, make_stokes_wind_fallback
+
+                if verbose:
+                    print(
+                        f"[stokes] 波浪与 CMEMS 均不可用 ({e} / {e2}), "
+                        f"降级为风查表近似 (~1.4% 风速; "
+                        f"{FALLBACK_META['assumption']})"
+                    )
+                return make_stokes_wind_fallback(wind_uv_fn), "wind-table"
+            if verbose:
+                print(f"[stokes] 获取失败 ({e} / {e2}), 本次预测不含 Stokes 项")
+            return None, "off"
 
 
 def main():
