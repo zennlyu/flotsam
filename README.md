@@ -432,7 +432,7 @@ license boundaries stay auditable:
 |---|---|---|---|
 | [ADVECT V1.0](https://github.com/TheOceanCleanupAlgorithms/ADVECTOR) | MIT | 2D/3D OpenCL kernels, data formats, examples | vendored upstream (`ADVECTOR/`) |
 | [Parcels](https://github.com/Parcels-code/Parcels) | MIT | independent cross-validation oracle | separate dependency; `oracle_crossval.py` builds a Parcels `FieldSet` from the same grid arrays and compares endpoints (no Parcels code copied into this repo) |
-| [plasticparcels](https://github.com/Parcels-code/plasticparcels) | MIT | Stokes / wind-drag / biofouling process kernels | reference implementation for planned NumPy ports (MIT allows direct reuse; ports will carry attribution) |
+| [plasticparcels](https://github.com/Parcels-code/plasticparcels) | MIT | wind-slippage kernel (`WindageDrift` Leeway form) **ported** as opt-in `wind_slip_form="leeway"` in the NumPy kernel; Stokes/biofouling remain reference reading | direct port with attribution (MIT); vertical-only processes are out of scope for a 2D surface kernel |
 | [OpenDrift](https://github.com/OpenDrift/OpenDrift) | **GPL-2.0** | two ideas only: tabularised Stokes drift from wind; Leeway object-class taxonomy | **no code reused** — reimplemented from the published method as closed-form PM approximation ([`stokes_fallback.py`](flotsam_pipeline/stokes_fallback.py)) and literature-value class priors ([`particle_classes.py`](flotsam_pipeline/particle_classes.py)) |
 | PyGNOME | CC0 | spill-forecasting architecture reference | ideas only |
 | Delft3D / SCHISM / FVCOM | AGPL/mixed | estuary-scale hydrodynamics | external engines only — exchange NetCDF files across a process boundary, never linked or vendored |

@@ -60,6 +60,7 @@
 | AG | 投放实验一键分析编排器（AE/AF 工具串联，合作方一条命令入口，2026-08-23） | AG1 | done ✅ |
 | AH | 生态整合基础：技术借鉴诚实标注 + Stokes 风查表降级 + 先验溯源 + Parcels oracle（用户方向 2026-08-23） | AH0 AH2 AH3 AH4 | done ✅ |
 | AI | 真实掩码场 oracle 对照 (闭合 AH4 边界) + HYCOM time 维自适应修复 + 集合扰动维度扩展（2026-08-23） | AI1 AI1b AI2 | done ✅ |
+| AJ | plasticparcels Leeway 风滑内核移植 (MIT) + CMEMS GLORYS12 接入 + polyfit 数值稳定性根因修复（2026-08-23） | AJ1 AJ2 AJ3 | done ✅ |
 
 ---
 
@@ -1978,3 +1979,59 @@ README/README_zh Attribution 章节 + ecosystem P0 oracle 落地。
 全量回归 **734 passed + 1 skipped**（723 + 11）。AI1b 对真实 HYCOM
 服务端端到端通过（含 bug 修复回归）；探针数值锁定断言见
 tests/test_wave_ai.py 文档头。
+
+---
+
+## Wave AJ — 内核移植 + CMEMS 接入 + 数值稳定性根因修复（2026-08-23）
+
+> 性质：落实用户点名的两项生态整合（plasticparcels MIT 移植 / CMEMS
+> GLORYS12），外加一次环境漂移暴露的数值稳定性 bug 的根因修复。
+
+### AJ1 · plasticparcels WindageDrift → Leeway 风滑形式 — `done` ✅
+
+- **来源**：`plasticparcels.kernels.WindageDrift`（MIT, v0.4.0 源码直读）:
+  u_obj = u_c + C_w·(u_w − u_c) — 风滑作用于"风减流"相对速度。
+- **移植**：`numpy_advector.py` advect_2d 新增 opt-in 参数
+  `wind_slip_form="additive"(默认旧行为)|"leeway"`；leeway 分支对近岸
+  NaN 流速按 0 处理避免毒化位移。web_demo 与包内副本逐字节同步
+  （N5 守卫测试通过）。
+- 物理差异：无风时 leeway 给出 (1−C_w)×流速（部分浸没物体比水慢），
+  additive 给出原速 — 前者更符合 Leeway 物理。
+- 测试（TestLeewaySlipForm 5）：默认=旧行为逐位一致；无风解析精确
+  (1−w) 缩放；强风弱流两形式差 <2%；非法形式拒绝；无风函数时等价。
+- 诚实边界：Biofouling/SettlingVelocity/VerticalMixing/PolyTEOS10 为
+  纯垂直过程，2D 表层内核不移植（README Attribution 已声明）。
+
+### AJ2 · CMEMS GLORYS12 接入 — `done` ✅
+
+- **产物**：`flotsam_pipeline/cmems_currents.py`：
+  `normalize_glorys`（uo/vo→U/V、表层切片、[0,360)→[-180,180)、升序,
+  纯函数）+ `fetch_glorys_currents`（copernicusmarine 懒加载, 缺安装/
+  未登录抛 RuntimeError 带指引; NetCDF 缓存）+ `load_glorys_field`。
+- **接线**：`load_current_field(source="glorys")` — HYCOM 的独立对照源
+  （双源交叉验证是业务化基本要求）。归一化产物直接喂内核端到端冒烟。
+- 测试（TestGlorysNormalize 3 + TestGlorysLiveFetch 1）：归一化三性质 +
+  内核冒烟; 真实拉取无凭据自动 skip（免费注册后即真实执行）。
+
+### AJ3 · polyfit 年份轴数值稳定性根因修复 — `done` ✅（计划外收获）
+
+- **现象**：AJ 全量回归中 TestConsoleTrendSlopeMapEndpoint::..._200 失败
+  （worst_cell.slope == 0.0）；stash 验证与 AJ 改动无关，干净 HEAD 同样失败
+  ——AI 提交时还全绿。期间唯一变化: pip 装 plasticparcels/copernicusmarine
+  时依赖被静默调整（protobuf 降级为证）→ 边界浮点行为翻转暴露脆弱断言。
+- **根因**（复现实测斜率 6.9e-15）：`np.polyfit(原始年份 2000+, 整数计数)`
+  Vandermonde 病态，精确零斜率染上 ~1e-15 噪声; 噪声符号翻正即"凭空
+  出现恶化格"。整数计数的三年最小二乘斜率本应精确量化于 0.5。
+- **修复**：新增 `_centered_year_slope()`（中心化闭式解, 数学等价、
+  数值精确），替换 seasonal_fate.py 全部 4 处同病灶调用点
+  （slope_map / P1 trend_slope / 岸段通量 / 跨盆地输运 / 熵变率）。
+  app.py trend-slope-map 斜率显示精度 4→8 位（防小斜率显示抹零）。
+- **教训固化**：(a) 跨进程 FP 边界断言必须用数值稳定算法, 不能赌噪声
+  符号; (b) 装新依赖可能静默改变既有数值路径 — 回归全量跑的价值证明;
+  (c) "734 passed"时代该测试的通过本身就是踩在噪声符号上的侥幸。
+
+### Evidence
+
+全量回归 **742 passed + 2 skipped**（734+11 AJ − 修复前后一致口径 +
+trend 3 项恢复; skip = parcels-missing 无法测 + GLORYS 无凭据）。
+测试文件 tests/test_wave_aj.py 9 项。

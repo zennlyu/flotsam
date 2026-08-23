@@ -396,6 +396,14 @@ def load_current_field(
         )
         return CurrentField2D(ds), "hycom"
 
+    if source == "glorys":
+        # AJ2: CMEMS GLORYS12 — 需 copernicusmarine 安装+登录, 失败抛
+        # RuntimeError 由调用方降级 (与 hycom 同一约定)
+        from .cmems_currents import load_glorys_field
+
+        return load_glorys_field(bbox, start_unix=start_unix,
+                                 duration_h=duration_h, cache_dir=cache_dir)
+
     if source == "ecco":
         import os
 
@@ -413,7 +421,7 @@ def load_current_field(
             )
         return CurrentField2D(xr.open_dataset(nc)), "ecco"
 
-    raise ValueError(f"未知流场源: {source!r} (可选 'hycom' | 'ecco')")
+    raise ValueError(f"未知流场源: {source!r} (可选 'hycom' | 'glorys' | 'ecco')")
 
 
 def save_current_field_nc(field, path: str | Path, region_name: str = "") -> None:

@@ -104,9 +104,14 @@
 ### P1 — Phase 2 主体（2-4 周）
 
 3. **wind-layer 风场粒子动画**：现有 Leaflet 上叠加，视觉升级立竿见影。
-4. **copernicusmarine 工具箱**：一次注册拿下 GLORYS12（1/12° 流场）+ Stokes drift，
-   一个依赖解决 ROADMAP 两个目标。
-5. **从 plasticparcels 移植 Stokes/风漂 kernel** 为 numpy 版（MIT 许可兼容）。
+4. ~~**copernicusmarine 工具箱**~~ **数据侧已落地（Wave AJ2，2026-08-23）**：
+   `flotsam_pipeline/cmems_currents.py` 接入 GLORYS12 流场（uo/vo 归一化离线可测；
+   真实拉取需免费注册 `copernicusmarine login`，无凭据环境自动 skip），
+   `load_current_field(source="glorys")` 已接线。波浪 Stokes 侧仍待接。
+5. **从 plasticparcels 移植 Stokes/风漂 kernel** 为 numpy 版（MIT 许可兼容）——
+   风漂侧已落地（Wave AJ1，2026-08-23）：WindageDrift 的 Leeway 风滑形式
+   已移植为 numpy 内核 opt-in `wind_slip_form="leeway"`；Stokes 侧已有自研
+   实现（stokes_drift + AH2 降级），biofouling 属纯垂直过程，2D 内核诚实不做。
 
 ### P2 — Phase 3 验证期
 

@@ -511,10 +511,17 @@ def advect_2d(
     windage: float = 0.0,  # 风漂系数 (0-0.05), 额外叠加在表流位移上
     wind_uv_fn=None,  # fn(lat, lon, t) -> (u_ms, v_ms) 返回 10m 风; t 为 unix seconds
     stokes_uv_fn=None,  # fn(lat, lon, t) -> (u_ms, v_ms) 返回表层 Stokes 漂移速度
+    wind_slip_form: str = "additive",  # "additive" (legacy) | "leeway" (AJ1 移植)
 ) -> xr.Dataset:
     """主平流循环. 移植自 kernel_2d.cl:52-137.
     所有粒子并行向量化, double 精度."""
     n_particles = len(p0.p_id)
+
+    if wind_slip_form not in ("additive", "leeway"):
+        raise ValueError(
+            f"Invalid wind_slip_form: {wind_slip_form!r} "
+            "(可选 'additive' | 'leeway')"
+        )
 
     # 初始化粒子状态
     x = p0.lon.values.astype(np.float64).copy()
@@ -569,8 +576,17 @@ def advect_2d(
             # t 为 unix seconds; 稳态风场 (气候态) 可忽略 t 参数
             if windage > 0.0 and wind_uv_fn is not None:
                 wu, wv = wind_uv_fn(yi, xi, ti)  # 参数 (lat, lon, time)
-                dx_m = dx_m + windage * wu * dt
-                dy_m = dy_m + windage * wv * dt
+                if wind_slip_form == "leeway":
+                    # AJ1: Leeway 形式, 移植自 plasticparcels.kernels.WindageDrift
+                    # (MIT, README Attribution 已声明): u_obj = u_c + C_w*(u_w-u_c).
+                    # 无风时物体以 (1-C_w)×流速漂移 (部分浸没), 而非原速.
+                    # 近岸 NaN 流速按 0 处理 (避免毒化位移).
+                    cu, cv = field.sample_uv(xi, yi, ti)
+                    dx_m = dx_m + windage * (wu - np.nan_to_num(cu)) * dt
+                    dy_m = dy_m + windage * (wv - np.nan_to_num(cv)) * dt
+                else:
+                    dx_m = dx_m + windage * wu * dt
+                    dy_m = dy_m + windage * wv * dt
 
             # Stokes 漂移项: 波浪诱导的表层质量输运速度, 直接叠加 (m/s).
             # 对漂浮塑料很重要 — 波浪破碎产生的净表层流, 独立于风漂.

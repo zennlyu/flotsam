@@ -165,7 +165,7 @@ Flotsam 借鉴了多个不同许可证的开源项目。下表逐项记录"借�
 |---|---|---|---|
 | [ADVECT V1.0](https://github.com/TheOceanCleanupAlgorithms/ADVECTOR) | MIT | 2D/3D OpenCL 内核、数据格式 | 上游代码直接保留（`ADVECTOR/`） |
 | [Parcels](https://github.com/Parcels-code/Parcels) | MIT | 独立交叉验证参考解 | 作为独立依赖：`oracle_crossval.py` 从同一网格数组构建 Parcels FieldSet 对照积分（不复制其代码进本仓库） |
-| [plasticparcels](https://github.com/Parcels-code/plasticparcels) | MIT | Stokes/风拖/biofouling 过程内核 | 计划中 NumPy 移植的参考实现（MIT 允许直接复用，移植时携带署名） |
+| [plasticparcels](https://github.com/Parcels-code/plasticparcels) | MIT | 风滑内核（WindageDrift 的 Leeway 形式）**已移植**为 numpy 内核的可选参数 `wind_slip_form="leeway"`；Stokes/biofouling 作为参考阅读 | 直接移植并署名（MIT）；纯垂直过程超出 2D 表层内核范围，诚实不做 |
 | [OpenDrift](https://github.com/OpenDrift/OpenDrift) | **GPL-2.0** | 仅两个思想：风查表 Stokes 近似；Leeway 物体分类学 | **零代码复用**——按公开方法自行实现为闭式近似（`stokes_fallback.py`）与文献值先验表（`particle_classes.py`） |
 | PyGNOME | CC0 | 溢油预报架构参考 | 仅思想 |
 | Delft3D / SCHISM / FVCOM | AGPL/混合 | 河口尺度水动力 | 仅作外部引擎——进程边界交换 NetCDF 文件，绝不链接或 vendor |

@@ -25,11 +25,11 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
 
 | 项 | 数值 |
 |---|---|
-| pytest 回归 | **734 passed + 1 skipped**（`python3 -m pytest tests/ -q --ignore=tests/src`，约 105s） |
+| pytest 回归 | **742 passed + 2 skipped**（`python3 -m pytest tests/ -q --ignore=tests/src`，约 105s） |
 | 前端逻辑断言 | **306 条**（`node web_console/test_console_logic.mjs`，vm 沙箱纯数值） |
 | 解析基准 | 6/6 通过（`pipeline_output/benchmark_scorecard.md`） |
 | 本地提交 | 160+ 次，**从未 push**；每个工作项一次提交，feat/docs/data 前缀 |
-| Wave 进度 | A–F、G–Z、AA–AH、AI 全部 done |
+| Wave 进度 | A–F、G–Z、AA–AJ 全部 done |
 | 部署 | `docker compose up --build` → http://localhost:8300，离线闭环 ~15s，镜像 506MB |
 
 ## 3. 能力地图（按时间尺度）

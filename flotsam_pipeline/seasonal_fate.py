@@ -369,10 +369,7 @@ def multiyear_seasonal_fate(
 
     # 年代际趋势斜率 (P1): 逐年搁浅份额对年份的最小二乘斜率.
     # n_years < 2 时无斜率可言 → 0.0.
-    if len(vals) >= 2:
-        trend_slope = float(np.polyfit(list(annual_beached), vals, 1)[0])
-    else:
-        trend_slope = 0.0
+    trend_slope = _centered_year_slope(list(annual_beached), vals)
 
     return {
         "scenarios": scenarios,
@@ -803,6 +800,28 @@ def multiyear_beaching_climatology_map(
     }
 
 
+def _centered_year_slope(years, vals) -> float:
+    """年份轴一阶最小二乘斜率 — 中心化闭式解 (AJ 数值稳定性修复).
+
+    np.polyfit(years, vals, 1) 直接用原始年份 (2000+) 时 Vandermonde
+    病态: 精确的零斜率会染上 ~1e-15 浮点噪声 (依赖升级扰动最后一位即
+    可让噪声翻正, 凭空产生"恶化格/正趋势"). 中心化后数学等价、数值
+    精确: 整数计数的斜率精确量化于 1/Σ(y-ȳ)².
+
+    Returns:
+        斜率 (float); len < 2 或分母为 0 时返回 0.0.
+    """
+    ys = np.asarray(years, dtype=np.float64)
+    v = np.asarray(vals, dtype=np.float64)
+    if len(ys) < 2:
+        return 0.0
+    yc = ys - ys.mean()
+    den = float(np.dot(yc, yc))
+    if den <= 0.0:
+        return 0.0
+    return float(np.dot(yc, v - v.mean())) / den
+
+
 def trend_beaching_slope_map(
     tr: dict,
     bbox: tuple[float, float, float, float],
@@ -861,9 +880,13 @@ def trend_beaching_slope_map(
     slope_map = np.zeros(stack.shape[1:])
     active = stack.max(axis=0) > 0  # 全零格无斜率可言, 记 0
     if len(years) >= 2 and active.any():
-        ys = np.asarray(years, dtype=np.float64)
+        # AJ 修复: 用中心化 x 的一阶最小二乘闭式解替代 np.polyfit.
+        # polyfit 直接用原始年份 (2000+) 时 Vandermonde 病态, 整数计数
+        # 的精确零斜率会染上 ~1e-15 的浮点噪声 (依赖升级扰动最后一位
+        # 即可让噪声翻正 → 凭空出现"恶化格"). 中心化后整数计数的斜率
+        # 精确量化于 1/Σ(y-ȳ)², 噪声在源头消除. 数学上与 polyfit 等价.
         for i, j in zip(*np.where(active)):
-            slope_map[i, j] = np.polyfit(ys, stack[:, i, j], 1)[0]
+            slope_map[i, j] = _centered_year_slope(years, stack[:, i, j])
 
     n_worsening = int((slope_map > 0).sum())
     n_improving = int((slope_map < 0).sum())
@@ -1406,7 +1429,7 @@ def trend_coastal_flux_slope(
         vals = np.array([annual_by_seg[seg][y] for y in years],
                         dtype=np.float64)
         if len(years) >= 2 and vals.max() > 0:
-            slope[seg] = float(np.polyfit(years, vals, 1)[0])
+            slope[seg] = _centered_year_slope(years, vals)
         else:
             slope[seg] = 0.0
 
@@ -1492,7 +1515,7 @@ def trend_basin_transport_slope(
         vals = np.array([annual_by_key[key][y] for y in years],
                         dtype=np.float64)
         if len(years) >= 2 and vals.max() > 0:
-            slope[key] = float(np.polyfit(years, vals, 1)[0])
+            slope[key] = _centered_year_slope(years, vals)
         else:
             slope[key] = 0.0
 
@@ -1667,7 +1690,7 @@ def interannual_entropy_trend(
         vals = np.array([entropy_by_year[y].get(o, 0.0) for y in years],
                         dtype=np.float64)
         if len(years) >= 2 and vals.max() > 0:
-            entropy_slope[o] = float(np.polyfit(years, vals, 1)[0])
+            entropy_slope[o] = _centered_year_slope(years, vals)
         else:
             entropy_slope[o] = 0.0
 

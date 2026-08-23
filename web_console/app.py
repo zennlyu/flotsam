@@ -999,10 +999,12 @@ async def run_trend_slope_map(
         "n_improving": smap["n_improving"],
         "worst_cell": (
             {"lon": round(worst["lon"], 4), "lat": round(worst["lat"], 4),
-             "slope": round(worst["slope"], 4)} if worst else None
+             # 斜率不抹到 0: 量级可小于 1e-4, round4 会把正斜率显示成 0
+             # (2026-08 AJ 波发现: 依赖升级扰动边界 FP 后暴露) — 用 8 位精度
+             "slope": round(worst["slope"], 8)} if worst else None
         ),
-        "max_slope": round(float(slope.max()), 4),
-        "min_slope": round(float(slope.min()), 4),
+        "max_slope": round(float(slope.max()), 8),
+        "min_slope": round(float(slope.min()), 8),
         "mean_nonzero_slope": round(float(nonzero.mean()), 4)
         if len(nonzero) else 0.0,
         "conserved": smap["conserved"],
