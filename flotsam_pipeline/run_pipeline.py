@@ -399,6 +399,46 @@ def _emit_run_json(payload: dict) -> None:
     print(json.dumps(payload, ensure_ascii=False))
 
 
+def resolve_stokes(
+    enabled: bool,
+    fallback_enabled: bool,
+    region_lat: float,
+    region_lon: float,
+    start_unix: float,
+    stokes_end: float,
+    wind_uv_fn=None,
+    verbose: bool = True,
+):
+    """解析 Stokes 漂移函数 (AH2): 真实波浪 → 风查表降级 → 关闭.
+
+    Returns:
+        (stokes_uv_fn, source): source ∈ {"marine", "wind-table", "off"}.
+        "wind-table" 仅当 fallback_enabled 且 wind_uv_fn 可用.
+    """
+    if not enabled:
+        return None, "off"
+    try:
+        from .stokes_drift import make_stokes_uv_fn
+
+        fn = make_stokes_uv_fn(region_lat, region_lon, start_unix, stokes_end)
+        if verbose:
+            print("[stokes] 使用 Open-Meteo Marine 波浪 Stokes 漂移")
+        return fn, "marine"
+    except Exception as e:  # noqa: BLE001 - 网络失败降级
+        if fallback_enabled and wind_uv_fn is not None:
+            from .stokes_fallback import FALLBACK_META, make_stokes_wind_fallback
+
+            if verbose:
+                print(
+                    f"[stokes] 波浪获取失败 ({e}), 降级为风查表近似 "
+                    f"(~1.4% 风速; {FALLBACK_META['assumption']})"
+                )
+            return make_stokes_wind_fallback(wind_uv_fn), "wind-table"
+        if verbose:
+            print(f"[stokes] 获取失败 ({e}), 本次预测不含 Stokes 项")
+        return None, "off"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Flotsam agentic pipeline demo")
     parser.add_argument(
@@ -434,6 +474,22 @@ def main():
         dest="stokes",
         action="store_false",
         help="关闭 Stokes 漂移",
+    )
+    parser.add_argument(
+        "--stokes-fallback",
+        dest="stokes_fallback",
+        action="store_true",
+        default=True,
+        help=(
+            "波浪获取失败时降级为风查表 Stokes 近似 (~1.4%% 风速, PM "
+            "充分发展海况; 默认开)"
+        ),
+    )
+    parser.add_argument(
+        "--no-stokes-fallback",
+        dest="stokes_fallback",
+        action="store_false",
+        help="波浪获取失败时直接关闭 Stokes 项 (旧行为)",
     )
     parser.add_argument(
         "--river-dynamic",
@@ -610,20 +666,18 @@ def main():
     )
 
     # ---- 0c. Stokes 漂移: 波浪诱导表层输运 (Open-Meteo Marine) ----
-    stokes_uv_fn = None
-    stokes_source = "off"
-    if args.stokes:
-        try:
-            from .stokes_drift import make_stokes_uv_fn
-
-            stokes_end = start_unix + (args.duration / 24.0 + 1.0) * 24 * 3600
-            stokes_uv_fn = make_stokes_uv_fn(
-                region_lat, region_lon, start_unix, stokes_end
-            )
-            stokes_source = "marine"
-            print("[stokes] 使用 Open-Meteo Marine 波浪 Stokes 漂移")
-        except Exception as e:  # noqa: BLE001 - 网络失败降级为无 Stokes
-            print(f"[stokes] 获取失败 ({e}), 本次预测不含 Stokes 项")
+    # AH2: 波浪获取失败时可选风查表降级 (PM 充分发展海况, ~1.37% 风速),
+    # 不再直接丢弃 Stokes 项 — meta 标注 stokes_source="wind-table".
+    stokes_end = start_unix + (args.duration / 24.0 + 1.0) * 24 * 3600
+    stokes_uv_fn, stokes_source = resolve_stokes(
+        enabled=args.stokes,
+        fallback_enabled=args.stokes_fallback,
+        region_lat=region_lat,
+        region_lon=region_lon,
+        start_unix=start_unix,
+        stokes_end=stokes_end,
+        wind_uv_fn=wind_uv_fn,
+    )
 
     # ---- 0d. 河流动态输入: 降水 → 径流 → 分批释放 + 时变源强 ----
     river_runoff = None  # (runoff, time_unix) 供各源共享

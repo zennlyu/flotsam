@@ -95,8 +95,11 @@
 
 1. **Open-Meteo ERA5 接入 web demo**：零注册，把气候态近似升级为真实 ERA5 风，
    保住"零下载"卖点。（对应 RFC 0001 的前哨）
-2. **Parcels 验证 oracle**：读同一份 ECCO 数据跑基准轨迹，与 numpy 内核逐步对比，
-   落地 ROADMAP Phase 3 的 community-verifiable benchmark。
+2. ~~**Parcels 验证 oracle**~~ **已落地（Wave AH4，2026-08-23）**：
+   `flotsam_pipeline/oracle_crossval.py` — 同网格数组重建 FieldSet，
+   AdvectionRK4 参考 vs numpy Taylor-2，合成场 12h 分离 <0.12 km（探针实测）；
+   无 parcels 环境自动降级 dt-convergence 模式。真实 HYCOM 场对照
+   （含陆地掩码对齐）留待后续 Wave。
 
 ### P1 — Phase 2 主体（2-4 周）
 

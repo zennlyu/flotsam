@@ -25,11 +25,11 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
 
 | 项 | 数值 |
 |---|---|
-| pytest 回归 | **698 passed**（`python3 -m pytest tests/ -q --ignore=tests/src`，约 100s） |
+| pytest 回归 | **721 passed + 1 skipped**（`python3 -m pytest tests/ -q --ignore=tests/src`，约 115s） |
 | 前端逻辑断言 | **306 条**（`node web_console/test_console_logic.mjs`，vm 沙箱纯数值） |
 | 解析基准 | 6/6 通过（`pipeline_output/benchmark_scorecard.md`） |
 | 本地提交 | 160+ 次，**从未 push**；每个工作项一次提交，feat/docs/data 前缀 |
-| Wave 进度 | A–F、G1-G5、H、I、J、K、L、M、N、O、P、Q、R、S、T、U、V、X、Y、Z、AA、AB、AD、AE、AF、AG 全部 done |
+| Wave 进度 | A–F、G1-G5、H、I、J、K、L、M、N、O、P、Q、R、S、T、U、V、X、Y、Z、AA、AB、AD、AE、AF、AG、AH 全部 done |
 | 部署 | `docker compose up --build` → http://localhost:8300，离线闭环 ~15s，镜像 506MB |
 
 ## 3. 能力地图（按时间尺度）
@@ -134,6 +134,9 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
 | `flotsam_pipeline/recovery_records.py` | 回收记录 schema v1 + 命中率/二项显著性（Wave AE2，10 项测试） |
 | `flotsam_pipeline/beaching_trajectory_validation.py` | 单投放点搁浅足迹 + 观测落点评分（Wave AF1，6 项测试） |
 | `flotsam_pipeline/experiment_analysis.py` | 投放实验一键分析编排器 + CLI（Wave AG，7 项测试） |
+| `flotsam_pipeline/oracle_crossval.py` | Parcels 独立后端交叉验证 + dt 收敛骨架（Wave AH4，8 项测试） |
+| `flotsam_pipeline/stokes_fallback.py` | 波浪获取失败的风查表 Stokes 降级（Wave AH2，7 项测试；OpenDrift 思想零代码复用） |
+| README "Attribution & technical lineage" | 借鉴/许可证诚实标注表（发布前审计材料，AH0） |
 | `flotsam_pipeline/seasonal_fate.py` | 季节/多年/趋势/信息论产品族（~2400 行） |
 | `flotsam_pipeline/validation_campaign.py` | 真实浮标验证战役（Wave AA 接入点） |
 | `flotsam_pipeline/external_validation.py` | 浮标验证内核 + ERDDAP/合成数据源 |

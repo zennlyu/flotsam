@@ -30,7 +30,7 @@ properties set it apart:
   human-in-the-loop observation upload path for real crews.
 - **Verifiable** — every physics/statistics module is validated against
   analytic solutions, and the prediction stack is scored against real NOAA
-  drifter trajectories (698 tests, honest skill numbers reported).
+  drifter trajectories (722 tests, honest skill numbers reported).
 - **Low barrier** — pure NumPy (no GPU), free zero-registration data sources
   that degrade gracefully offline, and a one-command Docker deploy with a
   bundled sample field.
@@ -364,7 +364,7 @@ time-interpolated by `web_demo/run_pipeline.py`.
 
 ```bash
 # Flotsam agentic pipeline + console (NumPy kernel, no GPU, no network)
-python -m pytest tests/ -q --ignore=tests/src     # 698 tests
+python -m pytest tests/ -q --ignore=tests/src     # 722 tests
 
 # Upstream ADVECT kernel tests
 pip install -e ".[test]"
@@ -389,6 +389,49 @@ detection.
 See [CONTRIBUTING.md](CONTRIBUTING.md). Good first issues include ERA5 wind
 integration, Stokes drift, documentation translation, and trajectory
 animation improvements.
+
+### Cross-validating the kernel against an independent implementation
+
+`flotsam_pipeline/oracle_crossval.py` cross-checks the NumPy kernel against
+**Parcels** (Utrecht, MIT) as an independent reference integrator — same
+field, same jittered release points, RK4 reference vs our Taylor-2:
+
+```bash
+pip install parcels                       # optional [verify] extra
+python - <<'PY'
+from flotsam_pipeline.oracle_crossval import run_oracle_check
+# field = your CurrentField2D; synthetic probe numbers: 0.02-0.12 km @12 h
+print(run_oracle_check(field, (122.0, 30.0), duration_h=12.0, dt_s=600.0))
+PY
+```
+
+Without parcels installed the harness falls back to an honest offline
+**dt-convergence mode** (same kernel at dt vs dt/n), so the machinery is
+always runnable. Honest boundary: this measures *implementation consistency*
+(scheme + interpolation), not physics skill.
+
+## Attribution & technical lineage
+
+Flotsam borrows ideas from several open-source projects with different
+licenses. This table records exactly what was borrowed and how, so that
+license boundaries stay auditable:
+
+| Project | License | What Flotsam takes | How |
+|---|---|---|---|
+| [ADVECT V1.0](https://github.com/TheOceanCleanupAlgorithms/ADVECTOR) | MIT | 2D/3D OpenCL kernels, data formats, examples | vendored upstream (`ADVECTOR/`) |
+| [Parcels](https://github.com/Parcels-code/Parcels) | MIT | independent cross-validation oracle | separate dependency; `oracle_crossval.py` builds a Parcels `FieldSet` from the same grid arrays and compares endpoints (no Parcels code copied into this repo) |
+| [plasticparcels](https://github.com/Parcels-code/plasticparcels) | MIT | Stokes / wind-drag / biofouling process kernels | reference implementation for planned NumPy ports (MIT allows direct reuse; ports will carry attribution) |
+| [OpenDrift](https://github.com/OpenDrift/OpenDrift) | **GPL-2.0** | two ideas only: tabularised Stokes drift from wind; Leeway object-class taxonomy | **no code reused** — reimplemented from the published method as closed-form PM approximation ([`stokes_fallback.py`](flotsam_pipeline/stokes_fallback.py)) and literature-value class priors ([`particle_classes.py`](flotsam_pipeline/particle_classes.py)) |
+| PyGNOME | CC0 | spill-forecasting architecture reference | ideas only |
+| Delft3D / SCHISM / FVCOM | AGPL/mixed | estuary-scale hydrodynamics | external engines only — exchange NetCDF files across a process boundary, never linked or vendored |
+
+Windage priors in `particle_classes.py` cite public literature values:
+Allen & Plourde 1999 (USCG leeway database); Breivik et al. 2011 (leeway
+method); Novelli et al. 2017 (measured windage of floating plastic items).
+The Stokes-from-wind fallback ratio (~1.4%) sits inside the band reported by
+Rascle & Ardhuin (2013). All borrowed constants are declared with ranges and
+provenance in code, and remain engineering priors until closed by the field
+experiment (`docs/FIELD_EXPERIMENT_PROPOSAL.md`).
 
 ## Lineage & credits
 

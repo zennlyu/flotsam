@@ -156,6 +156,34 @@ pytest                     # 完整套件（需要可用的 OpenCL 运行时）
 见 [CONTRIBUTING.md](CONTRIBUTING.md)。适合新手的任务包括 ERA5 风场接入、
 Stokes 漂移、文档翻译、轨迹动画改进等。
 
+## 技术借鉴与血统（诚实标注）
+
+Flotsam 借鉴了多个不同许可证的开源项目。下表逐项记录"借鉴了什么、以何种方式使用"，
+使许可证边界可审计（英文详表见 [README.md](README.md#attribution--technical-lineage)）：
+
+| 项目 | 许可证 | 借鉴内容 | 使用方式 |
+|---|---|---|---|
+| [ADVECT V1.0](https://github.com/TheOceanCleanupAlgorithms/ADVECTOR) | MIT | 2D/3D OpenCL 内核、数据格式 | 上游代码直接保留（`ADVECTOR/`） |
+| [Parcels](https://github.com/Parcels-code/Parcels) | MIT | 独立交叉验证参考解 | 作为独立依赖：`oracle_crossval.py` 从同一网格数组构建 Parcels FieldSet 对照积分（不复制其代码进本仓库） |
+| [plasticparcels](https://github.com/Parcels-code/plasticparcels) | MIT | Stokes/风拖/biofouling 过程内核 | 计划中 NumPy 移植的参考实现（MIT 允许直接复用，移植时携带署名） |
+| [OpenDrift](https://github.com/OpenDrift/OpenDrift) | **GPL-2.0** | 仅两个思想：风查表 Stokes 近似；Leeway 物体分类学 | **零代码复用**——按公开方法自行实现为闭式近似（`stokes_fallback.py`）与文献值先验表（`particle_classes.py`） |
+| PyGNOME | CC0 | 溢油预报架构参考 | 仅思想 |
+| Delft3D / SCHISM / FVCOM | AGPL/混合 | 河口尺度水动力 | 仅作外部引擎——进程边界交换 NetCDF 文件，绝不链接或 vendor |
+
+`particle_classes.py` 的 windage 先验引用公开文献值：Allen & Plourde 1999
+（USCG leeway 数据库）；Breivik et al. 2011（leeway 方法）；Novelli et al.
+2017（漂浮塑料风漂实测）。风查表 Stokes 降级比值（~1.4%）落在 Rascle &
+Ardhuin (2013) 报告的全球比值带内。所有借用常数在代码内声明区间与溯源，
+且均为工程先验——最终以真实投放实验闭合
+（[FIELD_EXPERIMENT_PROPOSAL.md](docs/FIELD_EXPERIMENT_PROPOSAL.md)）。
+
+### 内核独立后端交叉验证
+
+`flotsam_pipeline/oracle_crossval.py` 用 Parcels（MIT）作为独立参考积分器
+对照 NumPy 内核（同场、同抖动释放点、RK4 参考 vs 本项目 Taylor-2）。
+未安装 parcels 时自动降级为诚实的离线 **dt 收敛模式**。诚实边界：该检验
+度量的是**实现一致性**（格式+插值），不是物理技巧。
+
 ## 血统与致谢
 
 Flotsam 站在

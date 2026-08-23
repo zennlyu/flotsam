@@ -58,6 +58,7 @@
 | AE | 真实投放实验分析工具链（提案 §7 衔接点代码化，2026-08-23） | AE1 AE2 | done ✅ |
 | AF | 搁浅轨迹对照 + 回收记录控制台/PDF 集成（提案 §7 收尾，2026-08-23） | AF1 AF2 AF3 | done ✅ |
 | AG | 投放实验一键分析编排器（AE/AF 工具串联，合作方一条命令入口，2026-08-23） | AG1 | done ✅ |
+| AH | 生态整合基础：技术借鉴诚实标注 + Stokes 风查表降级 + 先验溯源 + Parcels oracle（用户方向 2026-08-23） | AH0 AH2 AH3 AH4 | done ✅ |
 
 ---
 
@@ -1781,6 +1782,88 @@
   beaching_observations + --field-nc 搁浅对照分支真实执行（n_beached>0、
   分离 8.6km）
 - **Evidence**：全量回归 **698 passed**（690 + 8）。
+
+---
+
+## Wave AH — 生态整合基础（2026-08-23，用户方向）
+
+> 性质：把 `docs/ecosystem_evaluation.md` 的选型结论落地为代码与文档——
+> 补齐"借鉴了什么、以何种许可证方式使用"的诚实标注（发布前置条件），
+> 并用生态位补三个工程 gap：Stokes 单点脆弱依赖、windage 先验无溯源、
+> 内核无独立实现对照。铁律全程执行：探针预验证 → 测试 → 实现 → 回归。
+
+### AH0 · README 技术借鉴致谢章节 — `done` ✅
+
+- README.md 新增 "Attribution & technical lineage" 表 + README_zh.md 中文
+  镜像章节：ADVECT(MIT, vendored) / Parcels(MIT, 独立依赖 oracle，
+  不复制其代码) / plasticparcels(MIT, 移植参考) / OpenDrift(**GPL-2.0,
+  零代码复用**——只借 tabularised stokes 与 Leeway 分类学两个思想) /
+  PyGNOME(CC0, 思想) / Delft3D·SCHISM·FVCOM(AGPL, 仅外部引擎
+  NetCDF 进程边界)。windage 先验逐类引用 Allen & Plourde 1999 /
+  Breivik et al. 2011 / Novelli et al. 2017；Stokes 比值引 Rascle &
+  Ardhuin 2013。发布时该表即许可证审计材料。
+
+### AH2 · Stokes 风查表降级 — `done` ✅
+
+- **产物**：`flotsam_pipeline/stokes_fallback.py`
+- **方法**（OpenDrift 思想，解析化简自实现）：PM 充分发展海况
+  Hs=a·U10², Tp=b·U10 → 代入既有 stokes_speed_ms 物理 → 闭式
+  u_s = K·U10，K=4π³a²/(g·b³)=0.013724（≈1.37% 风速），方向对齐风矢。
+- **探针预验证**：单调性 (1–30 m/s)；比值恒定且落在 Rascle & Ardhuin
+  (2013) 全球比值带 1–3%；真实波参交叉量级一致 (Hs=2,Tp=8→0.0988 vs
+  fallback@U10→0.1372)；方向对齐实现正确。
+- **接线**：`run_pipeline.py` 波浪获取失败分支新增降级路径
+  （默认开，`--no-stokes-fallback` 恢复旧行为），meta 标注
+  `stokes_source="wind-table"`，打印诚实提示。
+- **验证**（TestStokesWindFallback 7 项）：公式数值锁定；零/负风为零；
+  单调；比值带；方向对齐；静风零输出；FALLBACK_META 含 PM 方法/
+  充分发展假设/fetch 诚实边界/GPL 借鉴声明。
+- 诚实边界：充分发展假设在近岸小风区海域偏离；这是量级保持降级，
+  正式路径仍是真实波浪数据。
+
+### AH3 · 先验溯源升级 — `done` ✅
+
+- **产物**：`flotsam_pipeline/particle_classes.py` 增量改造：
+  `ParticleClass` 新增 `windage_range`（文献区间）与 `provenance`
+  （文献溯源）字段（带默认值，旧构造调用不变）；DEFAULT_CLASSES 四类
+  全部补齐区间+溯源（代表值不变——回归保护）；新增 `GLOBAL_WINDAGE_BOUNDS`
+  与 `prior_table()`（可 JSON 序列化展示行）；`validate_classes` 对声明
+  区间的类别做越界校验并在重构对象时透传新字段。
+- **验证**（TestParticleClassProvenance 6 项）：每类有溯源且 windage 在
+  声明区间内；全表区间落在 0.05%–5% 文献总界内；越界报错；
+  prior_table 字段齐全可序列化；代表值不变断言；旧位置参数构造兼容。
+- 诚实边界：仍是"类别平均"工程先验，最终由投放实验实测闭合
+  （FIELD_EXPERIMENT_PROPOSAL §3.4）。
+
+### AH4 · Parcels oracle 交叉验证骨架 — `done` ✅
+
+- **产物**：`flotsam_pipeline/oracle_crossval.py`
+- 双模式：(1) **dt-convergence**（离线恒可用）同内核 dt vs dt/n 对照；
+  (2) **parcels-crossmodel**（可选依赖，setup.cfg [verify] extra 已含
+  parcels>=3.0）：从 CurrentField2D 存储数组重建 A-grid FieldSet，
+  AdvectionRK4 作参考解，与 numpy Taylor-2 同抖动起点对照。
+  `backend="auto"` 自动选择，强制 parcels 缺失时 ImportError 诚实失败
+  （不静默降级）。
+- **探针预验证**（50 粒子 × 12h 合成场，numpy↔Parcels RK4 分离）：
+  线性剪切 dt1800 中位 0.091 km / dt600 0.025 km；非线性 sin 调制场
+  dt1800 0.120 km / dt600 0.040 km —— 加密 3× 收敛 ~3×（二阶方向），
+  12h 分离 <0.12 km。
+- **验证**（TestOracleCrossvalOffline 6 项 + TestOracleCrossvalParcels
+  2 项，后者无 parcels 环境 skip）：大圆距离对称/自零；dt 收敛模式
+  meta 诚实标注；加密缩小分离；共享抖动起点确定论；强制 parcels 缺失
+  抛错；两个真实跨模型断言锁定探针数值。
+- 诚实边界：度量的是**实现一致性**（scheme+插值）而非物理技巧；
+  合成场数值不外推到真实涡旋/急流流场；含陆地掩码的真实 HYCOM 场
+  需先做海洋掩码对齐（后续 Wave）。
+- **环境记录**：本次会话已安装 parcels 3.1.4，跨模型测试实际执行通过。
+
+### Evidence
+
+全量回归 **721 passed + 1 skipped**（698 + 24：AH2×7 + 接线
+TestResolveStokesWiring×4 / AH3×6 / AH4×7，skip 为 parcels 已装环境下
+无法测缺失路径）。resolve_stokes 已重构为 run_pipeline 模块级函数以便
+接线分支可测；README/README_zh Attribution 章节 + ecosystem P0 oracle 落地。
+README/README_zh Attribution 章节 + ecosystem P0 oracle 落地。
 
 ---
 

@@ -44,10 +44,17 @@ class ParticleClass:
     Attributes:
         key: 类别标识 (如 "film")
         label: 展示名
-        windage: 风漂系数 (风速的比例, 典型 0.001–0.05)
+        windage: 风漂系数 (风速的比例, 典型 0.0005–0.05)
         eddy_diffusivity: 水平涡扩散系数 (m²/s)
         fraction: 释放组成占比 (0-1, 所有类别之和应为 1)
         note: 参数依据说明
+        windage_range: 该类别 windage 的文献区间 (lo, hi) (风速比例);
+            空元组 () 表示未声明 — AH3 起默认类别必须声明,
+            validate_classes 对声明了区间的类别做越界校验.
+        provenance: 文献溯源 (作者+年份+口径); AH3 起 DEFAULT_CLASSES
+            必须非空. 思想借鉴 OpenLeeway 逐物体类型 leeway 数据库
+            分类学 (Allen & Plourde 1999; GPL 项目思想, 仅引用其公开
+            文献数值, 无代码复用).
     """
 
     key: str
@@ -56,29 +63,75 @@ class ParticleClass:
     eddy_diffusivity: float
     fraction: float
     note: str = ""
+    windage_range: tuple[float, float] = ()
+    provenance: str = ""
 
 
-# 四类代表参数. windage 取文献范围 (0.1%–5% 风速) 内的代表值:
-# 低干舷 (薄膜/颗粒) 贴近水面风漂弱; 高干舷大件 (瓶/泡沫) 风漂强.
-# 数值是工程假设 (类别平均), 非逐件测量 — 见模块诚实边界.
+# 四类代表参数 (代表值自 W13 起未变 — 回归保护). 每类带文献区间与溯源:
+# 区间取 leeway / 风漂实测文献的公开数值范围, 代表值是"类别平均"工程假设.
+# 文献: Allen & Plourde 1999 (USCG leeway 数据库); Breivik et al. 2011
+# (leeway 方法论); Novelli et al. 2017 (漂浮塑料风漂实验, 实测 0.6–4%).
 DEFAULT_CLASSES: dict[str, ParticleClass] = {
     "film": ParticleClass(
         "film", "薄膜", windage=0.005, eddy_diffusivity=10.0, fraction=0.40,
         note="低干舷薄膜, windage ~0.5% (文献范围低端)",
+        windage_range=(0.002, 0.02),
+        provenance=(
+            "Allen & Plourde 1999 (USCG leeway db, low-freeboard classes); "
+            "Novelli et al. 2017 (plastic items, measured range)"
+        ),
     ),
     "fragment": ParticleClass(
         "fragment", "碎片", windage=0.01, eddy_diffusivity=10.0, fraction=0.35,
         note="中等干舷碎片, windage ~1%",
+        windage_range=(0.005, 0.03),
+        provenance=(
+            "Breivik et al. 2011 (leeway method, medium-freeboard); "
+            "Novelli et al. 2017 (measured mid-range)"
+        ),
     ),
     "pellet": ParticleClass(
         "pellet", "颗粒", windage=0.001, eddy_diffusivity=5.0, fraction=0.15,
         note="近水面颗粒, windage ~0.1% (几乎随流)",
+        windage_range=(0.0005, 0.003),
+        provenance=(
+            "Allen & Plourde 1999 (submerged/low-windage classes); "
+            "Novelli et al. 2017 (near-neutral buoyancy items)"
+        ),
     ),
     "macro": ParticleClass(
         "macro", "大件", windage=0.03, eddy_diffusivity=15.0, fraction=0.10,
         note="高干舷大件 (瓶/泡沫), windage ~3% (文献范围高端)",
+        windage_range=(0.01, 0.05),
+        provenance=(
+            "Breivik et al. 2011 (high-freeboard leeway classes); "
+            "Novelli et al. 2017 (exposed items up to ~4%)"
+        ),
     ),
 }
+
+# 全局文献总范围 (README 引用口径): 0.05%–5% 风速
+GLOBAL_WINDAGE_BOUNDS = (0.0005, 0.05)
+
+
+def prior_table(classes=None) -> list[dict]:
+    """先验表 → 可 JSON 序列化的逐行字典列表 (报告/控制台展示用).
+
+    每行含 key/label/windage/windage_range/fraction/provenance/note.
+    """
+    cls = validate_classes(classes or DEFAULT_CLASSES)
+    return [
+        {
+            "key": c.key,
+            "label": c.label,
+            "windage": c.windage,
+            "windage_range": list(c.windage_range),
+            "fraction": round(c.fraction, 6),
+            "provenance": c.provenance,
+            "note": c.note,
+        }
+        for c in cls.values()
+    ]
 
 
 def validate_classes(classes: dict[str, ParticleClass]) -> dict[str, ParticleClass]:
@@ -86,6 +139,8 @@ def validate_classes(classes: dict[str, ParticleClass]) -> dict[str, ParticleCla
 
     fraction 总和不为 1 时**归一化** (返回新 dict, 不改输入),
     并在 note 里如实标注. 空表或全零占比抛 ValueError.
+    AH3 起: 声明了 windage_range 的类别, 其 windage 越出声明区间
+    即抛 ValueError (先验一致性校验).
     """
     if not classes:
         raise ValueError("classes 为空")
@@ -100,6 +155,13 @@ def validate_classes(classes: dict[str, ParticleClass]) -> dict[str, ParticleCla
             raise ValueError(f"类别 {key!r} eddy_diffusivity 须非负")
         if c.fraction < 0:
             raise ValueError(f"类别 {key!r} fraction 须非负: {c.fraction}")
+        if c.windage_range:
+            lo, hi = c.windage_range
+            if not (lo <= c.windage <= hi):
+                raise ValueError(
+                    f"类别 {key!r} windage {c.windage} 超出声明区间 "
+                    f"[{lo}, {hi}]"
+                )
         frac = c.fraction / total
         note = c.note if abs(total - 1.0) < 1e-9 else (
             f"{c.note}; fraction 已归一化 (原和 {total:.3f})"
@@ -107,6 +169,7 @@ def validate_classes(classes: dict[str, ParticleClass]) -> dict[str, ParticleCla
         out[key] = ParticleClass(
             key=c.key, label=c.label, windage=c.windage,
             eddy_diffusivity=c.eddy_diffusivity, fraction=frac, note=note,
+            windage_range=c.windage_range, provenance=c.provenance,
         )
     return out
 
