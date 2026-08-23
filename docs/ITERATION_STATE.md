@@ -11,7 +11,7 @@
 >
 > **科学严谨性铁律**：每个工作项必须先定义验证方案（解析解基准 / 对照实验 / 与旧实现 A/B），先写测试再实现。禁止虚构能力。保持 honest-boundary 注释风格。
 >
-> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（当前基线 **636 passed**，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
+> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（当前基线 **658 passed**，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
 
 ---
 
@@ -53,6 +53,7 @@
 | Y | 输运路径熵·可预测性（循环自动选取 2026-08-23） | Y1 Y2 | done ✅ |
 | Z | 年际熵变率·可预测性漂移（循环自动选取 2026-08-23） | Z1 Z2 | done ✅ |
 | AA | windage 敏感性真实验证战役（交接任务 2026-08-23） | AA1 | done ✅ |
+| AB | 搁浅预测 vs 真实海滩垃圾监测（交接任务 #2，2026-08-23） | AB1 AB2 AB3 | done ✅ |
 
 ---
 
@@ -1384,6 +1385,146 @@
   效应的直接量化（drifter-fit 最优 0–0.5% vs 塑料文献 0.5–5%）。产出：
   pipeline_output/windage_sweep_report.md + windage_sweep_figure.png +
   README 验证段落更新。**Wave AA（AA1）完成，基线 636 passed。**
+- **2026-08-23（接手后）** **Wave AB 完成**：搁浅预测 vs 真实海滩垃圾监测
+  （交接任务 #2）。AB1 `beach_litter_io.py`（OSPAR ODIMS WFS 免登录接入，
+  6 测试含在线实测）；AB2 `beaching_validation.py`（逐岸段/逐海滩搁浅风险 +
+  Spearman 评分 + 纯 numpy p 值，11 测试，方向性探针预验证 80%/57%）；
+  AB3 真实战役（OSPAR Southern North Sea 2024 12 海滩 × HYCOM 2024-06
+  14d → 均匀离岸 1200 粒 → **Spearman ρ=−0.113, p=0.727, n=12 不显著**，
+  三种子 + 释放区敏感性诊断确认负结果稳健）。科学结论（诚实负结果）：
+  均匀离岸代理源无法复现南海海滩垃圾空间排序——该海域垃圾以本地/河流/
+  沿岸短程源为主，与"开阔洋输运+搁浅"模型口径物理错位；闭合需逐岸段/
+  逐河口源解析释放（后续 Wave）。产出：beaching_validation_report.md +
+  figure + README/HANDOVER 同步。658 passed（636 + 22）。**Wave AB
+  （AB1-AB3）完成，基线 658 passed。**
+
+---
+
+## Wave AB — 搁浅预测 vs 真实海滩垃圾监测（交接任务 #2，2026-08-23）
+
+> 项目"真实世界证据"缺口的第二优先项：搁浅（beaching）模型至今只有合成
+> 海岸解析验证（W10），从未对照真实海滩垃圾调查。本 Wave 用 **OSPAR
+> ODIMS Marine Litter Beach Monitoring 2024**（免注册 WFS API，100m 采样
+> 单元带经纬度 + 调查日期 + 逐类塑料计数）验证概率搁浅模型的**相对空间
+> 风险结构**——"哪段岸冲上的塑料更多"。
+>
+> **可行性已勘察（2026-08-23，全部实测）**：
+> - OSPAR ODIMS WFS 免登录可达：`ospar_marine_litter_2024_02_001` 图层
+>   570 个 100m 单元 / 175 海滩 / 7 海域，Southern North Sea（Region 3）
+>   94 单元 / 25 海滩 / 4 国（德 28 / 法 44 / 荷 16 / 英 6），塑料计数
+>   5–24996 件/100m，DE001（Sylt）有完整四季序列
+> - HYCOM GLBy0.08 历史流场覆盖该海域（德国湾 2024-01 实测 25s 下载，
+>   3h 分辨率，±0.4 m/s 合理流速），且 **42% 陆地掩码**（东侧德国海岸
+>   NaN）——搁浅三态机可触发
+> - 调查期 2024-02~10 落在 HYCOM 存档窗口（2018-12~2024-09）内
+> - 排除项（如实记录）：NOAA MDMAP National Survey 仅候选点元数据无实测
+>   丰度；ICES 门户需 Microsoft 登录；Ocean Conservancy / CSIRO 无开放
+>   下载；中国沿海无公开对照数据（落地区域数据缺口，需自采或联系国内机构）
+
+### AB1 · OSPAR 海滩垃圾数据接入（库层）— `done` ✅
+- **现状**：无海滩垃圾观测数据接入；搁浅模型只有合成验证。
+- **方案**：新模块 `flotsam_pipeline/beach_litter_io.py`：
+  - `BeachLitterSurvey` dataclass：beach_id / beach_name / country / region /
+    lon / lat（100m 单元起点十进制经纬度）/ survey_date / period /
+    plastic_items（71 个 Plastic__* 计数字段求和）/ items_per_100m
+  - `parse_ospar_wfs(geojson_dict) -> list[BeachLitterSurvey]`：解析 WFS
+    FeatureCollection（离线可测，不依赖网络）；跳过无经纬度/无日期特征
+  - `fetch_ospar_beach_litter(layer_name, region=None) -> list[...]`：在线
+    拉 WFS（urllib，免登录），region 过滤（如 "3. Southern North Sea"）
+  - `aggregate_by_beach(surveys) -> dict[beach_id, {...}]`：逐海滩聚合
+    （平均 items_per_100m + 调查次数 + 坐标）
+- **验证方案**（先写测试）：
+  1. 解析：固定样本 GeoJSON（内嵌测试夹具，含 2 个真实结构特征）→ 字段
+     正确、plastic_items = 71 类求和、items_per_100m = items/1（100m 单元）
+  2. 过滤：无经纬度 / 无日期 / period=-1 的特征被跳过或标记（不崩）
+  3. 聚合：同海滩多单元 → 平均正确、计数正确
+  4. 校验：空 FeatureCollection → 空列表；非法几何 → 跳过
+  5. 在线 fetch（ERDDAP 式 skip 守卫）：OSPAR 不可达时测试自动 skip
+- **诚实边界**（预写）：① OSPAR 计数是"调查日现存垃圾"，含本地丢弃/
+  历史累积，非"近期海漂搁浅增量"——模型对照的是**空间相对风险**，不是
+  时间增量 ② 100m 单元经纬度是起点坐标，非单元中心（误差 <100m，对
+  岸段聚合无影响）③ plastic_items 只计塑料类（71 类），不含橡胶/木/金属
+  等其他垃圾类别。
+- **Evidence**（2026-08-23）：`flotsam_pipeline/beach_litter_io.py`（新模块）
+  + `TestBeachLitterIO` 6 项全绿。解析：固定夹具（按实测 174 属性结构）→
+  字段正确、plastic_items=71 类求和（117，橡胶/木不计入）、DD/MM/YYYY→ISO；
+  无效特征（无几何/无日期/空坐标）跳过不崩；空集合→空列表；聚合（同海滩
+  多调查→平均/最大/次数正确）。在线实测（skip 守卫）：OSPAR ODIMS WFS
+  免登录拉取 Southern North Sea 94 单元/25 海滩，DE001 四季序列确认。
+
+### AB2 · 搁浅风险场 vs 观测评分核心（库层）— `done` ✅
+- **现状**：`advect_with_beaching`（W10）产出逐粒子搁浅状态，但无"逐岸段
+  搁浅风险"产品，也无与真实垃圾观测的评分入口。
+- **方案**：新模块 `flotsam_pipeline/beaching_validation.py`：
+  - `beaching_risk_by_segment(field, release_lon, release_lat, segments,
+    start_time, duration_h, p_beach, ...) -> dict[seg_id, n_beached]`：
+    从离岸释放区均匀释放粒子 → advect_with_beaching → 终态搁浅粒子按
+    最近岸段（segment bbox）落格计数
+  - `score_beaching_vs_litter(model_counts, observed_items) -> dict`：
+    Spearman 秩相关（对非正态垃圾计数稳健）+ 秩一致率 + 样本数 +
+    honest boundary
+  - 孪生恢复测试：合成海岸 + 构造"已知高风险段"（向岸流集中处）→ 模型
+    计数在该段严格更高（方向性）
+  - 退化测试：无陆地掩码场 → 零搁浅；释放区全在陆地 → 零粒子
+- **验证方案**（先写测试）：
+  1. 孪生方向性：东海岸 + 向岸西风，西侧释放 → 东侧岸段搁浅计数 > 其他段
+  2. 守恒：搁浅 + 漂浮 + 出界 == 释放总数（复用 W10 账本）
+  3. 评分：完全一致排序 → Spearman=1；反向 → −1；含 NaN/零样本处理
+  4. 退化：无陆地 → 全段计数 0
+- **诚实边界**（预写）：① 释放源是**均匀离岸代理源**（真实垃圾源未知：
+  本地/河流/远源），相关度量的是"流场+搁浅的空间结构"，不是源归因
+  ② 模型粒子数 ≠ 观测件数，只比相对排序 ③ 单一代表流场窗口，不含季节
+  变化（逐季对照留待 AB3 扩展）。
+- **Evidence**（2026-08-23）：`flotsam_pipeline/beaching_validation.py`
+  （新模块）+ `TestBeachingValidation` 11 项全绿。
+  - 实现：`beaching_risk_by_segment`（bbox 岸段落格）+
+    `beaching_risk_by_beach`（点海滩 haversine 最近邻分配，全覆盖无
+    outside）+ `run_beaching_validation`（模型侧+评分侧编排）+
+    `score_beaching_vs_litter`（Spearman 秩相关 + t 近似双尾 p 值，纯
+    numpy 正则化不完全 beta 函数实现，无 scipy 依赖；n<3 诚实返回 None）。
+  - 方向性（先探针预验证再断言）：东海岸 + 东向流 0.8 m/s + 向 lat=31.5
+    经向收敛 → bbox 岸段中段搁浅占 80%（探针实测），点海滩最近邻中海滩
+    占 57%（探针实测）；守恒（搁浅+漂浮+出界==释放总数，W10 账本
+    ledger_ok=True，段内+outside==总搁浅）；退化（无陆地掩码→零搁浅）；
+    确定性（同 seed 逐位一致）；评分（一致排序 ρ=1、反向 ρ=−1、n<3→None、
+    强相关 p<0.01、诚实边界透传）。
+  - 实现偏差（诚实记录）：初版探针用 0.5 m/s × 72h 零搁浅（漂移距离
+    1.2° 到不了 123° 海岸）→ 按 G4 纪律改 0.8 m/s × 96h + 流场时间覆盖
+    加长（3→6 天），非放宽断言。
+
+### AB3 · Southern North Sea 2024 真实战役 — `done` ✅
+- **方案**：拉 OSPAR Region 3（Southern North Sea）2024 观测 + HYCOM
+  历史流场（覆盖调查期代表窗口）→ 均匀离岸释放 → 搁浅风险场 → 逐海滩
+  Spearman 相关 vs 观测 items/100m → 报告 + 案例图。
+- **验证方案**：真实相关系数 + p 值 + 样本数（25 海滩）；对照"随机排序"
+  零假设；honest boundary 齐全。
+- **产出目标**：可写进 README 的"搁浅预测 vs 真实海滩垃圾"真实数字 +
+  一张验证案例图。
+- **诚实边界**（预写）：同 AB1/AB2；另加——25 海滩样本量有限，相关系数
+  置信区间宽；OSPAR 海滩位置与模型岸段网格化存在尺度匹配误差。
+- **Evidence**（2026-08-23）：`run_ospar_beaching_campaign` +
+  `render_beaching_report` + `render_beaching_figure` +
+  `TestOsparBeachingCampaign` 5 项全绿（离线 monkeypatch 编排：一致观测
+  ρ≈1、无观测 error、报告/图渲染、错误战役行）。
+  - **真实战役**（`pipeline_output/beaching_validation_report.md` +
+    `beaching_validation_figure.png`）：OSPAR Southern North Sea 2024
+    12 海滩（德 8 / 荷 4，域内过滤）× HYCOM GLBy0.08 2024-06-01 +14d
+    历史流场（50.6% 陆地掩码）→ 均匀离岸释放 1200 粒 / 336h / p_beach=1
+    → 搁浅 96 粒（8%），逐海滩最近邻分配 → **Spearman ρ = −0.113,
+    p = 0.727, n = 12（不显著）**。
+  - **稳健性诊断**（探针）：三种子 ρ = −0.113 / −0.007 / −0.228（均不
+    显著，负结果对随机释放采样稳健）；释放区敏感性（近岸带 ρ=+0.196、
+    德国湾近岸 ρ=−0.125，搁浅率升至 12-17% 但 ρ 仍在零附近）——结论对
+    释放区假设稳健。
+  - **科学结论（诚实负结果）**：均匀离岸代理源**无法复现** Southern
+    North Sea 海滩垃圾的空间排序。与物理预期一致：该海域海滩垃圾以
+    **本地丢弃/河流输入/沿岸流短程输运**为主（OSPAR 高值海滩 DE007=362、
+    NL001=340 items/100m 多邻近河口/人口密集岸段），而非开阔洋面远距离
+    海漂。单一 14 天流场窗口 + 均匀离岸源度量的是"开阔洋输运+搁浅"结构，
+    与"沿岸存量"观测口径不匹配。**这不是模型 bug，而是源假设与观测口径
+    的物理错位**——闭合它需要逐岸段/逐河口的源解析释放（而非均匀离岸），
+    属后续 Wave 工作。此负结果已如实写入报告与 README（不虚构正技巧）。
+  - 全量回归 **658 passed**（636 + 6 AB1 + 11 AB2 + 5 AB3）。
 
 ---
 

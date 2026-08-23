@@ -20,7 +20,7 @@ properties set it apart:
   human-in-the-loop observation upload path for real crews.
 - **Verifiable** — every physics/statistics module is validated against
   analytic solutions, and the prediction stack is scored against real NOAA
-  drifter trajectories (636 tests, honest skill numbers reported).
+  drifter trajectories (658 tests, honest skill numbers reported).
 - **Low barrier** — pure NumPy (no GPU), free zero-registration data sources
   that degrade gracefully offline, and a one-command Docker deploy with a
   bundled sample field.
@@ -292,6 +292,21 @@ not the true windage of surface plastic (expected 0.5–5 % by shape and
 freeboard) — it quantifies the drifter→plastic systematic bias that a
 dedicated plastic drift experiment must close.
 
+**Beaching vs real beach litter (honest negative result)**: the
+probabilistic beaching model was scored against real OSPAR beach-litter
+monitoring data (Southern North Sea 2024, 12 beaches, plastic items per
+100 m) using HYCOM 1/12° historical currents: 1200 particles released
+uniformly offshore, advected 14 days, beached particles assigned to the
+nearest monitored beach, ranked against observations with Spearman's ρ.
+Result: **ρ = −0.11, p = 0.73 (n = 12, not significant)** — robust across
+three release seeds (ρ = −0.11 / −0.01 / −0.23) and release-area variants.
+Interpretation: beach litter in this region is dominated by **local,
+riverine and short-range coastal sources**, not open-ocean drift, so a
+uniform offshore proxy source cannot reproduce its spatial pattern. This
+is a source-assumption mismatch, not a model bug — closing it requires
+per-segment / per-river source-resolved releases (future work). Full
+diagnostics: `pipeline_output/beaching_validation_report.md`.
+
 ## Repository structure
 
 ```
@@ -335,7 +350,7 @@ time-interpolated by `web_demo/run_pipeline.py`.
 
 ```bash
 # Flotsam agentic pipeline + console (NumPy kernel, no GPU, no network)
-python -m pytest tests/ -q --ignore=tests/src     # 636 tests
+python -m pytest tests/ -q --ignore=tests/src     # 658 tests
 
 # Upstream ADVECT kernel tests
 pip install -e ".[test]"

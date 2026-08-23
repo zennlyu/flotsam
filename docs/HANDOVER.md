@@ -25,11 +25,11 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
 
 | 项 | 数值 |
 |---|---|
-| pytest 回归 | **636 passed**（`python3 -m pytest tests/ -q --ignore=tests/src`，约 90s） |
+| pytest 回归 | **658 passed**（`python3 -m pytest tests/ -q --ignore=tests/src`，约 100s） |
 | 前端逻辑断言 | **306 条**（`node web_console/test_console_logic.mjs`，vm 沙箱纯数值） |
 | 解析基准 | 6/6 通过（`pipeline_output/benchmark_scorecard.md`） |
 | 本地提交 | 160+ 次，**从未 push**；每个工作项一次提交，feat/docs/data 前缀 |
-| Wave 进度 | A–F、G1-G5、H、I、J、K、L、M、N、O、P、Q、R、S、T、U、V、X、Y、Z、AA 全部 done |
+| Wave 进度 | A–F、G1-G5、H、I、J、K、L、M、N、O、P、Q、R、S、T、U、V、X、Y、Z、AA、AB 全部 done |
 | 部署 | `docker compose up --build` → http://localhost:8300，离线闭环 ~15s，镜像 506MB |
 
 ## 3. 能力地图（按时间尺度）
@@ -62,6 +62,13 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
   **技巧最优 windage = 0–0.5%**（5/6 海域纯洋流最优，北大西洋漂流
   偏好 1%）——浮标（15m 拖伞）近零 windage 敏感性被完整量化；
   诚实边界：这是 drifter-fit 数值，非塑料真实 windage（文献 0.5–5%）
+- **搁浅 vs 真实海滩垃圾**（Wave AB，诚实负结果，
+  `pipeline_output/beaching_validation_report.md`）：OSPAR Southern
+  North Sea 2024 12 海滩 × HYCOM 14d 历史流场，均匀离岸 1200 粒 →
+  Spearman **ρ=−0.113, p=0.727（不显著）**，三种子 + 释放区敏感性
+  诊断确认稳健。结论：该海域海滩垃圾以本地/河流/沿岸短程源为主，
+  均匀离岸代理源无法复现其空间排序——是源假设与观测口径的物理错位，
+  非模型 bug；闭合需逐岸段/逐河口源解析释放（后续 Wave）
 
 **参数化、未经真实数据验证（最大缺口）**：
 - 季节/年际/趋势/重现期/熵产品族全部建立在伪随机年际调制与人为线性
@@ -69,7 +76,9 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
   boundary 均已标注）
 - **浮标 ≠ 塑料**：Wave AA 已量化偏差方向（浮标拟合最优 0–0.5% vs
   塑料文献 0.5–5%），但塑料自身的真实 windage 仍需专门投放实验闭合
-- 无搁浅预测 vs 真实海滩垃圾调查的验证
+- **搁浅验证仅完成"开阔洋输运口径"的负结果**（Wave AB）：源解析
+  （逐岸段/逐河口释放）口径的搁浅验证未做——这是把负结果翻正的
+  明确路径
 - 无真实塑料投放-追踪-回收闭环实验
 - 河网模块（river_flux/river_forcing）无真实河流数据验证
 
@@ -78,7 +87,9 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
 1. ~~**Wave AA：windage 敏感性真实验证战役**~~ **已完成（2026-08-23）**：
    6 海域 × 6 档 × 75 浮标，全局最优 windage 0.5%（见
    `pipeline_output/windage_sweep_report.md` 与 ITERATION_STATE AA1 Evidence）
-2. 搁浅验证：对接海滩垃圾监测公开数据（NOAA MDP / 国内沿海调查）
+2. ~~搁浅验证：对接海滩垃圾监测公开数据~~ **已完成（2026-08-23，Wave AB，
+   诚实负结果）**：OSPAR 南海 12 海滩，ρ=−0.113 不显著；明确后续路径 =
+   逐岸段/逐河口**源解析释放**口径的搁浅验证（把负结果翻正）
 3. 一次小规模真实投放实验（与清理组织合作）——叙事闭环的临门一脚
 4. 素材缺口（`docs/WOW_DEMO.md`）：hero 图、30s GIF、GitHub Release
    tag、把 75 浮标验证做成 README 顶部案例图
