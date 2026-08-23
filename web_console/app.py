@@ -1879,6 +1879,98 @@ async def run_citizen_upload(key: str, request: Request):
     }
 
 
+@app.get("/api/run/{key}/recovery-template")
+def run_recovery_template(key: str):
+    """投放实验回收记录上传模板 (flotsam.recovery-records/v1).
+
+    返回空记录列表 + 字段说明, 供执行方按提案 §3.4 口径填写。
+    """
+    from flotsam_pipeline.recovery_records import SCHEMA
+
+    return {
+        "schema": SCHEMA,
+        "n_records": 0,
+        "records": [],
+        "meta": {
+            "run_key": key,
+            "fields": {
+                "object_id": "物体唯一标识",
+                "particle_class": "类别 (film/fragment/pellet/macro 或自定义)",
+                "release_t": "投放时刻 (unix s)",
+                "release_lon": "投放经度 (度)",
+                "release_lat": "投放纬度 (度)",
+                "recovery_type": "intercepted/beached_collected/lost/other",
+                "recovery_t": "回收时刻 (unix s, lost 可空)",
+                "recovery_lon": "回收经度 (lost 可空)",
+                "recovery_lat": "回收纬度 (lost 可空)",
+                "condition": "intact/fragmented/fouled/unknown",
+                "mass_g": "回收质量 g (lost 可空)",
+                "note": "自由备注",
+            },
+        },
+    }
+
+
+@app.post("/api/run/{key}/recovery-upload")
+async def run_recovery_upload(key: str, request: Request):
+    """投放实验回收记录上传 (flotsam.recovery-records/v1).
+
+    校验并归档到 runs/<key>/recovery_records.json; 返回回收率摘要。
+    回收记录不参与同化回放 (它是结果数据, 非观测), 故无 replay_command。
+    成功 → 200 + 摘要; 校验失败 → 422 + 错误。
+    """
+    if key == "latest":
+        raise HTTPException(
+            409, "latest 是旧布局伪运行, 无法归档回收记录; 请选择具体运行"
+        )
+    d = _run_dir(key)
+    try:
+        body = await request.json()
+    except Exception as e:  # noqa: BLE001 - 非法 JSON
+        raise HTTPException(422, f"请求体不是合法 JSON: {e}") from e
+
+    from flotsam_pipeline.recovery_records import (
+        SCHEMA,
+        RecoveryRecord,
+        recovery_rate_by_class,
+        records_to_json,
+    )
+
+    if not isinstance(body, dict) or body.get("schema") != SCHEMA:
+        raise HTTPException(422, f"schema 须为 {SCHEMA}")
+    raw = body.get("records", [])
+    if not isinstance(raw, list) or not raw:
+        raise HTTPException(422, "records 须为非空列表")
+
+    records = []
+    for i, r in enumerate(raw):
+        try:
+            records.append(RecoveryRecord(**r))
+        except (TypeError, ValueError) as e:
+            raise HTTPException(422, f"回收记录 #{i} 无效: {e}") from e
+
+    out = d / "recovery_records.json"
+    records_to_json(records, out, meta=body.get("meta") or {})
+    rates = recovery_rate_by_class(records)
+    overall = rates["_overall"]
+
+    def _rel(p: Path) -> str:
+        try:
+            return str(p.relative_to(REPO_ROOT))
+        except ValueError:
+            return str(p)
+
+    return {
+        "ok": True,
+        "n_records": len(records),
+        "n_recovered": overall["n_recovered"],
+        "n_lost": overall["n_lost"],
+        "recovery_rate": overall["rate"],
+        "by_class": {k: v for k, v in rates.items() if k != "_overall"},
+        "saved_to": _rel(out),
+    }
+
+
 @app.post("/api/run/{key}/replay")
 def run_replay(key: str):
     """后台离线回放已归档的上传观测 (模式 3 闭环的浏览器入口).

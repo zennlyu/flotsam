@@ -136,6 +136,16 @@ def _load_run_data(run_dir: Path) -> dict:
             "prob": np.asarray(ds["probability"].values, dtype=np.float64),
         }
         ds.close()
+
+    # 投放实验回收记录 (Wave AF, 可选 — 仅真实投放实验回填后存在)
+    rr_p = run_dir / "recovery_records.json"
+    if rr_p.exists():
+        try:
+            data["recovery_records"] = json.loads(rr_p.read_text("utf-8"))
+        except (json.JSONDecodeError, OSError):
+            data["recovery_records"] = None  # 损坏文件跳过, 不阻塞报告
+    else:
+        data["recovery_records"] = None
     return data
 
 
@@ -518,6 +528,92 @@ def _page_recovery(fig, data: dict, run_key: str, page_label: str):
 # ============================================================
 # 入口
 # ============================================================
+def _page_field_recovery(fig, data: dict, run_key: str, page_label: str):
+    """投放实验回收记录页 (Wave AF) — 回收位置图 + 分类别回收率 + 记录清单.
+
+    仅当运行目录含 recovery_records.json (真实投放实验回填) 时出现。
+    """
+    m = data["manifest"]
+    region = m.get("region") or {}
+    rr = data.get("recovery_records") or {}
+    records = rr.get("records") or []
+    _page_header(fig, region.get("name", "—"), run_key, page_label)
+
+    # ---- 左: 投放/回收位置图 ----
+    ax = fig.add_axes([0.04, 0.10, 0.55, 0.76])
+    f = data["field"]
+    if f is not None:
+        levels = _density_levels(f["density"])
+        if levels:
+            ax.contour(f["lon"], f["lat"], f["density"], levels=levels,
+                       colors=CYAN_DIM, linewidths=0.7)
+    for r in records:
+        ax.plot(r["release_lon"], r["release_lat"], marker="^", ms=5,
+                color=AMBER, markerfacecolor="none", markeredgecolor=AMBER)
+        if r.get("recovery_lon") is not None:
+            color = GREEN if r["recovery_type"] == "intercepted" else CYAN
+            ax.plot(r["recovery_lon"], r["recovery_lat"], marker="o", ms=5,
+                    color=color, markerfacecolor="none", markeredgecolor=color)
+            ax.annotate("", xy=(r["recovery_lon"], r["recovery_lat"]),
+                        xytext=(r["release_lon"], r["release_lat"]),
+                        arrowprops=dict(arrowstyle="->", color=INK_DIM,
+                                        lw=0.6, alpha=0.6))
+    ax.grid(True, linewidth=0.5, alpha=0.6)
+    ax.set_aspect("equal")
+    ax.tick_params(labelsize=6, length=2)
+    for lbl in ax.get_xticklabels() + ax.get_yticklabels():
+        lbl.set_family(MONO)
+    _blueprint_frame(
+        ax,
+        "FIELD RECOVERY 投放-回收位置 (▲投放 · ●拦截回收 · ●蓝=搁浅捡拾)",
+    )
+
+    # ---- 右上: 分类别回收率 ----
+    from .recovery_records import recovery_rate_by_class, RecoveryRecord
+
+    try:
+        recs = [RecoveryRecord(**r) for r in records]
+        rates = recovery_rate_by_class(recs)
+    except (TypeError, ValueError):
+        rates = {"_overall": {"n_deployed": len(records), "n_recovered": 0,
+                              "n_lost": 0, "rate": 0.0}}
+    ax = fig.add_axes([0.63, 0.42, 0.34, 0.44])
+    _blueprint_frame(ax, "RECOVERY RATE 分类别回收率")
+    rows = [
+        [cls, f"{v['n_recovered']}/{v['n_deployed']}",
+         f"{v['rate'] * 100:.0f}%", f"{v['n_lost']}"]
+        for cls, v in rates.items() if cls != "_overall"
+    ]
+    ov = rates["_overall"]
+    rows.append(["TOTAL", f"{ov['n_recovered']}/{ov['n_deployed']}",
+                 f"{ov['rate'] * 100:.0f}%", f"{ov['n_lost']}"])
+    _text_table(ax, ["CLASS", "RECOVERED", "RATE", "LOST"], rows,
+                aligns=["l", "r", "r", "r"])
+
+    # ---- 右下: 记录清单 (前 12 条) ----
+    ax = fig.add_axes([0.63, 0.10, 0.34, 0.28])
+    _blueprint_frame(ax, "RECORDS 回收记录 (前 12 条)")
+    rows = [
+        [str(r.get("object_id", ""))[:10],
+         str(r.get("particle_class", ""))[:8],
+         str(r.get("recovery_type", ""))[:12],
+         f"{r['mass_g']:.0f}g" if r.get("mass_g") is not None else "—"]
+        for r in records[:12]
+    ]
+    _text_table(ax, ["ID", "CLASS", "TYPE", "MASS"], rows,
+                aligns=["l", "l", "l", "r"])
+
+    # ---- 诚实边界 ----
+    fig.text(
+        0.04, 0.055,
+        "回收记录为真实投放实验回填数据 (flotsam.recovery-records/v1) · "
+        "命中率/显著性须用 recovery_records.prediction_hit_rate 配合同期"
+        "概率场另行计算 · 丢失件不进回收率分子",
+        color=INK_DIM, fontsize=6.5, family=MONO,
+    )
+    _page_footer(fig)
+
+
 def render_run_pdf(run_dir: str | Path, out_path: str | Path | None = None,
                    run_key: str | None = None) -> Path:
     """渲染一个运行目录为蓝图风格 PDF.
@@ -556,6 +652,8 @@ def render_run_pdf(run_dir: str | Path, out_path: str | Path | None = None,
         rec = data.get("recovery")
         if rec and rec.get("zones"):
             pages.append(("PASSIVE RECOVERY", _page_recovery))
+        if data.get("recovery_records"):
+            pages.append(("FIELD RECOVERY", _page_field_recovery))
 
         for idx, (label, renderer) in enumerate(pages, start=1):
             fig = plt.figure(figsize=(PAGE_W, PAGE_H))

@@ -11,7 +11,7 @@
 >
 > **科学严谨性铁律**：每个工作项必须先定义验证方案（解析解基准 / 对照实验 / 与旧实现 A/B），先写测试再实现。禁止虚构能力。保持 honest-boundary 注释风格。
 >
-> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（当前基线 **676 passed**，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
+> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（当前基线 **690 passed**，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
 
 ---
 
@@ -56,6 +56,7 @@
 | AB | 搁浅预测 vs 真实海滩垃圾监测（交接任务 #2，2026-08-23） | AB1 AB2 AB3 | done ✅ |
 | AD | 真实投放-追踪-回收实验设计 + 合作提案 + W20 素材补齐（交接任务 #3/#4，2026-08-23） | AD1 AD2 | done ✅（实验执行依赖外部合作） |
 | AE | 真实投放实验分析工具链（提案 §7 衔接点代码化，2026-08-23） | AE1 AE2 | done ✅ |
+| AF | 搁浅轨迹对照 + 回收记录控制台/PDF 集成（提案 §7 收尾，2026-08-23） | AF1 AF2 AF3 | done ✅ |
 
 ---
 
@@ -1443,6 +1444,16 @@
   （8 AE1 + 10 AE2）全部探针预验证后写死断言。全量回归 **676 passed**
   （658 + 18）。第三个衔接点（单物体轨迹 vs 搁浅概率场评分）需真实
   搁浅事件才有验证意义，留待实验数据到位。
+- **2026-08-23（接手后）** **Wave AF 完成（提案 §7 收尾）**：① AF1
+  `beaching_trajectory_validation.py`：单投放点搁浅足迹 + 观测落点评分
+  （prob_at_obs/percentile/separation_km/in_footprint），孪生方向性验证
+  （命中 percentile 62.5/分离 8.6km vs 未命中 0/156.7km）。② AF2 控制台
+  新增 recovery-template/recovery-upload 端点（API 端点实测 32→34），回收记录归档 +
+  分类别回收率摘要。③ AF3 PDF 报告 FIELD RECOVERY 页（recovery_records.json
+  存在时 5 页，损坏跳过）。字体覆盖守卫生效 → 按 font_subset.py 流程重建
+  打包子集（442 CJK 字符）。14 项新测试（6+6+2）。全量回归 **690 passed**
+  （676 + 14）。提案 §7 六衔接点四个就绪，仅剩 windage 回填与真实报告
+  集成待实验数据。
 
 ---
 
@@ -1676,6 +1687,58 @@
 - **未做（依赖 push，与"绝不 push"铁律冲突）**：README 顶部嵌入 hero/GIF、
   GitHub Release tag + release notes。留待用户决策发布策略后执行。
 - 回归未变 **658 passed**（无代码改动）。
+
+---
+
+## Wave AF — 搁浅轨迹对照 + 回收记录控制台/PDF 集成（提案 §7 收尾，2026-08-23）
+
+> 性质：把提案 §7 剩余的可本地完成衔接点全部闭合。至此提案 §7 六个衔接点
+> 中四个就绪（追踪回流/windage 拟合/回收记录/搁浅对照工具），仅剩两个
+> 待真实数据（windage 回填、回收记录进真实报告——后者工具已就绪，只欠数据）。
+
+### AF1 · 单物体搁浅轨迹 vs 模型搁浅足迹评分 — `done` ✅
+
+- **产物**：`flotsam_pipeline/beaching_trajectory_validation.py`
+  - `beaching_footprint`：单投放点释放 n 粒子（jitter 抖动避免数值退化）
+    → advect_with_beaching → 搁浅粒子位置网格化为概率场（归一化）
+  - `score_observed_beaching`：观测搁浅落点 vs 足迹 → prob_at_obs /
+    percentile（非零格分位）/ separation_km（最近模型搁浅粒子）/
+    in_footprint；无搁浅足迹时 percentile/separation=None 不虚构
+- **验证**（TestBeachingTrajectoryValidation 6 项，探针预验证后写死）：
+  均匀东向流 + 大抖动释放带 → 足迹沿海岸展开（212/600 搁浅，≥5 非零格）；
+  孪生方向性：观测在释放带中心海岸 → in_footprint=True、percentile 62.5、
+  分离 8.6km；观测在带外远南 → in_footprint=False、分离 156.7km；离岸流
+  无搁浅 → None 统计；同种子逐格一致
+- **诚实边界**：单释放点足迹（非全海域风险场）；足迹按固定 duration_h
+  积分，真实搁浅时刻偏离会增大分离距离；网格分辨率影响平滑度
+
+### AF2 · 回收记录控制台上传端点 — `done` ✅
+
+- **产物**：`web_console/app.py` 新增 2 端点（API 端点实测 32 → 34；
+  旧文档"31 端点"为过期计数，已按实测修正）
+  - `GET /api/run/{key}/recovery-template`：回收记录上传模板
+    （flotsam.recovery-records/v1 + 字段说明）
+  - `POST /api/run/{key}/recovery-upload`：校验 + 归档
+    `recovery_records.json` + 回收率摘要（分类别）；latest → 409（检查先于
+    _run_dir 解析）；非法 schema/记录 → 422；回收记录是结果数据非观测，
+    无 replay_command
+- **验证**（TestConsoleRecoveryUpload 6 项）：模板字段、上传归档 + 摘要
+  数值（3 记录/2 回收/1 丢失/率 2/3，film 0.5/macro 1.0）+ 文件往返、
+  坏 schema 422、坏记录 422（带索引定位）、latest 409、未知运行 404
+
+### AF3 · PDF 报告投放回收页 — `done` ✅
+
+- **产物**：`report_pdf.py` 新增 `_page_field_recovery`（投放/回收位置图 +
+  分类别回收率表 + 记录清单 + 诚实边界）；`_load_run_data` 读取
+  `recovery_records.json`（损坏文件跳过不阻塞）；页面序列在 PASSIVE
+  RECOVERY 后追加 FIELD RECOVERY（仅数据存在时）
+- **验证**（TestReportPdfFieldRecovery 2 项）：有回收记录 → 5 页；
+  损坏 JSON → 跳过回收页退回 4 页
+- **字体子集重建**：新页面中文词汇超出打包子集 → 字体覆盖守卫测试
+  （TestBundledCjkFont）如期失败 → 按 `font_subset.py` 文档流程下载完整
+  Noto Sans SC 源字体重建子集（442 CJK 字符，166KB，--check 全覆盖）。
+  这是守卫测试设计目的的正确兑现（改文案 → 重建子集 → 测试转绿）
+- **Evidence**：全量回归 **690 passed**（676 + 6 AF1 + 6 AF2 + 2 AF3）。
 
 ---
 

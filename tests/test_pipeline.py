@@ -12374,3 +12374,266 @@ class TestRecoveryRecords:
         # 无实测的类别: deviation=None (不虚构)
         assert comp["pellet"]["measured_median"] is None
         assert comp["pellet"]["deviation"] is None
+
+
+# ============================================================
+# Wave AF — 搁浅轨迹对照 + 回收记录控制台/PDF 集成 (提案 §7 收尾)
+# ============================================================
+
+
+class TestBeachingTrajectoryValidation:
+    """AF1: 单物体搁浅落点 vs 模型搁浅足迹评分."""
+
+    @staticmethod
+    def _uniform_east_field():
+        """均匀东向流 + 东海岸 (无收敛) → 足迹沿释放纬度带展开."""
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        LON, LAT = np.meshgrid(lon, lat)
+        U = np.full_like(LON, 0.5)
+        V = np.zeros_like(LON)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=6, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 6, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 6, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    @staticmethod
+    def _offshore_field():
+        """均匀西向流 (离岸) → 无搁浅."""
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        LON, LAT = np.meshgrid(lon, lat)
+        U = np.full_like(LON, -0.8)
+        V = np.zeros_like(LON)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=6, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 6, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 6, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        return CurrentField2D(ds)
+
+    def _t0(self):
+        return float(pd.Timestamp("2000-01-01").timestamp())
+
+    def test_footprint_spreads_along_coast(self):
+        """大抖动释放带 → 足迹沿海岸展开, 概率归一."""
+        from flotsam_pipeline.beaching_trajectory_validation import (
+            beaching_footprint,
+        )
+
+        fp = beaching_footprint(
+            self._uniform_east_field(), 121.0, 31.5, self._t0(),
+            duration_h=96.0, n_particles=600, p_beach=1.0,
+            jitter_deg=0.8, grid_res_deg=0.2, seed=42)
+        assert fp["n_beached"] > 100  # 探针预验证 212/600
+        # 足迹沿纬度展开 (非 delta)
+        assert fp["beached_lat"].max() - fp["beached_lat"].min() > 1.0
+        assert fp["prob"].sum() == pytest.approx(1.0)
+        assert (fp["prob"] > 0).sum() >= 5  # 多个非零格
+
+    def test_hit_observation_in_footprint(self):
+        """孪生方向性: 观测在释放带中心海岸 → 命中足迹, 高分位."""
+        from flotsam_pipeline.beaching_trajectory_validation import (
+            beaching_footprint, score_observed_beaching,
+        )
+
+        fp = beaching_footprint(
+            self._uniform_east_field(), 121.0, 31.5, self._t0(),
+            duration_h=96.0, n_particles=600, p_beach=1.0,
+            jitter_deg=0.8, grid_res_deg=0.2, seed=42)
+        s = score_observed_beaching(fp, 122.95, 31.5)
+        assert s["in_footprint"] is True
+        assert s["prob_at_obs"] > 0.0
+        assert s["percentile"] > 50.0  # 探针预验证 62.5
+        assert s["separation_km"] < 50.0  # 探针预验证 8.6
+        assert "honest_boundary" in s
+
+    def test_miss_observation_outside_footprint(self):
+        """观测在释放带外远南 → 未命中, 分离距离大."""
+        from flotsam_pipeline.beaching_trajectory_validation import (
+            beaching_footprint, score_observed_beaching,
+        )
+
+        fp = beaching_footprint(
+            self._uniform_east_field(), 121.0, 31.5, self._t0(),
+            duration_h=96.0, n_particles=600, p_beach=1.0,
+            jitter_deg=0.8, grid_res_deg=0.2, seed=42)
+        s = score_observed_beaching(fp, 122.95, 29.3)
+        assert s["in_footprint"] is False
+        assert s["prob_at_obs"] == 0.0
+        assert s["separation_km"] > 100.0  # 探针预验证 156.7
+
+    def test_no_beaching_returns_none_stats(self):
+        """离岸流无搁浅 → percentile/separation=None (不虚构)."""
+        from flotsam_pipeline.beaching_trajectory_validation import (
+            beaching_footprint, score_observed_beaching,
+        )
+
+        fp = beaching_footprint(
+            self._offshore_field(), 121.0, 31.5, self._t0(),
+            duration_h=48.0, n_particles=100, p_beach=1.0, seed=42)
+        assert fp["n_beached"] == 0
+        s = score_observed_beaching(fp, 122.9, 31.5)
+        assert s["percentile"] is None
+        assert s["separation_km"] is None
+        assert s["in_footprint"] is False
+
+    def test_invalid_n_particles_raises(self):
+        from flotsam_pipeline.beaching_trajectory_validation import (
+            beaching_footprint,
+        )
+
+        with pytest.raises(ValueError, match="n_particles"):
+            beaching_footprint(self._uniform_east_field(), 121.0, 31.5,
+                               self._t0(), n_particles=0)
+
+    def test_determinism_same_seed(self):
+        """同种子 → 足迹逐格一致 (逐源种子纪律的延续)."""
+        from flotsam_pipeline.beaching_trajectory_validation import (
+            beaching_footprint,
+        )
+
+        kw = dict(duration_h=96.0, n_particles=300, p_beach=1.0,
+                  jitter_deg=0.8, grid_res_deg=0.2, seed=7)
+        fp1 = beaching_footprint(self._uniform_east_field(), 121.0, 31.5,
+                                 self._t0(), **kw)
+        fp2 = beaching_footprint(self._uniform_east_field(), 121.0, 31.5,
+                                 self._t0(), **kw)
+        np.testing.assert_array_equal(fp1["prob"], fp2["prob"])
+        assert fp1["n_beached"] == fp2["n_beached"]
+
+
+class TestConsoleRecoveryUpload:
+    """AF2: 投放实验回收记录上传端点."""
+
+    @pytest.fixture()
+    def client(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+
+        runs_dir = tmp_path / "runs"
+        (runs_dir / "rec-run").mkdir(parents=True)
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+
+        from fastapi.testclient import TestClient
+
+        return TestClient(wc.app)
+
+    @staticmethod
+    def _payload():
+        from flotsam_pipeline.recovery_records import SCHEMA
+
+        return {
+            "schema": SCHEMA,
+            "records": [
+                {"object_id": "f0", "particle_class": "film",
+                 "release_t": 1000.0, "release_lon": 122.0, "release_lat": 31.0,
+                 "recovery_type": "intercepted", "recovery_t": 5000.0,
+                 "recovery_lon": 122.5, "recovery_lat": 31.1,
+                 "condition": "intact", "mass_g": 12.0},
+                {"object_id": "f1", "particle_class": "film",
+                 "release_t": 1000.0, "release_lon": 122.0, "release_lat": 31.0,
+                 "recovery_type": "lost"},
+                {"object_id": "m0", "particle_class": "macro",
+                 "release_t": 1000.0, "release_lon": 122.0, "release_lat": 31.0,
+                 "recovery_type": "beached_collected", "recovery_t": 9000.0,
+                 "recovery_lon": 122.9, "recovery_lat": 31.4,
+                 "condition": "fouled", "mass_g": 80.0},
+            ],
+        }
+
+    def test_recovery_template(self, client):
+        r = client.get("/api/run/rec-run/recovery-template")
+        assert r.status_code == 200
+        j = r.json()
+        assert j["schema"] == "flotsam.recovery-records/v1"
+        assert "recovery_type" in j["meta"]["fields"]
+
+    def test_recovery_upload_archives_and_summarizes(self, client):
+        r = client.post("/api/run/rec-run/recovery-upload",
+                        json=self._payload())
+        assert r.status_code == 200, r.text
+        j = r.json()
+        assert j["ok"] is True
+        assert j["n_records"] == 3
+        assert j["n_recovered"] == 2
+        assert j["n_lost"] == 1
+        assert j["recovery_rate"] == pytest.approx(2 / 3)
+        assert j["by_class"]["film"]["rate"] == pytest.approx(0.5)
+        assert j["by_class"]["macro"]["rate"] == pytest.approx(1.0)
+        # 归档文件存在且可往返 (str=JSON 文本, Path=文件 — AE2 契约)
+        from pathlib import Path as _Path
+
+        from flotsam_pipeline.recovery_records import records_from_json
+
+        saved = records_from_json(_Path(j["saved_to"]))
+        assert len(saved) == 3
+
+    def test_recovery_upload_bad_schema_422(self, client):
+        bad = self._payload()
+        bad["schema"] = "bogus/v9"
+        assert client.post("/api/run/rec-run/recovery-upload",
+                           json=bad).status_code == 422
+
+    def test_recovery_upload_bad_record_422(self, client):
+        bad = self._payload()
+        bad["records"][0]["recovery_type"] = "teleported"
+        r = client.post("/api/run/rec-run/recovery-upload", json=bad)
+        assert r.status_code == 422
+        assert "回收记录 #0" in r.json()["detail"]
+
+    def test_recovery_upload_latest_409(self, client):
+        assert client.post("/api/run/latest/recovery-upload",
+                           json=self._payload()).status_code == 409
+
+    def test_recovery_upload_unknown_run_404(self, client):
+        assert client.post("/api/run/nope/recovery-upload",
+                           json=self._payload()).status_code == 404
+
+
+class TestReportPdfFieldRecovery:
+    """AF3: PDF 报告回收记录页 (recovery_records.json 存在时)."""
+
+    def test_pdf_with_recovery_records_five_pages(self, tmp_path):
+        from pypdf import PdfReader
+
+        from flotsam_pipeline.recovery_records import records_to_json
+        from flotsam_pipeline.report_pdf import render_run_pdf
+
+        d = _make_pdf_run_dir(tmp_path)
+        from flotsam_pipeline.recovery_records import RecoveryRecord
+
+        recs = [
+            RecoveryRecord("f0", "film", 1000.0, 121.5, 31.5, "intercepted",
+                           recovery_t=5000.0, recovery_lon=122.0,
+                           recovery_lat=31.6, mass_g=12.0),
+            RecoveryRecord("m0", "macro", 1000.0, 121.5, 31.5,
+                           "beached_collected", recovery_t=9000.0,
+                           recovery_lon=122.5, recovery_lat=32.0,
+                           condition="fouled", mass_g=80.0),
+        ]
+        records_to_json(recs, d / "recovery_records.json")
+        out = render_run_pdf(d)
+        # 摘要 + 分布场 + 演化 + 被动回收 + 投放回收 = 5 页
+        assert len(PdfReader(out).pages) == 5
+
+    def test_pdf_corrupt_recovery_records_skipped(self, tmp_path):
+        """损坏的 recovery_records.json → 跳过回收页, 不阻塞报告."""
+        from pypdf import PdfReader
+
+        from flotsam_pipeline.report_pdf import render_run_pdf
+
+        d = _make_pdf_run_dir(tmp_path)
+        (d / "recovery_records.json").write_text("{not json", encoding="utf-8")
+        out = render_run_pdf(d)
+        assert len(PdfReader(out).pages) == 4  # 退回标准 4 页

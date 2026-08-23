@@ -1,6 +1,8 @@
 # 小规模真实投放–追踪–回收实验：设计方案与合作提案
 
-> 版本 0.2 ｜ 2026-08-23 ｜ 状态：草案（待与合作方共同修订）
+> 版本 0.3 ｜ 2026-08-23 ｜ 状态：草案（待与合作方共同修订）
+> v0.3 变更：§7 衔接点六个中五个已实现为已测试模块/端点（Wave AE + AF，
+> 690 passed），仅剩实测 windage 回填待实验数据。
 > v0.2 变更：§7 衔接点中 windage 差分拟合与回收记录口径已实现为已测试
 > 模块（Wave AE，676 passed），见 §7 状态列。
 >
@@ -246,9 +248,10 @@ v_obj − v_drifter ≈ w · v_wind
 | 追踪点回流 | `observation_io.py` / `POST /upload` | ✅ 就绪（count=1 复用，零新增） |
 | windage 差分拟合 | `windage_field_experiment.py`（Wave AE1） | ✅ 已实现 + 8 项测试（解析往返恢复已知 windage 至 ~1e-14） |
 | 回收记录 + 命中率 | `recovery_records.py`（Wave AE2） | ✅ 已实现 + 10 项测试（schema v1 / 回收率 / top-Y% 命中率 + 二项精确 p / 先验对照） |
+| 回收记录上传/归档 | `POST /api/run/{key}/recovery-upload`（Wave AF2） | ✅ 已实现 + 6 项端点测试（模板/校验/归档/分类别摘要） |
+| 搁浅对照 | `beaching_trajectory_validation.py`（Wave AF1） | ✅ 已实现 + 6 项测试（单投放点搁浅足迹 + 观测落点评分；真实搁浅事件到位即可用） |
+| 回收记录进报告 | `report_pdf.py` FIELD RECOVERY 页（Wave AF3） | ✅ 工具就绪（recovery_records.json 存在时自动出页）+ 2 项测试 |
 | 实测 windage 回填 | `particle_classes.py` | ⏳ 待实验数据（`windage_prior_comparison` 已备好对照表工具） |
-| 搁浅对照 | `beaching.py` / `beaching_validation.py` | ⏳ 待真实搁浅事件（单物体轨迹 vs 搁浅概率场评分，需数据才有验证意义） |
-| 回收记录进报告 | `report.py` / `report_pdf.py` | ⏳ 待实验数据（字段表见 §3.4，schema 已定） |
 
 > 以上改动均遵循项目铁律：先写测试 → 实现 → 跑验证 → 记录 Evidence →
 > 本地 commit（绝不 push）；回归只增不减；不改 `tests/src`。
