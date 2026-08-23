@@ -11,7 +11,7 @@
 >
 > **科学严谨性铁律**：每个工作项必须先定义验证方案（解析解基准 / 对照实验 / 与旧实现 A/B），先写测试再实现。禁止虚构能力。保持 honest-boundary 注释风格。
 >
-> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（当前基线 **658 passed**，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
+> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（当前基线 **676 passed**，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
 
 ---
 
@@ -55,6 +55,7 @@
 | AA | windage 敏感性真实验证战役（交接任务 2026-08-23） | AA1 | done ✅ |
 | AB | 搁浅预测 vs 真实海滩垃圾监测（交接任务 #2，2026-08-23） | AB1 AB2 AB3 | done ✅ |
 | AD | 真实投放-追踪-回收实验设计 + 合作提案 + W20 素材补齐（交接任务 #3/#4，2026-08-23） | AD1 AD2 | done ✅（实验执行依赖外部合作） |
+| AE | 真实投放实验分析工具链（提案 §7 衔接点代码化，2026-08-23） | AE1 AE2 | done ✅ |
 
 ---
 
@@ -1433,6 +1434,60 @@
   页数程序化验证（不读图）。**未做（依赖 push，与"绝不 push"铁律冲突，
   留待用户决策）**：README 顶部嵌入 hero/GIF、GitHub Release tag。
   回归未变 **658 passed**（本 Wave 无代码改动，仅文档/素材/脚本）。
+- **2026-08-23（接手后）** **Wave AE 完成（提案 §7 衔接点代码化）**：
+  ① AE1 `windage_field_experiment.py`：windage 差分拟合（参照浮标扣流场项，
+  不依赖流场绝对精度）+ 多物体 campaign 逐类聚合；解析往返恢复已知
+  windage 至机器精度（~1e-14）。② AE2 `recovery_records.py`：回收记录
+  schema v1（提案 §3.4 字段表）+ 分类别回收率 + top-Y% 预测命中率 +
+  二项精确双尾 p（纯 numpy）+ 实测 vs 文献先验对照。18 项新测试
+  （8 AE1 + 10 AE2）全部探针预验证后写死断言。全量回归 **676 passed**
+  （658 + 18）。第三个衔接点（单物体轨迹 vs 搁浅概率场评分）需真实
+  搁浅事件才有验证意义，留待实验数据到位。
+
+---
+
+## Wave AE — 真实投放实验分析工具链（提案 §7 衔接点代码化，2026-08-23）
+
+> 性质：把 AD1 提案 §7 承诺的三个代码衔接点中**可本地完成**的两个实现为
+> 已测试模块，使合作方一给数据即可立即分析（第三个"单物体轨迹 vs 搁浅
+> 概率场评分"需要真实搁浅事件才有验证意义，留待实验数据到位）。
+
+### AE1 · windage 差分拟合 — `done` ✅
+
+- **产物**：`flotsam_pipeline/windage_field_experiment.py`
+  - `fit_windage_differential`：单物体 vs 参照浮标轨迹，共同时间格点上
+    速度差分 → 沿风向投影 → 逐段 w 中位拟合。流场项被参照浮标实时扣除，
+    **不依赖流场模型绝对精度**（提案 §3.2 差分法）。风弱段（|v|<0.5 m/s）
+    剔除；报告平均分离距离（流场剪切污染指标）；honest_boundary 标注
+    同址假设/无 Stokes/GPS 噪声三条边界
+  - `fit_windage_campaign`：多物体 × 多投放组批量拟合，逐类别中位 +
+    四分位 + 件数聚合，输出可直接回填 `particle_classes.py` 的修正值
+- **验证**（TestWindageFieldExperiment 8 项，全部探针预验证后写死）：
+  东向/北向解析往返恢复已知 windage（误差 ~1e-14，机器精度）；弱风段
+  剔除（19 段用 10 段）；全弱风 → fit=None 不虚构；窗口不重叠/风输入
+  矛盾 → ValueError；wind_uv_fn 与逐段常风契约等价；campaign 2 类 × 6 件
+  聚合数值（film 中位 0.0225 / macro 0.035 / 全局 0.0275）
+
+### AE2 · 回收记录口径 + 命中率统计 — `done` ✅
+
+- **产物**：`flotsam_pipeline/recovery_records.py`
+  - `RecoveryRecord` dataclass（提案 §3.4 字段表：object_id/class/投放与
+    回收时刻位置/recovery_type/condition/mass_g），构造即校验
+  - `records_to_json`/`records_from_json`（schema `flotsam.recovery-records/v1`
+    往返）
+  - `recovery_rate_by_class`：分类别 + 总体回收率
+  - `predicted_zone_mask` + `prediction_hit_rate`：top-Y% 概率区掩码 +
+    命中率 + **二项精确双尾 p 值**（纯 numpy 对数空间求和，无 scipy；
+    随机基线 = Y%）；丢失件不进分母（幸存者偏差已标注）
+  - `windage_prior_comparison`：实测 vs 文献先验对照表（无实测 → None 不虚构）
+- **验证**（TestRecoveryRecords 10 项）：校验拒绝非法记录 4 形态；JSON
+  往返；schema 不匹配报错；回收率（film 0.75 / 总体 0.8）；掩码占比 ≈20%；
+  聚集回收 6/8 命中 p=0.00246<0.01 显著；散布回收 0 命中 p=0.655 不显著
+  （诚实负结果形态）；丢失件排除；二项 p 精确值（k=5,n=5,p=0.2 →
+  2×0.2^5）；先验对照 deviation 数值
+- **Evidence**：全量回归 **676 passed**（658 + 8 AE1 + 10 AE2）。探针
+  纪律：所有方向性断言数值先经独立探针脚本验证（往返误差 1e-14、
+  p=0.00246/0.65536 等）再写死。
 
 ---
 

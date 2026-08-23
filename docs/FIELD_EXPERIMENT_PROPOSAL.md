@@ -1,6 +1,8 @@
 # 小规模真实投放–追踪–回收实验：设计方案与合作提案
 
-> 版本 0.1 ｜ 2026-08-23 ｜ 状态：草案（待与合作方共同修订）
+> 版本 0.2 ｜ 2026-08-23 ｜ 状态：草案（待与合作方共同修订）
+> v0.2 变更：§7 衔接点中 windage 差分拟合与回收记录口径已实现为已测试
+> 模块（Wave AE，676 passed），见 §7 状态列。
 >
 > 本文档把 Flotsam 目前**唯一无法靠公开数据闭合的缺口**——"没有一次真实
 > 投放→追踪→回收的闭环证据"——转化为一份可直接对接执行方的实验方案。
@@ -239,13 +241,14 @@ v_obj − v_drifter ≈ w · v_wind
 
 ## 7. 与现有代码的衔接点（执行时改哪里）
 
-| 需求 | 现有模块 | 需新增/改动 |
+| 需求 | 现有模块 | 状态 |
 |---|---|---|
-| 追踪点回流 | `observation_io.py` / `POST /upload` | 无（count=1 复用） |
-| windage 差分拟合 | 参照 `validation_campaign.py` | 新增 `windage_field_experiment.py`（实验专用分析） |
-| 实测 windage 回填 | `particle_classes.py` | 用实测分布更新 4 类 windage 先验（附 Evidence） |
-| 搁浅对照 | `beaching.py` / `beaching_validation.py` | 新增"单物体轨迹 vs 搁浅概率场"评分函数 |
-| 回收记录 | `report.py` / `report_pdf.py` | 新增回收口径表（§3.4 字段）进污染报告 |
+| 追踪点回流 | `observation_io.py` / `POST /upload` | ✅ 就绪（count=1 复用，零新增） |
+| windage 差分拟合 | `windage_field_experiment.py`（Wave AE1） | ✅ 已实现 + 8 项测试（解析往返恢复已知 windage 至 ~1e-14） |
+| 回收记录 + 命中率 | `recovery_records.py`（Wave AE2） | ✅ 已实现 + 10 项测试（schema v1 / 回收率 / top-Y% 命中率 + 二项精确 p / 先验对照） |
+| 实测 windage 回填 | `particle_classes.py` | ⏳ 待实验数据（`windage_prior_comparison` 已备好对照表工具） |
+| 搁浅对照 | `beaching.py` / `beaching_validation.py` | ⏳ 待真实搁浅事件（单物体轨迹 vs 搁浅概率场评分，需数据才有验证意义） |
+| 回收记录进报告 | `report.py` / `report_pdf.py` | ⏳ 待实验数据（字段表见 §3.4，schema 已定） |
 
 > 以上改动均遵循项目铁律：先写测试 → 实现 → 跑验证 → 记录 Evidence →
 > 本地 commit（绝不 push）；回归只增不减；不改 `tests/src`。

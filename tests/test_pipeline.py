@@ -12054,3 +12054,323 @@ class TestConsoleEntropyTrendEndpoint:
                           params={"months": "abc"}).status_code == 422
         assert client.get("/api/run/et-run/entropy-trend",
                           params={"horizon_days": 3}).status_code == 422
+
+
+# ============================================================
+# Wave AE — 真实投放实验分析工具链 (提案 §7 衔接点, 合成验证)
+# ============================================================
+
+
+class TestWindageFieldExperiment:
+    """AE1: windage 差分拟合 (参照浮标扣流场项, 不依赖流场绝对精度)."""
+
+    # 与 windage_field_experiment._track_velocities_ms 相同的换算常数
+    _M = np.pi / 180.0 * 6371e3
+    _T0 = 1_700_000_000.0
+
+    def _tracks(self, windage, u_cur=0.5, wind=(5.0, 0.0), n=20, dt=900.0,
+                axis="east"):
+        """构造恒定流+恒定风下的物体/参照浮标轨迹 (解析可判)."""
+        t = self._T0 + np.arange(n) * dt
+        lat0 = 31.0
+        coslat = np.cos(np.deg2rad(lat0))
+        v_obj = u_cur + windage * wind[0] if axis == "east" else u_cur
+        if axis == "east":
+            lon_dr = 122.0 + u_cur * (t - self._T0) / (self._M * coslat)
+            lon_obj = 122.0 + (u_cur + windage * wind[0]) * (t - self._T0) / (
+                self._M * coslat)
+            lat = np.full(n, lat0)
+            return t, lon_obj, lat, t, lon_dr, lat
+        # north: 位移直接按纬度换算
+        lat_dr = lat0 + u_cur * (t - self._T0) / self._M
+        lat_obj = lat0 + (u_cur + windage * wind[1]) * (t - self._T0) / self._M
+        lon = np.full(n, 122.0)
+        return t, lon, lat_obj, t, lon, lat_dr
+
+    def test_east_roundtrip_recovers_known_windage(self):
+        """孪生往返: 东向流 0.5 + 东向风 5, windage=2% → 拟合恢复 2%."""
+        from flotsam_pipeline.windage_field_experiment import (
+            fit_windage_differential,
+        )
+
+        t, lo, la, td, ld, lad = self._tracks(0.02)
+        wind = np.tile([5.0, 0.0], (len(t) - 1, 1))
+        res = fit_windage_differential(t, lo, la, td, ld, lad,
+                                       wind_uv_segments=wind)
+        assert res["windage_fit"] == pytest.approx(0.02, abs=1e-9)
+        assert res["n_segments_used"] == len(t) - 1
+        assert "honest_boundary" in res
+
+    def test_north_roundtrip_recovers_known_windage(self):
+        """北向风 8 m/s, windage=3% → 拟合恢复 3% (方向无关性)."""
+        from flotsam_pipeline.windage_field_experiment import (
+            fit_windage_differential,
+        )
+
+        t, lo, la, td, ld, lad = self._tracks(0.03, u_cur=0.3,
+                                              wind=(0.0, 8.0), axis="north")
+        wind = np.tile([0.0, 8.0], (len(t) - 1, 1))
+        res = fit_windage_differential(t, lo, la, td, ld, lad,
+                                       wind_uv_segments=wind)
+        assert res["windage_fit"] == pytest.approx(0.03, abs=1e-9)
+
+    def test_weak_wind_segments_excluded(self):
+        """弱风段 (|v|<0.5) 剔除: 19 段中后 9 段弱风 → 只用前 10 段."""
+        from flotsam_pipeline.windage_field_experiment import (
+            fit_windage_differential,
+        )
+
+        t, lo, la, td, ld, lad = self._tracks(0.02)
+        wind = np.tile([5.0, 0.0], (len(t) - 1, 1))
+        wind[10:, 0] = 0.2  # 后 9 段弱风
+        res = fit_windage_differential(t, lo, la, td, ld, lad,
+                                       wind_uv_segments=wind)
+        assert res["n_segments_used"] == 10
+        assert res["n_segments_total"] == 19
+        assert res["windage_fit"] == pytest.approx(0.02, abs=1e-9)
+
+    def test_no_wind_returns_none(self):
+        """全弱风 → 无有效段 → fit=None (不虚构统计量)."""
+        from flotsam_pipeline.windage_field_experiment import (
+            fit_windage_differential,
+        )
+
+        t, lo, la, td, ld, lad = self._tracks(0.0)
+        wind = np.zeros((len(t) - 1, 2))
+        res = fit_windage_differential(t, lo, la, td, ld, lad,
+                                       wind_uv_segments=wind)
+        assert res["windage_fit"] is None
+        assert res["n_segments_used"] == 0
+
+    def test_window_mismatch_raises(self):
+        """物体轨迹超出参照窗口 → ValueError."""
+        from flotsam_pipeline.windage_field_experiment import (
+            fit_windage_differential,
+        )
+
+        t, lo, la, td, ld, lad = self._tracks(0.02)
+        with pytest.raises(ValueError, match="窗口"):
+            fit_windage_differential(t, lo, la, td[:-3], ld[:-3], lad[:-3],
+                                     wind_uv_segments=np.tile(
+                                         [5.0, 0.0], (len(t) - 1, 1)))
+
+    def test_wind_input_exclusive(self):
+        """wind_uv_fn 与 wind_uv_segments 二选一 (都给/都不给 → 错)."""
+        from flotsam_pipeline.windage_field_experiment import (
+            fit_windage_differential,
+        )
+
+        t, lo, la, td, ld, lad = self._tracks(0.02)
+        wind = np.tile([5.0, 0.0], (len(t) - 1, 1))
+        fn = lambda la_, lo_, tt: (5.0, 0.0)  # noqa: E731
+        with pytest.raises(ValueError, match="只能提供一个"):
+            fit_windage_differential(t, lo, la, td, ld, lad,
+                                     wind_uv_fn=fn, wind_uv_segments=wind)
+        with pytest.raises(ValueError, match="只能提供一个"):
+            fit_windage_differential(t, lo, la, td, ld, lad)
+
+    def test_fn_contract_matches_segments(self):
+        """wind_uv_fn 与等价逐段常风给出相同拟合."""
+        from flotsam_pipeline.windage_field_experiment import (
+            fit_windage_differential,
+        )
+
+        t, lo, la, td, ld, lad = self._tracks(0.02)
+        wind = np.tile([5.0, 0.0], (len(t) - 1, 1))
+        r_seg = fit_windage_differential(t, lo, la, td, ld, lad,
+                                         wind_uv_segments=wind)
+        r_fn = fit_windage_differential(
+            t, lo, la, td, ld, lad,
+            wind_uv_fn=lambda la_, lo_, tt: (5.0, 0.0))
+        assert r_fn["windage_fit"] == pytest.approx(
+            r_seg["windage_fit"], abs=1e-12)
+
+    def test_campaign_aggregation_by_class(self):
+        """campaign: 2 类 × 6 件 → 逐类中位/四分位/件数 + 全局中位."""
+        from flotsam_pipeline.windage_field_experiment import (
+            fit_windage_campaign,
+        )
+
+        tracks = []
+        for i in range(6):
+            t, lo, la, td, ld, lad = self._tracks(0.02 + 0.001 * i)
+            tracks.append({"object_id": f"film{i}", "class": "film",
+                           "group": i % 3, "t": t, "lon": lo, "lat": la,
+                           "drifter_t": td, "drifter_lon": ld,
+                           "drifter_lat": lad,
+                           "wind_uv_segments": np.tile(
+                               [5.0, 0.0], (len(t) - 1, 1))})
+        for i in range(6):
+            t, lo, la, td, ld, lad = self._tracks(0.03 + 0.002 * i)
+            tracks.append({"object_id": f"macro{i}", "class": "macro",
+                           "group": i % 3, "t": t, "lon": lo, "lat": la,
+                           "drifter_t": td, "drifter_lon": ld,
+                           "drifter_lat": lad,
+                           "wind_uv_segments": np.tile(
+                               [5.0, 0.0], (len(t) - 1, 1))})
+        camp = fit_windage_campaign(tracks)
+        film = camp["by_class"]["film"]
+        macro = camp["by_class"]["macro"]
+        assert film["n_objects"] == 6
+        assert film["median"] == pytest.approx(0.0225, abs=1e-9)
+        assert film["q25"] < film["median"] < film["q75"]
+        assert macro["median"] == pytest.approx(0.035, abs=1e-9)
+        assert camp["global_median"] == pytest.approx(0.0275, abs=1e-9)
+        assert len(camp["per_object"]) == 12
+        assert "honest_boundary" in camp
+
+
+class TestRecoveryRecords:
+    """AE2: 回收记录口径 + 预测命中率 + 二项显著性 (提案 §3.4)."""
+
+    _T0 = 1_700_000_000.0
+
+    @staticmethod
+    def _grid_prob():
+        """高斯热点概率场, 热点在 (123, 31)."""
+        lon_g = np.linspace(121, 125, 41)
+        lat_g = np.linspace(29.5, 33, 36)
+        LON, LAT = np.meshgrid(lon_g, lat_g)
+        prob = np.exp(-((LON - 123.0) ** 2 + (LAT - 31.0) ** 2) / 0.5)
+        return prob, lon_g, lat_g
+
+    def _rec(self, oid, rtype, lon=None, lat=None, cls="film", mass=5.0):
+        from flotsam_pipeline.recovery_records import RecoveryRecord
+
+        recovered = rtype in ("intercepted", "beached_collected")
+        return RecoveryRecord(
+            oid, cls, self._T0, 122.0, 31.0, rtype,
+            recovery_t=self._T0 + 3600 if recovered else None,
+            recovery_lon=lon if recovered else None,
+            recovery_lat=lat if recovered else None,
+            mass_g=mass if recovered else None)
+
+    def test_validation_rejects_bad_records(self):
+        from flotsam_pipeline.recovery_records import RecoveryRecord
+
+        with pytest.raises(ValueError, match="recovery_type"):
+            RecoveryRecord("x", "film", 0, 122, 31, "teleported")
+        with pytest.raises(ValueError, match="condition"):
+            RecoveryRecord("x", "film", 0, 122, 31, "lost", condition="melted")
+        with pytest.raises(ValueError, match="mass_g"):
+            RecoveryRecord("x", "film", 0, 122, 31, "lost", mass_g=-1.0)
+        # 已回收但缺回收位置
+        with pytest.raises(ValueError, match="回收位置"):
+            RecoveryRecord("x", "film", 0, 122, 31, "intercepted")
+
+    def test_json_roundtrip(self):
+        from flotsam_pipeline.recovery_records import (
+            records_from_json, records_to_json,
+        )
+
+        recs = [self._rec("o0", "intercepted", 122.5, 31.0),
+                self._rec("o1", "lost"),
+                self._rec("m0", "beached_collected", 122.8, 31.2,
+                          cls="macro", mass=50.0)]
+        back = records_from_json(records_to_json(recs))
+        assert len(back) == 3
+        assert back[0].object_id == "o0"
+        assert back[2].recovery_type == "beached_collected"
+        assert back[1].mass_g is None
+
+    def test_schema_mismatch_raises(self):
+        from flotsam_pipeline.recovery_records import records_from_json
+
+        with pytest.raises(ValueError, match="schema"):
+            records_from_json('{"schema": "bogus/v9", "records": []}')
+
+    def test_recovery_rate_by_class(self):
+        from flotsam_pipeline.recovery_records import recovery_rate_by_class
+
+        recs = [self._rec(f"o{i}", "intercepted" if i < 3 else "lost",
+                          122.5, 31.0) for i in range(4)]
+        recs.append(self._rec("m0", "beached_collected", 122.8, 31.2,
+                              cls="macro"))
+        rates = recovery_rate_by_class(recs)
+        assert rates["film"]["rate"] == pytest.approx(0.75)
+        assert rates["film"]["n_lost"] == 1
+        assert rates["macro"]["rate"] == pytest.approx(1.0)
+        assert rates["_overall"]["rate"] == pytest.approx(0.8)
+        assert rates["_overall"]["n_deployed"] == 5
+
+    def test_zone_mask_fraction_matches_top_pct(self):
+        from flotsam_pipeline.recovery_records import predicted_zone_mask
+
+        prob, _, _ = self._grid_prob()
+        mask = predicted_zone_mask(prob, 20.0)
+        # top-20% 掩码占比 ≈ 20% (探针预验证 0.2012)
+        assert mask.mean() == pytest.approx(0.20, abs=0.01)
+        with pytest.raises(ValueError, match="top_pct"):
+            predicted_zone_mask(prob, 0.0)
+        with pytest.raises(ValueError, match="top_pct"):
+            predicted_zone_mask(prob, 150.0)
+
+    def test_hit_rate_clustered_significant(self):
+        """6/8 回收件落在热点区 → 命中率 0.75 ≫ 基线 0.2, p<0.01."""
+        from flotsam_pipeline.recovery_records import prediction_hit_rate
+
+        prob, lon_g, lat_g = self._grid_prob()
+        recs = [self._rec(f"h{i}", "intercepted",
+                          123.0 + 0.05 * i - 0.1, 31.0) for i in range(6)]
+        recs += [self._rec(f"m{i}", "intercepted", 121.3, 32.7)
+                 for i in range(2)]
+        hr = prediction_hit_rate(recs, prob, lon_g, lat_g, top_pct=20.0)
+        assert hr["n_hits"] == 6
+        assert hr["n_recovered"] == 8
+        assert hr["hit_rate"] == pytest.approx(0.75)
+        assert hr["random_baseline"] == pytest.approx(0.2)
+        assert hr["binom_p_value"] < 0.01  # 探针预验证 0.00246
+
+    def test_hit_rate_scattered_not_significant(self):
+        """回收件全在热点外 → 命中率 0, p 不显著 (诚实负结果形态)."""
+        from flotsam_pipeline.recovery_records import prediction_hit_rate
+
+        prob, lon_g, lat_g = self._grid_prob()
+        scattered = [(121.2, 29.7), (124.8, 32.8), (121.5, 32.5),
+                     (124.5, 29.8), (122.0, 30.0)]
+        recs = [self._rec(f"s{i}", "intercepted", lo, la)
+                for i, (lo, la) in enumerate(scattered)]
+        hr = prediction_hit_rate(recs, prob, lon_g, lat_g, top_pct=20.0)
+        assert hr["n_hits"] == 0
+        assert hr["hit_rate"] == pytest.approx(0.0)
+        assert hr["binom_p_value"] > 0.5  # 探针预验证 0.65536
+
+    def test_lost_records_excluded_from_hit_rate(self):
+        """丢失件不进命中率分母 (幸存者偏差已在 honest_boundary 标注)."""
+        from flotsam_pipeline.recovery_records import prediction_hit_rate
+
+        prob, lon_g, lat_g = self._grid_prob()
+        recs = [self._rec("h0", "intercepted", 123.0, 31.0),
+                self._rec("l0", "lost"), self._rec("l1", "lost")]
+        hr = prediction_hit_rate(recs, prob, lon_g, lat_g, top_pct=20.0)
+        assert hr["n_recovered"] == 1
+        assert hr["n_hits"] == 1
+        assert "幸存者偏差" in hr["honest_boundary"]
+
+    def test_binom_p_exact_values(self):
+        """二项精确双尾 p: k=5,n=5,p=0.2 → 2×0.2^5; 期望命中 → ~1."""
+        from flotsam_pipeline.recovery_records import (
+            _binom_sf_two_tailed_min,
+        )
+
+        assert _binom_sf_two_tailed_min(5, 5, 0.2) == pytest.approx(
+            2 * 0.2 ** 5, abs=1e-9)
+        assert _binom_sf_two_tailed_min(1, 5, 0.2) == pytest.approx(1.0)
+        assert _binom_sf_two_tailed_min(0, 0, 0.2) == 1.0
+
+    def test_windage_prior_comparison(self):
+        """实测 vs 文献先验对照: deviation = measured − prior."""
+        from flotsam_pipeline.recovery_records import windage_prior_comparison
+
+        by_class = {"film": {"median": 0.0225, "q25": 0.021, "q75": 0.024,
+                             "n_objects": 6},
+                    "macro": {"median": 0.035, "q25": 0.032, "q75": 0.038,
+                              "n_objects": 6}}
+        comp = windage_prior_comparison(by_class, {"film": 0.005,
+                                                   "macro": 0.03,
+                                                   "pellet": 0.001})
+        assert comp["film"]["deviation"] == pytest.approx(0.0175)
+        assert comp["macro"]["deviation"] == pytest.approx(0.005)
+        # 无实测的类别: deviation=None (不虚构)
+        assert comp["pellet"]["measured_median"] is None
+        assert comp["pellet"]["deviation"] is None
