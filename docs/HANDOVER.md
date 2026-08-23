@@ -25,11 +25,11 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
 
 | 项 | 数值 |
 |---|---|
-| pytest 回归 | **626 passed**（`python3 -m pytest tests/ -q --ignore=tests/src`，约 90s） |
+| pytest 回归 | **636 passed**（`python3 -m pytest tests/ -q --ignore=tests/src`，约 90s） |
 | 前端逻辑断言 | **306 条**（`node web_console/test_console_logic.mjs`，vm 沙箱纯数值） |
 | 解析基准 | 6/6 通过（`pipeline_output/benchmark_scorecard.md`） |
 | 本地提交 | 160+ 次，**从未 push**；每个工作项一次提交，feat/docs/data 前缀 |
-| Wave 进度 | A–F、G1-G5、H、I、J、K、L、M、N、O、P、Q、R、S、T、U、V、X、Y、Z 全部 done |
+| Wave 进度 | A–F、G1-G5、H、I、J、K、L、M、N、O、P、Q、R、S、T、U、V、X、Y、Z、AA 全部 done |
 | 部署 | `docker compose up --build` → http://localhost:8300，离线闭环 ~15s，镜像 506MB |
 
 ## 3. 能力地图（按时间尺度）
@@ -56,28 +56,28 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
   中位技巧 0.225、59% 优于不动基线；区域分化大——黑潮延续体最好
   （中位 0.558，100%>0），加利福尼亚流最差（中位 −0.273）；
   **加 2% 风漂反而拖累技巧**（中位 0.225→0.006，负结果已如实记录）
+- **windage 敏感性扫描**（Wave AA，`pipeline_output/windage_sweep_report.md`）：
+  同批 75 浮标 × 6 档（0/0.5/1/2/3/5%）× 6 海域 + ERA5 风：全局合并
+  中位技巧 0% 0.224 / 0.5% 0.225 / 1% 0.178 / 2% 0.003 / 5% −0.423，
+  **技巧最优 windage = 0–0.5%**（5/6 海域纯洋流最优，北大西洋漂流
+  偏好 1%）——浮标（15m 拖伞）近零 windage 敏感性被完整量化；
+  诚实边界：这是 drifter-fit 数值，非塑料真实 windage（文献 0.5–5%）
 
 **参数化、未经真实数据验证（最大缺口）**：
 - 季节/年际/趋势/重现期/熵产品族全部建立在伪随机年际调制与人为线性
   趋势上——是"相对风险排序"，不是真实海洋概率预报（代码内 honest
   boundary 均已标注）
-- **浮标 ≠ 塑料**：GDP 浮标带 15m 拖伞，塑料是表层高 windage 物体，
-  系统偏差未量化
+- **浮标 ≠ 塑料**：Wave AA 已量化偏差方向（浮标拟合最优 0–0.5% vs
+  塑料文献 0.5–5%），但塑料自身的真实 windage 仍需专门投放实验闭合
 - 无搁浅预测 vs 真实海滩垃圾调查的验证
 - 无真实塑料投放-追踪-回收闭环实验
 - 河网模块（river_flux/river_forcing）无真实河流数据验证
 
 ## 5. 建议的下一步（按优先级）
 
-1. **Wave AA：windage 敏感性真实验证战役**（已完成可行性勘察，未动手）
-   - ERDDAP 浮标实时可拉（实测 4.4s/6 条）、HYCOM 历史流场已缓存
-     2.1GB（`simulation_output/hycom_cache/`）、ERA5 风（Open-Meteo）可达
-   - 科学问题：windage 扫描（0/0.5%/1%/2%/3%/5%）× 多海域，找"技巧
-     最优 windage"，量化塑料 vs 浮标的系统偏差——直接产出可写进
-     README 的真实数字
-   - 接入点：`flotsam_pipeline/validation_campaign.py` 的 `run_campaign`
-     （现只测 windage=0 vs 0.02 两档）+ `external_validation.py` 的
-     `validate_against_drifters(field, tracks, windage=...)`
+1. ~~**Wave AA：windage 敏感性真实验证战役**~~ **已完成（2026-08-23）**：
+   6 海域 × 6 档 × 75 浮标，全局最优 windage 0.5%（见
+   `pipeline_output/windage_sweep_report.md` 与 ITERATION_STATE AA1 Evidence）
 2. 搁浅验证：对接海滩垃圾监测公开数据（NOAA MDP / 国内沿海调查）
 3. 一次小规模真实投放实验（与清理组织合作）——叙事闭环的临门一脚
 4. 素材缺口（`docs/WOW_DEMO.md`）：hero 图、30s GIF、GitHub Release

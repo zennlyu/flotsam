@@ -11,7 +11,7 @@
 >
 > **科学严谨性铁律**：每个工作项必须先定义验证方案（解析解基准 / 对照实验 / 与旧实现 A/B），先写测试再实现。禁止虚构能力。保持 honest-boundary 注释风格。
 >
-> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（当前基线 **626 passed**，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
+> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（当前基线 **636 passed**，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
 
 ---
 
@@ -52,6 +52,7 @@
 | X | 极值统计·重现期风险（循环自动选取 2026-08-23） | X1 X2 | done ✅ |
 | Y | 输运路径熵·可预测性（循环自动选取 2026-08-23） | Y1 Y2 | done ✅ |
 | Z | 年际熵变率·可预测性漂移（循环自动选取 2026-08-23） | Z1 Z2 | done ✅ |
+| AA | windage 敏感性真实验证战役（交接任务 2026-08-23） | AA1 | done ✅ |
 
 ---
 
@@ -1231,6 +1232,84 @@
 
 ---
 
+## Wave AA — windage 敏感性真实验证战役（交接任务，2026-08-23）
+
+> 项目最大缺口"真实世界证据"的第一优先项。现有 75 浮标战役只测了
+> windage=0 vs 0.02 两档（加 2% 风漂反而拖累：中位技巧 0.225→0.006）；
+> 而塑料的风漂系数随物体形状/吃水在 0.5%–5% 变化，且 GDP 浮标带 15m
+> 拖伞 ≠ 表层塑料。本 Wave 做 windage 扫描（0/0.5/1/2/3/5%）× 多海域，
+> 找"技巧最优 windage"，量化浮标→塑料的系统偏差。
+> 可行性已勘察：ERDDAP 4.4s 可拉浮标、HYCOM 历史流场缓存命中、
+> ERA5 Archive 风（Open-Meteo）0.4s 可达。
+
+### AA1 · windage 扫描验证核心（库层）— `done` ✅
+- **现状**：`run_campaign()` 硬编码 windage=0 vs 0.02 两档对比；无扫描
+  能力、无"最优 windage"产品。
+- **方案**：`validation_campaign.py` 新增：
+  - `sweep_windage(field, tracks, windages, forecast_h, wind_uv_fn)` →
+    `{windage: [ValidationResult]}`：同一批浮标逐档跑
+    validate_against_drifters（windage=0 档忽略 wind_uv_fn，与现有
+    currents_only 语义一致）
+  - `run_windage_sweep(campaign, windages=[0,0.005,0.01,0.02,0.03,0.05])`：
+    拉一次浮标 + 历史流场 + ERA5 风，逐档验证；返回
+    `WindageSweepResult`（逐档中位技巧 + best_windage + 浮标数）
+  - `render_windage_report(sweeps)`：逐海域 × windage 中位技巧矩阵 +
+    逐海域最优 windage + 全局汇总 + honest boundary
+  - CLI：`python -m flotsam_pipeline.validation_campaign --windage-sweep`
+- **验证方案**（先写测试，方向性数值已探针预验证）：
+  1. 解析锚点（探针实测）：均匀流场 0.3E+0.1N m/s + 恒定北风 −8 m/s，
+     24h 终点纬度偏移随 windage 严格线性：0.5%→−0.0312°、1%→−0.0623°、
+     5%→−0.3117°（斜率 ≈ −6.23°/单位 windage，与 −8m/s×24h×windage/111km
+     解析一致）
+  2. 孪生恢复：以 w_true=2% + 恒定风生成"真值"轨迹（无扩散），扫描的
+     中位技巧在 w_true 处严格最大（V 形 |w−w_true|），best_windage=0.02
+  3. 退化：wind_uv_fn=None → 所有 windage 档结果逐位一致（风漂项未激活）
+  4. 结构：返回 dict 含全部 windage 键、各档有效浮标数一致、确定性
+     （同输入两次调用逐位一致）
+  5. run_windage_sweep 离线（monkeypatch 浮标/流场/风）可跑；无浮标 →
+     error 字段；ERA5 失败 → 降级记录（不崩）
+  6. render_windage_report：含逐海域矩阵、最优 windage 列、诚实边界
+     （浮标≠塑料）
+- **诚实边界**（预写）：① GDP 浮标带 15m 拖伞，有效 windage 远低于表层
+  塑料——"技巧最优 windage"是**对浮标轨迹的最优拟合值**，不是塑料的
+  真实风漂系数；浮标→塑料系统偏差需结合拖伞深度/塑料表层特性另行
+  物理论证 ② ERA5 为 10m 风，风漂项不含 Stokes 漂移 ③ 24h 开阔洋面
+  技巧，不含搁浅/近岸过程。
+- **Evidence**（2026-08-23）：`TestWindageSweep` 10 项全绿，全量回归
+  **636 passed**（626 + 10）。
+  - 实现：`sweep_windage`（同一批浮标逐档 validate_against_drifters，
+    windage=0 档即纯洋流语义）+ `run_windage_sweep`（拉一次浮标 + HYCOM
+    历史流场 + ERA5 风，逐档扫描；风失败降级为纯洋流并如实记录
+    wind_source=None）+ `WindageSweepResult`（逐档中位技巧 + best_windage）
+    + `render_windage_report`（逐海域矩阵 + 全局汇总 + 诚实边界）+
+    `render_windage_figure`（暗色主题逐海域曲线图）+ CLI `--windage-sweep`。
+  - 测试：解析锚点（探针预验证：均匀流场 + 恒定北风 −8m/s，24h 纬度偏移
+    随 windage 严格线性，斜率 ≈ −6.23°/单位 windage，与解析一致）；孪生
+    恢复（w_true=2% 生成真值轨迹 → 中位技巧在 0.02 严格最大 =1.0，V 形
+    单调，best=0.02）；退化（wind_uv_fn=None → 各档逐位一致）；结构与
+    确定性（两次调用逐位一致）；run_windage_sweep 离线 monkeypatch 全路径
+    （正常/无浮标 error/风失败降级）；报告渲染（矩阵列 + 最优列 + 诚实
+    边界 + 错误战役行）；案例图离线渲染（>1KB，错误战役跳过不崩）；
+    DEFAULT_WINDAGES == 任务书规格 6 档。
+  - **真实战役**（`pipeline_output/windage_sweep_report.md` +
+    `windage_sweep_figure.png`，2026-08-23 02:39）：6 海域 × 6 档 ×
+    75 条真实 GDP 浮标，HYCOM 1/12° 历史流场 + ERA5 风（全部 era5 源，
+    无降级）。逐海域最优 windage：黑潮 0%（0.557）、湾流 0%（0.287）、
+    北大西洋漂流 1%（0.317）、阿古拉斯 0%（0.068）、加利福尼亚 0%
+    （−0.271，全档为负）、美国东岸陆架 0%（0.302）。全局合并中位技巧：
+    0% 0.224 / 0.5% 0.225 / 1% 0.178 / 2% 0.003 / 3% −0.083 / 5% −0.423
+    → **全局最优 0.5%**（与 0% 几乎持平），技巧>0 比例 60%→35% 单调下降。
+  - **科学结论**：① 5/6 海域纯洋流最优，加风漂单调拖累——与旧战役
+    "加 2% 风漂拖累"的两档结论一致并细化为完整响应曲线；② 北大西洋
+    漂流是唯一偏好 1% 风漂的海域（风驱漂流占比高的环流区）；③ 浮标
+    对 windage 的近零敏感性直接量化了"GDP 浮标（15m 拖伞）≠ 表层塑料"
+    的系统偏差方向：浮标拟合最优 windage ≈ 0–0.5%，而塑料文献范围
+    0.5–5%，二者差距即浮标验证无法覆盖的塑料风漂不确定性。
+  - README.md 验证段落已写入 windage 扫描发现（全局最优 0.5% + 诚实
+    边界：drifter-fit 数值非塑料真实 windage）；测试计数 485→636 同步。
+
+---
+
 ## Progress Log
 
 - **2026-08-22 22:35** 循环建立。基线 280 passed。提交 f607cba（web_console UI checkpoint）。开始 W1。
@@ -1294,6 +1373,17 @@
 - **2026-08-23 07:00** Z2 完成：GET /api/run/{key}/entropy-trend 端点（basins 自动四分）+ ENTROPY TREND 前端面板（describeEntropyTrend 纯函数 + 逐 origin 熵斜率降序 + ↑趋弥散/↓趋集中/·稳定三态标签）。626 passed（+3），mjs 断言 286→306 全绿（+20）。端点 200/404/422 全路径（含 trend=1.5 越界）。**Wave Z（Z1+Z2）全部完成。**
 - **2026-08-23 07:00** 用户提出落地诉求（真实海洋/水网精准预测可信度、统计数据支持、真实实验、价值叙事闭环、开源宣传、合作对象、深圳扶持）。盘点结论：内核解析基准 6/6 + 75 条真实 NOAA GDP 浮标 × HYCOM 24h 验证战役（中位技巧 0.225，黑潮最好 0.558/加州流最差 −0.273，加风拖累）已有；**最大缺口 = 季节/年际/趋势/搁浅产品族未经真实数据验证、浮标≠塑料的 windage 系统偏差未量化、无搁浅 vs 真实海滩垃圾验证、无真实投放-回收闭环**。下一 Wave 转向真实数据验证（Wave AA）。
 - **2026-08-23 08:00** **收尾（用户指令）**：① 每 25 分钟自主迭代 cron 已删除（automation-27e14816 活跃实例 + automation-5d0dc86b 旧副本，CronList 确认列表为空；删除后的一次触发为删除前已入队的派发，非残留任务）。② 新增 `docs/HANDOVER.md` 交接文档：项目定位、现状数字（626 passed / mjs 306 / 解析基准 6/6 / 160+ 本地提交未 push）、能力地图（天气→季节→年际→年代际→信息论五层）、可信度分层（强证据 vs 未验证缺口的诚实版）、下一步建议（Wave AA windage 敏感性真实验证战役，可行性已勘察：ERDDAP 4.4s 可拉浮标 / HYCOM 缓存 2.1GB / ERA5 可达）、工程纪律、关键入口、落地合作备忘。③ 本文件头部标注循环已停止 + 基线更新为 626 passed。**项目移交下一位开发者，入口 = docs/HANDOVER.md。**
+- **2026-08-23（接手后）** **Wave AA1 完成**：windage 敏感性扫描验证核心
+  （sweep_windage / run_windage_sweep / render_windage_report /
+  render_windage_figure / CLI --windage-sweep）+ TestWindageSweep 10 项
+  （解析锚点 + 孪生恢复 + 退化 + 确定性 + 离线编排全路径 + 报告/图渲染）。
+  636 passed（626 + 10）。真实战役落地：6 海域 × 6 档 × 75 条真实 GDP
+  浮标（HYCOM 1/12° + ERA5 风全源命中）→ 全局最优 windage 0.5%（合并
+  中位技巧 0.225，与 0% 持平；1% 起单调下降，5% 至 −0.423）；5/6 海域
+  纯洋流最优，北大西洋漂流偏好 1%。浮标近零 windage 敏感性 = 15m 拖伞
+  效应的直接量化（drifter-fit 最优 0–0.5% vs 塑料文献 0.5–5%）。产出：
+  pipeline_output/windage_sweep_report.md + windage_sweep_figure.png +
+  README 验证段落更新。**Wave AA（AA1）完成，基线 636 passed。**
 
 ---
 

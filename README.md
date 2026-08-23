@@ -20,7 +20,7 @@ properties set it apart:
   human-in-the-loop observation upload path for real crews.
 - **Verifiable** — every physics/statistics module is validated against
   analytic solutions, and the prediction stack is scored against real NOAA
-  drifter trajectories (485 tests, honest skill numbers reported).
+  drifter trajectories (636 tests, honest skill numbers reported).
 - **Low barrier** — pure NumPy (no GPU), free zero-registration data sources
   that degrade gracefully offline, and a one-command Docker deploy with a
   bundled sample field.
@@ -279,6 +279,19 @@ surface-floating plastic.
 Shelf n=11: +0.31 → −0.02 across 24 → 72 h). The reliable planning window
 is **24-48 h**, not the 72 h used by the demo.
 
+**Windage sensitivity sweep** (`--windage-sweep`): the same 75 drifters
+re-scored at six windage levels (0 / 0.5 / 1 / 2 / 3 / 5 % of wind speed)
+with ERA5 10 m winds. Pooled median skill is nearly flat from 0 to 0.5 %
+(+0.224 vs +0.225), then falls monotonically: +0.178 at 1 %, +0.003 at
+2 %, −0.423 at 5 %. The skill-optimal windage is **0–0.5 %** in 5 of 6
+regions (only the North Atlantic drift prefers 1 %; the California Current
+is negative at every level). This confirms the drogue effect: GDP drifters
+with a 15 m drogue behave almost like pure-current tracers, so adding wind
+drag hurts. Honest boundary: this optimal value is a *drifter-fit* number,
+not the true windage of surface plastic (expected 0.5–5 % by shape and
+freeboard) — it quantifies the drifter→plastic systematic bias that a
+dedicated plastic drift experiment must close.
+
 ## Repository structure
 
 ```
@@ -322,7 +335,7 @@ time-interpolated by `web_demo/run_pipeline.py`.
 
 ```bash
 # Flotsam agentic pipeline + console (NumPy kernel, no GPU, no network)
-python -m pytest tests/ -q --ignore=tests/src     # 485 tests
+python -m pytest tests/ -q --ignore=tests/src     # 636 tests
 
 # Upstream ADVECT kernel tests
 pip install -e ".[test]"

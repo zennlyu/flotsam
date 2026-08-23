@@ -1455,6 +1455,268 @@ class TestLeadtimeStudy:
 
 
 # ============================================================
+# Wave AA — windage 敏感性扫描 (离线合成核心 + monkeypatch 编排)
+# ============================================================
+class TestWindageSweep:
+    """sweep_windage / run_windage_sweep / render_windage_report.
+
+    方向性数值已探针预验证 (2026-08-23): 均匀流场 0.3E+0.1N m/s + 恒定
+    北风 −8 m/s, 24h 终点纬度偏移随 windage 严格线性 (0.5%→−0.0312°,
+    1%→−0.0623°, 5%→−0.3117°), 与 −8m/s×24h×windage/111km 解析一致.
+    """
+
+    WINDAGES = [0.0, 0.005, 0.01, 0.02, 0.03, 0.05]
+
+    @staticmethod
+    def _wind_fn(lat, lon, t):
+        """恒定北风 −8 m/s (与探针一致)."""
+        return np.array([0.0]), np.array([-8.0])
+
+    def _twin_tracks(self, field, w_true, n=6, forecast_h=24.0):
+        """以 windage=w_true + 恒定风生成"真值"轨迹 (无扩散, 确定性).
+
+        生成时长取 forecast_h × 1.5 — 真实浮标轨迹总比预报窗更长, 且
+        save_every 会丢掉末点, 须留余量保证 t_end−t_start ≥ forecast_h.
+        """
+        from flotsam_pipeline.external_validation import DrifterTrack
+        from flotsam_pipeline.numpy_advector import advect_2d
+
+        t0 = float(pd.Timestamp("2000-01-01").timestamp())
+        duration_h = forecast_h * 1.5
+        n_steps = int(duration_h * 3600 / 1800.0)
+        p0 = xr.Dataset(
+            {
+                "lon": ("p_id", np.full(n, 122.5)),
+                "lat": ("p_id", 31.0 + 0.3 * np.arange(n)),
+                "release_date": (
+                    "p_id", np.full(n, pd.Timestamp(t0, unit="s").to_datetime64())
+                ),
+            },
+            coords={"p_id": np.arange(n, dtype=np.int64)},
+        )
+        out = advect_2d(
+            field=field, p0=p0, start_time=t0, dt=1800.0, num_timesteps=n_steps,
+            save_every=2, advection_scheme="taylor2", eddy_diffusivity=0.0,
+            seed=0, windage=w_true, wind_uv_fn=self._wind_fn,
+        )
+        times = t0 + np.arange(out.lon.shape[1]) * 3600.0
+        return [
+            DrifterTrack(
+                drifter_id=f"twin-{i}", time=times,
+                lon=out.lon.values[i], lat=out.lat.values[i],
+                meta={"synthetic": True},
+            )
+            for i in range(n)
+        ]
+
+    def test_sweep_structure_and_determinism(self):
+        """返回 dict 含全部 windage 键; 各档有效浮标数一致; 两次调用逐位一致."""
+        from flotsam_pipeline.validation_campaign import sweep_windage
+
+        field = make_current_field()
+        tracks = self._twin_tracks(field, w_true=0.02)
+        out1 = sweep_windage(field, tracks, self.WINDAGES, forecast_h=24.0,
+                             wind_uv_fn=self._wind_fn)
+        assert set(out1.keys()) == set(self.WINDAGES)
+        counts = {len(v) for v in out1.values()}
+        assert counts == {len(tracks)}  # 确定性平流无失败, 各档样本一致
+        out2 = sweep_windage(field, tracks, self.WINDAGES, forecast_h=24.0,
+                             wind_uv_fn=self._wind_fn)
+        for w in self.WINDAGES:
+            for r1, r2 in zip(out1[w], out2[w]):
+                assert r1.separation_km == pytest.approx(r2.separation_km, abs=1e-12)
+                assert r1.skill == pytest.approx(r2.skill, abs=1e-12)
+
+    def test_sweep_twin_recovers_true_windage(self):
+        """孪生恢复: 真值以 w_true=2% 生成 → 中位技巧在 w_true 严格最大,
+        随 |w − w_true| 单调下降 (V 形), best = 0.02."""
+        from flotsam_pipeline.validation_campaign import sweep_windage
+
+        field = make_current_field()
+        tracks = self._twin_tracks(field, w_true=0.02)
+        out = sweep_windage(field, tracks, self.WINDAGES, forecast_h=24.0,
+                            wind_uv_fn=self._wind_fn)
+        med = {w: float(np.median([r.skill for r in out[w]])) for w in self.WINDAGES}
+        assert med[0.02] == pytest.approx(1.0, abs=1e-6)  # 完全命中真值机制
+        for w in [0.0, 0.005, 0.01, 0.03, 0.05]:
+            assert med[w] < med[0.02]
+        # 与 0.02 的距离越大技巧越低 (逐档单调)
+        assert med[0.01] > med[0.0]
+        assert med[0.03] > med[0.05]
+        best = max(med, key=med.get)
+        assert best == pytest.approx(0.02)
+
+    def test_sweep_no_wind_fn_all_windages_identical(self):
+        """退化: wind_uv_fn=None → 风漂项未激活, 各档结果逐位一致."""
+        from flotsam_pipeline.validation_campaign import sweep_windage
+
+        field = make_current_field()
+        tracks = self._twin_tracks(field, w_true=0.02)
+        out = sweep_windage(field, tracks, self.WINDAGES, forecast_h=24.0,
+                            wind_uv_fn=None)
+        base = [r.separation_km for r in out[0.0]]
+        for w in self.WINDAGES[1:]:
+            got = [r.separation_km for r in out[w]]
+            assert got == pytest.approx(base, abs=1e-12)
+
+    def test_run_windage_sweep_offline(self, monkeypatch):
+        """monkeypatch 浮标/流场/风后离线可跑; best_windage 恢复真值;
+        wind_source 如实记录."""
+        import flotsam_pipeline.validation_campaign as vc
+
+        field = make_current_field()
+        tracks = self._twin_tracks(field, w_true=0.02)
+        monkeypatch.setattr(vc, "fetch_gdp_drifters", lambda *a, **k: tracks)
+
+        lon = np.linspace(120, 125, 31)
+        lat = np.linspace(29, 34, 31)
+        times = pd.date_range("2000-01-01", periods=5, freq="D").values
+        ds = xr.Dataset(
+            {
+                "U": (["lat", "lon", "time"],
+                      np.repeat(np.full((31, 31), 0.3)[:, :, None], 5, axis=2)),
+                "V": (["lat", "lon", "time"],
+                      np.repeat(np.full((31, 31), 0.1)[:, :, None], 5, axis=2)),
+            },
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        monkeypatch.setattr(vc, "fetch_hycom_historical", lambda *a, **k: ds)
+        monkeypatch.setattr(
+            vc, "get_wind_uv_fn",
+            lambda *a, **k: (self._wind_fn, "era5"),
+        )
+
+        camp = vc.Campaign(key="aa", name="windage测试",
+                           bbox=(120.0, 125.0, 29.0, 34.0),
+                           start="2024-06-01", days=7)
+        res = vc.run_windage_sweep(camp, windages=self.WINDAGES, verbose=False)
+        assert res.error is None
+        assert res.n_drifters == len(tracks)
+        assert set(res.results.keys()) == set(self.WINDAGES)
+        assert res.wind_source == "era5"
+        assert res.best_windage == pytest.approx(0.02)
+        assert res.median_skills[0.02] == pytest.approx(1.0, abs=1e-6)
+
+    def test_run_windage_sweep_no_drifters(self, monkeypatch):
+        import flotsam_pipeline.validation_campaign as vc
+
+        monkeypatch.setattr(vc, "fetch_gdp_drifters", lambda *a, **k: [])
+        camp = vc.Campaign(key="e", name="空", bbox=(0, 1, 0, 1),
+                           start="2024-01-01")
+        res = vc.run_windage_sweep(camp, verbose=False)
+        assert res.error is not None
+        assert res.results == {}
+
+    def test_run_windage_sweep_wind_failure_degrades(self, monkeypatch):
+        """ERA5 失败 → 降级: wind_source=None, 扫描仍完成 (各档同纯洋流)."""
+        import flotsam_pipeline.validation_campaign as vc
+
+        def boom(*a, **k):
+            raise RuntimeError("网络不可用")
+
+        field = make_current_field()
+        tracks = self._twin_tracks(field, w_true=0.0)  # 纯洋流真值
+        monkeypatch.setattr(vc, "fetch_gdp_drifters", lambda *a, **k: tracks)
+
+        lon = np.linspace(120, 125, 31)
+        lat = np.linspace(29, 34, 31)
+        times = pd.date_range("2000-01-01", periods=5, freq="D").values
+        ds = xr.Dataset(
+            {
+                "U": (["lat", "lon", "time"],
+                      np.repeat(np.full((31, 31), 0.3)[:, :, None], 5, axis=2)),
+                "V": (["lat", "lon", "time"],
+                      np.repeat(np.full((31, 31), 0.1)[:, :, None], 5, axis=2)),
+            },
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        monkeypatch.setattr(vc, "fetch_hycom_historical", lambda *a, **k: ds)
+        monkeypatch.setattr(vc, "get_wind_uv_fn", boom)
+
+        camp = vc.Campaign(key="aa2", name="降级测试",
+                           bbox=(120.0, 125.0, 29.0, 34.0),
+                           start="2024-06-01", days=7)
+        res = vc.run_windage_sweep(camp, windages=self.WINDAGES, verbose=False)
+        assert res.error is None  # 风失败不崩
+        assert res.wind_source is None
+        # 无风 → 各档技巧逐位一致, best 取首档 0.0
+        skills = [res.median_skills[w] for w in self.WINDAGES]
+        assert all(s == pytest.approx(skills[0]) for s in skills)
+        assert res.best_windage == pytest.approx(0.0)
+
+    def _sweep_result(self):
+        from flotsam_pipeline.validation_campaign import (
+            Campaign, WindageSweepResult,
+        )
+
+        camp = Campaign(key="k", name="测试海域", bbox=(120, 125, 29, 34),
+                        start="2024-06-01")
+        # 完整 6 档网格 → 表头含 0.5%/1%/2%/3%/5% 全部列
+        skills_by_w = {0.0: 0.30, 0.005: 0.55, 0.01: 0.75,
+                       0.02: 0.90, 0.03: 0.40, 0.05: -0.10}
+        results = {w: self._results_for(s) for w, s in skills_by_w.items()}
+        return WindageSweepResult(
+            campaign=camp, n_drifters=3, results=results,
+            best_windage=0.02, wind_source="era5",
+        )
+
+    @staticmethod
+    def _results_for(skill):
+        from flotsam_pipeline.external_validation import ValidationResult
+
+        return [
+            ValidationResult(f"d{i}", 24.0, 10.0, 50.0, skill, (0, 0), (0, 0))
+            for i in range(3)
+        ]
+
+    def test_render_windage_report(self):
+        from flotsam_pipeline.validation_campaign import render_windage_report
+
+        md = render_windage_report([self._sweep_result()], forecast_h=24.0)
+        assert "windage" in md
+        assert "测试海域" in md
+        assert "0.5%" in md and "2%" in md and "5%" in md  # windage 列
+        assert "最优" in md  # 最优 windage 列
+        assert "浮标" in md and "塑料" in md  # honest boundary: 浮标≠塑料
+
+    def test_render_windage_report_handles_error(self):
+        from flotsam_pipeline.validation_campaign import (
+            Campaign, WindageSweepResult, render_windage_report,
+        )
+
+        camp = Campaign(key="bad", name="失败海域", bbox=(0, 1, 0, 1),
+                        start="2024-01-01")
+        res = WindageSweepResult(campaign=camp, n_drifters=0, results={},
+                                 best_windage=None, wind_source=None,
+                                 error="无浮标")
+        md = render_windage_report([res])
+        assert "无浮标" in md
+
+    def test_render_windage_figure(self, tmp_path):
+        """案例图离线渲染: 文件存在且非空; 错误战役被跳过不崩."""
+        from flotsam_pipeline.validation_campaign import (
+            Campaign, WindageSweepResult, render_windage_figure,
+        )
+
+        good = self._sweep_result()
+        bad_camp = Campaign(key="bad", name="失败海域", bbox=(0, 1, 0, 1),
+                            start="2024-01-01")
+        bad = WindageSweepResult(campaign=bad_camp, n_drifters=0, results={},
+                                 best_windage=None, wind_source=None,
+                                 error="无浮标")
+        out = tmp_path / "fig.png"
+        got = render_windage_figure([good, bad], out, forecast_h=24.0)
+        assert got == out
+        assert out.exists() and out.stat().st_size > 1000
+
+    def test_default_windage_grid(self):
+        """默认扫描档位 = 任务书规格 0/0.5%/1%/2%/3%/5%."""
+        import flotsam_pipeline.validation_campaign as vc
+
+        assert vc.DEFAULT_WINDAGES == [0.0, 0.005, 0.01, 0.02, 0.03, 0.05]
+
+
+# ============================================================
 # 运行清单 (run_manifest.json) + 任务控制台 API
 # ============================================================
 class TestRunManifest:
