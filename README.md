@@ -292,6 +292,8 @@ not the true windage of surface plastic (expected 0.5–5 % by shape and
 freeboard) — it quantifies the drifter→plastic systematic bias that a
 dedicated plastic drift experiment must close.
 
+![Windage sensitivity sweep — median skill vs windage for 6 regions × 75 GDP drifters](pipeline_output/windage_sweep_figure.png)
+
 **Beaching vs real beach litter (honest negative result)**: the
 probabilistic beaching model was scored against real OSPAR beach-litter
 monitoring data (Southern North Sea 2024, 12 beaches, plastic items per
@@ -306,6 +308,8 @@ uniform offshore proxy source cannot reproduce its spatial pattern. This
 is a source-assumption mismatch, not a model bug — closing it requires
 per-segment / per-river source-resolved releases (future work). Full
 diagnostics: `pipeline_output/beaching_validation_report.md`.
+
+![Beaching prediction vs real OSPAR beach litter — model counts vs observed items/100m](pipeline_output/beaching_validation_figure.png)
 
 ## Repository structure
 
