@@ -54,12 +54,20 @@ class EnsembleConfig:
         diffusivity_rel_spread: eddy 扩散相对扰动半宽 (U(1−x, 1+x));
             0 = 不扰动. 取 x=0.5 得 U(0.5, 1.5)× 基础值
         seed: 集合种子 (成员种子 = seed + i×7919)
+        position_jitter_km: 源中心位置抖动 σ (km); 0 = 不扰动 (AI2).
+            业务化集合的标准维度之一: 释放源位置本身不确定
+            (河口口门摆动 / 事故点报告误差). 逐成员确定性高斯偏移.
+        release_time_jitter_h: 释放时刻系统延迟 σ (h); 0 = 不扰动 (AI2).
+            释放时间不确定 (排放时段未知). 逐成员一个整体偏移,
+            合成为 release_times 数组 (时变场上产生真实的预报差异).
     """
 
     n_members: int = 8
     windage_rel_spread: float = 0.5
     diffusivity_rel_spread: float = 0.5
     seed: int = 42
+    position_jitter_km: float = 0.0
+    release_time_jitter_h: float = 0.0
 
     def __post_init__(self):
         if self.n_members < 1:
@@ -68,6 +76,12 @@ class EnsembleConfig:
             raise ValueError("windage_rel_spread 必须在 [0, 1)")
         if self.diffusivity_rel_spread < 0.0:
             raise ValueError("diffusivity_rel_spread 必须 ≥0")
+        if self.position_jitter_km < 0.0:
+            raise ValueError(f"position_jitter_km 必须 ≥0, 得到 {self.position_jitter_km}")
+        if self.release_time_jitter_h < 0.0:
+            raise ValueError(
+                f"release_time_jitter_h 必须 ≥0, 得到 {self.release_time_jitter_h}"
+            )
 
     def member_params(self, i: int, base_windage: float, base_K: float) -> dict:
         """第 i 个成员的扰动参数 (确定性: 由 seed+i 唯一决定).
@@ -90,6 +104,56 @@ class EnsembleConfig:
             k = base_K
         return {"windage": float(w), "eddy_diffusivity": float(k),
                 "seed_offset": i * 7919}
+
+    def jittered_sources(self, sources: list[ReleaseSource], i: int, start_unix: float):
+        """第 i 个成员的抖动源列表 (AI2).
+
+        位置: 源中心确定性高斯偏移 (σ = position_jitter_km).
+        时间: 全源统一延迟 δ ~ N(0, release_time_jitter_h), 合成为
+        release_times = start_unix + δ (原 release_times 非 None 时平移).
+        两个抖动都为 0 时原样返回 (不复制 — 退化性质 bit-identical).
+
+        rng 流与 member_params 分离 (独立 salt), 改动互不干扰.
+        """
+        if self.position_jitter_km <= 0 and self.release_time_jitter_h <= 0:
+            return sources
+        import math
+
+        rng = np.random.default_rng(self.seed + i * 7919 + 104_729)
+        dlon_sigma_deg = (
+            self.position_jitter_km / 1000.0 / 1.11 if self.position_jitter_km > 0 else 0.0
+        )
+        delay_s = (
+            float(rng.normal(0.0, self.release_time_jitter_h)) * 3600.0
+            if self.release_time_jitter_h > 0
+            else 0.0
+        )
+        out = []
+        for s in sources:
+            cos_lat = max(math.cos(math.radians(s.lat)), 0.1)
+            if s.release_times is None:
+                rt = (
+                    np.full(s.n_particles, float(start_unix) + delay_s)
+                    if delay_s != 0.0
+                    else None
+                )
+            else:
+                rt = (
+                    np.asarray(s.release_times, dtype=np.float64) + delay_s
+                    if delay_s != 0.0
+                    else s.release_times
+                )
+            out.append(
+                ReleaseSource(
+                    lon=s.lon + float(rng.normal(0.0, dlon_sigma_deg)) / cos_lat,
+                    lat=s.lat + float(rng.normal(0.0, dlon_sigma_deg)),
+                    strength=s.strength,
+                    n_particles=s.n_particles,
+                    label=s.label,
+                    release_times=rt,
+                )
+            )
+        return out
 
 
 @dataclass
@@ -135,18 +199,23 @@ def build_ensemble(
     base_windage = field_kwargs.get("windage", 0.0)
     base_K = field_kwargs.get("eddy_diffusivity", 10.0)
     base_seed = field_kwargs.get("seed", 42)
+    # AI2: 时间抖动需要锚定起始时刻 — 与 build_probability_field 同口径
+    start_unix = field_kwargs.get("start_unix")
+    if start_unix is None:
+        start_unix = float(field.time[0])
 
     members: list[np.ndarray] = []
     member_meta = []
     grid_lon = grid_lat = None
     for i in range(cfg.n_members):
         p = cfg.member_params(i, base_windage, base_K)
+        sources_i = cfg.jittered_sources(sources, i, start_unix)
         # 成员种子 = 基础种子 + 偏移; 成员 0 偏移为 0 → 退化性质成立
         kw = dict(field_kwargs)
         kw["windage"] = p["windage"]
         kw["eddy_diffusivity"] = p["eddy_diffusivity"]
         kw["seed"] = base_seed + p["seed_offset"]
-        pf = build_probability_field(field, sources, **kw)
+        pf = build_probability_field(field, sources_i, **kw)
         if grid_lon is None:
             grid_lon, grid_lat = pf.lon, pf.lat
         members.append(pf.prob)
@@ -169,12 +238,15 @@ def build_ensemble(
             "n_members": cfg.n_members,
             "windage_rel_spread": cfg.windage_rel_spread,
             "diffusivity_rel_spread": cfg.diffusivity_rel_spread,
+            "position_jitter_km": cfg.position_jitter_km,
+            "release_time_jitter_h": cfg.release_time_jitter_h,
             "base_windage": base_windage,
             "base_eddy_diffusivity": base_K,
             "members": member_meta,
             "honest_boundary": (
-                "perturbations cover parameter uncertainty only; "
-                "current-field and model-structure errors are not included"
+                "perturbations cover parameter + release-condition "
+                "(position/timing) uncertainty only; current-field and "
+                "model-structure errors are not included"
             ),
         },
     )

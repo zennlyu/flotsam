@@ -126,12 +126,17 @@ def parcels_endpoints(
     n_particles: int = 50,
     seed: int = 42,
     jitter_km: float = 0.1,
+    fill_nan: float | None = None,
 ):
     """用 Parcels AdvectionRK4 积分同源粒子 (参考解).
 
     从 CurrentField2D 的存储数组重建规则 A-grid FieldSet.
     与 integrate_endpoints 共享同一抖动起点序列 (同 seed 同公式),
     分离为纯积分器/插值实现差异.
+
+    Args:
+        fill_nan: 非 None 时, 陆地 NaN 格以该值填充 (通常 0.0) —
+            掩码场对照的前提 (Parcels 对 NaN 插值直接报粒子错误).
 
     Raises:
         ImportError: parcels 未安装 (调用方应降级 dt-convergence 模式).
@@ -142,10 +147,16 @@ def parcels_endpoints(
     dlon = rng.normal(0.0, jitter_km / 1000.0 / 1.11, n_particles)
     dlat = rng.normal(0.0, jitter_km / 1000.0 / 1.11, n_particles)
 
+    U = field.U if fill_nan is None else np.nan_to_num(
+        field.U, nan=fill_nan
+    )
+    V = field.V if fill_nan is None else np.nan_to_num(
+        field.V, nan=fill_nan
+    )
     ds = xr.Dataset(
         {
-            "U": (("time", "lat", "lon"), field.U),
-            "V": (("time", "lat", "lon"), field.V),
+            "U": (("time", "lat", "lon"), U),
+            "V": (("time", "lat", "lon"), V),
         },
         coords={
             "time": pd.to_datetime(field.time, unit="s").values,
@@ -397,3 +408,116 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# ------------------------------------------------------------- masked (AI1)
+
+
+def _pairwise_valid_mask(
+    lon_a: np.ndarray,
+    lat_a: np.ndarray,
+    lon_b: np.ndarray,
+    lat_b: np.ndarray,
+) -> np.ndarray:
+    """两侧终点均有限的粒子配对掩码 (诚实排除计数的基础)."""
+    return (
+        np.isfinite(np.asarray(lon_a, dtype=np.float64))
+        & np.isfinite(np.asarray(lat_a, dtype=np.float64))
+        & np.isfinite(np.asarray(lon_b, dtype=np.float64))
+        & np.isfinite(np.asarray(lat_b, dtype=np.float64))
+    )
+
+
+_MASKED_HONEST_BOUNDARY = (
+    "coastal semantics differ by design: numpy kernel FREEZES particles "
+    "when the nearest grid cell is land; parcels (NaN->fill) CRAWLS into "
+    "the zero-filled coast via linear interpolation. Expected separation "
+    "is O(1 grid cell). Measures implementation consistency under masking, "
+    "not physics skill; synthetic numbers do not transfer to real coasts"
+)
+
+
+def run_oracle_check_masked(
+    field,
+    release: tuple[float, float],
+    t0: float | None = None,
+    duration_h: float = 12.0,
+    dt_s: float = 1800.0,
+    refinement: int = 3,
+    n_particles: int = 50,
+    seed: int = 42,
+    nan_fill: float = 0.0,
+    backend: str = "auto",
+) -> dict:
+    """掩码场 (含陆地 NaN) 的 oracle 对照 — AI1, 闭合 AH4 的诚实边界.
+
+    numpy 侧: 原生语义 (最近格为陆地 → 粒子冻结).
+    parcels 侧: NaN→nan_fill 填充后积分 (近岸线性插值 → 渐近爬行).
+    只对两侧均有限的终点做配对统计; 排除数如实呈现.
+
+    Returns run_oracle_check 全部键 + n_total / n_compared /
+    n_excluded_numpy / n_excluded_parcels / mode 后缀 '-masked'.
+    """
+    if t0 is None:
+        t0 = float(pd.Timestamp("2024-06-01").timestamp())
+
+    use_parcels = backend == "parcels" or (
+        backend == "auto" and parcels_available()
+    )
+    if backend == "parcels" and not parcels_available():
+        raise ImportError("backend='parcels' 但 parcels 未安装")
+
+    lon_c, lat_c = integrate_endpoints(
+        field, release, t0, duration_h, dt_s, n_particles=n_particles, seed=seed
+    )
+    if use_parcels:
+        lon_r, lat_r = parcels_endpoints(
+            field, release, t0, duration_h, dt_s,
+            n_particles=n_particles, seed=seed, fill_nan=nan_fill,
+        )
+        note = (
+            f"reference = Parcels AdvectionRK4 with land NaN->{nan_fill} "
+            f"fill; numpy freezes at coast vs parcels crawls — separation "
+            f"is expected to be O(1 grid cell)"
+        )
+        mode = "parcels-crossmodel-masked"
+    else:
+        lon_r, lat_r = integrate_endpoints(
+            field, release, t0, duration_h, dt_s / float(refinement),
+            n_particles=n_particles, seed=seed,
+        )
+        note = (
+            f"reference = same kernel at dt/{refinement} on the masked "
+            f"field (numpy-side temporal convergence under land-NaN "
+            f"masking); install `pip install parcels` for the true "
+            f"cross-model oracle"
+        )
+        mode = "dt-convergence-masked"
+
+    mask = _pairwise_valid_mask(lon_c, lat_c, lon_r, lat_r)
+    sep = separation_km(lon_c[mask], lat_c[mask], lon_r[mask], lat_r[mask])
+    finite = sep[np.isfinite(sep)]
+    return {
+        "mode": mode,
+        "n_refinement": refinement,
+        "n_particles": n_particles,
+        "duration_h": duration_h,
+        "dt_s": dt_s,
+        "n_total": int(n_particles),
+        "n_compared": int(mask.sum()),
+        "n_excluded_numpy": int((~mask & ~np.isfinite(lon_c)).sum()),
+        "n_excluded_parcels": int(
+            (~mask & np.isfinite(lon_c) & ~np.isfinite(lon_r)).sum()
+        ),
+        "separation_km_median": (
+            float(np.median(finite)) if len(finite) else float("nan")
+        ),
+        "separation_km_max": (
+            float(np.max(finite)) if len(finite) else float("nan")
+        ),
+        "meta": {
+            "backend_note": note,
+            "nan_fill": nan_fill,
+            "honest_boundary": _MASKED_HONEST_BOUNDARY,
+        },
+    }

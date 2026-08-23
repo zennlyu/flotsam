@@ -59,6 +59,7 @@
 | AF | 搁浅轨迹对照 + 回收记录控制台/PDF 集成（提案 §7 收尾，2026-08-23） | AF1 AF2 AF3 | done ✅ |
 | AG | 投放实验一键分析编排器（AE/AF 工具串联，合作方一条命令入口，2026-08-23） | AG1 | done ✅ |
 | AH | 生态整合基础：技术借鉴诚实标注 + Stokes 风查表降级 + 先验溯源 + Parcels oracle（用户方向 2026-08-23） | AH0 AH2 AH3 AH4 | done ✅ |
+| AI | 真实掩码场 oracle 对照 (闭合 AH4 边界) + HYCOM time 维自适应修复 + 集合扰动维度扩展（2026-08-23） | AI1 AI1b AI2 | done ✅ |
 
 ---
 
@@ -1923,3 +1924,57 @@ README/README_zh Attribution 章节 + ecosystem P0 oracle 落地。
   W19 的"容器内构建未验证"诚实边界已补齐。
 - **N7 · W14 ML 代理模型 — done ✅**：见 W14 条目（emulator.py，合成训练对复活，
   A/B +83% / ~100× 加速，485 passed）。
+
+---
+
+## Wave AI — 掩码场 oracle + 集合扰动维度（2026-08-23）
+
+> 性质：闭合 AH4 的诚实边界（"含陆地掩码的真实场对照需 NaN 对齐处理"），
+> 并把集合预报从纯参数扰动扩展到释放条件扰动（业务化集合的标准维度）。
+> 附带修复一个新测试抓出的真实 bug：HYCOM 服务端时间维改名导致实时
+> 数据路径失效。
+
+### AI1 · 掩码场 oracle 对照 — `done` ✅
+
+- **产物**：`oracle_crossval.py` 新增 `run_oracle_check_masked` /
+  `_pairwise_valid_mask`；`parcels_endpoints` 增 `fill_nan` 参数。
+- **语义差异显式化**（探针实测，触岸几何：0.005° 网格 / 岸线 2.9 km /
+  u=0.10 m/s / 12h）：numpy 内核最近格为陆地 → 粒子**冻结**于岸线前
+  (x≈122.052)；Parcels NaN→0 填充后线性插值 → 渐近**爬行**过岸线
+  (x≈122.0547)。中位分离 0.264 km ≈ 半个格距，50/50 全配对。
+- 排除计数诚实呈现：n_total/n_compared/n_excluded_numpy/
+  n_excluded_parcels 三方对账。无 parcels 时降级
+  dt-convergence-masked（仅 numpy 侧时间收敛）。
+- 测试：TestMaskedOracleOffline 2 + TestMaskedOracleCrossmodel 3。
+
+### AI1b · 真实 HYCOM 小域对照 + bug 修复 — `done` ✅
+
+- **新测试抓出真实 bug**：HYCOM ESPC FMRC 服务端时间维命名再次变更
+  （历史上 water_u='time'/water_v='time1' 不一致，现统一回 'time'），
+  硬编码切片使实时数据路径整体失效。
+- **修复**：`hycom_currents.py` 改为逐变量探测时间维名
+  ('time'|'time1')，切片后统一 rename —— 对两种服务端 schema 均兼容，
+  已对真实服务端验证通过。
+- 测试模式仿 N1：网络不可达自动 skip；本环境端到端 PASS（拉取
+  1°×1° 小域 24h → masked crossmodel 对照，数值不锁定——真实场随时间变化）。
+- 教训固化：滚动窗口数据集不能钉历史时刻做测试，用 field.time[0] 锚定。
+
+### AI2 · 集合扰动维度扩展 — `done` ✅
+
+- **产物**：`ensemble.py` EnsembleConfig 增 `position_jitter_km`
+  （源中心位置 σ，河口口门摆动/事故点报告误差）与
+  `release_time_jitter_h`(释放时刻系统延迟 σ，合成 release_times)；
+  `jittered_sources()` 逐成员确定性偏移（独立 rng salt 104729，
+  与 member_params 流互不干扰）；默认 0 = 与旧行为 bit-identical。
+- 语义要点：固定预报窗内延迟释放 = 更短有效漂移 —— 时间抖动的作用
+  机制是"窗内漂移时长不确定"，正是业务含义（排放时段未知）。
+- run_pipeline 暴露 `--ensemble-pos-jitter` / `--ensemble-time-jitter`
+  （默认 0，零行为变化），meta 记录抖动配置。
+- 测试：TestEnsembleJitterDims 6（默认兼容 bit-identical / 位置隔离 /
+  时间隔离(时变场+稳态场双语义) / 复现性 / 负值拒绝）。
+
+### Evidence
+
+全量回归 **734 passed + 1 skipped**（723 + 11）。AI1b 对真实 HYCOM
+服务端端到端通过（含 bug 修复回归）；探针数值锁定断言见
+tests/test_wave_ai.py 文档头。

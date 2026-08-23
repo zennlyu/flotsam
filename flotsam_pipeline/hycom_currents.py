@@ -154,12 +154,24 @@ def fetch_hycom_currents(
                 "请求区域跨越经度 0/360 边界, 当前版本不支持 (请拆分区域)"
             )
 
-        # 注意: 该 FMRC 数据集里 water_u 用 'time' 维, water_v 用 'time1' 维
-        # (同单位同长度, FMRC 的历史遗留). 分别沿各自时间维切片再统一命名.
+        # 注意: 该 FMRC 数据集的时间维命名不稳定 — 历史上 water_u 用 'time'
+        # 而 water_v 用 'time1' (同单位同长度, FMRC 遗留); 2026-08 起服务端
+        # 又统一回 'time'. 不硬编码: 逐变量探测其时间维名, 切片后统一 rename.
         spat = dict(lat=slice(lat_min, lat_max), lon=slice(hlon_min, hlon_max))
-        u_da = ds["water_u"].sel(**spat).isel(depth=0, time=slice(i0, i1))
-        v_da = ds["water_v"].sel(**spat).isel(depth=0, time1=slice(i0, i1))
-        v_da = v_da.rename({"time1": "time"})
+        u_da_raw = ds["water_u"].sel(**spat)
+        v_da_raw = ds["water_v"].sel(**spat)
+
+        def _slice_time(da, cand=("time", "time1")):
+            for c in cand:
+                if c in da.dims:
+                    out = da.isel(depth=0, **{c: slice(i0, i1)})
+                    return out.rename({c: "time"}) if c != "time" else out
+            raise RuntimeError(
+                f"water_u/v 无可识别时间维 (dims={da.dims})"
+            )
+
+        u_da = _slice_time(u_da_raw)
+        v_da = _slice_time(v_da_raw)
 
         if u_da.sizes.get("lat", 0) < 2 or u_da.sizes.get("lon", 0) < 2:
             raise RuntimeError(

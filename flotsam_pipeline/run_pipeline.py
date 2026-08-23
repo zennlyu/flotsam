@@ -492,6 +492,18 @@ def main():
         help="波浪获取失败时直接关闭 Stokes 项 (旧行为)",
     )
     parser.add_argument(
+        "--ensemble-pos-jitter",
+        type=float,
+        default=0.0,
+        help="集合成员的源位置抖动 σ (km, 默认 0 = 关闭; AI2)",
+    )
+    parser.add_argument(
+        "--ensemble-time-jitter",
+        type=float,
+        default=0.0,
+        help="集合成员的释放时刻抖动 σ (小时, 默认 0 = 关闭; AI2)",
+    )
+    parser.add_argument(
         "--river-dynamic",
         action="store_true",
         default=True,
@@ -787,7 +799,11 @@ def main():
         ens = build_ensemble(
             field,
             sources,
-            EnsembleConfig(n_members=args.ensemble),
+            EnsembleConfig(
+                n_members=args.ensemble,
+                position_jitter_km=args.ensemble_pos_jitter,
+                release_time_jitter_h=args.ensemble_time_jitter,
+            ),
             duration_h=args.duration,
             grid_res_deg=0.1,
             bbox=bbox,
@@ -797,8 +813,15 @@ def main():
         )
         ens_path = out_dir / "ensemble.nc"
         save_ensemble_nc(ens, ens_path, region_name=region.name)
+        jitter_note = ""
+        if args.ensemble_pos_jitter > 0 or args.ensemble_time_jitter > 0:
+            jitter_note = (
+                f" + AI2 抖动 (pos σ={args.ensemble_pos_jitter}km,"
+                f" t σ={args.ensemble_time_jitter}h)"
+            )
         print(
-            f"[1c] 集合预报: {ens.n_members} 成员 (windage/扩散扰动) → {ens_path}"
+            f"[1c] 集合预报: {ens.n_members} 成员 "
+            f"(windage/扩散扰动{jitter_note}) → {ens_path}"
         )
     elif args.ensemble == 1:
         print("[1c] --ensemble 1 无效 (集合需 ≥2 成员), 跳过集合预报")
