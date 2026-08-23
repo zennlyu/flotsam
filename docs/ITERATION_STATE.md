@@ -11,7 +11,7 @@
 >
 > **科学严谨性铁律**：每个工作项必须先定义验证方案（解析解基准 / 对照实验 / 与旧实现 A/B），先写测试再实现。禁止虚构能力。保持 honest-boundary 注释风格。
 >
-> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（当前基线 **690 passed**，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
+> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（当前基线 **698 passed**，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
 
 ---
 
@@ -57,6 +57,7 @@
 | AD | 真实投放-追踪-回收实验设计 + 合作提案 + W20 素材补齐（交接任务 #3/#4，2026-08-23） | AD1 AD2 | done ✅（实验执行依赖外部合作） |
 | AE | 真实投放实验分析工具链（提案 §7 衔接点代码化，2026-08-23） | AE1 AE2 | done ✅ |
 | AF | 搁浅轨迹对照 + 回收记录控制台/PDF 集成（提案 §7 收尾，2026-08-23） | AF1 AF2 AF3 | done ✅ |
+| AG | 投放实验一键分析编排器（AE/AF 工具串联，合作方一条命令入口，2026-08-23） | AG1 | done ✅ |
 
 ---
 
@@ -1454,6 +1455,15 @@
   打包子集（442 CJK 字符）。14 项新测试（6+6+2）。全量回归 **690 passed**
   （676 + 14）。提案 §7 六衔接点四个就绪，仅剩 windage 回填与真实报告
   集成待实验数据。
+- **2026-08-23（接手后）** **Wave AG 完成（AE/AF 工具串联）**：
+  `experiment_analysis.py` 一键分析编排器 — 实验包契约
+  `flotsam.experiment-package/v1`（模板生成器）→ windage 差分拟合（含
+  DEFAULT_CLASSES 先验对照）→ 回收率 → 命中率 → 搁浅对照，缺失输入诚实
+  跳过；markdown 报告渲染（honest_boundary 透传）；CLI --template/
+  --package/--field-nc/--out。8 项集成测试（合成包端到端数值锁定：
+  film 2.1%/macro 3.2%、回收率 75%、命中 2/3 p=0.208；搁浅对照分支
+  真实执行）。全量回归 **698 passed**（690 + 8）。缺口 3 本地侧全部
+  就绪，只欠外部合作执行。
 
 ---
 
@@ -1739,6 +1749,38 @@
   Noto Sans SC 源字体重建子集（442 CJK 字符，166KB，--check 全覆盖）。
   这是守卫测试设计目的的正确兑现（改文案 → 重建子集 → 测试转绿）
 - **Evidence**：全量回归 **690 passed**（676 + 6 AF1 + 6 AF2 + 2 AF3）。
+
+---
+
+## Wave AG — 投放实验一键分析编排器（AE/AF 工具串联，2026-08-23）
+
+> 性质：把 AE/AF 的分散工具串成合作方"一条命令跑完"的入口，弥合
+> "工具链存在"与"合作方可运行"之间的差距。至此缺口 3 的本地侧全部就绪。
+
+### AG1 · experiment_analysis 编排器 + CLI — `done` ✅
+
+- **产物**：`flotsam_pipeline/experiment_analysis.py`
+  - 输入契约 `flotsam.experiment-package/v1`（`make_package_template`
+    生成空模板）：tracks（AE1 契约）+ recovery_records（AE2 schema 内嵌）
+    + probability_field（可选，命中率用）+ beaching_observations（可选，
+    需 --field-nc）+ meta
+  - `analyze_experiment`：编排 windage 差分拟合（含 DEFAULT_CLASSES 先验
+    对照）→ 回收率 → 命中率 → 搁浅对照；**缺失输入的部分诚实跳过**
+    （skipped 列表标注原因，不用代理数据冒充）
+  - `render_experiment_report`：markdown 报告（windage 实测 vs 先验表 /
+    回收率表 / 命中率 + 显著性 / 搁浅对照表 / 跳过项 / 诚实边界），
+    AE/AF 各模块 honest_boundary 原样透传
+  - CLI：`python -m flotsam_pipeline.experiment_analysis --package pkg.json
+    [--field-nc currents.nc] [--top-pct 20] [--out report.md]`，
+    `--template` 打印空模板
+- **验证**（TestExperimentAnalysis 8 项，探针预验证后写死）：模板 schema；
+  坏 schema 报错；合成包端到端数值锁定（film 中位 2.1% / macro 3.2% /
+  偏差 +1.6%/+0.2% / 回收率 75% / 命中 2/3 p=0.208 不显著——诚实展示
+  小样本形态）；无概率场 → 命中率诚实跳过且其余分析正常；报告章节齐全；
+  CLI --template 与 --package --out 双路径；坏包 exit 1；
+  beaching_observations + --field-nc 搁浅对照分支真实执行（n_beached>0、
+  分离 8.6km）
+- **Evidence**：全量回归 **698 passed**（690 + 8）。
 
 ---
 

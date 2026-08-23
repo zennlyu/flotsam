@@ -25,11 +25,11 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
 
 | 项 | 数值 |
 |---|---|
-| pytest 回归 | **690 passed**（`python3 -m pytest tests/ -q --ignore=tests/src`，约 100s） |
+| pytest 回归 | **698 passed**（`python3 -m pytest tests/ -q --ignore=tests/src`，约 100s） |
 | 前端逻辑断言 | **306 条**（`node web_console/test_console_logic.mjs`，vm 沙箱纯数值） |
 | 解析基准 | 6/6 通过（`pipeline_output/benchmark_scorecard.md`） |
 | 本地提交 | 160+ 次，**从未 push**；每个工作项一次提交，feat/docs/data 前缀 |
-| Wave 进度 | A–F、G1-G5、H、I、J、K、L、M、N、O、P、Q、R、S、T、U、V、X、Y、Z、AA、AB、AD、AE、AF 全部 done |
+| Wave 进度 | A–F、G1-G5、H、I、J、K、L、M、N、O、P、Q、R、S、T、U、V、X、Y、Z、AA、AB、AD、AE、AF、AG 全部 done |
 | 部署 | `docker compose up --build` → http://localhost:8300，离线闭环 ~15s，镜像 506MB |
 
 ## 3. 能力地图（按时间尺度）
@@ -83,8 +83,9 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
   波浪-潮汐向岸输运过程是明确的能力缺口；真实投放-追踪数据是闭合
   搁浅验证的最可靠路径
 - 无真实塑料投放-追踪-回收闭环实验（**实验设计+合作提案已就绪**：
-  `docs/FIELD_EXPERIMENT_PROPOSAL.md`，Wave AD；**分析工具链已实现并测试**：
-  windage 差分拟合 + 回收记录/命中率统计，Wave AE。缺的是外部合作执行）
+  `docs/FIELD_EXPERIMENT_PROPOSAL.md`，Wave AD；**分析工具链+一键编排器
+  已实现并测试**：windage 差分拟合 / 回收记录 / 命中率 / 搁浅对照 /
+  `experiment_analysis` CLI，Wave AE/AF/AG。缺的是外部合作执行）
 - 河网模块（river_flux/river_forcing）无真实河流数据验证
 
 ## 5. 建议的下一步（按优先级）
@@ -132,6 +133,7 @@ agentic 闭环、贝叶斯同化、季节/多年/趋势产品族、Docker 一键
 | `flotsam_pipeline/windage_field_experiment.py` | 投放实验 windage 差分拟合（Wave AE1，参照浮标扣流场项，8 项测试） |
 | `flotsam_pipeline/recovery_records.py` | 回收记录 schema v1 + 命中率/二项显著性（Wave AE2，10 项测试） |
 | `flotsam_pipeline/beaching_trajectory_validation.py` | 单投放点搁浅足迹 + 观测落点评分（Wave AF1，6 项测试） |
+| `flotsam_pipeline/experiment_analysis.py` | 投放实验一键分析编排器 + CLI（Wave AG，7 项测试） |
 | `flotsam_pipeline/seasonal_fate.py` | 季节/多年/趋势/信息论产品族（~2400 行） |
 | `flotsam_pipeline/validation_campaign.py` | 真实浮标验证战役（Wave AA 接入点） |
 | `flotsam_pipeline/external_validation.py` | 浮标验证内核 + ERDDAP/合成数据源 |

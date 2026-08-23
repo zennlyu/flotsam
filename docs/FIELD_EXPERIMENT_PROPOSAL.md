@@ -1,6 +1,9 @@
 # 小规模真实投放–追踪–回收实验：设计方案与合作提案
 
-> 版本 0.3 ｜ 2026-08-23 ｜ 状态：草案（待与合作方共同修订）
+> 版本 0.4 ｜ 2026-08-23 ｜ 状态：草案（待与合作方共同修订）
+> v0.4 变更：新增一键分析编排器 `experiment_analysis.py`（Wave AG，
+> 698 passed）——合作方按 §3.3/§3.4 口径回填实验包后，一条命令出完整
+> 分析报告。§7 衔接点六个全部就绪（windage 回填待实验数据触发）。
 > v0.3 变更：§7 衔接点六个中五个已实现为已测试模块/端点（Wave AE + AF，
 > 690 passed），仅剩实测 windage 回填待实验数据。
 > v0.2 变更：§7 衔接点中 windage 差分拟合与回收记录口径已实现为已测试
@@ -252,6 +255,7 @@ v_obj − v_drifter ≈ w · v_wind
 | 搁浅对照 | `beaching_trajectory_validation.py`（Wave AF1） | ✅ 已实现 + 6 项测试（单投放点搁浅足迹 + 观测落点评分；真实搁浅事件到位即可用） |
 | 回收记录进报告 | `report_pdf.py` FIELD RECOVERY 页（Wave AF3） | ✅ 工具就绪（recovery_records.json 存在时自动出页）+ 2 项测试 |
 | 实测 windage 回填 | `particle_classes.py` | ⏳ 待实验数据（`windage_prior_comparison` 已备好对照表工具） |
+| **一键分析入口** | `experiment_analysis.py`（Wave AG） | ✅ 已实现 + 8 项测试。合作方回填实验包（`flotsam.experiment-package/v1`，`--template` 生成）后：`python -m flotsam_pipeline.experiment_analysis --package pkg.json [--field-nc currents.nc] --out report.md` 一条命令出完整报告（windage 实测 vs 先验 / 回收率 / 命中率 / 搁浅对照，缺失输入诚实跳过） |
 
 > 以上改动均遵循项目铁律：先写测试 → 实现 → 跑验证 → 记录 Evidence →
 > 本地 commit（绝不 push）；回归只增不减；不改 `tests/src`。

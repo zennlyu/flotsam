@@ -12637,3 +12637,226 @@ class TestReportPdfFieldRecovery:
         (d / "recovery_records.json").write_text("{not json", encoding="utf-8")
         out = render_run_pdf(d)
         assert len(PdfReader(out).pages) == 4  # 退回标准 4 页
+
+
+# ============================================================
+# Wave AG — 真实投放实验一键分析编排器 (AE/AF 工具串联)
+# ============================================================
+
+
+class TestExperimentAnalysis:
+    """AG: 实验包 → windage/回收/命中率/搁浅对照 一键分析 + 报告."""
+
+    _M = np.pi / 180.0 * 6371e3
+    _T0 = 1_700_000_000.0
+
+    def _synthetic_package(self):
+        """合成实验包: 4 轨迹 (2 film + 2 macro) + 4 回收记录 + 概率场."""
+        from flotsam_pipeline.experiment_analysis import make_package_template
+
+        dt, n = 900.0, 20
+        t = self._T0 + np.arange(n) * dt
+        lat0 = 31.0
+        coslat = np.cos(np.deg2rad(lat0))
+        lon_dr = 122.0 + 0.5 * (t - self._T0) / (self._M * coslat)
+        lat = np.full(n, lat0)
+        wind = np.tile([5.0, 0.0], (n - 1, 1)).tolist()
+
+        pkg = make_package_template("exp-test")
+        pkg["meta"]["region"] = "合成测试海域"
+        for cls, ws in (("film", [0.02, 0.022]), ("macro", [0.03, 0.034])):
+            for i, w in enumerate(ws):
+                pkg["tracks"].append({
+                    "object_id": f"{cls}{i}", "class": cls, "group": 0,
+                    "t": t.tolist(),
+                    "lon": (122.0 + (0.5 + w * 5.0) * (t - self._T0)
+                            / (self._M * coslat)).tolist(),
+                    "lat": lat.tolist(), "drifter_t": t.tolist(),
+                    "drifter_lon": lon_dr.tolist(),
+                    "drifter_lat": lat.tolist(),
+                    "wind_uv_segments": wind,
+                })
+        pkg["recovery_records"]["records"] = [
+            {"object_id": "film0", "particle_class": "film",
+             "release_t": self._T0, "release_lon": 122.0, "release_lat": 31.0,
+             "recovery_type": "intercepted", "recovery_t": self._T0 + 3600,
+             "recovery_lon": 123.0, "recovery_lat": 31.0, "mass_g": 10.0},
+            {"object_id": "film1", "particle_class": "film",
+             "release_t": self._T0, "release_lon": 122.0, "release_lat": 31.0,
+             "recovery_type": "intercepted", "recovery_t": self._T0 + 3600,
+             "recovery_lon": 121.3, "recovery_lat": 32.7, "mass_g": 8.0},
+            {"object_id": "macro0", "particle_class": "macro",
+             "release_t": self._T0, "release_lon": 122.0, "release_lat": 31.0,
+             "recovery_type": "beached_collected",
+             "recovery_t": self._T0 + 7200, "recovery_lon": 123.05,
+             "recovery_lat": 31.05, "mass_g": 50.0},
+            {"object_id": "macro1", "particle_class": "macro",
+             "release_t": self._T0, "release_lon": 122.0, "release_lat": 31.0,
+             "recovery_type": "lost"},
+        ]
+        lon_g = np.linspace(121, 125, 41)
+        lat_g = np.linspace(29.5, 33, 36)
+        LON, LAT = np.meshgrid(lon_g, lat_g)
+        prob = np.exp(-((LON - 123.0) ** 2 + (LAT - 31.0) ** 2) / 0.5)
+        pkg["probability_field"] = {
+            "lon": lon_g.tolist(), "lat": lat_g.tolist(),
+            "prob": prob.tolist(),
+        }
+        return pkg
+
+    def test_template_schema_and_keys(self):
+        from flotsam_pipeline.experiment_analysis import (
+            SCHEMA, make_package_template,
+        )
+
+        t = make_package_template("exp-x")
+        assert t["schema"] == SCHEMA
+        assert "tracks" in t and "recovery_records" in t
+        assert t["recovery_records"]["schema"] == "flotsam.recovery-records/v1"
+
+    def test_load_package_bad_schema_raises(self, tmp_path):
+        from flotsam_pipeline.experiment_analysis import load_experiment_package
+
+        p = tmp_path / "bad.json"
+        p.write_text('{"schema": "bogus/v1"}', encoding="utf-8")
+        with pytest.raises(ValueError, match="schema"):
+            load_experiment_package(p)
+
+    def test_end_to_end_synthetic_package(self, tmp_path):
+        """合成包端到端: windage/回收率/命中率数值全锁定 (探针预验证)."""
+        import json as _json
+
+        from flotsam_pipeline.experiment_analysis import (
+            analyze_experiment, load_experiment_package,
+        )
+
+        p = tmp_path / "pkg.json"
+        p.write_text(_json.dumps(self._synthetic_package()), encoding="utf-8")
+        res = analyze_experiment(load_experiment_package(p))
+
+        film = res["windage"]["campaign"]["by_class"]["film"]
+        macro = res["windage"]["campaign"]["by_class"]["macro"]
+        assert film["median"] == pytest.approx(0.021, abs=1e-9)
+        assert macro["median"] == pytest.approx(0.032, abs=1e-9)
+        # 实测 vs DEFAULT_CLASSES 先验 (film 0.5% / macro 3%)
+        assert res["windage"]["comparison"]["film"]["deviation"] \
+            == pytest.approx(0.016, abs=1e-9)
+        assert res["windage"]["comparison"]["macro"]["deviation"] \
+            == pytest.approx(0.002, abs=1e-9)
+
+        ov = res["recovery"]["rates"]["_overall"]
+        assert (ov["n_deployed"], ov["n_recovered"], ov["n_lost"]) == (4, 3, 1)
+        assert ov["rate"] == pytest.approx(0.75)
+
+        hr = res["hit_rate"]
+        assert (hr["n_hits"], hr["n_recovered"]) == (2, 3)
+        assert hr["binom_p_value"] == pytest.approx(0.208, abs=1e-3)
+
+        assert res["beaching"] is None
+        assert any("beaching" in s for s in res["skipped"])
+
+    def test_missing_prob_field_skips_hit_rate(self, tmp_path):
+        """无概率场 → 命中率诚实跳过 (不用其他场冒充)."""
+        import json as _json
+
+        from flotsam_pipeline.experiment_analysis import (
+            analyze_experiment, load_experiment_package,
+        )
+
+        pkg = self._synthetic_package()
+        pkg["probability_field"] = None
+        p = tmp_path / "pkg.json"
+        p.write_text(_json.dumps(pkg), encoding="utf-8")
+        res = analyze_experiment(load_experiment_package(p))
+        assert res["hit_rate"] is None
+        assert any("概率场" in s for s in res["skipped"])
+        # windage/回收仍正常
+        assert res["windage"] is not None
+        assert res["recovery"]["rates"] is not None
+
+    def test_render_report_sections(self):
+        from flotsam_pipeline.experiment_analysis import (
+            analyze_experiment, render_experiment_report,
+        )
+
+        res = analyze_experiment(self._synthetic_package())
+        report = render_experiment_report(res)
+        assert "# 真实投放实验分析报告" in report
+        assert "windage 实测 vs 文献先验" in report
+        assert "回收率（分类别）" in report
+        assert "预测命中率" in report
+        assert "跳过的分析" in report  # beaching 跳过诚实标注
+        assert "诚实边界" in report
+
+    def test_cli_template_and_package_run(self, tmp_path, capsys):
+        """CLI: --template 打印模板; --package --out 写报告文件."""
+        import json as _json
+
+        from flotsam_pipeline.experiment_analysis import main
+
+        assert main(["--template"]) == 0
+        out = capsys.readouterr().out
+        assert _json.loads(out)["schema"] == "flotsam.experiment-package/v1"
+
+        p = tmp_path / "pkg.json"
+        p.write_text(_json.dumps(self._synthetic_package()), encoding="utf-8")
+        report_path = tmp_path / "report.md"
+        assert main(["--package", str(p), "--out", str(report_path)]) == 0
+        assert report_path.exists()
+        assert "真实投放实验分析报告" in report_path.read_text("utf-8")
+
+    def test_cli_bad_package_exit_1(self, tmp_path, capsys):
+        from flotsam_pipeline.experiment_analysis import main
+
+        p = tmp_path / "bad.json"
+        p.write_text('{"schema": "bogus"}', encoding="utf-8")
+        assert main(["--package", str(p)]) == 1
+        assert "实验包读取失败" in capsys.readouterr().err
+
+    def test_beaching_branch_with_field_nc(self, tmp_path):
+        """beaching_observations + --field-nc → 搁浅对照分支真实执行."""
+        import pandas as pd
+        import xarray as xr
+
+        from flotsam_pipeline.experiment_analysis import analyze_experiment
+        from flotsam_pipeline.hycom_currents import save_current_field_nc
+        from flotsam_pipeline.numpy_advector import CurrentField2D
+
+        # 东海岸 + 东向流 (与 AF1 同), 释放点近岸使 96h 可达海岸
+        lon = np.linspace(120, 125, 51)
+        lat = np.linspace(29, 34, 51)
+        LON, LAT = np.meshgrid(lon, lat)
+        U = np.full_like(LON, 0.5)
+        V = np.zeros_like(LON)
+        land = lon > 123.0
+        U[:, land] = np.nan
+        V[:, land] = np.nan
+        times = pd.date_range("2000-01-01", periods=6, freq="D").values
+        ds = xr.Dataset(
+            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 6, axis=2)),
+             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 6, axis=2))},
+            coords={"lon": lon, "lat": lat, "time": times},
+        )
+        field = CurrentField2D(ds)
+        field_nc = tmp_path / "currents.nc"
+        save_current_field_nc(field, field_nc, region_name="test")
+
+        t0 = float(pd.Timestamp("2000-01-01").timestamp())
+        pkg = self._synthetic_package()
+        pkg["beaching_observations"] = [
+            {"object_id": "b0", "release_lon": 122.5, "release_lat": 31.5,
+             "release_t": t0, "duration_h": 96.0, "n_particles": 400,
+             "p_beach": 1.0, "seed": 42, "obs_lon": 122.95, "obs_lat": 31.5},
+        ]
+        res = analyze_experiment(pkg, field_nc=field_nc)
+        assert res["beaching"] is not None
+        b = res["beaching"][0]
+        assert b["object_id"] == "b0"
+        assert b["n_beached"] > 0  # 探针预验证 400
+        assert b["separation_km"] == pytest.approx(8.6, abs=0.5)
+        # 报告渲染含搁浅对照表
+        from flotsam_pipeline.experiment_analysis import render_experiment_report
+
+        report = render_experiment_report(res)
+        assert "搁浅对照" in report
+        assert "b0" in report
