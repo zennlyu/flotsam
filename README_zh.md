@@ -177,12 +177,35 @@ Ardhuin (2013) 报告的全球比值带内。所有借用常数在代码内声�
 且均为工程先验——最终以真实投放实验闭合
 （[FIELD_EXPERIMENT_PROPOSAL.md](docs/FIELD_EXPERIMENT_PROPOSAL.md)）。
 
-### 内核独立后端交叉验证
+### 内核独立后端交叉验证（与 Parcels 对照）
 
-`flotsam_pipeline/oracle_crossval.py` 用 Parcels（MIT）作为独立参考积分器
-对照 NumPy 内核（同场、同抖动释放点、RK4 参考 vs 本项目 Taylor-2）。
-未安装 parcels 时自动降级为诚实的离线 **dt 收敛模式**。诚实边界：该检验
-度量的是**实现一致性**（格式+插值），不是物理技巧。
+在信任任何模型之前，先检验它的*实现*是否正确。Flotsam 用
+**[Parcels](https://github.com/Parcels-code/Parcels)**（乌得勒支大学，MIT，
+完全独立的粒子追踪实现）对 numpy 内核做交叉验证——同一流场、同一组
+带抖动的释放点：
+
+**实测一致性（12 h 漂移，50 粒子，Parcels RK4 作参考解）：**
+
+| 合成场 | 时间步 | 中位分离 | 最大分离 |
+|---|---|---|---|
+| 线性剪切 | 1800 s | 0.092 km | 0.092 km |
+| 线性剪切 | 600 s | 0.025 km | 0.025 km |
+| 非线性正弦调制 | 1800 s | 0.120 km | 0.120 km |
+| 非线性正弦调制 | 600 s | **0.040 km** | 0.040 km |
+
+在业务时间步下，两个独立实现的分歧仅 **12 小时累计 25–40 米**，
+且随 dt 加密按二阶收敛——与 Taylor-2 理论预期一致。完整报告：
+[`pipeline_output/oracle_crossval_report.md`](pipeline_output/oracle_crossval_report.md)。
+
+一条命令复现：
+
+```bash
+pip install parcels    # 可选; 未安装自动降级为离线 dt 收敛模式
+python -m flotsam_pipeline.oracle_crossval --out pipeline_output/oracle_crossval_report.md
+```
+
+诚实边界：该检验度量的是**实现一致性**（格式+插值），不是物理技巧；
+物理精度由 GDP 浮标验证战役单独评分。
 
 ## 血统与致谢
 

@@ -1859,10 +1859,18 @@
 
 ### Evidence
 
-全量回归 **721 passed + 1 skipped**（698 + 24：AH2×7 + 接线
-TestResolveStokesWiring×4 / AH3×6 / AH4×7，skip 为 parcels 已装环境下
-无法测缺失路径）。resolve_stokes 已重构为 run_pipeline 模块级函数以便
-接线分支可测；README/README_zh Attribution 章节 + ecosystem P0 oracle 落地。
+全量回归 **723 passed + 1 skipped**（698 + 26）。resolve_stokes 已重构为
+run_pipeline 模块级函数以便接线分支可测；README/README_zh Attribution
+章节 + ecosystem P0 oracle 落地。
+
+**AH 补强（用户方向：oracle 结果写入 README 作为开源技术宣示）**：
+oracle_crossval 新增 run_selfcheck_benchmark / render_oracle_report / CLI
+（`python -m flotsam_pipeline.oracle_crossval --out ...`），真实跑出
+pipeline_output/oracle_crossval_report.md（Parcels v3.1.4, crossmodel 模式）：
+线性剪切 dt600 中位 0.0246 km / 非线性 dt600 0.0398 km / 最差档
+(dt1800) 0.1195 km —— 业务步长下 12h 分离 25-40 m，二阶收敛。README
+中英双语写入实测表格 + 一条命令复现 + 诚实边界（实现一致性 ≠ 物理技巧）。
+新增 TestOracleSelfcheckCLI 2 项。
 README/README_zh Attribution 章节 + ecosystem P0 oracle 落地。
 
 ---

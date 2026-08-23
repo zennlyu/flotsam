@@ -412,3 +412,41 @@ class TestOracleCrossvalParcels:
         # 探针: nonlinear dt=600 median 0.0398 km
         assert res["separation_km_median"] < 0.15
         assert res["separation_km_max"] < 0.25
+
+
+class TestOracleSelfcheckCLI:
+    """AH 补强: 自检基准 + markdown 报告 + CLI (README 宣称的复现路径)."""
+
+    def test_report_renders_and_cites_honest_boundaries(self):
+        from flotsam_pipeline.oracle_crossval import (
+            run_selfcheck_benchmark,
+            render_oracle_report,
+        )
+
+        results = run_selfcheck_benchmark(
+            duration_h=1.0, n_particles=4, seed=7,
+        )
+        assert len(results["cases"]) == 4
+        report = render_oracle_report(results)
+        # 报告必备章节与诚实边界
+        assert "交叉验证报告" in report
+        assert "中位分离" in report
+        assert "不外推" in report
+        assert "不是预报精度" in report
+        assert "python -m flotsam_pipeline.oracle_crossval" in report
+        # 模式标注与实际执行一致
+        modes = {c["mode"] for c in results["cases"]}
+        if results["parcels_version"]:
+            assert "parcels-crossmodel" in report and modes == {"parcels-crossmodel"}
+        else:
+            assert "dt-convergence" in report
+
+    def test_cli_writes_report_file(self, tmp_path):
+        from flotsam_pipeline.oracle_crossval import main
+
+        out = tmp_path / "oracle.md"
+        rc = main(["--out", str(out), "--particles", "2"])
+        assert rc == 0
+        blob = out.read_text(encoding="utf-8")
+        assert "交叉验证报告" in blob
+        assert "|" in blob  # 表格存在
