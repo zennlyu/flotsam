@@ -2078,3 +2078,63 @@ trend 3 项恢复; skip = parcels-missing 无法测 + GLORYS 无凭据）。
 全量回归 **752 passed + 3 skipped**（742 + 11）。AJ3 的教训再次应验：
 本波首版 grid_from_cmems_ds 的形状转置错误被自己的测试当场抓住
 （StokesDriftGrid 的 (nlat,nlon,ntime) 约定），未进入提交。
+---
+
+## Wave AL — 拖伞天然对照 + 向岸输运参数化 + OSPAR 扫描（2026-08-24）
+
+> 性质：三条线收拢到同一个科学缺口 — "浮标≠塑料偏差"与"搁浅负结果的
+> 物理根源"。AL1 用公开数据零成本探方向；AL2/AL3 直接检验 AB 负结果
+> 的候选解释之一（模型缺向岸输运）。
+
+### AL1 · 拖伞状态天然风滑实验 — `done` ✅（结果：样本不足，不可判定）
+
+- **产物**：`flotsam_pipeline/drogue_windage.py`（分段 + 分组×档位评分 +
+  MW-U 组间判别 + 报告渲染 + CLI）+ `external_validation.py` 增
+  `include_drogue`（ERDDAP 拉 `drogue_lost_date` → 逐点拖伞标志）。
+- **实测**（黑潮延续体 2024-06, `pipeline_output/drogue_windage_report.md`）：
+  在位组 n=5 / 脱落组 n=12, 全部 MW-U p>0.5 不显著; 且脱落组各 windage
+  档位中位技巧反而更负（−0.06~−0.14）, 与 Leeway 预期方向相反。
+- **诚实结论**：**不可判定**。样本量远不够（在位段 5 条）; 脱落组技巧为负
+  的方向异常可能与脱落浮标漂移更深/流场误差主导有关。**本报告不得对外
+  引用为"验证了/否证了浮标≠塑料"** — 扩样本（多区域×全年窗口聚合）后
+  才有结论价值。真实闭合仍以投放实验为准（FIELD_EXPERIMENT_PROPOSAL §3.2）。
+
+### AL2 · 向岸输运参数化 — `done` ✅
+
+- **产物**：`beaching.py advect_with_beaching` 新增 `onshore_speed_ms` /
+  `onshore_band_km`：海岸带内（EDT 距陆地格距离 ≤ band）叠加指向最近
+  陆地的单位法向速度。默认 0 = 关闭, 与旧行为**逐位一致**（测试断言）。
+- 测试（TestOnshoreTransport 4）：默认关闭逐位一致；向岸推力跨冻结线
+  （边际几何探针预验证）；守恒账本通过；带外粒子不受影响。
+- meta honest_boundary 改为条件式（开启时如实标注"常数速度粗参数化"）。
+
+### AL3 · OSPAR speed×band 扫描 — `done` ✅（结果：诚实负结果）
+
+- **产物**：`flotsam_pipeline/onshore_sweep.py`（全积网格扫描 + best 选取
+  简约平手规则 + markdown 报告含**预先注册的多重比较口径** + ρ-scan 图
+  + CLI）+ `beaching_validation.py` 四层 API 参数贯穿（meta 记录）。
+- **锚点复现**：基线格（speed=0 × 全部 band 对照格）逐位复现 AB 战役
+  （96/1200 搁浅, ρ=−0.113, p=0.727, n=12 NL/DE 海滩）— 接线零回归 +
+  生产环境对照不变量自检通过。
+- **实测**（`pipeline_output/onshore_sweep_report.md`, HYCOM 2024-06 14d,
+  speeds 0~5 cm/s × bands 10/25/50 km, 固定种子配对）：
+  - 向岸参数化物理上有效: 搁浅率 8% → 27%（随速度单调上升）;
+  - 但 **ρ 从未显著**: best 格（2 cm/s × 50 km）ρ=+0.175, p=0.586,
+    其余正速度格 −0.06~+0.16 全部不显著（p≥0.59）;
+  - 符号一致性弱（12 正速度格中 8 正 3 负 1 零, sign-test 亦不显著）。
+- **诚实结论**：**常数速度向岸参数化不足以解释该海域海滩垃圾空间排序**
+  （预先注册口径下的可辩护负结果）。至此三个候选解释已逐一检验关闭：
+  均匀离岸源（AB, ρ≈0）/ 源解析河流源（AC 探针, ρ≈−0.55）/ 缺向岸
+  输运过程（AL3, 加了也不显著）。证据进一步指向**源项主导**（本地丢弃/
+  历史累积/清理活动）— 翻正该口径必须靠源解析建模或真实投放-搁浅数据
+  （FIELD_EXPERIMENT_PROPOSAL），而非继续调参。
+
+### Evidence
+
+全量回归 **769 passed + 3 skipped**（752 + AL1 5 + AL2 4 + AL3 8;
+其中 CLI 测试修复 region 键缺失后通过）。真实战役产物:
+`pipeline_output/onshore_sweep_report.md` / `onshore_sweep_figure.png`
+/ `drogue_windage_report.md`。运行方式:
+`python -m flotsam_pipeline.onshore_sweep --field-bbox "3.0,9.0,50.7,55.8"
+--out pipeline_output/onshore_sweep_report.md --figure pipeline_output/onshore_sweep_figure.png`
+(field-bbox 显式给定以过滤 FR/UK 远岸海滩并避免跨 0° 经线 — 与 AB 口径一致)。

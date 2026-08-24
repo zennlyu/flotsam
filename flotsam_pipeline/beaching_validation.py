@@ -43,6 +43,8 @@ def beaching_risk_by_segment(
     seed: int = 42,
     windage: float = 0.0,
     wind_uv_fn=None,
+    onshore_speed_ms: float = 0.0,
+    onshore_band_km: float = 0.0,
 ) -> dict:
     """从离岸释放区均匀释放粒子 → 概率搁浅 → 逐岸段搁浅计数.
 
@@ -53,6 +55,8 @@ def beaching_risk_by_segment(
         duration_h: 平流时长 (小时)
         n_particles: 释放粒子数 (均匀随机)
         p_beach, p_resuspend, dt, seed, windage, wind_uv_fn: 同 advect_with_beaching
+        onshore_speed_ms, onshore_band_km: AL3 — 向岸输运参数化 (同
+            advect_with_beaching; 默认 0 = 关闭)
 
     Returns:
         dict: counts {seg_id: n_beached, "outside": n}, n_beached,
@@ -77,6 +81,7 @@ def beaching_risk_by_segment(
         save_every=max(num_timesteps // 4, 1), p_beach=p_beach,
         p_resuspend=p_resuspend, seed=seed, windage=windage,
         wind_uv_fn=wind_uv_fn,
+        onshore_speed_ms=onshore_speed_ms, onshore_band_km=onshore_band_km,
     )
 
     # 终态搁浅粒子位置
@@ -114,6 +119,8 @@ def beaching_risk_by_segment(
             "p_beach": p_beach, "duration_h": duration_h,
             "n_particles": n_particles, "seed": seed,
             "release_bbox": release_bbox,
+            "onshore_speed_ms": onshore_speed_ms,
+            "onshore_band_km": onshore_band_km,
         },
     }
 
@@ -130,6 +137,8 @@ def beaching_risk_by_beach(
     seed: int = 42,
     windage: float = 0.0,
     wind_uv_fn=None,
+    onshore_speed_ms: float = 0.0,
+    onshore_band_km: float = 0.0,
 ) -> dict:
     """从离岸释放区均匀释放粒子 → 概率搁浅 → 逐**点海滩**最近邻搁浅计数.
 
@@ -141,7 +150,7 @@ def beaching_risk_by_beach(
         field: 流场 (CurrentField2D, 含陆地 NaN 掩码)
         release_bbox: (lon_min, lon_max, lat_min, lat_max) 释放区
         beaches: 海滩列表, 每项 {id, lon, lat}
-        其余同 beaching_risk_by_segment
+        其余同 beaching_risk_by_segment (含 AL3 onshore_speed_ms/onshore_band_km)
 
     Returns:
         dict: counts {beach_id: n_beached}, n_beached, n_floating,
@@ -166,6 +175,7 @@ def beaching_risk_by_beach(
         save_every=max(num_timesteps // 4, 1), p_beach=p_beach,
         p_resuspend=p_resuspend, seed=seed, windage=windage,
         wind_uv_fn=wind_uv_fn,
+        onshore_speed_ms=onshore_speed_ms, onshore_band_km=onshore_band_km,
     )
 
     beached_mask = res.state[:, -1] == BEACHED
@@ -197,6 +207,8 @@ def beaching_risk_by_beach(
             "p_beach": p_beach, "duration_h": duration_h,
             "n_particles": n_particles, "seed": seed,
             "release_bbox": release_bbox, "n_beaches": len(beaches),
+            "onshore_speed_ms": onshore_speed_ms,
+            "onshore_band_km": onshore_band_km,
         },
     }
 
@@ -223,6 +235,8 @@ def run_beaching_validation(
     seed: int = 42,
     windage: float = 0.0,
     wind_uv_fn=None,
+    onshore_speed_ms: float = 0.0,
+    onshore_band_km: float = 0.0,
 ) -> dict:
     """搁浅验证战役核心: 模型逐海滩风险 vs 观测 items/100m → Spearman.
 
@@ -237,6 +251,7 @@ def run_beaching_validation(
         release_bbox: 离岸释放区
         duration_h, n_particles, p_beach, seed, windage, wind_uv_fn:
             同 beaching_risk_by_beach
+        onshore_speed_ms, onshore_band_km: AL3 向岸输运参数化 (默认关闭)
 
     Returns:
         dict: counts / n_beached / n_released / ledger_ok / score / meta
@@ -245,6 +260,7 @@ def run_beaching_validation(
         field, release_bbox=release_bbox, beaches=beaches,
         duration_h=duration_h, n_particles=n_particles, p_beach=p_beach,
         seed=seed, windage=windage, wind_uv_fn=wind_uv_fn,
+        onshore_speed_ms=onshore_speed_ms, onshore_band_km=onshore_band_km,
     )
     score = score_beaching_vs_litter(risk["counts"], observed_items)
     return {
@@ -436,6 +452,8 @@ def run_ospar_beaching_campaign(
     layer_name: str | None = None,
     cache_dir=None,
     verbose: bool = True,
+    onshore_speed_ms: float = 0.0,
+    onshore_band_km: float = 0.0,
 ) -> dict:
     """OSPAR 真实海滩垃圾 vs 概率搁浅模型验证战役.
 
@@ -455,6 +473,8 @@ def run_ospar_beaching_campaign(
         duration_h, n_particles, p_beach, seed: 同 run_beaching_validation
         layer_name: OSPAR 图层 (默认 DEFAULT_LAYER)
         cache_dir: HYCOM 缓存目录
+        onshore_speed_ms, onshore_band_km: AL3 向岸输运参数化 (默认关闭;
+            扫描见 onshore_sweep 模块)
 
     Returns:
         dict: error / region / n_beaches / counts / observed / n_beached /
@@ -518,6 +538,7 @@ def run_ospar_beaching_campaign(
         field, beaches=beaches, observed_items=observed,
         release_bbox=release_bbox, duration_h=duration_h,
         n_particles=n_particles, p_beach=p_beach, seed=seed,
+        onshore_speed_ms=onshore_speed_ms, onshore_band_km=onshore_band_km,
     )
     out.update({
         "counts": res["counts"],

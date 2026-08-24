@@ -319,6 +319,20 @@ is a source-assumption mismatch, not a model bug — closing it requires
 per-segment / per-river source-resolved releases (future work). Full
 diagnostics: `pipeline_output/beaching_validation_report.md`.
 
+**Onshore-transport sweep (AL3, third candidate explanation closed —
+honest negative)**: Wave AB's negative result could in principle stem from
+the model lacking wave-driven onshore transport. A constant-speed coastal
+-band parameterization (`onshore_speed_ms`/`onshore_band_km`) was added and
+swept over a speed×band grid against the same OSPAR observations (fixed
+seed, paired comparison; baseline cells reproduce AB bit-for-bit). Onshore
+transport raises the beached fraction from 8% to 27%, but Spearman ρ never
+reaches significance at any setting (best +0.175, p=0.59 — hypothesis-
+generating only under a pre-registered multiple-comparisons caveat).
+Conclusion: onshore transport alone does not explain the ranking; together
+with AB (uniform offshore source) and AC probes (river-resolved sources),
+this strengthens the source-term dominance conclusion. Report:
+`pipeline_output/onshore_sweep_report.md`.
+
 ![Beaching prediction vs real OSPAR beach litter — model counts vs observed items/100m](pipeline_output/beaching_validation_figure.png)
 
 ## Repository structure

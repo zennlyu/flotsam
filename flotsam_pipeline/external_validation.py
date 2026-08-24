@@ -51,6 +51,9 @@ class DrifterTrack:
     lon: np.ndarray  # 度
     lat: np.ndarray  # 度
     meta: dict = field(default_factory=dict)
+    # AL1: 逐点拖伞在位标志 (time <= drogue_lost_date); None = 无信息.
+    # GDP 的 drogue_lost_date 是逐浮标元数据, 拖伞状态由时间轴推导.
+    drogue: np.ndarray | None = None
 
     @property
     def t_start(self) -> float:
@@ -257,6 +260,7 @@ def fetch_gdp_drifters(
     min_track_points: int = 20,
     timeout_s: float = 90.0,
     url: str = AOML_ERDDAP,
+    include_drogue: bool = False,
 ) -> list[DrifterTrack]:
     """从 AOML GDP ERDDAP 拉取区域 + 时间窗内的浮标轨迹.
 
@@ -267,6 +271,11 @@ def fetch_gdp_drifters(
     - 响应中 time 为 ISO-8601 字符串 (如 2025-05-08T18:00:00Z)
     - 数据集覆盖 1979-02 至近实时; 无匹配时返回 HTTP 404 (非错误)
 
+    Args:
+        include_drogue: AL1 — 额外请求 drogue_lost_date (逐浮标元数据),
+            并推导逐点拖伞标志 time <= lost_date. 无丢失日期的浮标
+            标记 meta["drogue_unknown"]=True 且 drogue=None.
+
     Raises:
         RuntimeError: 网络不可用或查询失败
     """
@@ -276,6 +285,8 @@ def fetch_gdp_drifters(
     import urllib.request
 
     q = "ID,time,latitude,longitude"
+    if include_drogue:
+        q += ",drogue_lost_date"
     for var, op, val in [
         ("latitude", ">=", lat_min),
         ("latitude", "<=", lat_max),
@@ -325,10 +336,45 @@ def fetch_gdp_drifters(
         lon = np.array([p[3] for p in pts], dtype=np.float64)
         ok = np.isfinite(lat) & np.isfinite(lon) & np.isfinite(t)
         t, lat, lon = t[ok], lat[ok], lon[ok]
-        if len(t) >= min_track_points:
-            tracks.append(
-                DrifterTrack(drifter_id=did, time=t, lon=lon, lat=lat, meta={"source": "GDP"})
-            )
+        if len(t) < min_track_points:
+            continue
+
+        drogue_arr = None
+        meta_extra: dict = {"source": "GDP"}
+        if include_drogue:
+            # drogue_lost_date 逐行重复; 实测为 ISO-8601 字符串
+            # (与 time 同格式), 兼容数值型. 缺失/非正 → 无拖伞信息.
+            def _to_unix(v):
+                s = str(v)
+                if s in ("", "nan", "None"):
+                    return None
+                try:
+                    return float(s)
+                except ValueError:
+                    pass
+                try:
+                    return float(
+                        np.datetime64(s.rstrip("Z"), "s")
+                        .astype("datetime64[s]").astype(np.float64)
+                    )
+                except Exception:  # noqa: BLE001
+                    return None
+
+            lost_vals = [
+                u for r, keep in zip(pts, ok) if keep
+                for u in [_to_unix(r[4])] if u is not None and u > 0
+            ]
+            if lost_vals:
+                lost = lost_vals[0]
+                drogue_arr = t <= lost
+                meta_extra["drogue_lost_unix"] = lost
+            else:
+                meta_extra["drogue_unknown"] = True
+
+        tracks.append(
+            DrifterTrack(drifter_id=did, time=t, lon=lon, lat=lat,
+                         meta=meta_extra, drogue=drogue_arr)
+        )
     return tracks
 
 

@@ -1528,7 +1528,7 @@ function renderCompare(cmp) {
       segs: contourSegments(lon, lat, diff, lv),
       major: i === n - 1,
     }));
-    const posLayer = new ContourLayer({ color: "#ffffff", width: 1.2, alpha: 0.9 });
+    const posLayer = new ContourLayer({ color: "#00c4dd", width: 1.2, alpha: 0.9 });
     posLayer.setData(posLevels);
     group.addLayer(posLayer);
 
@@ -1540,7 +1540,7 @@ function renderCompare(cmp) {
       major: i === n - 1,
     }));
     const negLayer = new ContourLayer({
-      color: "#8a8a8a", width: 1.2, alpha: 0.9, dash: [4, 3],
+      color: "#ffb454", width: 1.2, alpha: 0.9, dash: [4, 3],
     });
     negLayer.setData(negLevels);
     group.addLayer(negLayer);
@@ -1588,7 +1588,7 @@ function renderBtMarkers() {
   const group = L.layerGroup();
   S.btPoints.forEach((p, i) => {
     L.circleMarker([p.lat, p.lon], {
-      radius: 5, color: "#ffb454", weight: 1.5, fillColor: "#ffb454", fillOpacity: 0.9,
+      radius: 5, color: "#ff5c6c", weight: 1.5, fillColor: "#ff5c6c", fillOpacity: 0.9,
     }).bindTooltip(`观测点 #${i + 1}`).addTo(group);
   });
   S.btLayer = group.addTo(S.map);
@@ -1651,10 +1651,10 @@ function renderBtResult(j) {
     const op = S.btPoints[i];
     if (!op) return;
     L.polyline([[op.lat, op.lon], [bp.lat, bp.lon]], {
-      color: "#5eead4", weight: 1.2, dashArray: [4, 3], opacity: 0.8,
+      color: "#00c4dd", weight: 1.2, dashArray: [4, 3], opacity: 0.8,
     }).addTo(group);
     L.circleMarker([bp.lat, bp.lon], {
-      radius: 4, color: "#5eead4", weight: 1.5, fillColor: "#5eead4", fillOpacity: 0.7,
+      radius: 4, color: "#00c4dd", weight: 1.5, fillColor: "#00c4dd", fillOpacity: 0.7,
     }).bindTooltip(`回溯终点 #${i + 1}`).addTo(group);
   });
   S.btLayer = group.addTo(S.map);
@@ -1806,7 +1806,7 @@ function renderMapLayers() {
     segs: contourSegments(field.lon, field.lat, field.confidence, lv),
     major: lv === 0.5,
   }));
-  S.layers.confidence = new ContourLayer({ color: "#8a8a8a", width: 1.0, alpha: 0.7, dash: [5, 4] });
+  S.layers.confidence = new ContourLayer({ color: "#8fa8b8", width: 1.0, alpha: 0.7, dash: [5, 4] });
   S.layers.confidence.setData(confLevels);
   S.layers.confidence.addTo(m);
 
@@ -1824,7 +1824,7 @@ function renderMapLayers() {
         segs: contourSegments(S.ensemble.lon, S.ensemble.lat, sp, spmax * f),
         major: i === 2,
       }));
-      S.layers.ensemble = new ContourLayer({ color: "#c792ea", width: 1.0, alpha: 0.75, dash: [2, 3] });
+      S.layers.ensemble = new ContourLayer({ color: "#4aa8ff", width: 1.0, alpha: 0.75, dash: [2, 3] });
       S.layers.ensemble.setData(ensLevels);
       S.layers.ensemble.addTo(m);
     }
@@ -1844,12 +1844,12 @@ function renderMapLayers() {
   const step = (lonMax - lonMin) > 8 ? 2 : 1;
   for (let lon = Math.ceil(lonMin - pad); lon <= lonMax + pad; lon += step) {
     gridGroup.addLayer(L.polyline([[latMin - pad, lon], [latMax + pad, lon]], {
-      color: "#1c1c1c", weight: 1, interactive: false,
+      color: "#12354f", weight: 1, interactive: false,
     }));
   }
   for (let lat = Math.ceil(latMin - pad); lat <= latMax + pad; lat += step) {
     gridGroup.addLayer(L.polyline([[lat, lonMin - pad], [lat, lonMax + pad]], {
-      color: "#1c1c1c", weight: 1, interactive: false,
+      color: "#12354f", weight: 1, interactive: false,
     }));
   }
   S.layers.grid = gridGroup.addTo(m);
@@ -1862,7 +1862,7 @@ function renderMapLayers() {
     const pts = (s.waypoints || []).map((w) => [w.lat, w.lon]);
     if (pts.length < 2) continue;
     trackGroup.addLayer(L.polyline(pts, {
-      color: "#3a3a3a", weight: 1, dashArray: "3 4", interactive: false,
+      color: "#1d4a6b", weight: 1, dashArray: "3 4", interactive: false,
     }));
     const flown = L.polyline([], { color: "#ffffff", weight: 1.4, interactive: false });
     trackGroup.addLayer(flown);
@@ -1929,7 +1929,7 @@ function renderMapLayers() {
         recGroup.addLayer(
           L.polyline(
             [[z.lat, z.lon], [z.intercept_lat, z.intercept_lon]],
-            { color: "#3fb950", weight: 1, dashArray: "2 4", interactive: false }
+            { color: "#2fd48f", weight: 1, dashArray: "2 4", interactive: false }
           )
         );
       }

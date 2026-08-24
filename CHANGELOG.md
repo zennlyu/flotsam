@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Onshore-transport parameterization sweep** (`onshore_sweep.py`, Wave AL3):
+  the probabilistic beaching model gains a constant-speed onshore transport
+  parameterization (`advect_with_beaching(onshore_speed_ms, onshore_band_km)`,
+  default off = bit-identical legacy), and a speed×band grid sweep scored
+  against real OSPAR beach litter. Baseline cells reproduce the Wave AB
+  campaign bit-for-bit (96/1200 beached, ρ=−0.113); onshore transport raises
+  beaching fraction 8%→27% but **ρ never reaches significance anywhere**
+  (best +0.175, p=0.586 — hypothesis-generating only under the pre-registered
+  multiple-comparisons caveat). Honest negative result: constant-speed
+  onshore transport does not explain Southern North Sea beach-litter ranking;
+  with AB (uniform offshore source) and AC (river-resolved sources) this
+  closes the third candidate explanation and strengthens the source-term
+  dominance conclusion. CLI: `python -m flotsam_pipeline.onshore_sweep`.
+  Report: `pipeline_output/onshore_sweep_report.md`.
+- **Drogue-state natural windage experiment** (`drogue_windage.py`, Wave AL1):
+  GDP drifters' `drogue_lost_date` splits each track into drogued vs
+  undrogued segments — a free natural experiment for the drifter-vs-plastic
+  windage bias. First window (Kuroshio, Jun 2024) is **inconclusive**
+  (n=5/n=12, all MW-U p>0.5; undrogued skill negative at every windage —
+  direction contrary to Leeway expectation); report explicitly marked
+  not-citable until sample is expanded.
+- **Onshore wiring through the validation stack**: `beaching_validation`
+  four-layer API (segment / beach / run_beaching_validation /
+  run_ospar_beaching_campaign) accepts and records the onshore parameters.
+
 - **Multi-file observation merge** (`observation_io --merge`, mode-3 crew
   tooling): multi-crew / multi-sortie operations produce several observation
   files, but `run_pipeline --observations` takes one. Now

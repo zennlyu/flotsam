@@ -104,6 +104,8 @@ def advect_with_beaching(
     windage: float = 0.0,
     wind_uv_fn=None,
     stokes_uv_fn=None,
+    onshore_speed_ms: float = 0.0,
+    onshore_band_km: float = 0.0,
 ) -> BeachingResult:
     """带概率搁浅的平流 (三态状态机 + 质量守恒账本).
 
@@ -114,14 +116,26 @@ def advect_with_beaching(
         p_beach: 单次撞岸的搁浅概率 ∈[0,1]; 0=纯 no-beaching, 1=撞岸必搁浅
         p_resuspend: 每步再悬浮概率 ∈[0,1]; 0=搁浅永久
         eddy_diffusivity, seed, windage, wind_uv_fn, stokes_uv_fn: 同 advect_2d
+        onshore_speed_ms: AL2 向岸输运参数化 — 海岸带内叠加指向海岸的
+            法向速度 (波浪平均向岸输运的粗参数化; AB 负结果的物理根源
+            之一是模型缺该过程). 默认 0 = 关闭 (与旧行为逐位一致).
+        onshore_band_km: 海岸带宽度 (距最近陆地格的物理距离);
+            带外粒子不受影响.
 
     Returns:
         BeachingResult (位置 + 状态轨迹 + 守恒账本)
+
+    诚实边界: 向岸速度为常数粗参数化, 不解析波浪破碎/潮汐泵吸的
+    时空变化; 方向由陆掩码梯度推得 (离岸方向最陡下降), 近岸小岛/
+    复杂地形处近似粗糙; 参数量级应由源解析搁浅复验约束.
     """
     if not (0.0 <= p_beach <= 1.0):
         raise ValueError(f"p_beach 须在 [0,1], 得到 {p_beach}")
     if not (0.0 <= p_resuspend <= 1.0):
         raise ValueError(f"p_resuspend 须在 [0,1], 得到 {p_resuspend}")
+    if onshore_speed_ms < 0.0 or onshore_band_km < 0.0:
+        raise ValueError("onshore_speed_ms/onshore_band_km 须非负")
+    onshore_enabled = onshore_speed_ms > 0.0 and onshore_band_km > 0.0
 
     n = len(p0.p_id)
     x = p0.lon.values.astype(np.float64).copy()
@@ -146,6 +160,32 @@ def advect_with_beaching(
     n_beach_events = 0  # 累计搁浅事件 (FLOATING→BEACHED 转移次数)
 
     t = np.full(n, start_time, dtype=np.float64)
+
+    # ---- AL2: 向岸输运场预计算 (海岸带法向 + 距离) ----
+    if onshore_enabled:
+        from scipy.ndimage import distance_transform_edt
+
+        ocean_mask = field._ocean_mask  # (nlat, nlon) True=海洋
+        dist_cells = distance_transform_edt(ocean_mask)
+        lat_spacing_m = float(np.abs(np.diff(field.lat)).mean()) * 111_320.0
+        center_cos = float(np.cos(np.deg2rad(field.lat.mean())))
+        lon_spacing_m = (
+            float(np.abs(np.diff(field.lon)).mean()) * 111_320.0 * max(center_cos, 0.1)
+        )
+        dist_m = dist_cells * min(lat_spacing_m, lon_spacing_m)
+        # 物理坐标 (东, 北) 的距离梯度 → 指向陆地的单位向量
+        # (梯度先除以各轴格距换算成 /米, 再整体归一化)
+        gy, gx = np.gradient(dist_cells)
+        grad_east = gx / lon_spacing_m
+        grad_north = gy / lat_spacing_m
+        mag = np.hypot(grad_east, grad_north)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            toward_east = np.where(
+                mag > 0, -grad_east / np.where(mag > 0, mag, 1.0), 0.0
+            )
+            toward_north = np.where(
+                mag > 0, -grad_north / np.where(mag > 0, mag, 1.0), 0.0
+            )
 
     for step in range(num_timesteps):
         unreleased = t < release_date
@@ -194,6 +234,23 @@ def advect_with_beaching(
                 rng.state[idx] = sub_rng.state
                 dx_m = dx_m + edx
                 dy_m = dy_m + edy
+
+            # AL2: 海岸带内向岸输运 (最近格距离 ≤ 带宽的粒子).
+            # 注意单位: dist_m 为米, onshore_band_km 为公里 → ×1000.
+            if onshore_enabled:
+                ii = np.abs(yi[:, None] - field.lat[None, :]).argmin(axis=1)
+                jj = np.abs(xi[:, None] - field.lon[None, :]).argmin(axis=1)
+                thr_m = onshore_band_km * 1000.0
+                in_band = dist_m[ii, jj] <= thr_m
+                if np.any(in_band):
+                    dx_m[in_band] += (
+                        toward_east[ii[in_band], jj[in_band]]
+                        * onshore_speed_ms * dt
+                    )
+                    dy_m[in_band] += (
+                        toward_north[ii[in_band], jj[in_band]]
+                        * onshore_speed_ms * dt
+                    )
 
             # 完整位移的落点 (用内核精确的米→度转换, 与 no-beaching 一致)
             new_x = constrain_longitude(xi + meters_to_degrees_lon(dx_m, yi))
@@ -264,7 +321,13 @@ def advect_with_beaching(
             "num_timesteps": num_timesteps,
             "honest_boundary": (
                 "constant p_beach/p_resuspend; beached position = last "
-                "offshore cell; no on-shore transport modeled"
+                "offshore cell; "
+                + (
+                    "constant-speed onshore transport parameterized "
+                    "in coastal band (crude wave-setup proxy)"
+                    if onshore_enabled
+                    else "no on-shore transport modeled"
+                )
             ),
         },
     )
