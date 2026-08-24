@@ -36,5 +36,11 @@ jobs:
         run: |
           pip install numpy pandas scipy xarray netcdf4 matplotlib pytest \
             fastapi httpx fonttools pypdf
+      # 生成 123KB 合成样例流场 (仓库不含任何 forcing 数据; 与 README
+      # "No Docker?" 快速路径同源), 供依赖本地 ECCO 对齐场的测试离线使用
+      - name: Generate synthetic sample current field
+        run: python -m flotsam_pipeline.sample_data
       - name: Run portable tests (no OpenCL)
         run: pytest -q -m "not opencl"
+        env:
+          FLOTSAM_ECCO_NC: simulation_output/sample_currents.nc
