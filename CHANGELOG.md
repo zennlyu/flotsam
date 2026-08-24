@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Cross-source closed-loop experiment** (`crosssource_loop.py`, Wave AV):
+  breaks the self-circular proof in the agentic loop demo — the simulated
+  ground truth was previously sampled from the prediction's own probability
+  field, so "assimilation improves confidence" was a tautology. AV instead
+  transports the SAME release with GLORYS (Europe) as an independent truth
+  while HYCOM (US) builds the prediction and plans the survey. First
+  non-circular convergence evidence (East China Sea, Jun 2024, 48 h):
+  truth-inside-prediction-mass-box rises **0.59 → 0.88** after one survey +
+  assimilation round; search area needed to cover 80% of truth halves
+  (6 → 3 cells). Honest boundary: GLORYS is an independent model, not
+  reality — this quantifies convergence at inter-system disagreement level,
+  not real-ocean validation. CLI:
+  `python -m flotsam_pipeline.crosssource_loop`.
 - **CMEMS real-credential activation** (Wave AU): with a free Copernicus
   account the two live tests now execute for real, and the first real run
   caught four issues invisible to offline fixtures — outdated dataset IDs

@@ -2566,3 +2566,53 @@ PROPOSAL §3.2）。继续扩样的边际收益已低（MDE 收敛放缓），�
 
 全量回归 **885 passed + 1 skipped**（883 + AU 新增; 原 3 个 skip 中
 CMEMS 两个已转真执行, 仅剩 parcels 未安装 skip）。
+
+---
+
+## Wave AV — 跨源闭环实验: GLORYS 当真相, HYCOM 当预测（2026-08-24）
+
+> 性质：**打破自循环证明**。原 agentic 闭环演示的 ground truth 从预测
+> 概率场自身采样 (`GroundTruthField.from_probability_field`), "同化提升"
+> 是同义反复 — 只证明管道通, 不证明系统有用。AV 用两家独立业务系统的
+> 分歧作为真实不确定性的代理, 首次给出非循环的闭环收敛证据。
+
+### AV1 · crosssource_loop 模块 + 真实战役 — `done` ✅
+
+- **产物**：`flotsam_pipeline/crosssource_loop.py` + `tests/test_wave_av.py`
+  (9 项, 全离线合成场, loader 注入点)。
+- **设计**: 同一批释放粒子 (同 label 同 seed → 逐位相同的释放散布) 分别由
+  HYCOM (预测侧) 与 GLORYS (真相侧) 输运; 真相粒子群经
+  `GroundTruthField.from_probability_field(P_glorys)` 注入既有仿真器;
+  任务规划基于 HYCOM 先验; 勘察观测回流 `assimilate_bayesian`。
+- **指标 (搜索论口径)**: 质量盒命中率 = 真相粒子落入"覆盖分布 X% 质量
+  的最小格集"的比例。弃用面积口径 top-Z% (紧致分布下零密度格并列,
+  argsort 的 top 集被远角任意零格占据 — 指标退化, 单元测试锁定)。
+- **核心非循环断言** (合成场测试): 真相相对预测有 ~1 格系统性偏移时,
+  后验质量盒命中率先于验提升 ✓。
+
+### 实测（长江口域 122–126°E / 29.5–33°N, 2024-06-01 起 48h）
+
+`pipeline_output/crosssource_loop_real.md`:
+
+| 指标 | 先验 | 后验 | 变化 |
+|---|---|---|---|
+| 真相落入预测质量盒 70% | 0.589 | 0.875 | **+0.287** |
+| 真相落入预测质量盒 90% | 0.592 | 0.879 | **+0.287** |
+| 覆盖 80% 真相所需格数 | 6 | 3 | **−3 (减半)** |
+
+观测 80 条 (p_detect=0.85, 3 机队)。
+
+**解读 (可对外引用, 口径见诚实边界)**: 当真相与预测的分歧达到
+HYCOM×GLORYS 两家业务系统间的量级时 (AU 波实测: 场相关 0.37–0.62,
+轨迹分离 ~7km/48h), 一次勘察+同化把定位能力从"六成把握"提升到
+"九成把握", 搜索面积需求减半。这是系统价值主张 ("按预测去搜,
+观测回流后越搜越准") 的第一个非循环定量证据。
+
+**诚实边界**: GLORYS 是独立模型不是现实 — 回答的是"分歧达业务系统间
+量级时能否收敛", 不是真实海况验证; 最终闭合仍需投放-追踪实验;
+单窗口单区域不外推; 多轮自适应循环接入是后续工作 (当前单轮)。
+
+### Evidence
+
+全量回归 **894 passed + 1 skipped** (885 + AV 9)。
+运行: `python -m flotsam_pipeline.crosssource_loop --out pipeline_output/crosssource_loop_real.md`
