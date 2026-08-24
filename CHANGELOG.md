@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Drogue-campaign sample expansion** (`drogue_campaign.py`, Wave AS):
+  grows the AR detectable-effect-size analysis from a sample-size ceiling
+  into real statistical power by enlarging the pooled sample. A cheap
+  ERDDAP probe first established that drogue-loss *transitions* inside
+  14-day windows are rare (1 of 171 tracks across 8 candidate windows), so
+  the paired diagnostic cannot be the main lever; pooled-sample expansion
+  is. Added 6 high-yield 2024 windows (Kuroshio 2024-08/09, Gulf Stream
+  2024-07/08/09, North Atlantic 2024-08) to `DROGUE_WINDOWS` (7→13), all
+  inside the GLBy0.08 archive. Re-run result (12 windows contributed;
+  North-Atlantic-2024-08 honestly skipped on a HYCOM GLBy0.08 OpenDAP 500
+  error): pooled **n=50 drogued / 150 undrogued** (was 24/54),
+  **MDE tightened 0.533 → 0.370** at 80% power, observed Δ grew
+  **+0.118 → +0.323** (undrogued median skill +0.184 vs drogued −0.140),
+  MW-U **p=0.146** (was 0.824), still ≥ 0.05 → **citable null**, but the
+  observed effect is now just below the detection threshold. Paired
+  diagnostic doubled to 2 drifters (the new Gulf-Stream pair shows the same
+  undrogued>drogued direction as the pooled trend). The honest direction
+  (undrogued buoy-hull segments out-score drogued ones under a
+  pure-current model) remains opposite to naive Leeway expectation and is
+  reported as-is. Honest boundaries: one window lost to a transient HYCOM
+  server error (recorded, not backfilled); pooled n still overstates
+  effective sample size (same-drifter segments not independent); MDE is
+  post-hoc. 7 new offline tests (window-definition validity), 874 passed.
+
 - **Drogue-campaign detectable effect size (MDE)** (`drogue_campaign.py`,
   Wave AR): turns the pre-registered citability criterion's
   "sufficiently powered" from a sample-size claim (n≥20) into an

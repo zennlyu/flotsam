@@ -187,6 +187,32 @@ DROGUE_WINDOWS: dict[str, DrogueWindow] = {
         key="us_east_shelf", name="美国东岸陆架 (近岸)",
         bbox=(-76.0, -68.0, 35.0, 42.0), start="2024-05-01", days=14,
     ),
+    # ---- AS 扩样窗口 (2024-07~09, 探针确认浮标产出高; 全部落在 GLBy0.08
+    # 存档 2018-12~2024-09 内) ----
+    "kuroshio_aug2": DrogueWindow(
+        key="kuroshio_aug2", name="黑潮延续体 2024-08",
+        bbox=(140.0, 165.0, 30.0, 42.0), start="2024-08-01", days=14,
+    ),
+    "kuroshio_sep": DrogueWindow(
+        key="kuroshio_sep", name="黑潮延续体 2024-09",
+        bbox=(140.0, 165.0, 30.0, 42.0), start="2024-09-01", days=14,
+    ),
+    "gulf_stream_jul": DrogueWindow(
+        key="gulf_stream_jul", name="湾流 2024-07",
+        bbox=(-75.0, -55.0, 32.0, 42.0), start="2024-07-01", days=14,
+    ),
+    "gulf_stream_aug": DrogueWindow(
+        key="gulf_stream_aug", name="湾流 2024-08",
+        bbox=(-75.0, -55.0, 32.0, 42.0), start="2024-08-01", days=14,
+    ),
+    "gulf_stream_sep": DrogueWindow(
+        key="gulf_stream_sep", name="湾流 2024-09",
+        bbox=(-75.0, -55.0, 32.0, 42.0), start="2024-09-01", days=14,
+    ),
+    "north_atlantic_aug": DrogueWindow(
+        key="north_atlantic_aug", name="北大西洋漂流 2024-08",
+        bbox=(-40.0, -15.0, 45.0, 55.0), start="2024-08-01", days=14,
+    ),
 }
 
 

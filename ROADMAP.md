@@ -119,7 +119,13 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       analysis (`min_detectable_shift`, bootstrap-MW-U): the n=24/54 null
       (p=0.824, observed Δ=+0.118) has minimum detectable Δskill=0.533 at 80%
       power, so it rules out only |Δ|≥0.533 — "sufficiently powered" is now an
-      effect-size claim, not just an n≥20 count.
+      effect-size claim, not just an n≥20 count. Wave AS expands the sample
+      (7→13 windows, +Kuroshio 2024-08/09, Gulf Stream 2024-07/08/09, N.
+      Atlantic 2024-08) to n=50/150: MDE tightens 0.533→0.370, observed Δ grows
+      to +0.323 (p=0.146, still a citable null but now just below the detection
+      threshold); paired diagnostic → 2 drifters. A probe found drogue-loss
+      transitions rare in 14-day windows (1/171 tracks), so pooled expansion —
+      not pairing — is the sample lever.
       `python -m flotsam_pipeline.drogue_campaign`
 - [x] **OpenDrift independent-process cross-validation**
       (`opendrift_crossval.py`): the fourth ecosystem integration
