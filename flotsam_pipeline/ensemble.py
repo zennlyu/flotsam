@@ -77,7 +77,9 @@ class EnsembleConfig:
         if self.diffusivity_rel_spread < 0.0:
             raise ValueError("diffusivity_rel_spread 必须 ≥0")
         if self.position_jitter_km < 0.0:
-            raise ValueError(f"position_jitter_km 必须 ≥0, 得到 {self.position_jitter_km}")
+            raise ValueError(
+                f"position_jitter_km 必须 ≥0, 得到 {self.position_jitter_km}"
+            )
         if self.release_time_jitter_h < 0.0:
             raise ValueError(
                 f"release_time_jitter_h 必须 ≥0, 得到 {self.release_time_jitter_h}"
@@ -102,8 +104,11 @@ class EnsembleConfig:
             )
         else:
             k = base_K
-        return {"windage": float(w), "eddy_diffusivity": float(k),
-                "seed_offset": i * 7919}
+        return {
+            "windage": float(w),
+            "eddy_diffusivity": float(k),
+            "seed_offset": i * 7919,
+        }
 
     def jittered_sources(self, sources: list[ReleaseSource], i: int, start_unix: float):
         """第 i 个成员的抖动源列表 (AI2).
@@ -121,7 +126,9 @@ class EnsembleConfig:
 
         rng = np.random.default_rng(self.seed + i * 7919 + 104_729)
         dlon_sigma_deg = (
-            self.position_jitter_km / 1000.0 / 1.11 if self.position_jitter_km > 0 else 0.0
+            self.position_jitter_km / 1000.0 / 1.11
+            if self.position_jitter_km > 0
+            else 0.0
         )
         delay_s = (
             float(rng.normal(0.0, self.release_time_jitter_h)) * 3600.0
@@ -220,8 +227,12 @@ def build_ensemble(
             grid_lon, grid_lat = pf.lon, pf.lat
         members.append(pf.prob)
         member_meta.append(
-            {"member": i, "windage": p["windage"],
-             "eddy_diffusivity": p["eddy_diffusivity"], "seed": kw["seed"]}
+            {
+                "member": i,
+                "windage": p["windage"],
+                "eddy_diffusivity": p["eddy_diffusivity"],
+                "seed": kw["seed"],
+            }
         )
 
     stack = np.stack(members, axis=0)
@@ -263,20 +274,26 @@ def save_ensemble_nc(ens: EnsembleForecast, path: str | Path, region_name: str =
             "member_prob": (
                 ["member", "lat", "lon"],
                 members,
-                {"long_name": "Per-member drift probability",
-                 "units": "normalized (sum=1 per member)"},
+                {
+                    "long_name": "Per-member drift probability",
+                    "units": "normalized (sum=1 per member)",
+                },
             ),
             "ensemble_mean": (
                 ["lat", "lon"],
                 ens.mean,
-                {"long_name": "Ensemble mean probability",
-                 "units": "normalized (sum=1)"},
+                {
+                    "long_name": "Ensemble mean probability",
+                    "units": "normalized (sum=1)",
+                },
             ),
             "ensemble_spread": (
                 ["lat", "lon"],
                 ens.spread,
-                {"long_name": "Ensemble spread (per-cell std across members)",
-                 "units": "probability std"},
+                {
+                    "long_name": "Ensemble spread (per-cell std across members)",
+                    "units": "probability std",
+                },
             ),
         },
         coords={
@@ -367,8 +384,12 @@ def crps_grid(
 
 
 def credible_region_hit(
-    prob: np.ndarray, obs_lon: float, obs_lat: float,
-    lon: np.ndarray, lat: np.ndarray, level: float = 0.9,
+    prob: np.ndarray,
+    obs_lon: float,
+    obs_lat: float,
+    lon: np.ndarray,
+    lat: np.ndarray,
+    level: float = 0.9,
 ) -> bool:
     """观测是否落在最小可信区内 (概率降序累加至质量 ≥ level 的格集).
 
@@ -425,7 +446,8 @@ def score_ensemble(
     coverage = {}
     for lv in levels:
         hits = sum(
-            1 for olon, olat in obs_points
+            1
+            for olon, olat in obs_points
             if credible_region_hit(mean, olon, olat, ens.lon, ens.lat, lv)
         )
         coverage[f"coverage_{lv}"] = hits / len(obs_points)
@@ -460,7 +482,9 @@ def twin_truth_endpoints(
     for s in sources:
         twin_sources.append(
             ReleaseSource(
-                lon=s.lon, lat=s.lat, strength=s.strength,
+                lon=s.lon,
+                lat=s.lat,
+                strength=s.strength,
                 n_particles=max(1, n_truth // max(1, len(sources))),
                 label=s.label + "_twin",
             )
@@ -478,8 +502,10 @@ def twin_truth_endpoints(
     dlon = float(np.abs(np.diff(pf.lon)).mean()) if len(pf.lon) > 1 else 0.1
     dlat = float(np.abs(np.diff(pf.lat)).mean()) if len(pf.lat) > 1 else 0.1
     pts = [
-        (float(glon[i] + rng.uniform(-dlon / 2, dlon / 2)),
-         float(glat[i] + rng.uniform(-dlat / 2, dlat / 2)))
+        (
+            float(glon[i] + rng.uniform(-dlon / 2, dlon / 2)),
+            float(glat[i] + rng.uniform(-dlat / 2, dlat / 2)),
+        )
         for i in idx
     ]
     return pts
@@ -513,8 +539,13 @@ def _demo() -> int:
     sources = [ReleaseSource(lon=122.0, lat=31.0, n_particles=600, label="demo")]
 
     cfg = EnsembleConfig(n_members=8)
-    kw = dict(duration_h=48.0, grid_res_deg=0.2,
-              bbox=(121.0, 124.5, 30.0, 33.5), eddy_diffusivity=10.0, seed=42)
+    kw = dict(
+        duration_h=48.0,
+        grid_res_deg=0.2,
+        bbox=(121.0, 124.5, 30.0, 33.5),
+        eddy_diffusivity=10.0,
+        seed=42,
+    )
     print("Flotsam 集合预报 demo — 孪生实验 (合成均匀流场)")
     print("=" * 60)
     ens = build_ensemble(field, sources, cfg, **kw)

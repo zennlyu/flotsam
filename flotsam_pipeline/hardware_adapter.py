@@ -179,7 +179,9 @@ class HardwareSurveyExecutor(ABC):
         raw = self.fly_mission(waypoints)
         return detections_to_observations(raw)
 
-    def execute(self, sortie: Sortie, spec: DroneSpec | None = None) -> list[Observation]:
+    def execute(
+        self, sortie: Sortie, spec: DroneSpec | None = None
+    ) -> list[Observation]:
         """执行单架次: 包成单架次计划走 execute_plan."""
         spec = spec or self.spec
         single = MissionPlan(sorties=[sortie], wind_windows=[])

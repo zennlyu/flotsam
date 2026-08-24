@@ -70,8 +70,10 @@ def cell_eig(
     q = p * p_detect + (1.0 - p) * p_false_alarm  # P(detect), ∈ (p_fa, p_d)
     p_det = p * p_detect / q
     p_nod = p * (1.0 - p_detect) / (1.0 - q)
-    return binary_entropy(p) - q * binary_entropy(p_det) - (1.0 - q) * binary_entropy(
-        p_nod
+    return (
+        binary_entropy(p)
+        - q * binary_entropy(p_det)
+        - (1.0 - q) * binary_entropy(p_nod)
     )
 
 

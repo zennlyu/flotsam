@@ -37,10 +37,14 @@ def _uniform_field(u=0.10):
     LON, LAT = np.meshgrid(lon, lat)
     ds = xr.Dataset(
         {
-            "U": (("lat", "lon", "time"),
-                  np.full_like(np.repeat(LON[:, :, None], 48, axis=2), u)),
-            "V": (("lat", "lon", "time"),
-                  np.zeros_like(np.repeat(LON[:, :, None], 48, axis=2))),
+            "U": (
+                ("lat", "lon", "time"),
+                np.full_like(np.repeat(LON[:, :, None], 48, axis=2), u),
+            ),
+            "V": (
+                ("lat", "lon", "time"),
+                np.zeros_like(np.repeat(LON[:, :, None], 48, axis=2)),
+            ),
         },
         coords={"lon": lon, "lat": lat, "time": times},
     )
@@ -96,7 +100,8 @@ class TestInterpreterDiscovery:
 
     def test_nonexistent_path_skipped(self, monkeypatch):
         monkeypatch.setattr(
-            odc, "_candidate_pythons",
+            odc,
+            "_candidate_pythons",
             lambda: ["/nonexistent/python_xyz"],
         )
         assert odc.find_opendrift_python() is None
@@ -114,8 +119,12 @@ class TestGracefulDegradation:
     def test_unavailable_returns_flag_not_raise(self, monkeypatch):
         monkeypatch.setattr(odc, "find_opendrift_python", lambda: None)
         res = odc.run_opendrift_crossval(
-            _uniform_field(), release=(122.0, 31.0),
-            t0=T0, duration_h=6.0, dt_s=1800.0, n_particles=5,
+            _uniform_field(),
+            release=(122.0, 31.0),
+            t0=T0,
+            duration_h=6.0,
+            dt_s=1800.0,
+            n_particles=5,
         )
         assert res["available"] is False
         assert res["mode"] == "opendrift-unavailable"
@@ -126,7 +135,11 @@ class TestGracefulDegradation:
         monkeypatch.setattr(odc, "find_opendrift_python", lambda: None)
         with pytest.raises(RuntimeError, match="不可用"):
             odc.opendrift_endpoints(
-                _uniform_field(), (122.0, 31.0), T0, 6.0, 1800.0,
+                _uniform_field(),
+                (122.0, 31.0),
+                T0,
+                6.0,
+                1800.0,
             )
 
 
@@ -139,19 +152,38 @@ class TestCrossvalMath:
 
         field = _uniform_field()
 
-        def fake_od_endpoints(field_, release, t0, duration_h, dt_s,
-                              n_particles=50, seed=42, jitter_km=0.1,
-                              python=None, workdir=None):
+        def fake_od_endpoints(
+            field_,
+            release,
+            t0,
+            duration_h,
+            dt_s,
+            n_particles=50,
+            seed=42,
+            jitter_km=0.1,
+            python=None,
+            workdir=None,
+        ):
             lon, lat = integrate_endpoints(
-                field_, release, t0, duration_h, dt_s,
-                n_particles=n_particles, seed=seed, jitter_km=jitter_km,
+                field_,
+                release,
+                t0,
+                duration_h,
+                dt_s,
+                n_particles=n_particles,
+                seed=seed,
+                jitter_km=jitter_km,
             )
             return {"lon": lon, "lat": lat, "opendrift_version": "mock"}
 
         monkeypatch.setattr(odc, "opendrift_endpoints", fake_od_endpoints)
         res = odc.run_opendrift_crossval(
-            field, release=(122.0, 31.0), t0=T0,
-            duration_h=6.0, dt_s=1800.0, n_particles=10,
+            field,
+            release=(122.0, 31.0),
+            t0=T0,
+            duration_h=6.0,
+            dt_s=1800.0,
+            n_particles=10,
         )
         assert res["available"] is True
         assert res["mode"] == "opendrift-crossmodel"
@@ -165,21 +197,39 @@ class TestCrossvalMath:
 
         field = _uniform_field()
 
-        def fake_od_endpoints(field_, release, t0, duration_h, dt_s,
-                              n_particles=50, seed=42, jitter_km=0.1,
-                              python=None, workdir=None):
+        def fake_od_endpoints(
+            field_,
+            release,
+            t0,
+            duration_h,
+            dt_s,
+            n_particles=50,
+            seed=42,
+            jitter_km=0.1,
+            python=None,
+            workdir=None,
+        ):
             lon, lat = integrate_endpoints(
-                field_, release, t0, duration_h, dt_s,
-                n_particles=n_particles, seed=seed, jitter_km=jitter_km,
+                field_,
+                release,
+                t0,
+                duration_h,
+                dt_s,
+                n_particles=n_particles,
+                seed=seed,
+                jitter_km=jitter_km,
             )
             # 人为偏移 ~0.01° 纬度 ≈ 1.1 km
-            return {"lon": lon, "lat": lat + 0.01,
-                    "opendrift_version": "mock"}
+            return {"lon": lon, "lat": lat + 0.01, "opendrift_version": "mock"}
 
         monkeypatch.setattr(odc, "opendrift_endpoints", fake_od_endpoints)
         res = odc.run_opendrift_crossval(
-            field, release=(122.0, 31.0), t0=T0,
-            duration_h=6.0, dt_s=1800.0, n_particles=10,
+            field,
+            release=(122.0, 31.0),
+            t0=T0,
+            duration_h=6.0,
+            dt_s=1800.0,
+            n_particles=10,
         )
         assert res["available"] is True
         assert res["separation_km_median"] == pytest.approx(1.11, abs=0.05)
@@ -192,45 +242,66 @@ class TestBenchmarkAndReport:
     def _mock_res(self, available=True, case="linear-shear"):
         if available:
             return {
-                "available": True, "mode": "opendrift-crossmodel",
-                "opendrift_version": "1.14.10", "case": case,
-                "n_particles": 50, "duration_h": 12.0, "dt_s": 1800.0,
+                "available": True,
+                "mode": "opendrift-crossmodel",
+                "opendrift_version": "1.14.10",
+                "case": case,
+                "n_particles": 50,
+                "duration_h": 12.0,
+                "dt_s": 1800.0,
                 "n_compared": 50,
-                "separation_km_median": 0.0003, "separation_km_max": 0.0005,
-                "meta": {"backend_note": "x",
-                         "honest_boundary": odc._HONEST_BOUNDARY},
+                "separation_km_median": 0.0003,
+                "separation_km_max": 0.0005,
+                "meta": {"backend_note": "x", "honest_boundary": odc._HONEST_BOUNDARY},
             }
         return {
-            "available": False, "mode": "opendrift-unavailable",
-            "case": case, "reason": "no interpreter",
-            "n_particles": 50, "duration_h": 12.0, "dt_s": 1800.0,
+            "available": False,
+            "mode": "opendrift-unavailable",
+            "case": case,
+            "reason": "no interpreter",
+            "n_particles": 50,
+            "duration_h": 12.0,
+            "dt_s": 1800.0,
             "meta": {"honest_boundary": odc._HONEST_BOUNDARY},
         }
 
     def test_benchmark_structure(self, monkeypatch):
         calls = []
 
-        def fake_run(field, release, t0=None, duration_h=12.0, dt_s=1800.0,
-                     n_particles=50, seed=42, python=None):
+        def fake_run(
+            field,
+            release,
+            t0=None,
+            duration_h=12.0,
+            dt_s=1800.0,
+            n_particles=50,
+            seed=42,
+            python=None,
+        ):
             calls.append(1)
             return self._mock_res(available=True)
 
         monkeypatch.setattr(odc, "run_opendrift_crossval", fake_run)
         # with_masked=False: 本测试只验两个光滑场案例的基准结构;
         # 掩码案例由 test_wave_ao.py 覆盖 (避免此处真跑 OpenDrift)。
-        res = odc.run_opendrift_selfcheck_benchmark(
-            n_particles=50, with_masked=False)
-        assert len(res["cases"]) == 2          # linear + nonlinear
-        assert {c["case"] for c in res["cases"]} == \
-            {"linear-shear", "nonlinear-sinusoidal"}
+        res = odc.run_opendrift_selfcheck_benchmark(n_particles=50, with_masked=False)
+        assert len(res["cases"]) == 2  # linear + nonlinear
+        assert {c["case"] for c in res["cases"]} == {
+            "linear-shear",
+            "nonlinear-sinusoidal",
+        }
         assert res["opendrift_version"] == "1.14.10"
         assert len(calls) == 2
 
     def test_report_available(self):
         results = {
-            "cases": [self._mock_res(True, "linear-shear"),
-                      self._mock_res(True, "nonlinear-sinusoidal")],
-            "duration_h": 12.0, "n_particles": 50, "seed": 42,
+            "cases": [
+                self._mock_res(True, "linear-shear"),
+                self._mock_res(True, "nonlinear-sinusoidal"),
+            ],
+            "duration_h": 12.0,
+            "n_particles": 50,
+            "seed": 42,
             "opendrift_version": "1.14.10",
         }
         md = odc.render_opendrift_report(results)
@@ -243,7 +314,9 @@ class TestBenchmarkAndReport:
     def test_report_unavailable_honest(self):
         results = {
             "cases": [self._mock_res(False, "linear-shear")],
-            "duration_h": 12.0, "n_particles": 50, "seed": 42,
+            "duration_h": 12.0,
+            "n_particles": 50,
+            "seed": 42,
             "opendrift_version": None,
         }
         md = odc.render_opendrift_report(results)
@@ -253,10 +326,13 @@ class TestBenchmarkAndReport:
 
     def test_cli_writes_report(self, tmp_path, monkeypatch):
         monkeypatch.setattr(
-            odc, "run_opendrift_selfcheck_benchmark",
+            odc,
+            "run_opendrift_selfcheck_benchmark",
             lambda **k: {
                 "cases": [self._mock_res(True, "linear-shear")],
-                "duration_h": 12.0, "n_particles": 50, "seed": 42,
+                "duration_h": 12.0,
+                "n_particles": 50,
+                "seed": 42,
                 "opendrift_version": "1.14.10",
             },
         )
@@ -280,8 +356,12 @@ class TestRealEndToEnd:
 
         field = _selfcheck_field(nonlinear=False)
         res = odc.run_opendrift_crossval(
-            field, release=(122.0, 30.0),
-            duration_h=12.0, dt_s=1800.0, n_particles=20, seed=42,
+            field,
+            release=(122.0, 30.0),
+            duration_h=12.0,
+            dt_s=1800.0,
+            n_particles=20,
+            seed=42,
         )
         assert res["available"] is True
         assert res["mode"] == "opendrift-crossmodel"

@@ -54,10 +54,14 @@ def _uniform_field(u=0.10):
     LON, LAT = np.meshgrid(lon, lat)
     ds = xr.Dataset(
         {
-            "U": (("lat", "lon", "time"),
-                  np.full_like(np.repeat(LON[:, :, None], 48, axis=2), u)),
-            "V": (("lat", "lon", "time"),
-                  np.zeros_like(np.repeat(LON[:, :, None], 48, axis=2))),
+            "U": (
+                ("lat", "lon", "time"),
+                np.full_like(np.repeat(LON[:, :, None], 48, axis=2), u),
+            ),
+            "V": (
+                ("lat", "lon", "time"),
+                np.zeros_like(np.repeat(LON[:, :, None], 48, axis=2)),
+            ),
         },
         coords={"lon": lon, "lat": lat, "time": times},
     )
@@ -66,20 +70,25 @@ def _uniform_field(u=0.10):
 
 def _vr(did, skill, w=0.0):
     return ValidationResult(
-        drifter_id=did, forecast_h=24.0, separation_km=10.0,
-        baseline_km=20.0, skill=skill,
-        predicted=(122.0, 31.0), observed=(122.1, 31.0),
+        drifter_id=did,
+        forecast_h=24.0,
+        separation_km=10.0,
+        baseline_km=20.0,
+        skill=skill,
+        predicted=(122.0, 31.0),
+        observed=(122.1, 31.0),
     )
 
 
 def _window(key="w1", name="win1"):
-    return DrogueWindow(key=key, name=name,
-                        bbox=(140.0, 165.0, 30.0, 42.0),
-                        start="2024-06-01", days=14)
+    return DrogueWindow(
+        key=key, name=name, bbox=(140.0, 165.0, 30.0, 42.0), start="2024-06-01", days=14
+    )
 
 
-def _fake_window_result(key, drogued_skills, undrogued_skills,
-                        levels=(0.0, 0.01), error=None):
+def _fake_window_result(
+    key, drogued_skills, undrogued_skills, levels=(0.0, 0.01), error=None
+):
     """构造一个带已知技巧的 WindowResult (绕过真实平流)."""
     wr = WindowResult(window=_window(key), n_tracks=5, wind_source="era5")
     if error is not None:
@@ -88,12 +97,10 @@ def _fake_window_result(key, drogued_skills, undrogued_skills,
     res = {"drogued": {}, "undrogued": {}}
     for w in levels:
         res["drogued"][w] = [
-            _vr(f"{key}:d{i}", s + w * 10, w)
-            for i, s in enumerate(drogued_skills)
+            _vr(f"{key}:d{i}", s + w * 10, w) for i, s in enumerate(drogued_skills)
         ]
         res["undrogued"][w] = [
-            _vr(f"{key}:u{i}", s, w)
-            for i, s in enumerate(undrogued_skills)
+            _vr(f"{key}:u{i}", s, w) for i, s in enumerate(undrogued_skills)
         ]
     res["summary"] = {}
     res["comparison"] = {}
@@ -124,10 +131,13 @@ class TestPoolCampaignResults:
         pooled = pool_campaign_results([w1])
         # 再池化一次不应重复加前缀 (幂等)
         pooled2 = pool_campaign_results([w1])
-        ids1 = [r.drifter_id for r in
-                pooled["pooled"] and []]  # pooled 只存摘要, 用 comparison 校验 n
-        assert pooled["comparison"][0.0]["n_drogued"] == \
-            pooled2["comparison"][0.0]["n_drogued"]
+        ids1 = [
+            r.drifter_id for r in pooled["pooled"] and []
+        ]  # pooled 只存摘要, 用 comparison 校验 n
+        assert (
+            pooled["comparison"][0.0]["n_drogued"]
+            == pooled2["comparison"][0.0]["n_drogued"]
+        )
 
     def test_error_window_excluded_from_pool(self):
         ok = _fake_window_result("w1", [0.5, 0.6], [0.1, 0.2])
@@ -154,7 +164,9 @@ class TestPoolCampaignResults:
         wr.result = {
             "drogued": {0.0: [_vr("x_d0", 0.5)]},
             "undrogued": {0.0: [_vr("x_u8", 0.2)]},
-            "summary": {}, "comparison": {}, "honest_boundary": "t",
+            "summary": {},
+            "comparison": {},
+            "honest_boundary": "t",
         }
         pooled = pool_campaign_results([wr])
         assert pooled["paired"]["n_pairs"] == 1
@@ -169,9 +181,11 @@ class TestPoolCampaignResults:
     def test_paired_diagnostic_empty_when_no_split(self):
         wr = WindowResult(window=_window("w1"), n_tracks=1, wind_source="era5")
         wr.result = {
-            "drogued": {0.0: [_vr("a", 0.5)]},      # 无 _d/_u 后缀 = 未切开
+            "drogued": {0.0: [_vr("a", 0.5)]},  # 无 _d/_u 后缀 = 未切开
             "undrogued": {0.0: [_vr("b", 0.2)]},
-            "summary": {}, "comparison": {}, "honest_boundary": "t",
+            "summary": {},
+            "comparison": {},
+            "honest_boundary": "t",
         }
         pooled = pool_campaign_results([wr])
         assert pooled["paired"]["n_pairs"] == 0
@@ -184,10 +198,15 @@ class TestAssessCitability:
     def _pooled(self, n_d, n_u, p=0.5):
         return {
             "levels": [0.0],
-            "comparison": {0.0: {
-                "drogued": 0.5, "undrogued": 0.1,
-                "n_drogued": n_d, "n_undrogued": n_u, "p": p,
-            }},
+            "comparison": {
+                0.0: {
+                    "drogued": 0.5,
+                    "undrogued": 0.1,
+                    "n_drogued": n_d,
+                    "n_undrogued": n_u,
+                    "p": p,
+                }
+            },
         }
 
     def test_citable_directional_when_significant(self):
@@ -228,7 +247,8 @@ class TestRunDrogueCampaign:
 
         camp = run_drogue_campaign(
             windows=[_window("w1"), _window("w2")],
-            run_window_fn=fake_run_window, verbose=False,
+            run_window_fn=fake_run_window,
+            verbose=False,
         )
         assert "pooled" in camp and "comparison" in camp
         assert "delta_skill" in camp and "paired" in camp
@@ -247,8 +267,7 @@ class TestRunDrogueCampaign:
     def test_honest_boundary_mentions_non_independence(self):
         camp = run_drogue_campaign(
             windows=[_window("w1")],
-            run_window_fn=lambda w, **k: _fake_window_result(
-                w.key, [0.5], [0.1]),
+            run_window_fn=lambda w, **k: _fake_window_result(w.key, [0.5], [0.1]),
             verbose=False,
         )
         hb = camp["honest_boundary"]
@@ -263,23 +282,30 @@ class TestRunDrogueCampaign:
 class TestRunDrogueWindow:
     def _tracks(self):
         t = T0 + np.arange(36) * 3600.0
-        trk = DrifterTrack(drifter_id="z", time=t,
-                           lon=122.0 + np.arange(36) * 0.01,
-                           lat=np.full(36, 31.0))
+        trk = DrifterTrack(
+            drifter_id="z",
+            time=t,
+            lon=122.0 + np.arange(36) * 0.01,
+            lat=np.full(36, 31.0),
+        )
         trk.drogue = np.array([True] * 18 + [False] * 18)
         return [trk]
 
     def _zero_wind(self, lat, lon, tt):
-        return (np.zeros_like(np.atleast_1d(lat).astype(float)),
-                np.zeros_like(np.atleast_1d(lon).astype(float)))
+        return (
+            np.zeros_like(np.atleast_1d(lat).astype(float)),
+            np.zeros_like(np.atleast_1d(lon).astype(float)),
+        )
 
     def test_offline_window_runs_experiment(self):
         wr = run_drogue_window(
             _window("w1"),
-            windage_levels=(0.0, 0.005), forecast_h=12.0,
+            windage_levels=(0.0, 0.005),
+            forecast_h=12.0,
             fetch_tracks_fn=lambda *a, **k: self._tracks(),
             fetch_field_fn=lambda tracks, fh: _uniform_field(),
-            wind_uv_fn=self._zero_wind, verbose=False,
+            wind_uv_fn=self._zero_wind,
+            verbose=False,
         )
         assert wr.error is None
         assert wr.n_tracks == 1
@@ -293,7 +319,8 @@ class TestRunDrogueWindow:
             _window("w1"),
             fetch_tracks_fn=lambda *a, **k: [],
             fetch_field_fn=lambda tracks, fh: _uniform_field(),
-            wind_uv_fn=self._zero_wind, verbose=False,
+            wind_uv_fn=self._zero_wind,
+            verbose=False,
         )
         assert wr.error is not None
         assert "无浮标" in wr.error
@@ -303,9 +330,11 @@ class TestRunDrogueWindow:
             raise RuntimeError("net down")
 
         wr = run_drogue_window(
-            _window("w1"), fetch_tracks_fn=boom,
+            _window("w1"),
+            fetch_tracks_fn=boom,
             fetch_field_fn=lambda tracks, fh: _uniform_field(),
-            wind_uv_fn=self._zero_wind, verbose=False,
+            wind_uv_fn=self._zero_wind,
+            verbose=False,
         )
         assert wr.error is not None
         assert "浮标拉取失败" in wr.error
@@ -319,7 +348,8 @@ class TestReportAndCLI:
         return run_drogue_campaign(
             windows=[_window("w1"), _window("w2")],
             run_window_fn=lambda w, **k: _fake_window_result(
-                w.key, [0.5, 0.6], [0.1, 0.2]),
+                w.key, [0.5, 0.6], [0.1, 0.2]
+            ),
             verbose=False,
         )
 
@@ -346,8 +376,7 @@ class TestReportAndCLI:
     def test_cli_writes_report(self, tmp_path, monkeypatch):
         import flotsam_pipeline.drogue_campaign as dc
 
-        monkeypatch.setattr(dc, "run_drogue_campaign",
-                            lambda **k: self._campaign())
+        monkeypatch.setattr(dc, "run_drogue_campaign", lambda **k: self._campaign())
         out = tmp_path / "drogue.md"
         rc = dc.main(["--only", "kuroshio_jun", "--out", str(out)])
         assert rc == 0

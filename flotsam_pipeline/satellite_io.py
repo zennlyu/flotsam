@@ -121,9 +121,7 @@ def satellite_to_observations(
 ) -> list[Observation]:
     """批量卫星检测 → Observation 列表 (逐条 detection_to_observation)."""
     return [
-        detection_to_observation(
-            d, item_area_m2, cloud_sensitivity, source_id
-        )
+        detection_to_observation(d, item_area_m2, cloud_sensitivity, source_id)
         for d in detections
     ]
 
@@ -141,9 +139,7 @@ def satellite_observations_roundtrip(
     base_meta = {"source": "satellite", "source_id": SATELLITE_SOURCE_ID}
     if meta:
         base_meta.update(meta)
-    d = observations_to_dict(
-        observations, region_name=region_name, meta=base_meta
-    )
+    d = observations_to_dict(observations, region_name=region_name, meta=base_meta)
     return observations_from_dict(d)
 
 

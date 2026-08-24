@@ -444,7 +444,9 @@ class TestPlanIO:
 class TestWind:
     def test_climate_source_never_fails(self):
         """climate 风源零依赖, 返回可调用风函数."""
-        fn, used = get_wind_uv_fn(31.0, 122.0, START_S, START_S + 3600, source="climate")
+        fn, used = get_wind_uv_fn(
+            31.0, 122.0, START_S, START_S + 3600, source="climate"
+        )
         assert used == "climate"
         u, v = fn(np.array([31.0]), np.array([122.0]), np.array([START_S]))
         assert u.shape == (1,) and v.shape == (1,)
@@ -678,19 +680,31 @@ class TestRiverForcing:
         field = make_current_field(u_const=0.3, v_const=0.0)
         # 全部 t=0 释放 vs 全部 t=24h 释放
         src_early = ReleaseSource(
-            lon=122.0, lat=31.0, n_particles=400, label="early",
+            lon=122.0,
+            lat=31.0,
+            n_particles=400,
+            label="early",
             release_times=np.full(400, START_S),
         )
         src_late = ReleaseSource(
-            lon=122.0, lat=31.0, n_particles=400, label="late",
+            lon=122.0,
+            lat=31.0,
+            n_particles=400,
+            label="late",
             release_times=np.full(400, START_S + 24 * 3600),
         )
         pf_e = build_probability_field(
-            field, [src_early], duration_h=48.0, grid_res_deg=0.2,
+            field,
+            [src_early],
+            duration_h=48.0,
+            grid_res_deg=0.2,
             bbox=(121.0, 124.5, 30.0, 33.0),
         )
         pf_l = build_probability_field(
-            field, [src_late], duration_h=48.0, grid_res_deg=0.2,
+            field,
+            [src_late],
+            duration_h=48.0,
+            grid_res_deg=0.2,
             bbox=(121.0, 124.5, 30.0, 33.0),
         )
         cx_e = np.average(pf_e.lon, weights=pf_e.prob.sum(axis=0))
@@ -775,8 +789,12 @@ class TestExternalValidation:
 
         field = make_current_field()
         tracks = make_synthetic_drifters(
-            field, n_drifters=6, duration_h=24.0,
-            lon_range=(121.5, 123.5), lat_range=(30.5, 32.5), seed=5,
+            field,
+            n_drifters=6,
+            duration_h=24.0,
+            lon_range=(121.5, 123.5),
+            lat_range=(30.5, 32.5),
+            seed=5,
         )
         assert len(tracks) > 0
         for tr in tracks:
@@ -793,8 +811,12 @@ class TestExternalValidation:
 
         field = make_current_field()
         tracks = make_synthetic_drifters(
-            field, n_drifters=5, duration_h=24.0,
-            lon_range=(121.5, 123.5), lat_range=(30.5, 32.5), seed=9,
+            field,
+            n_drifters=5,
+            duration_h=24.0,
+            lon_range=(121.5, 123.5),
+            lat_range=(30.5, 32.5),
+            seed=9,
         )
         results = validate_against_drifters(field, tracks, forecast_h=12.0)
         assert len(results) > 0
@@ -831,8 +853,17 @@ class TestRegions:
         from flotsam_pipeline.regions import list_regions
 
         keys = list_regions()
-        for expected in ("yangtze", "pearl", "yellow", "mekong", "ganges",
-                         "mississippi", "nile", "amazon", "rhine"):
+        for expected in (
+            "yangtze",
+            "pearl",
+            "yellow",
+            "mekong",
+            "ganges",
+            "mississippi",
+            "nile",
+            "amazon",
+            "rhine",
+        ):
             assert expected in keys
         assert keys == sorted(keys)
 
@@ -991,8 +1022,13 @@ class TestBoustrophedon:
         from flotsam_pipeline.mission_planner import plan_sortie
 
         pf = make_prob_field()
-        spec = DroneSpec(n_drones=1, range_km=500.0, swath_width_m=500.0,
-                         base_lon=121.5, base_lat=30.5)
+        spec = DroneSpec(
+            n_drones=1,
+            range_km=500.0,
+            swath_width_m=500.0,
+            base_lon=121.5,
+            base_lat=30.5,
+        )
         cluster = [(15, 15, 0.5), (15, 16, 0.2), (16, 15, 0.3), (16, 16, 0.1)]
         sortie = plan_sortie(0, cluster, pf, spec, START_S, path_mode="boustrophedon")
         assert sortie is not None
@@ -1019,8 +1055,9 @@ class TestBoustrophedon:
         """boustrophedon 模式下航程约束仍被遵守."""
         pf = make_prob_field()
         spec = DroneSpec(n_drones=3, range_km=80.0, base_lon=121.5, base_lat=30.5)
-        plan = plan_mission(pf, spec, t_start=START_S, top_k=15,
-                            path_mode="boustrophedon")
+        plan = plan_mission(
+            pf, spec, t_start=START_S, top_k=15, path_mode="boustrophedon"
+        )
         assert plan.n_sorties > 0
         for s in plan.sorties:
             assert s.distance_km <= spec.range_km + 1e-6
@@ -1078,7 +1115,11 @@ class TestReproducibility:
             env = dict(os.environ, PYTHONHASHSEED=seed)
             out = subprocess.run(
                 [sys.executable, "-c", code],
-                cwd=repo_root, env=env, capture_output=True, text=True, timeout=120,
+                cwd=repo_root,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=120,
             )
             assert out.returncode == 0, out.stderr
             digests.add(out.stdout.strip())
@@ -1101,10 +1142,16 @@ class TestPreflight:
         from flotsam_pipeline.models import ReleaseSource
 
         bad = RegionSpec(
-            key="bad", name="bad", bbox=(120.0, 121.0, 30.0, 31.0),
-            sources=[ReleaseSource(lon=125.0, lat=30.5, strength=1.0,
-                                   n_particles=100, label="外")],
-            base_lon=120.5, base_lat=30.5,
+            key="bad",
+            name="bad",
+            bbox=(120.0, 121.0, 30.0, 31.0),
+            sources=[
+                ReleaseSource(
+                    lon=125.0, lat=30.5, strength=1.0, n_particles=100, label="外"
+                )
+            ],
+            base_lon=120.5,
+            base_lat=30.5,
         )
         errors = validate_region(bad)
         assert any("不在 bbox 内" in e for e in errors)
@@ -1115,10 +1162,16 @@ class TestPreflight:
         from flotsam_pipeline.models import ReleaseSource
 
         bad = RegionSpec(
-            key="bad", name="bad", bbox=(120.0, 121.0, 30.0, 31.0),
-            sources=[ReleaseSource(lon=120.5, lat=30.5, strength=1.0,
-                                   n_particles=100, label="内")],
-            base_lon=130.0, base_lat=30.5,
+            key="bad",
+            name="bad",
+            bbox=(120.0, 121.0, 30.0, 31.0),
+            sources=[
+                ReleaseSource(
+                    lon=120.5, lat=30.5, strength=1.0, n_particles=100, label="内"
+                )
+            ],
+            base_lon=130.0,
+            base_lat=30.5,
         )
         errors = validate_region(bad)
         assert any("基地" in e for e in errors)
@@ -1127,9 +1180,14 @@ class TestPreflight:
         from flotsam_pipeline.preflight import validate_region
         from flotsam_pipeline.regions import RegionSpec
 
-        bad = RegionSpec(key="bad", name="bad",
-                         bbox=(120.0, 121.0, 30.0, 31.0), sources=[],
-                         base_lon=120.5, base_lat=30.5)
+        bad = RegionSpec(
+            key="bad",
+            name="bad",
+            bbox=(120.0, 121.0, 30.0, 31.0),
+            sources=[],
+            base_lon=120.5,
+            base_lat=30.5,
+        )
         errors = validate_region(bad)
         assert any("释放源" in e for e in errors)
 
@@ -1138,11 +1196,18 @@ class TestPreflight:
         from flotsam_pipeline.regions import RegionSpec
         from flotsam_pipeline.models import ReleaseSource
 
-        bad = RegionSpec(key="bad", name="bad",
-                         bbox=(121.0, 120.0, 30.0, 31.0),  # lon_min > lon_max
-                         sources=[ReleaseSource(lon=120.5, lat=30.5, strength=1.0,
-                                                n_particles=100, label="x")],
-                         base_lon=120.5, base_lat=30.5)
+        bad = RegionSpec(
+            key="bad",
+            name="bad",
+            bbox=(121.0, 120.0, 30.0, 31.0),  # lon_min > lon_max
+            sources=[
+                ReleaseSource(
+                    lon=120.5, lat=30.5, strength=1.0, n_particles=100, label="x"
+                )
+            ],
+            base_lon=120.5,
+            base_lat=30.5,
+        )
         errors = validate_region(bad)
         assert any("经度" in e for e in errors)
 
@@ -1270,10 +1335,15 @@ class TestHycomHistorical:
 
         # 预写缓存文件
         out = xr.Dataset(
-            {"U": (["time", "lat", "lon"], np.zeros((2, 2, 2))),
-             "V": (["time", "lat", "lon"], np.zeros((2, 2, 2)))},
-            coords={"lon": [122.0, 123.0], "lat": [30.0, 31.0],
-                    "time": pd.date_range("2024-06-01", periods=2, freq="3h").values},
+            {
+                "U": (["time", "lat", "lon"], np.zeros((2, 2, 2))),
+                "V": (["time", "lat", "lon"], np.zeros((2, 2, 2))),
+            },
+            coords={
+                "lon": [122.0, 123.0],
+                "lat": [30.0, 31.0],
+                "time": pd.date_range("2024-06-01", periods=2, freq="3h").values,
+            },
         )
         cache = tmp_path / "glby_122.00_123.00_30.00_31.00_1717200000_6h.nc"
         out.to_netcdf(cache)
@@ -1287,8 +1357,14 @@ class TestHycomHistorical:
 
         monkeypatch.setattr(hc.xr, "open_dataset", guarded_open)
         result = hc.fetch_hycom_historical(
-            122.0, 123.0, 30.0, 31.0, 1717200000.0, 6.0,
-            cache_dir=tmp_path, use_cache=True,
+            122.0,
+            123.0,
+            30.0,
+            31.0,
+            1717200000.0,
+            6.0,
+            cache_dir=tmp_path,
+            use_cache=True,
         )
         assert "U" in result
 
@@ -1308,8 +1384,12 @@ class TestValidationCampaign:
     def _campaign_result(self):
         from flotsam_pipeline.validation_campaign import Campaign, CampaignResult
 
-        camp = Campaign(key="test", name="测试海域",
-                        bbox=(120.0, 125.0, 30.0, 33.0), start="2024-06-01")
+        camp = Campaign(
+            key="test",
+            name="测试海域",
+            bbox=(120.0, 125.0, 30.0, 33.0),
+            start="2024-06-01",
+        )
         cr = CampaignResult(campaign=camp, n_drifters=3)
         cr.currents_only = self._results()
         return cr
@@ -1341,10 +1421,14 @@ class TestValidationCampaign:
 
     def test_report_handles_error_campaign(self):
         from flotsam_pipeline.validation_campaign import (
-            Campaign, CampaignResult, render_campaign_report,
+            Campaign,
+            CampaignResult,
+            render_campaign_report,
         )
 
-        camp = Campaign(key="bad", name="失败海域", bbox=(0, 1, 0, 1), start="2024-01-01")
+        camp = Campaign(
+            key="bad", name="失败海域", bbox=(0, 1, 0, 1), start="2024-01-01"
+        )
         cr = CampaignResult(campaign=camp, n_drifters=0, error="无浮标")
         md = render_campaign_report([cr])
         assert "无浮标" in md
@@ -1368,13 +1452,12 @@ class TestEstuarySelfcheck:
         import flotsam_pipeline.validation_campaign as vc
 
         field = make_current_field()
-        monkeypatch.setattr(
-            vc, "CACHE_DIR", None
-        )
+        monkeypatch.setattr(vc, "CACHE_DIR", None)
         import flotsam_pipeline.hycom_currents as hc
 
         monkeypatch.setattr(
-            hc, "load_current_field",
+            hc,
+            "load_current_field",
             lambda source="hycom", bbox=None, **kw: (field, "mock"),
         )
         # 也 patch validation_campaign 内部 import 的 load_current_field
@@ -1433,9 +1516,13 @@ class TestLeadtimeStudy:
         )
         monkeypatch.setattr(vc, "fetch_hycom_historical", lambda *a, **k: ds)
 
-        camp = vc.Campaign(key="lt", name="leadtime测试",
-                           bbox=(128.0, 134.0, 30.0, 35.0),
-                           start="2024-06-01", days=7)
+        camp = vc.Campaign(
+            key="lt",
+            name="leadtime测试",
+            bbox=(128.0, 134.0, 30.0, 35.0),
+            start="2024-06-01",
+            days=7,
+        )
         out = vc.run_leadtime_study(camp, lead_times_h=[24.0, 48.0], verbose=False)
         assert set(out.keys()) == {24.0, 48.0}
         # 均匀流场下两个 lead time 都应有有效结果
@@ -1489,21 +1576,32 @@ class TestWindageSweep:
                 "lon": ("p_id", np.full(n, 122.5)),
                 "lat": ("p_id", 31.0 + 0.3 * np.arange(n)),
                 "release_date": (
-                    "p_id", np.full(n, pd.Timestamp(t0, unit="s").to_datetime64())
+                    "p_id",
+                    np.full(n, pd.Timestamp(t0, unit="s").to_datetime64()),
                 ),
             },
             coords={"p_id": np.arange(n, dtype=np.int64)},
         )
         out = advect_2d(
-            field=field, p0=p0, start_time=t0, dt=1800.0, num_timesteps=n_steps,
-            save_every=2, advection_scheme="taylor2", eddy_diffusivity=0.0,
-            seed=0, windage=w_true, wind_uv_fn=self._wind_fn,
+            field=field,
+            p0=p0,
+            start_time=t0,
+            dt=1800.0,
+            num_timesteps=n_steps,
+            save_every=2,
+            advection_scheme="taylor2",
+            eddy_diffusivity=0.0,
+            seed=0,
+            windage=w_true,
+            wind_uv_fn=self._wind_fn,
         )
         times = t0 + np.arange(out.lon.shape[1]) * 3600.0
         return [
             DrifterTrack(
-                drifter_id=f"twin-{i}", time=times,
-                lon=out.lon.values[i], lat=out.lat.values[i],
+                drifter_id=f"twin-{i}",
+                time=times,
+                lon=out.lon.values[i],
+                lat=out.lat.values[i],
                 meta={"synthetic": True},
             )
             for i in range(n)
@@ -1515,13 +1613,15 @@ class TestWindageSweep:
 
         field = make_current_field()
         tracks = self._twin_tracks(field, w_true=0.02)
-        out1 = sweep_windage(field, tracks, self.WINDAGES, forecast_h=24.0,
-                             wind_uv_fn=self._wind_fn)
+        out1 = sweep_windage(
+            field, tracks, self.WINDAGES, forecast_h=24.0, wind_uv_fn=self._wind_fn
+        )
         assert set(out1.keys()) == set(self.WINDAGES)
         counts = {len(v) for v in out1.values()}
         assert counts == {len(tracks)}  # 确定性平流无失败, 各档样本一致
-        out2 = sweep_windage(field, tracks, self.WINDAGES, forecast_h=24.0,
-                             wind_uv_fn=self._wind_fn)
+        out2 = sweep_windage(
+            field, tracks, self.WINDAGES, forecast_h=24.0, wind_uv_fn=self._wind_fn
+        )
         for w in self.WINDAGES:
             for r1, r2 in zip(out1[w], out2[w]):
                 assert r1.separation_km == pytest.approx(r2.separation_km, abs=1e-12)
@@ -1534,8 +1634,9 @@ class TestWindageSweep:
 
         field = make_current_field()
         tracks = self._twin_tracks(field, w_true=0.02)
-        out = sweep_windage(field, tracks, self.WINDAGES, forecast_h=24.0,
-                            wind_uv_fn=self._wind_fn)
+        out = sweep_windage(
+            field, tracks, self.WINDAGES, forecast_h=24.0, wind_uv_fn=self._wind_fn
+        )
         med = {w: float(np.median([r.skill for r in out[w]])) for w in self.WINDAGES}
         assert med[0.02] == pytest.approx(1.0, abs=1e-6)  # 完全命中真值机制
         for w in [0.0, 0.005, 0.01, 0.03, 0.05]:
@@ -1552,8 +1653,9 @@ class TestWindageSweep:
 
         field = make_current_field()
         tracks = self._twin_tracks(field, w_true=0.02)
-        out = sweep_windage(field, tracks, self.WINDAGES, forecast_h=24.0,
-                            wind_uv_fn=None)
+        out = sweep_windage(
+            field, tracks, self.WINDAGES, forecast_h=24.0, wind_uv_fn=None
+        )
         base = [r.separation_km for r in out[0.0]]
         for w in self.WINDAGES[1:]:
             got = [r.separation_km for r in out[w]]
@@ -1573,22 +1675,31 @@ class TestWindageSweep:
         times = pd.date_range("2000-01-01", periods=5, freq="D").values
         ds = xr.Dataset(
             {
-                "U": (["lat", "lon", "time"],
-                      np.repeat(np.full((31, 31), 0.3)[:, :, None], 5, axis=2)),
-                "V": (["lat", "lon", "time"],
-                      np.repeat(np.full((31, 31), 0.1)[:, :, None], 5, axis=2)),
+                "U": (
+                    ["lat", "lon", "time"],
+                    np.repeat(np.full((31, 31), 0.3)[:, :, None], 5, axis=2),
+                ),
+                "V": (
+                    ["lat", "lon", "time"],
+                    np.repeat(np.full((31, 31), 0.1)[:, :, None], 5, axis=2),
+                ),
             },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         monkeypatch.setattr(vc, "fetch_hycom_historical", lambda *a, **k: ds)
         monkeypatch.setattr(
-            vc, "get_wind_uv_fn",
+            vc,
+            "get_wind_uv_fn",
             lambda *a, **k: (self._wind_fn, "era5"),
         )
 
-        camp = vc.Campaign(key="aa", name="windage测试",
-                           bbox=(120.0, 125.0, 29.0, 34.0),
-                           start="2024-06-01", days=7)
+        camp = vc.Campaign(
+            key="aa",
+            name="windage测试",
+            bbox=(120.0, 125.0, 29.0, 34.0),
+            start="2024-06-01",
+            days=7,
+        )
         res = vc.run_windage_sweep(camp, windages=self.WINDAGES, verbose=False)
         assert res.error is None
         assert res.n_drifters == len(tracks)
@@ -1601,8 +1712,7 @@ class TestWindageSweep:
         import flotsam_pipeline.validation_campaign as vc
 
         monkeypatch.setattr(vc, "fetch_gdp_drifters", lambda *a, **k: [])
-        camp = vc.Campaign(key="e", name="空", bbox=(0, 1, 0, 1),
-                           start="2024-01-01")
+        camp = vc.Campaign(key="e", name="空", bbox=(0, 1, 0, 1), start="2024-01-01")
         res = vc.run_windage_sweep(camp, verbose=False)
         assert res.error is not None
         assert res.results == {}
@@ -1623,19 +1733,27 @@ class TestWindageSweep:
         times = pd.date_range("2000-01-01", periods=5, freq="D").values
         ds = xr.Dataset(
             {
-                "U": (["lat", "lon", "time"],
-                      np.repeat(np.full((31, 31), 0.3)[:, :, None], 5, axis=2)),
-                "V": (["lat", "lon", "time"],
-                      np.repeat(np.full((31, 31), 0.1)[:, :, None], 5, axis=2)),
+                "U": (
+                    ["lat", "lon", "time"],
+                    np.repeat(np.full((31, 31), 0.3)[:, :, None], 5, axis=2),
+                ),
+                "V": (
+                    ["lat", "lon", "time"],
+                    np.repeat(np.full((31, 31), 0.1)[:, :, None], 5, axis=2),
+                ),
             },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         monkeypatch.setattr(vc, "fetch_hycom_historical", lambda *a, **k: ds)
         monkeypatch.setattr(vc, "get_wind_uv_fn", boom)
 
-        camp = vc.Campaign(key="aa2", name="降级测试",
-                           bbox=(120.0, 125.0, 29.0, 34.0),
-                           start="2024-06-01", days=7)
+        camp = vc.Campaign(
+            key="aa2",
+            name="降级测试",
+            bbox=(120.0, 125.0, 29.0, 34.0),
+            start="2024-06-01",
+            days=7,
+        )
         res = vc.run_windage_sweep(camp, windages=self.WINDAGES, verbose=False)
         assert res.error is None  # 风失败不崩
         assert res.wind_source is None
@@ -1646,18 +1764,29 @@ class TestWindageSweep:
 
     def _sweep_result(self):
         from flotsam_pipeline.validation_campaign import (
-            Campaign, WindageSweepResult,
+            Campaign,
+            WindageSweepResult,
         )
 
-        camp = Campaign(key="k", name="测试海域", bbox=(120, 125, 29, 34),
-                        start="2024-06-01")
+        camp = Campaign(
+            key="k", name="测试海域", bbox=(120, 125, 29, 34), start="2024-06-01"
+        )
         # 完整 6 档网格 → 表头含 0.5%/1%/2%/3%/5% 全部列
-        skills_by_w = {0.0: 0.30, 0.005: 0.55, 0.01: 0.75,
-                       0.02: 0.90, 0.03: 0.40, 0.05: -0.10}
+        skills_by_w = {
+            0.0: 0.30,
+            0.005: 0.55,
+            0.01: 0.75,
+            0.02: 0.90,
+            0.03: 0.40,
+            0.05: -0.10,
+        }
         results = {w: self._results_for(s) for w, s in skills_by_w.items()}
         return WindageSweepResult(
-            campaign=camp, n_drifters=3, results=results,
-            best_windage=0.02, wind_source="era5",
+            campaign=camp,
+            n_drifters=3,
+            results=results,
+            best_windage=0.02,
+            wind_source="era5",
         )
 
     @staticmethod
@@ -1681,29 +1810,45 @@ class TestWindageSweep:
 
     def test_render_windage_report_handles_error(self):
         from flotsam_pipeline.validation_campaign import (
-            Campaign, WindageSweepResult, render_windage_report,
+            Campaign,
+            WindageSweepResult,
+            render_windage_report,
         )
 
-        camp = Campaign(key="bad", name="失败海域", bbox=(0, 1, 0, 1),
-                        start="2024-01-01")
-        res = WindageSweepResult(campaign=camp, n_drifters=0, results={},
-                                 best_windage=None, wind_source=None,
-                                 error="无浮标")
+        camp = Campaign(
+            key="bad", name="失败海域", bbox=(0, 1, 0, 1), start="2024-01-01"
+        )
+        res = WindageSweepResult(
+            campaign=camp,
+            n_drifters=0,
+            results={},
+            best_windage=None,
+            wind_source=None,
+            error="无浮标",
+        )
         md = render_windage_report([res])
         assert "无浮标" in md
 
     def test_render_windage_figure(self, tmp_path):
         """案例图离线渲染: 文件存在且非空; 错误战役被跳过不崩."""
         from flotsam_pipeline.validation_campaign import (
-            Campaign, WindageSweepResult, render_windage_figure,
+            Campaign,
+            WindageSweepResult,
+            render_windage_figure,
         )
 
         good = self._sweep_result()
-        bad_camp = Campaign(key="bad", name="失败海域", bbox=(0, 1, 0, 1),
-                            start="2024-01-01")
-        bad = WindageSweepResult(campaign=bad_camp, n_drifters=0, results={},
-                                 best_windage=None, wind_source=None,
-                                 error="无浮标")
+        bad_camp = Campaign(
+            key="bad", name="失败海域", bbox=(0, 1, 0, 1), start="2024-01-01"
+        )
+        bad = WindageSweepResult(
+            campaign=bad_camp,
+            n_drifters=0,
+            results={},
+            best_windage=None,
+            wind_source=None,
+            error="无浮标",
+        )
         out = tmp_path / "fig.png"
         got = render_windage_figure([good, bad], out, forecast_h=24.0)
         assert got == out
@@ -1728,18 +1873,35 @@ class TestBeachLitterIO:
     """
 
     @staticmethod
-    def _feature(beach_id="DE001", lon=8.283, lat=54.791,
-                 date="18/01/2024", period=1, plastic=None, extra=None):
+    def _feature(
+        beach_id="DE001",
+        lon=8.283,
+        lat=54.791,
+        date="18/01/2024",
+        period=1,
+        plastic=None,
+        extra=None,
+    ):
         props = {
-            "RefNo": 1, "Beach_ID": beach_id, "Beach_name": "Sylt (island)",
-            "Country": "Germany", "Region": "3. Southern North Sea",
-            "Survey_ID": 100, "Survey_dat": date, "Period": period,
+            "RefNo": 1,
+            "Beach_ID": beach_id,
+            "Beach_name": "Sylt (island)",
+            "Country": "Germany",
+            "Region": "3. Southern North Sea",
+            "Survey_ID": 100,
+            "Survey_dat": date,
+            "Period": period,
             # 塑料分类计数 (真实字段名前缀 Plastic__)
-            "Plastic__Y": 0, "Plastic__6": 29, "Plastic_20": 30,
+            "Plastic__Y": 0,
+            "Plastic__6": 29,
+            "Plastic_20": 30,
             "Plastic_35": 58,
             # 非塑料类别 — 不得计入 plastic_items
-            "Rubber__Ba": 2, "Wood__Othe": 15, "Metal__Oth": 0,
-            "Glass__Bot": 0, "Paper__Bag": 0,
+            "Rubber__Ba": 2,
+            "Wood__Othe": 15,
+            "Metal__Oth": 0,
+            "Glass__Bot": 0,
+            "Paper__Bag": 0,
         }
         if plastic is not None:
             props.update(plastic)
@@ -1747,8 +1909,10 @@ class TestBeachLitterIO:
             props.update(extra)
         return {
             "type": "Feature",
-            "geometry": {"type": "MultiLineString",
-                         "coordinates": [[[lon, lat], [lon, lat + 0.001]]]},
+            "geometry": {
+                "type": "MultiLineString",
+                "coordinates": [[[lon, lat], [lon, lat + 0.001]]],
+            },
             "properties": props,
         }
 
@@ -1789,9 +1953,7 @@ class TestBeachLitterIO:
         bad_coord = self._feature(beach_id="X3")
         bad_coord["geometry"]["coordinates"] = []
         good = self._feature(beach_id="OK")
-        surveys = parse_ospar_wfs(
-            self._fc([no_geom, no_date, bad_coord, good])
-        )
+        surveys = parse_ospar_wfs(self._fc([no_geom, no_date, bad_coord, good]))
         assert [s.beach_id for s in surveys] == ["OK"]
 
     def test_parse_empty_collection(self):
@@ -1802,16 +1964,23 @@ class TestBeachLitterIO:
     def test_aggregate_by_beach(self):
         """同海滩多单元/多次调查 → 平均 items/100m + 调查次数 + 坐标均值."""
         from flotsam_pipeline.beach_litter_io import (
-            aggregate_by_beach, parse_ospar_wfs,
+            aggregate_by_beach,
+            parse_ospar_wfs,
         )
 
         zero = {"Plastic__Y": 0, "Plastic_20": 0, "Plastic_35": 0}
-        f1 = self._feature(beach_id="DE001",
-                           plastic={**zero, "Plastic__6": 100})   # 总 100
-        f2 = self._feature(beach_id="DE001", date="18/04/2024", period=2,
-                           plastic={**zero, "Plastic__6": 200})   # 总 200
-        f3 = self._feature(beach_id="NL001", lon=4.5, lat=52.0,
-                           plastic={**zero, "Plastic__6": 50})    # 总 50
+        f1 = self._feature(
+            beach_id="DE001", plastic={**zero, "Plastic__6": 100}
+        )  # 总 100
+        f2 = self._feature(
+            beach_id="DE001",
+            date="18/04/2024",
+            period=2,
+            plastic={**zero, "Plastic__6": 200},
+        )  # 总 200
+        f3 = self._feature(
+            beach_id="NL001", lon=4.5, lat=52.0, plastic={**zero, "Plastic__6": 50}
+        )  # 总 50
         agg = aggregate_by_beach(parse_ospar_wfs(self._fc([f1, f2, f3])))
         assert set(agg) == {"DE001", "NL001"}
         de = agg["DE001"]
@@ -1832,7 +2001,8 @@ class TestBeachLitterIO:
         try:
             surveys = fetch_ospar_beach_litter(
                 layer_name="ospar_marine_litter_2024_02_001",
-                region="3. Southern North Sea", timeout=60,
+                region="3. Southern North Sea",
+                timeout=60,
             )
         except (RuntimeError, OSError) as e:
             pytest.skip(f"OSPAR ODIMS 不可达 (离线): {e}")
@@ -1867,8 +2037,10 @@ class TestBeachingValidation:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=6, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 6, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 6, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 6, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 6, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -1877,12 +2049,27 @@ class TestBeachingValidation:
     def _segments():
         """东海岸三段 (北/中/南), 中段含收敛纬度 31.5."""
         return [
-            {"id": "north", "lon_min": 122.5, "lon_max": 125.0,
-             "lat_min": 32.5, "lat_max": 34.0},
-            {"id": "mid", "lon_min": 122.5, "lon_max": 125.0,
-             "lat_min": 30.5, "lat_max": 32.5},
-            {"id": "south", "lon_min": 122.5, "lon_max": 125.0,
-             "lat_min": 29.0, "lat_max": 30.5},
+            {
+                "id": "north",
+                "lon_min": 122.5,
+                "lon_max": 125.0,
+                "lat_min": 32.5,
+                "lat_max": 34.0,
+            },
+            {
+                "id": "mid",
+                "lon_min": 122.5,
+                "lon_max": 125.0,
+                "lat_min": 30.5,
+                "lat_max": 32.5,
+            },
+            {
+                "id": "south",
+                "lon_min": 122.5,
+                "lon_max": 125.0,
+                "lat_min": 29.0,
+                "lat_max": 30.5,
+            },
         ]
 
     def test_directionality_convergence_segment_dominates(self):
@@ -1893,9 +2080,13 @@ class TestBeachingValidation:
 
         field = self._converging_coast_field()
         res = beaching_risk_by_segment(
-            field, release_bbox=(120.5, 121.5, 29.5, 33.5),
-            segments=self._segments(), duration_h=96.0,
-            n_particles=300, p_beach=1.0, seed=42,
+            field,
+            release_bbox=(120.5, 121.5, 29.5, 33.5),
+            segments=self._segments(),
+            duration_h=96.0,
+            n_particles=300,
+            p_beach=1.0,
+            seed=42,
         )
         counts = res["counts"]
         assert res["n_beached"] > 0
@@ -1912,12 +2103,19 @@ class TestBeachingValidation:
 
         field = self._converging_coast_field()
         res = beaching_risk_by_segment(
-            field, release_bbox=(120.5, 121.5, 29.5, 33.5),
-            segments=self._segments(), duration_h=96.0,
-            n_particles=200, p_beach=0.5, seed=7,
+            field,
+            release_bbox=(120.5, 121.5, 29.5, 33.5),
+            segments=self._segments(),
+            duration_h=96.0,
+            n_particles=200,
+            p_beach=0.5,
+            seed=7,
         )
-        assert res["n_beached"] + res["n_floating"] + res["n_exited"] \
-            == res["n_released"] == 200
+        assert (
+            res["n_beached"] + res["n_floating"] + res["n_exited"]
+            == res["n_released"]
+            == 200
+        )
         assert res["ledger_ok"] is True
         # 段内计数 + outside == 总搁浅
         seg_sum = sum(v for k, v in res["counts"].items() if k != "outside")
@@ -1933,17 +2131,27 @@ class TestBeachingValidation:
         lat = np.linspace(29, 34, 51)
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"],
-                   np.repeat(np.full((51, 51), 0.3)[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"],
-                   np.repeat(np.zeros((51, 51))[:, :, None], 3, axis=2))},
+            {
+                "U": (
+                    ["lat", "lon", "time"],
+                    np.repeat(np.full((51, 51), 0.3)[:, :, None], 3, axis=2),
+                ),
+                "V": (
+                    ["lat", "lon", "time"],
+                    np.repeat(np.zeros((51, 51))[:, :, None], 3, axis=2),
+                ),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         field = CurrentField2D(ds)
         res = beaching_risk_by_segment(
-            field, release_bbox=(120.5, 121.5, 29.5, 33.5),
-            segments=self._segments(), duration_h=48.0,
-            n_particles=100, p_beach=1.0, seed=1,
+            field,
+            release_bbox=(120.5, 121.5, 29.5, 33.5),
+            segments=self._segments(),
+            duration_h=48.0,
+            n_particles=100,
+            p_beach=1.0,
+            seed=1,
         )
         assert res["n_beached"] == 0
         assert all(v == 0 for v in res["counts"].values())
@@ -1955,9 +2163,14 @@ class TestBeachingValidation:
         )
 
         field = self._converging_coast_field()
-        kw = dict(release_bbox=(120.5, 121.5, 29.5, 33.5),
-                  segments=self._segments(), duration_h=96.0,
-                  n_particles=150, p_beach=0.7, seed=99)
+        kw = dict(
+            release_bbox=(120.5, 121.5, 29.5, 33.5),
+            segments=self._segments(),
+            duration_h=96.0,
+            n_particles=150,
+            p_beach=0.7,
+            seed=99,
+        )
         r1 = beaching_risk_by_segment(field, **kw)
         r2 = beaching_risk_by_segment(field, **kw)
         assert r1["counts"] == r2["counts"]
@@ -2047,9 +2260,13 @@ class TestBeachingValidation:
             {"id": "B_north", "lon": 122.9, "lat": 33.0},
         ]
         res = beaching_risk_by_beach(
-            field, release_bbox=(120.5, 121.5, 29.5, 33.5),
-            beaches=beaches, duration_h=96.0,
-            n_particles=300, p_beach=1.0, seed=42,
+            field,
+            release_bbox=(120.5, 121.5, 29.5, 33.5),
+            beaches=beaches,
+            duration_h=96.0,
+            n_particles=300,
+            p_beach=1.0,
+            seed=42,
         )
         counts = res["counts"]
         assert res["n_beached"] > 0
@@ -2066,10 +2283,15 @@ class TestBeachingValidation:
         )
 
         field = self._converging_coast_field()
-        beaches = [{"id": f"B{i}", "lon": 122.9, "lat": 30.0 + i}
-                   for i in range(4)]
-        kw = dict(release_bbox=(120.5, 121.5, 29.5, 33.5), beaches=beaches,
-                  duration_h=96.0, n_particles=150, p_beach=0.8, seed=5)
+        beaches = [{"id": f"B{i}", "lon": 122.9, "lat": 30.0 + i} for i in range(4)]
+        kw = dict(
+            release_bbox=(120.5, 121.5, 29.5, 33.5),
+            beaches=beaches,
+            duration_h=96.0,
+            n_particles=150,
+            p_beach=0.8,
+            seed=5,
+        )
         r1 = beaching_risk_by_beach(field, **kw)
         r2 = beaching_risk_by_beach(field, **kw)
         assert r1["counts"] == r2["counts"]
@@ -2092,9 +2314,14 @@ class TestBeachingValidation:
         ]
         # 先跑一次拿模型计数, 再据此构造一致/反向观测
         res = run_beaching_validation(
-            field, beaches=beaches, observed_items={},
+            field,
+            beaches=beaches,
+            observed_items={},
             release_bbox=(120.5, 121.5, 29.5, 33.5),
-            duration_h=96.0, n_particles=300, p_beach=1.0, seed=42,
+            duration_h=96.0,
+            n_particles=300,
+            p_beach=1.0,
+            seed=42,
         )
         counts = res["counts"]
         assert counts["B_mid"] == max(counts.values())
@@ -2102,20 +2329,29 @@ class TestBeachingValidation:
         # 观测与模型排序一致 (中海滩最多)
         obs_same = {k: float(v) + 1.0 for k, v in counts.items()}
         res_same = run_beaching_validation(
-            field, beaches=beaches, observed_items=obs_same,
+            field,
+            beaches=beaches,
+            observed_items=obs_same,
             release_bbox=(120.5, 121.5, 29.5, 33.5),
-            duration_h=96.0, n_particles=300, p_beach=1.0, seed=42,
+            duration_h=96.0,
+            n_particles=300,
+            p_beach=1.0,
+            seed=42,
         )
         assert res_same["score"]["spearman_rho"] == pytest.approx(1.0, abs=1e-9)
         assert res_same["score"]["n_common"] == 3
 
         # 反向观测
-        obs_rev = {k: float(max(counts.values()) - v) + 1.0
-                   for k, v in counts.items()}
+        obs_rev = {k: float(max(counts.values()) - v) + 1.0 for k, v in counts.items()}
         res_rev = run_beaching_validation(
-            field, beaches=beaches, observed_items=obs_rev,
+            field,
+            beaches=beaches,
+            observed_items=obs_rev,
             release_bbox=(120.5, 121.5, 29.5, 33.5),
-            duration_h=96.0, n_particles=300, p_beach=1.0, seed=42,
+            duration_h=96.0,
+            n_particles=300,
+            p_beach=1.0,
+            seed=42,
         )
         assert res_rev["score"]["spearman_rho"] == pytest.approx(-1.0, abs=1e-9)
         # 诚实边界透传
@@ -2143,8 +2379,10 @@ class TestOsparBeachingCampaign:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=6, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 6, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 6, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 6, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 6, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -2163,25 +2401,55 @@ class TestOsparBeachingCampaign:
         from flotsam_pipeline.beach_litter_io import BeachLitterSurvey
 
         surveys = [
-            BeachLitterSurvey(beach_id="B_south", beach_name="s",
-                              country="X", region="R", lon=122.9, lat=30.0,
-                              survey_date="2024-06-01", period=2,
-                              plastic_items=50, items_per_100m=50.0),
-            BeachLitterSurvey(beach_id="B_mid", beach_name="m",
-                              country="X", region="R", lon=122.9, lat=31.5,
-                              survey_date="2024-06-01", period=2,
-                              plastic_items=300, items_per_100m=300.0),
-            BeachLitterSurvey(beach_id="B_north", beach_name="n",
-                              country="X", region="R", lon=122.9, lat=33.0,
-                              survey_date="2024-06-01", period=2,
-                              plastic_items=50, items_per_100m=50.0),
+            BeachLitterSurvey(
+                beach_id="B_south",
+                beach_name="s",
+                country="X",
+                region="R",
+                lon=122.9,
+                lat=30.0,
+                survey_date="2024-06-01",
+                period=2,
+                plastic_items=50,
+                items_per_100m=50.0,
+            ),
+            BeachLitterSurvey(
+                beach_id="B_mid",
+                beach_name="m",
+                country="X",
+                region="R",
+                lon=122.9,
+                lat=31.5,
+                survey_date="2024-06-01",
+                period=2,
+                plastic_items=300,
+                items_per_100m=300.0,
+            ),
+            BeachLitterSurvey(
+                beach_id="B_north",
+                beach_name="n",
+                country="X",
+                region="R",
+                lon=122.9,
+                lat=33.0,
+                survey_date="2024-06-01",
+                period=2,
+                plastic_items=50,
+                items_per_100m=50.0,
+            ),
         ]
         monkeypatch.setattr(bv, "_fetch_ospar", lambda **k: surveys)
-        monkeypatch.setattr(bv, "_load_field", lambda **k: self._converging_coast_field())
+        monkeypatch.setattr(
+            bv, "_load_field", lambda **k: self._converging_coast_field()
+        )
 
         res = bv.run_ospar_beaching_campaign(
-            region="R", release_bbox=(120.5, 121.5, 29.5, 33.5),
-            duration_h=96.0, n_particles=300, p_beach=1.0, seed=42,
+            region="R",
+            release_bbox=(120.5, 121.5, 29.5, 33.5),
+            duration_h=96.0,
+            n_particles=300,
+            p_beach=1.0,
+            seed=42,
             verbose=False,
         )
         assert res["error"] is None
@@ -2197,9 +2465,12 @@ class TestOsparBeachingCampaign:
         import flotsam_pipeline.beaching_validation as bv
 
         monkeypatch.setattr(bv, "_fetch_ospar", lambda **k: [])
-        monkeypatch.setattr(bv, "_load_field", lambda **k: self._converging_coast_field())
+        monkeypatch.setattr(
+            bv, "_load_field", lambda **k: self._converging_coast_field()
+        )
         res = bv.run_ospar_beaching_campaign(
-            region="R", release_bbox=(120.5, 121.5, 29.5, 33.5),
+            region="R",
+            release_bbox=(120.5, 121.5, 29.5, 33.5),
             verbose=False,
         )
         assert res["error"] is not None
@@ -2208,16 +2479,27 @@ class TestOsparBeachingCampaign:
         import flotsam_pipeline.beaching_validation as bv
 
         res = {
-            "error": None, "region": "3. Southern North Sea",
-            "n_beaches": 3, "n_beached": 100, "n_released": 300,
+            "error": None,
+            "region": "3. Southern North Sea",
+            "n_beaches": 3,
+            "n_beached": 100,
+            "n_released": 300,
             "ledger_ok": True,
             "counts": {"B_mid": 60, "B_south": 20, "B_north": 20},
             "observed": {"B_mid": 300.0, "B_south": 50.0, "B_north": 50.0},
-            "score": {"spearman_rho": 0.9, "p_value": 0.05, "n_common": 3,
-                      "common_segments": ["B_mid", "B_south", "B_north"],
-                      "honest_boundary": "存量 stock"},
-            "meta": {"release_bbox": (120.5, 121.5, 29.5, 33.5),
-                     "duration_h": 96.0, "n_particles": 300, "seed": 42},
+            "score": {
+                "spearman_rho": 0.9,
+                "p_value": 0.05,
+                "n_common": 3,
+                "common_segments": ["B_mid", "B_south", "B_north"],
+                "honest_boundary": "存量 stock",
+            },
+            "meta": {
+                "release_bbox": (120.5, 121.5, 29.5, 33.5),
+                "duration_h": 96.0,
+                "n_particles": 300,
+                "seed": 42,
+            },
         }
         md = bv.render_beaching_report(res)
         assert "搁浅" in md
@@ -2236,14 +2518,27 @@ class TestOsparBeachingCampaign:
         import flotsam_pipeline.beaching_validation as bv
 
         res = {
-            "error": None, "region": "R", "n_beaches": 3,
-            "n_beached": 100, "n_released": 300, "ledger_ok": True,
+            "error": None,
+            "region": "R",
+            "n_beaches": 3,
+            "n_beached": 100,
+            "n_released": 300,
+            "ledger_ok": True,
             "counts": {"B_mid": 60, "B_south": 20, "B_north": 20},
             "observed": {"B_mid": 300.0, "B_south": 50.0, "B_north": 50.0},
-            "score": {"spearman_rho": 0.9, "p_value": 0.05, "n_common": 3,
-                      "common_segments": [], "honest_boundary": "x"},
-            "meta": {"release_bbox": (120.5, 121.5, 29.5, 33.5),
-                     "duration_h": 96.0, "n_particles": 300, "seed": 42},
+            "score": {
+                "spearman_rho": 0.9,
+                "p_value": 0.05,
+                "n_common": 3,
+                "common_segments": [],
+                "honest_boundary": "x",
+            },
+            "meta": {
+                "release_bbox": (120.5, 121.5, 29.5, 33.5),
+                "duration_h": 96.0,
+                "n_particles": 300,
+                "seed": 42,
+            },
         }
         out = tmp_path / "fig.png"
         got = bv.render_beaching_figure(res, out)
@@ -2266,8 +2561,13 @@ class TestRunManifest:
         dist = assimilate(pf, obs)
         sources = [ReleaseSource(lon=122.0, lat=31.0, label="测试源")]
         report = generate_report(
-            dist, plan, obs, tmp_path, region_name="清单测试海域",
-            sources=sources, bbox=(121.0, 124.0, 30.0, 33.0),
+            dist,
+            plan,
+            obs,
+            tmp_path,
+            region_name="清单测试海域",
+            sources=sources,
+            bbox=(121.0, 124.0, 30.0, 33.0),
         )
         return report, plan, obs
 
@@ -2328,8 +2628,14 @@ class TestRunManifest:
         obs = sim.execute_plan(plan)
         dist = assimilate(pf, obs)
         generate_report(
-            dist, plan, obs, tmp_path, region_name="长江口—杭州湾海域",
-            sources=[], bbox=(121.0, 124.0, 30.0, 33.0), region_key="yangtze",
+            dist,
+            plan,
+            obs,
+            tmp_path,
+            region_name="长江口—杭州湾海域",
+            sources=[],
+            bbox=(121.0, 124.0, 30.0, 33.0),
+            region_key="yangtze",
         )
         m = json.loads((tmp_path / "run_manifest.json").read_text("utf-8"))
         flux = m["region"]["flux"]
@@ -2359,8 +2665,14 @@ class TestRunManifest:
         obs = sim.execute_plan(plan)
         dist = assimilate(pf, obs)
         generate_report(
-            dist, plan, obs, tmp_path, region_name="黄河口",
-            sources=[], bbox=(118.0, 121.5, 36.5, 38.5), region_key="yellow",
+            dist,
+            plan,
+            obs,
+            tmp_path,
+            region_name="黄河口",
+            sources=[],
+            bbox=(118.0, 121.5, 36.5, 38.5),
+            region_key="yellow",
         )
         m = json.loads((tmp_path / "run_manifest.json").read_text("utf-8"))
         flux = m["region"]["flux"]
@@ -2378,8 +2690,14 @@ class TestRunManifest:
         obs = sim.execute_plan(plan)
         dist = assimilate(pf, obs)
         report = generate_report(
-            dist, plan, obs, tmp_path, region_name="长江口—杭州湾海域",
-            sources=[], bbox=(121.0, 124.0, 30.0, 33.0), region_key="yangtze",
+            dist,
+            plan,
+            obs,
+            tmp_path,
+            region_name="长江口—杭州湾海域",
+            sources=[],
+            bbox=(121.0, 124.0, 30.0, 33.0),
+            region_key="yangtze",
         )
         assert "河流塑料输入上下文" in report.markdown
         assert "333,000" in report.markdown
@@ -2414,7 +2732,11 @@ class TestConsoleAPI:
         obs = sim.execute_plan(plan)
         dist = assimilate(pf, obs)
         generate_report(
-            dist, plan, obs, run_dir, region_name="控制台测试海域",
+            dist,
+            plan,
+            obs,
+            run_dir,
+            region_name="控制台测试海域",
             sources=[ReleaseSource(lon=122.0, lat=31.0, label="测试源")],
             bbox=(121.0, 124.0, 30.0, 33.0),
         )
@@ -2423,7 +2745,8 @@ class TestConsoleAPI:
         from flotsam_pipeline.hycom_currents import save_current_field_nc
 
         save_current_field_nc(
-            make_current_field(), run_dir / "currents.nc",
+            make_current_field(),
+            run_dir / "currents.nc",
             region_name="控制台测试海域",
         )
         # 归档集合 (W18 不确定性图层端点的前提)
@@ -2437,7 +2760,11 @@ class TestConsoleAPI:
             make_current_field(),
             [ReleaseSource(lon=122.0, lat=31.0, n_particles=200, label="测试源")],
             EnsembleConfig(n_members=3),
-            duration_h=12, grid_res_deg=0.25, dt_s=3600.0, windage=0.02, seed=42,
+            duration_h=12,
+            grid_res_deg=0.25,
+            dt_s=3600.0,
+            windage=0.02,
+            seed=42,
         )
         save_ensemble_nc(ens, run_dir / "ensemble.nc", region_name="控制台测试海域")
 
@@ -2511,13 +2838,20 @@ class TestConsoleAPI:
         payload = {
             "reports": [
                 {
-                    "t": 1000.0, "lon": 122.0, "lat": 31.0,
-                    "abundance": 3, "report_quality": 0.8,
-                    "location_radius_m": 100.0, "note": "test",
+                    "t": 1000.0,
+                    "lon": 122.0,
+                    "lat": 31.0,
+                    "abundance": 3,
+                    "report_quality": 0.8,
+                    "location_radius_m": 100.0,
+                    "note": "test",
                 },
                 {
-                    "t": 1100.0, "lon": 122.5, "lat": 31.5,
-                    "abundance": 1, "report_quality": 0.6,
+                    "t": 1100.0,
+                    "lon": 122.5,
+                    "lat": 31.5,
+                    "abundance": 1,
+                    "report_quality": 0.6,
                 },
             ]
         }
@@ -2550,25 +2884,38 @@ class TestConsoleAPI:
 
     def test_backtrack_validation_errors(self, client):
         """W18: 非法请求 → 422 (空点/越界时长/越界半径/坏坐标)."""
-        assert client.post(
-            "/api/run/test-run/backtrack", json={"points": []}
-        ).status_code == 422
-        assert client.post(
-            "/api/run/test-run/backtrack",
-            json={"points": [{"lon": 122.5, "lat": 31.5}], "duration_h": 1.0},
-        ).status_code == 422
-        assert client.post(
-            "/api/run/test-run/backtrack",
-            json={"points": [{"lon": 122.5, "lat": 31.5}], "radius_km": 9999.0},
-        ).status_code == 422
-        assert client.post(
-            "/api/run/test-run/backtrack",
-            json={"points": [{"lon": 122.5, "lat": 95.0}]},
-        ).status_code == 422
-        assert client.post(
-            "/api/run/test-run/backtrack",
-            json={"points": [{"lon": "abc", "lat": 31.5}]},
-        ).status_code == 422
+        assert (
+            client.post("/api/run/test-run/backtrack", json={"points": []}).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                "/api/run/test-run/backtrack",
+                json={"points": [{"lon": 122.5, "lat": 31.5}], "duration_h": 1.0},
+            ).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                "/api/run/test-run/backtrack",
+                json={"points": [{"lon": 122.5, "lat": 31.5}], "radius_km": 9999.0},
+            ).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                "/api/run/test-run/backtrack",
+                json={"points": [{"lon": 122.5, "lat": 95.0}]},
+            ).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                "/api/run/test-run/backtrack",
+                json={"points": [{"lon": "abc", "lat": 31.5}]},
+            ).status_code
+            == 422
+        )
 
     def test_backtrack_missing_currents_404(self, client):
         """W18: 运行无 currents.nc (旧版运行) → 404."""
@@ -2603,8 +2950,15 @@ class TestConsoleAPI:
     def test_citizen_upload_rejects_bad_report(self, client):
         """W12: 非法报告 (越界 abundance / 缺字段) → 422."""
         bad_abundance = {
-            "reports": [{"t": 0, "lon": 122.0, "lat": 31.0,
-                         "abundance": 9, "report_quality": 0.5}]
+            "reports": [
+                {
+                    "t": 0,
+                    "lon": 122.0,
+                    "lat": 31.0,
+                    "abundance": 9,
+                    "report_quality": 0.5,
+                }
+            ]
         }
         r = client.post("/api/run/test-run/citizen-upload", json=bad_abundance)
         assert r.status_code == 422
@@ -2612,9 +2966,10 @@ class TestConsoleAPI:
         r2 = client.post("/api/run/test-run/citizen-upload", json=missing)
         assert r2.status_code == 422
         empty = {"reports": []}
-        assert client.post(
-            "/api/run/test-run/citizen-upload", json=empty
-        ).status_code == 422
+        assert (
+            client.post("/api/run/test-run/citizen-upload", json=empty).status_code
+            == 422
+        )
 
 
 class TestArchiveRun:
@@ -2713,9 +3068,7 @@ class TestRecovery:
 
         dist = self._make_dist()
         field = make_current_field(u_const=0.5, v_const=0.0)
-        plan = plan_recovery(
-            dist, current_field=field, t_start=START_S, horizon_h=12.0
-        )
+        plan = plan_recovery(dist, current_field=field, t_start=START_S, horizon_h=12.0)
         assert plan.n_zones >= 1
         assert plan.meta["advection"] == "forward"
         for z in plan.zones:
@@ -2737,8 +3090,16 @@ class TestRecovery:
         assert d["region"] == "回收测试海域"
         assert d["n_zones"] == plan.n_zones
         for z in d["zones"]:
-            assert {"zone_id", "lon", "lat", "mass_fraction", "intercept_lon",
-                    "intercept_lat", "drift_km", "horizon_h"} <= set(z)
+            assert {
+                "zone_id",
+                "lon",
+                "lat",
+                "mass_fraction",
+                "intercept_lon",
+                "intercept_lat",
+                "drift_km",
+                "horizon_h",
+            } <= set(z)
 
     def test_empty_field_gives_empty_plan(self):
         from flotsam_pipeline.recovery import plan_recovery
@@ -2765,19 +3126,29 @@ class TestConsoleRecoveryEndpoint:
         import json
 
         (run_dir / "recovery_plan.json").write_text(
-            json.dumps({
-                "schema": "flotsam.recovery-plan/v1",
-                "region": "回收端点测试",
-                "n_zones": 1,
-                "confirmed_mass_fraction": 0.8,
-                "zones": [{
-                    "zone_id": 0, "lon": 122.0, "lat": 31.0,
-                    "mass_fraction": 0.8, "confidence": 0.8, "n_cells": 3,
-                    "intercept_lon": 122.5, "intercept_lat": 31.0,
-                    "drift_km": 20.0, "horizon_h": 24.0,
-                }],
-                "meta": {},
-            }),
+            json.dumps(
+                {
+                    "schema": "flotsam.recovery-plan/v1",
+                    "region": "回收端点测试",
+                    "n_zones": 1,
+                    "confirmed_mass_fraction": 0.8,
+                    "zones": [
+                        {
+                            "zone_id": 0,
+                            "lon": 122.0,
+                            "lat": 31.0,
+                            "mass_fraction": 0.8,
+                            "confidence": 0.8,
+                            "n_cells": 3,
+                            "intercept_lon": 122.5,
+                            "intercept_lat": 31.0,
+                            "drift_km": 20.0,
+                            "horizon_h": 24.0,
+                        }
+                    ],
+                    "meta": {},
+                }
+            ),
             encoding="utf-8",
         )
 
@@ -2897,8 +3268,12 @@ class TestConsoleCompare:
 class TestEvolution:
     def _sources(self):
         return [
-            ReleaseSource(label="河口A", lon=121.5, lat=31.0, strength=1.0, n_particles=300),
-            ReleaseSource(label="河口B", lon=122.5, lat=30.5, strength=0.5, n_particles=200),
+            ReleaseSource(
+                label="河口A", lon=121.5, lat=31.0, strength=1.0, n_particles=300
+            ),
+            ReleaseSource(
+                label="河口B", lon=122.5, lat=30.5, strength=0.5, n_particles=200
+            ),
         ]
 
     def test_build_evolution_shape_and_normalization(self):
@@ -2906,8 +3281,13 @@ class TestEvolution:
 
         field = make_current_field()
         evo = build_evolution(
-            field, self._sources(), duration_h=12.0, slice_h=6.0,
-            grid_res_deg=0.2, dt_s=1800.0, eddy_diffusivity=0.0,
+            field,
+            self._sources(),
+            duration_h=12.0,
+            slice_h=6.0,
+            grid_res_deg=0.2,
+            dt_s=1800.0,
+            eddy_diffusivity=0.0,
         )
         # 12h / 6h = 2 个快照
         assert evo.nt == 2
@@ -2924,8 +3304,13 @@ class TestEvolution:
 
         field = make_current_field()
         sources = self._sources()
-        kw = dict(duration_h=12.0, grid_res_deg=0.2, dt_s=1800.0,
-                  eddy_diffusivity=0.0, seed=42)
+        kw = dict(
+            duration_h=12.0,
+            grid_res_deg=0.2,
+            dt_s=1800.0,
+            eddy_diffusivity=0.0,
+            seed=42,
+        )
         evo = build_evolution(field, sources, slice_h=6.0, **kw)
         pf = build_probability_field(field, sources, **kw)
         assert evo.prob.shape[1:] == pf.prob.shape
@@ -2935,10 +3320,22 @@ class TestEvolution:
         from flotsam_pipeline.evolution import build_evolution
 
         field = make_current_field()
-        a = build_evolution(field, self._sources(), duration_h=12.0, slice_h=6.0,
-                            grid_res_deg=0.2, dt_s=1800.0)
-        b = build_evolution(field, self._sources(), duration_h=12.0, slice_h=6.0,
-                            grid_res_deg=0.2, dt_s=1800.0)
+        a = build_evolution(
+            field,
+            self._sources(),
+            duration_h=12.0,
+            slice_h=6.0,
+            grid_res_deg=0.2,
+            dt_s=1800.0,
+        )
+        b = build_evolution(
+            field,
+            self._sources(),
+            duration_h=12.0,
+            slice_h=6.0,
+            grid_res_deg=0.2,
+            dt_s=1800.0,
+        )
         np.testing.assert_array_equal(a.prob, b.prob)
 
     def test_evolution_spreads_over_time(self):
@@ -2946,8 +3343,15 @@ class TestEvolution:
         from flotsam_pipeline.evolution import build_evolution
 
         field = make_current_field()
-        evo = build_evolution(field, self._sources(), duration_h=24.0, slice_h=6.0,
-                              grid_res_deg=0.2, dt_s=1800.0, eddy_diffusivity=20.0)
+        evo = build_evolution(
+            field,
+            self._sources(),
+            duration_h=24.0,
+            slice_h=6.0,
+            grid_res_deg=0.2,
+            dt_s=1800.0,
+            eddy_diffusivity=20.0,
+        )
         support = [int((evo.prob[k] > 0).sum()) for k in range(evo.nt)]
         assert support[-1] >= support[0]
 
@@ -2959,8 +3363,14 @@ class TestEvolution:
         )
 
         field = make_current_field()
-        evo = build_evolution(field, self._sources(), duration_h=12.0, slice_h=6.0,
-                              grid_res_deg=0.2, dt_s=1800.0)
+        evo = build_evolution(
+            field,
+            self._sources(),
+            duration_h=12.0,
+            slice_h=6.0,
+            grid_res_deg=0.2,
+            dt_s=1800.0,
+        )
         p = tmp_path / "evolution.nc"
         save_evolution_nc(evo, p, region_name="测试区")
         back = load_evolution_nc(p)
@@ -2988,7 +3398,10 @@ class TestConsoleEvolutionEndpoint:
         prob[0, 5, 5] = 1.0
         prob[1, 6, 6] = 1.0
         evo = ProbabilityEvolution(
-            lon=lon, lat=lat, time_h=np.array([6.0, 12.0]), prob=prob,
+            lon=lon,
+            lat=lat,
+            time_h=np.array([6.0, 12.0]),
+            prob=prob,
             meta={"duration_h": 12.0, "slice_h": 6.0},
         )
         save_evolution_nc(evo, run_dir / "evolution.nc", region_name="演化端点测试")
@@ -3024,8 +3437,9 @@ class TestConsoleEvolutionEndpoint:
 # ============================================================
 # ⑤b 汇报 PDF (report_pdf.py)
 # ============================================================
-def _make_pdf_run_dir(tmp_path, with_evolution=True, with_field=True,
-                      with_recovery_zones=True):
+def _make_pdf_run_dir(
+    tmp_path, with_evolution=True, with_field=True, with_recovery_zones=True
+):
     """构造一个含全部汇报输入的最小运行目录."""
     import json
 
@@ -3039,9 +3453,13 @@ def _make_pdf_run_dir(tmp_path, with_evolution=True, with_field=True,
         "forcing": {"current_source": "hycom", "wind_source": "era5"},
         "sources": [{"label": "河口A", "lon": 121.5, "lat": 31.5}],
         "summary": {
-            "total_estimated": 100.0, "total_detected": 90,
-            "n_observations": 20, "n_sorties": 2, "n_drones": 2,
-            "total_distance_km": 250.0, "coverage_percent": 95.0,
+            "total_estimated": 100.0,
+            "total_detected": 90,
+            "n_observations": 20,
+            "n_sorties": 2,
+            "n_drones": 2,
+            "total_distance_km": 250.0,
+            "coverage_percent": 95.0,
             "n_rounds": 3,
         },
         "hotspots": [
@@ -3052,9 +3470,15 @@ def _make_pdf_run_dir(tmp_path, with_evolution=True, with_field=True,
             {"t_start": START_S, "t_end": START_S + 86400, "max_wind_ms": 5.0},
         ],
         "sorties": [
-            {"drone_id": 0, "t_start": START_S, "t_end": START_S + 3600,
-             "duration_h": 1.0, "distance_km": 120.0, "n_waypoints": 5,
-             "n_observations": 12},
+            {
+                "drone_id": 0,
+                "t_start": START_S,
+                "t_end": START_S + 3600,
+                "duration_h": 1.0,
+                "distance_km": 120.0,
+                "n_waypoints": 5,
+                "n_observations": 12,
+            },
         ],
         "observations": [],
     }
@@ -3077,18 +3501,36 @@ def _make_pdf_run_dir(tmp_path, with_evolution=True, with_field=True,
         )
         ds.to_netcdf(d / "distribution_field.nc")
 
-    (d / "recovery_plan.json").write_text(json.dumps({
-        "schema": "flotsam.recovery-plan/v1",
-        "region": "PDF测试海域",
-        "n_zones": 1 if with_recovery_zones else 0,
-        "confirmed_mass_fraction": 0.7 if with_recovery_zones else 0.0,
-        "zones": [{
-            "zone_id": 0, "lon": 122.0, "lat": 32.0, "mass_fraction": 0.7,
-            "confidence": 0.8, "n_cells": 3, "intercept_lon": 122.3,
-            "intercept_lat": 32.0, "drift_km": 15.0, "horizon_h": 24.0,
-        }] if with_recovery_zones else [],
-        "meta": {},
-    }), encoding="utf-8")
+    (d / "recovery_plan.json").write_text(
+        json.dumps(
+            {
+                "schema": "flotsam.recovery-plan/v1",
+                "region": "PDF测试海域",
+                "n_zones": 1 if with_recovery_zones else 0,
+                "confirmed_mass_fraction": 0.7 if with_recovery_zones else 0.0,
+                "zones": (
+                    [
+                        {
+                            "zone_id": 0,
+                            "lon": 122.0,
+                            "lat": 32.0,
+                            "mass_fraction": 0.7,
+                            "confidence": 0.8,
+                            "n_cells": 3,
+                            "intercept_lon": 122.3,
+                            "intercept_lat": 32.0,
+                            "drift_km": 15.0,
+                            "horizon_h": 24.0,
+                        }
+                    ]
+                    if with_recovery_zones
+                    else []
+                ),
+                "meta": {},
+            }
+        ),
+        encoding="utf-8",
+    )
 
     if with_evolution:
         from flotsam_pipeline.evolution import ProbabilityEvolution, save_evolution_nc
@@ -3097,7 +3539,10 @@ def _make_pdf_run_dir(tmp_path, with_evolution=True, with_field=True,
         prob[0, 10, 10] = 1.0
         prob[1, 11, 11] = 1.0
         evo = ProbabilityEvolution(
-            lon=lon, lat=lat, time_h=np.array([6.0, 12.0]), prob=prob,
+            lon=lon,
+            lat=lat,
+            time_h=np.array([6.0, 12.0]),
+            prob=prob,
             meta={"duration_h": 12.0, "slice_h": 6.0},
         )
         save_evolution_nc(evo, d / "evolution.nc", region_name="PDF测试海域")
@@ -3226,9 +3671,7 @@ class TestBundledCjkFont:
         # 注册后 matplotlib 能找到该字体
         from matplotlib import font_manager
 
-        match = font_manager.findfont(
-            font_manager.FontProperties(family=[family])
-        )
+        match = font_manager.findfont(font_manager.FontProperties(family=[family]))
         assert "NotoSansSC-Subset" in match
 
     def test_pdf_renders_cjk_with_bundled_font(self, tmp_path):
@@ -3304,9 +3747,15 @@ class TestFontSubsetTool:
 def _sample_observations():
     """三条乱序观测 (回放后应按时间升序)."""
     return [
-        Observation(t=START_S + 3600, lon=122.5, lat=31.2, count=5, confidence=0.9, drone_id=0),
-        Observation(t=START_S + 1800, lon=122.1, lat=31.0, count=2, confidence=0.7, drone_id=1),
-        Observation(t=START_S + 5400, lon=122.8, lat=31.5, count=8, confidence=1.0, drone_id=0),
+        Observation(
+            t=START_S + 3600, lon=122.5, lat=31.2, count=5, confidence=0.9, drone_id=0
+        ),
+        Observation(
+            t=START_S + 1800, lon=122.1, lat=31.0, count=2, confidence=0.7, drone_id=1
+        ),
+        Observation(
+            t=START_S + 5400, lon=122.8, lat=31.5, count=8, confidence=1.0, drone_id=0
+        ),
     ]
 
 
@@ -3369,18 +3818,24 @@ class TestObservationIO:
     def test_negative_count_rejected(self):
         from flotsam_pipeline.observation_io import observations_from_dict
 
-        d = {"schema": "flotsam.observations/v1", "observations": [
-            {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": -1, "confidence": 0.5}
-        ]}
+        d = {
+            "schema": "flotsam.observations/v1",
+            "observations": [
+                {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": -1, "confidence": 0.5}
+            ],
+        }
         with pytest.raises(ValueError, match="count"):
             observations_from_dict(d)
 
     def test_non_integer_count_rejected(self):
         from flotsam_pipeline.observation_io import observations_from_dict
 
-        d = {"schema": "flotsam.observations/v1", "observations": [
-            {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": 2.5, "confidence": 0.5}
-        ]}
+        d = {
+            "schema": "flotsam.observations/v1",
+            "observations": [
+                {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": 2.5, "confidence": 0.5}
+            ],
+        }
         with pytest.raises(ValueError, match="count"):
             observations_from_dict(d)
 
@@ -3388,36 +3843,54 @@ class TestObservationIO:
         from flotsam_pipeline.observation_io import observations_from_dict
 
         for bad in (-0.1, 1.5):
-            d = {"schema": "flotsam.observations/v1", "observations": [
-                {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": 1, "confidence": bad}
-            ]}
+            d = {
+                "schema": "flotsam.observations/v1",
+                "observations": [
+                    {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": 1, "confidence": bad}
+                ],
+            }
             with pytest.raises(ValueError, match="confidence"):
                 observations_from_dict(d)
 
     def test_lat_out_of_range_rejected(self):
         from flotsam_pipeline.observation_io import observations_from_dict
 
-        d = {"schema": "flotsam.observations/v1", "observations": [
-            {"t": 1.0, "lon": 122.0, "lat": 95.0, "count": 1, "confidence": 0.5}
-        ]}
+        d = {
+            "schema": "flotsam.observations/v1",
+            "observations": [
+                {"t": 1.0, "lon": 122.0, "lat": 95.0, "count": 1, "confidence": 0.5}
+            ],
+        }
         with pytest.raises(ValueError, match="lat"):
             observations_from_dict(d)
 
     def test_missing_field_rejected(self):
         from flotsam_pipeline.observation_io import observations_from_dict
 
-        d = {"schema": "flotsam.observations/v1", "observations": [
-            {"t": 1.0, "lon": 122.0, "lat": 31.0, "confidence": 0.5}  # 缺 count
-        ]}
+        d = {
+            "schema": "flotsam.observations/v1",
+            "observations": [
+                {"t": 1.0, "lon": 122.0, "lat": 31.0, "confidence": 0.5}  # 缺 count
+            ],
+        }
         with pytest.raises(ValueError, match="count"):
             observations_from_dict(d)
 
     def test_non_finite_rejected(self):
         from flotsam_pipeline.observation_io import observations_from_dict
 
-        d = {"schema": "flotsam.observations/v1", "observations": [
-            {"t": float("inf"), "lon": 122.0, "lat": 31.0, "count": 1, "confidence": 0.5}
-        ]}
+        d = {
+            "schema": "flotsam.observations/v1",
+            "observations": [
+                {
+                    "t": float("inf"),
+                    "lon": 122.0,
+                    "lat": 31.0,
+                    "count": 1,
+                    "confidence": 0.5,
+                }
+            ],
+        }
         with pytest.raises(ValueError, match="有限"):
             observations_from_dict(d)
 
@@ -3425,9 +3898,12 @@ class TestObservationIO:
         """JSON 的 true/false 不应被当作数字 count/confidence."""
         from flotsam_pipeline.observation_io import observations_from_dict
 
-        d = {"schema": "flotsam.observations/v1", "observations": [
-            {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": True, "confidence": 0.5}
-        ]}
+        d = {
+            "schema": "flotsam.observations/v1",
+            "observations": [
+                {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": True, "confidence": 0.5}
+            ],
+        }
         with pytest.raises(ValueError, match="count"):
             observations_from_dict(d)
 
@@ -3450,7 +3926,10 @@ class TestReplayExecutor:
 
         s = Sortie(
             drone_id=0,
-            waypoints=[Waypoint(122.0, 31.0, START_S), Waypoint(122.5, 31.2, START_S + 600)],
+            waypoints=[
+                Waypoint(122.0, 31.0, START_S),
+                Waypoint(122.5, 31.2, START_S + 600),
+            ],
             t_start=START_S,
             t_end=START_S + 1200,
             distance_km=50.0,
@@ -3501,7 +3980,10 @@ class TestReplayExecutor:
         field = make_current_field()
         src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="src")
         pf = build_probability_field(
-            field, [src], duration_h=48.0, grid_res_deg=0.2,
+            field,
+            [src],
+            duration_h=48.0,
+            grid_res_deg=0.2,
             bbox=(121.0, 124.5, 30.0, 33.5),
         )
         spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
@@ -3510,7 +3992,12 @@ class TestReplayExecutor:
         uploaded = _sample_observations()
         ex = ReplayExecutor(uploaded)
         result = run_adaptive_loop(
-            pf, spec, executor=ex, t_start=START_S, max_rounds=3, mass_target=0.99,
+            pf,
+            spec,
+            executor=ex,
+            t_start=START_S,
+            max_rounds=3,
+            mass_target=0.99,
         )
         # 累计观测 == 上传观测 (无重复计入)
         assert len(result.observations) == len(uploaded)
@@ -3527,7 +4014,11 @@ class TestReplayExecutor:
         obs = [Observation(t=START_S, lon=122.5, lat=31.5, count=10, confidence=1.0)]
         ex = ReplayExecutor(obs)
         result = run_adaptive_loop(
-            pf, spec, executor=ex, t_start=START_S, max_rounds=1,
+            pf,
+            spec,
+            executor=ex,
+            t_start=START_S,
+            max_rounds=1,
         )
         # 观测格 (lon≈122.5, lat≈31.5) 置信度应为高 (0.8)
         xi = int(np.argmin(np.abs(result.dist.lon - 122.5)))
@@ -3566,8 +4057,10 @@ class TestReplayPipelineCLI:
             from flotsam_pipeline.models import DistributionField
 
             dist = DistributionField(
-                lon=pf.lon, lat=pf.lat,
-                density=pf.prob.copy(), confidence=np.full_like(pf.prob, 0.5),
+                lon=pf.lon,
+                lat=pf.lat,
+                density=pf.prob.copy(),
+                confidence=np.full_like(pf.prob, 0.5),
             )
             return AdaptiveSurveyResult(
                 dist=dist, plans=[], observations=executor.observations, rounds=[]
@@ -3575,10 +4068,21 @@ class TestReplayPipelineCLI:
 
         monkeypatch.setattr(rp, "run_adaptive_loop", fake_run_adaptive_loop)
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze", "--currents", "ecco",
-             "--wind", "climate", "--observations", str(obs_path)],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--currents",
+                "ecco",
+                "--wind",
+                "climate",
+                "--observations",
+                str(obs_path),
+            ],
         )
+
         # 只验证执行器选择逻辑, 在 fake 里截断后续 (raise 提前退出)
         class _Stop(Exception):
             pass
@@ -3612,17 +4116,35 @@ class TestReplayPipelineCLI:
 
         monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze", "--currents", "ecco",
-             "--wind", "climate", "--rounds", "1", "--drones", "1"],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--currents",
+                "ecco",
+                "--wind",
+                "climate",
+                "--rounds",
+                "1",
+                "--drones",
+                "1",
+            ],
         )
         rp.main()
 
         po = tmp_path / "pipeline_output"
         # 根 latest 布局已被提升 (自洽: 全部产物同区域)
-        for name in ("run_manifest.json", "mission_plan.json", "recovery_plan.json",
-                     "decision_trace.json",
-                     "distribution_field.nc", "evolution.nc", "pollution_report.md"):
+        for name in (
+            "run_manifest.json",
+            "mission_plan.json",
+            "recovery_plan.json",
+            "decision_trace.json",
+            "distribution_field.nc",
+            "evolution.nc",
+            "pollution_report.md",
+        ):
             assert (po / name).exists(), f"根 latest 缺 {name}"
         # 归档存在
         runs = list((po / "runs").glob("yangtze_*"))
@@ -3633,8 +4155,13 @@ class TestReplayPipelineCLI:
         assert not staging_left, f"staging 应被清理, 残留: {staging_left}"
         # 根与归档同区域 (自洽性)
         import json as _json
-        root_region = _json.loads((po / "run_manifest.json").read_text())["region"]["name"]
-        arch_region = _json.loads((runs[0] / "run_manifest.json").read_text())["region"]["name"]
+
+        root_region = _json.loads((po / "run_manifest.json").read_text())["region"][
+            "name"
+        ]
+        arch_region = _json.loads((runs[0] / "run_manifest.json").read_text())[
+            "region"
+        ]["name"]
         assert root_region == arch_region
 
 
@@ -3678,8 +4205,13 @@ class TestObservationIOCLI:
                 {
                     "schema": "flotsam.observations/v1",
                     "observations": [
-                        {"t": 1.0, "lon": 122.0, "lat": 31.0,
-                         "count": -1, "confidence": 0.5}
+                        {
+                            "t": 1.0,
+                            "lon": 122.0,
+                            "lat": 31.0,
+                            "count": -1,
+                            "confidence": 0.5,
+                        }
                     ],
                 }
             ),
@@ -3705,15 +4237,30 @@ class TestObservationIOCLI:
 
         out = tmp_path / "t.json"
         r = subprocess.run(
-            [sys.executable, "-m", "flotsam_pipeline.observation_io",
-             "--template", "--out", str(out)],
-            capture_output=True, text=True, cwd=str(REPO_ROOT),
+            [
+                sys.executable,
+                "-m",
+                "flotsam_pipeline.observation_io",
+                "--template",
+                "--out",
+                str(out),
+            ],
+            capture_output=True,
+            text=True,
+            cwd=str(REPO_ROOT),
         )
         assert r.returncode == 0, r.stderr
         r2 = subprocess.run(
-            [sys.executable, "-m", "flotsam_pipeline.observation_io",
-             "--check", str(out)],
-            capture_output=True, text=True, cwd=str(REPO_ROOT),
+            [
+                sys.executable,
+                "-m",
+                "flotsam_pipeline.observation_io",
+                "--check",
+                str(out),
+            ],
+            capture_output=True,
+            text=True,
+            cwd=str(REPO_ROOT),
         )
         assert r2.returncode == 0, r2.stderr
         assert "校验通过" in r2.stdout
@@ -3726,26 +4273,54 @@ class TestObservationMerge:
         from flotsam_pipeline.observation_io import observations_to_json
 
         p = tmp_path / name
-        observations_to_json(obs, p, region_name=region,
-                             mission_plan_ref=plan_ref)
+        observations_to_json(obs, p, region_name=region, mission_plan_ref=plan_ref)
         return p
 
     def test_merge_sorts_across_files_and_keeps_all(self, tmp_path):
         from flotsam_pipeline.observation_io import merge_observation_files
 
-        a = self._write_batch(tmp_path, "a.json", [
-            Observation(t=START_S + 3000, lon=122.0, lat=31.0, count=1,
-                        confidence=0.8, drone_id=0),
-        ])
-        b = self._write_batch(tmp_path, "b.json", [
-            Observation(t=START_S + 1000, lon=122.2, lat=31.1, count=2,
-                        confidence=0.7, drone_id=1),
-            Observation(t=START_S + 2000, lon=122.3, lat=31.2, count=3,
-                        confidence=0.6, drone_id=1),
-        ])
+        a = self._write_batch(
+            tmp_path,
+            "a.json",
+            [
+                Observation(
+                    t=START_S + 3000,
+                    lon=122.0,
+                    lat=31.0,
+                    count=1,
+                    confidence=0.8,
+                    drone_id=0,
+                ),
+            ],
+        )
+        b = self._write_batch(
+            tmp_path,
+            "b.json",
+            [
+                Observation(
+                    t=START_S + 1000,
+                    lon=122.2,
+                    lat=31.1,
+                    count=2,
+                    confidence=0.7,
+                    drone_id=1,
+                ),
+                Observation(
+                    t=START_S + 2000,
+                    lon=122.3,
+                    lat=31.2,
+                    count=3,
+                    confidence=0.6,
+                    drone_id=1,
+                ),
+            ],
+        )
         obs, info = merge_observation_files([a, b])
-        assert [o.t for o in obs] == [START_S + 1000, START_S + 2000,
-                                      START_S + 3000]  # 跨文件全局时序
+        assert [o.t for o in obs] == [
+            START_S + 1000,
+            START_S + 2000,
+            START_S + 3000,
+        ]  # 跨文件全局时序
         assert info["n_total"] == 3
         assert info["n_duplicates_removed"] == 0
         assert info["region"] == "长江口" and not info["region_conflict"]
@@ -3753,15 +4328,22 @@ class TestObservationMerge:
     def test_merge_dedupe_removes_exact_duplicates_only(self, tmp_path):
         from flotsam_pipeline.observation_io import merge_observation_files
 
-        dup = Observation(t=START_S, lon=122.0, lat=31.0, count=5,
-                          confidence=0.9, drone_id=0)
+        dup = Observation(
+            t=START_S, lon=122.0, lat=31.0, count=5, confidence=0.9, drone_id=0
+        )
         a = self._write_batch(tmp_path, "a.json", [dup])
-        b = self._write_batch(tmp_path, "b.json", [
-            Observation(t=START_S, lon=122.0, lat=31.0, count=5,
-                        confidence=0.9, drone_id=0),  # 完全重复
-            Observation(t=START_S, lon=122.0, lat=31.0, count=6,
-                        confidence=0.9, drone_id=0),  # count 不同 → 保留
-        ])
+        b = self._write_batch(
+            tmp_path,
+            "b.json",
+            [
+                Observation(
+                    t=START_S, lon=122.0, lat=31.0, count=5, confidence=0.9, drone_id=0
+                ),  # 完全重复
+                Observation(
+                    t=START_S, lon=122.0, lat=31.0, count=6, confidence=0.9, drone_id=0
+                ),  # count 不同 → 保留
+            ],
+        )
         obs, info = merge_observation_files([a, b], dedupe=True)
         assert info["n_total"] == 2 and info["n_duplicates_removed"] == 1
         # 默认不去重: 保留全部 3 条 (不静默丢数据)
@@ -3771,24 +4353,37 @@ class TestObservationMerge:
     def test_merge_region_conflict_left_blank(self, tmp_path):
         from flotsam_pipeline.observation_io import merge_observation_files
 
-        a = self._write_batch(tmp_path, "a.json", _sample_observations()[:1],
-                              region="长江口")
-        b = self._write_batch(tmp_path, "b.json", _sample_observations()[1:2],
-                              region="珠江口")
+        a = self._write_batch(
+            tmp_path, "a.json", _sample_observations()[:1], region="长江口"
+        )
+        b = self._write_batch(
+            tmp_path, "b.json", _sample_observations()[1:2], region="珠江口"
+        )
         obs, info = merge_observation_files([a, b])
         assert info["region"] == "" and info["region_conflict"] is True
 
     def test_merge_invalid_input_raises_with_filename(self, tmp_path):
         from flotsam_pipeline.observation_io import merge_observation_files
 
-        good = self._write_batch(tmp_path, "good.json",
-                                 _sample_observations()[:1])
+        good = self._write_batch(tmp_path, "good.json", _sample_observations()[:1])
         bad = tmp_path / "bad.json"
-        bad.write_text(json.dumps({
-            "schema": "flotsam.observations/v1",
-            "observations": [{"t": 1.0, "lon": 122.0, "lat": 999.0,
-                              "count": 1, "confidence": 0.5}],
-        }), encoding="utf-8")
+        bad.write_text(
+            json.dumps(
+                {
+                    "schema": "flotsam.observations/v1",
+                    "observations": [
+                        {
+                            "t": 1.0,
+                            "lon": 122.0,
+                            "lat": 999.0,
+                            "count": 1,
+                            "confidence": 0.5,
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
         with pytest.raises(ValueError, match="bad.json"):
             merge_observation_files([good, bad])
         with pytest.raises(ValueError, match="不存在"):
@@ -3801,10 +4396,12 @@ class TestObservationMerge:
             observations_from_json,
         )
 
-        a = self._write_batch(tmp_path, "a.json", _sample_observations()[:2],
-                              plan_ref="plan_x")
-        b = self._write_batch(tmp_path, "b.json", _sample_observations()[2:],
-                              plan_ref="plan_x")
+        a = self._write_batch(
+            tmp_path, "a.json", _sample_observations()[:2], plan_ref="plan_x"
+        )
+        b = self._write_batch(
+            tmp_path, "b.json", _sample_observations()[2:], plan_ref="plan_x"
+        )
         out = tmp_path / "merged.json"
         assert main(["--merge", str(a), str(b), "--out", str(out)]) == 0
         assert out.exists()
@@ -3843,9 +4440,19 @@ class TestProbabilityFieldNC:
         )
 
         pf = make_prob_field()
-        pf.meta = {"duration_h": 48.0, "region": "test",
-                   "sources": [{"label": "src", "lon": 122.0, "lat": 31.0,
-                                "strength": 1.0, "n_particles": 800}]}
+        pf.meta = {
+            "duration_h": 48.0,
+            "region": "test",
+            "sources": [
+                {
+                    "label": "src",
+                    "lon": 122.0,
+                    "lat": 31.0,
+                    "strength": 1.0,
+                    "n_particles": 800,
+                }
+            ],
+        }
         path = tmp_path / "prior.nc"
         save_probability_field_nc(pf, path, region_name="测试海域")
         back = load_probability_field_nc(path)
@@ -3863,12 +4470,15 @@ class TestProbabilityFieldNC:
         field = make_current_field()
         src = ReleaseSource(lon=122.0, lat=31.0, n_particles=400, label="src")
         pf = build_probability_field(
-            field, [src], duration_h=24.0, grid_res_deg=0.2,
+            field,
+            [src],
+            duration_h=24.0,
+            grid_res_deg=0.2,
             bbox=(121.0, 124.5, 30.0, 33.5),
         )
-        assert pf.uncertainty.shape == pf.prob.shape, (
-            f"uncertainty {pf.uncertainty.shape} != prob {pf.prob.shape}"
-        )
+        assert (
+            pf.uncertainty.shape == pf.prob.shape
+        ), f"uncertainty {pf.uncertainty.shape} != prob {pf.prob.shape}"
 
     def test_local_spread_shape(self):
         from flotsam_pipeline.probability_field import _local_spread
@@ -3893,9 +4503,19 @@ class TestOfflineReplay:
 
         # 造一个归档先验 (模拟先前运行产出的 prior.nc)
         pf = make_prob_field()
-        pf.meta = {"current_source": "ecco", "region": "yangtze",
-                   "sources": [{"label": "长江口", "lon": 122.0, "lat": 31.0,
-                                "strength": 1.0, "n_particles": 800}]}
+        pf.meta = {
+            "current_source": "ecco",
+            "region": "yangtze",
+            "sources": [
+                {
+                    "label": "长江口",
+                    "lon": 122.0,
+                    "lat": 31.0,
+                    "strength": 1.0,
+                    "n_particles": 800,
+                }
+            ],
+        }
         prior_path = tmp_path / "prior.nc"
         save_probability_field_nc(pf, prior_path, region_name="长江口")
 
@@ -3903,16 +4523,30 @@ class TestOfflineReplay:
         observations_to_json(_sample_observations(), obs_path, region_name="长江口")
 
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze",
-             "--prior", str(prior_path), "--observations", str(obs_path)],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--prior",
+                str(prior_path),
+                "--observations",
+                str(obs_path),
+            ],
         )
         rp.main()
 
         po = tmp_path / "pipeline_output"
         # 根 latest 布局: 有报告/分布场/回收/空计划/先验, 无演化 (离线模式)
-        for name in ("run_manifest.json", "mission_plan.json", "recovery_plan.json",
-                     "distribution_field.nc", "prior.nc", "pollution_report.md"):
+        for name in (
+            "run_manifest.json",
+            "mission_plan.json",
+            "recovery_plan.json",
+            "distribution_field.nc",
+            "prior.nc",
+            "pollution_report.md",
+        ):
             assert (po / name).exists(), f"根 latest 缺 {name}"
         assert not (po / "evolution.nc").exists(), "离线模式不应产演化"
         # 归档存在且含 prior.nc
@@ -3922,6 +4556,7 @@ class TestOfflineReplay:
         assert not list((po / ".staging").glob("yangtze_*"))
         # manifest 标注离线回放
         import json as _json
+
         m = _json.loads((po / "run_manifest.json").read_text())
         assert m["summary"]["n_observations"] == 3  # 上传观测被同化
         assert m["summary"]["n_sorties"] == 0  # 离线模式无仿真架次
@@ -3932,7 +4567,8 @@ class TestOfflineReplay:
 
         monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
         monkeypatch.setattr(
-            rp.sys, "argv",
+            rp.sys,
+            "argv",
             ["run_pipeline", "--region", "yangtze", "--prior", "/tmp/x.nc"],
         )
         with pytest.raises(SystemExit):
@@ -3946,9 +4582,17 @@ class TestOfflineReplay:
         obs_path = tmp_path / "o.json"
         observations_to_json(_sample_observations(), obs_path)
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze",
-             "--prior", str(tmp_path / "nope.nc"), "--observations", str(obs_path)],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--prior",
+                str(tmp_path / "nope.nc"),
+                "--observations",
+                str(obs_path),
+            ],
         )
         with pytest.raises(FileNotFoundError):
             rp.main()
@@ -3969,7 +4613,9 @@ class TestFlightBriefing:
         from flotsam_pipeline.flight_briefing import render_briefing
 
         plan = self._plan()
-        text = render_briefing(plan, region_name="长江口", run_key="yangtze_20260817T000000Z")
+        text = render_briefing(
+            plan, region_name="长江口", run_key="yangtze_20260817T000000Z"
+        )
         assert "# 飞行简报 — 长江口" in text
         assert "| # | 纬度 | 经度 | 预计到达 (UTC) |" in text
         # 每个架次都有起飞/返回基地标注
@@ -3995,8 +4641,9 @@ class TestFlightBriefing:
         plan = self._plan()
         plan.wind_windows = [
             WindWindow(t_start=START_S, t_end=START_S + 6 * 3600, max_wind_ms=8.5),
-            WindWindow(t_start=START_S + 10 * 3600, t_end=START_S + 18 * 3600,
-                       max_wind_ms=6.0),
+            WindWindow(
+                t_start=START_S + 10 * 3600, t_end=START_S + 18 * 3600, max_wind_ms=6.0
+            ),
         ]
         text = render_briefing(plan)
         assert "无风约束" not in text
@@ -4095,7 +4742,9 @@ class TestFlightBriefing:
         plan_to_json(plan, p, region_name="长江口")
         r = subprocess.run(
             [sys.executable, "-m", "flotsam_pipeline.flight_briefing", str(p)],
-            capture_output=True, text=True, cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            cwd=str(REPO_ROOT),
         )
         assert r.returncode == 0, r.stderr
         assert "飞行简报" in r.stdout
@@ -4196,8 +4845,16 @@ class TestConsoleUploadEndpoint:
         r = client.post(
             "/api/run/test-run/upload",
             json=self._payload(
-                [{"t": o.t, "lon": o.lon, "lat": o.lat,
-                  "count": o.count, "confidence": o.confidence} for o in obs]
+                [
+                    {
+                        "t": o.t,
+                        "lon": o.lon,
+                        "lat": o.lat,
+                        "count": o.count,
+                        "confidence": o.confidence,
+                    }
+                    for o in obs
+                ]
             ),
         )
         assert r.status_code == 201 or r.status_code == 200
@@ -4256,9 +4913,7 @@ class TestConsoleUploadEndpoint:
 
     def test_upload_empty_batch_legal(self, client, tmp_path):
         """空观测批次 (无发现飞行) 合法归档."""
-        r = client.post(
-            "/api/run/test-run/upload", json=self._payload([])
-        )
+        r = client.post("/api/run/test-run/upload", json=self._payload([]))
         assert r.status_code == 200
         assert r.json()["n_observations"] == 0
         assert (tmp_path / "runs" / "test-run" / "uploaded_obs.json").exists()
@@ -4360,7 +5015,9 @@ class TestConsoleReplayEndpoint:
     def test_replay_single_task_lock(self, client):
         (client._run_dir / "uploaded_obs.json").write_text("{}", encoding="utf-8")
         (client._run_dir / "prior.nc").write_bytes(b"stub")
-        assert client.post("/api/run/yangtze_20260817T000000Z/replay").status_code == 200
+        assert (
+            client.post("/api/run/yangtze_20260817T000000Z/replay").status_code == 200
+        )
         # 进行中再次触发 → 409
         r = client.post("/api/run/yangtze_20260817T000000Z/replay")
         assert r.status_code == 409
@@ -4369,7 +5026,9 @@ class TestConsoleReplayEndpoint:
     def test_replay_done_reports_new_run_key(self, client):
         (client._run_dir / "uploaded_obs.json").write_text("{}", encoding="utf-8")
         (client._run_dir / "prior.nc").write_bytes(b"stub")
-        assert client.post("/api/run/yangtze_20260817T000000Z/replay").status_code == 200
+        assert (
+            client.post("/api/run/yangtze_20260817T000000Z/replay").status_code == 200
+        )
 
         # 模拟回放完成: 子进程退出码 0 + 新运行目录出现
         client._fake.rc = 0
@@ -4383,12 +5042,16 @@ class TestConsoleReplayEndpoint:
 
         # 完成后可再次启动新回放
         client._fake.rc = None
-        assert client.post("/api/run/yangtze_20260817T000000Z/replay").status_code == 200
+        assert (
+            client.post("/api/run/yangtze_20260817T000000Z/replay").status_code == 200
+        )
 
     def test_replay_failed_reports_exit_code(self, client):
         (client._run_dir / "uploaded_obs.json").write_text("{}", encoding="utf-8")
         (client._run_dir / "prior.nc").write_bytes(b"stub")
-        assert client.post("/api/run/yangtze_20260817T000000Z/replay").status_code == 200
+        assert (
+            client.post("/api/run/yangtze_20260817T000000Z/replay").status_code == 200
+        )
         client._fake.rc = 2
         st = client.get("/api/replay-status").json()
         assert st["status"] == "failed"
@@ -4452,7 +5115,10 @@ class TestHardwareAdapter:
         d = waypoints_to_dict(plan, spec)
         back = waypoints_from_dict(d)
         assert back["n_sorties"] == d["n_sorties"]
-        assert back["sorties"][0]["waypoints"][0]["lon"] == d["sorties"][0]["waypoints"][0]["lon"]
+        assert (
+            back["sorties"][0]["waypoints"][0]["lon"]
+            == d["sorties"][0]["waypoints"][0]["lon"]
+        )
 
     def test_waypoints_from_dict_rejects_bad_schema(self):
         from flotsam_pipeline.hardware_adapter import waypoints_from_dict
@@ -4469,11 +5135,15 @@ class TestHardwareAdapter:
         )
 
         with pytest.raises(ValueError):
-            waypoints_from_dict({"schema": WAYPOINTS_SCHEMA, "sorties": [{"waypoints": []}]})
+            waypoints_from_dict(
+                {"schema": WAYPOINTS_SCHEMA, "sorties": [{"waypoints": []}]}
+            )
         with pytest.raises(ValueError):
             waypoints_from_dict(
-                {"schema": WAYPOINTS_SCHEMA,
-                 "sorties": [{"drone_id": 0, "waypoints": [{"lon": 1.0}]}]}
+                {
+                    "schema": WAYPOINTS_SCHEMA,
+                    "sorties": [{"drone_id": 0, "waypoints": [{"lon": 1.0}]}],
+                }
             )
 
     def test_detections_to_observations_validates(self):
@@ -4481,7 +5151,14 @@ class TestHardwareAdapter:
         from flotsam_pipeline.hardware_adapter import detections_to_observations
 
         raw = [
-            {"t": 3.0, "lon": 122.2, "lat": 31.1, "count": 5, "confidence": 0.9, "drone_id": 1},
+            {
+                "t": 3.0,
+                "lon": 122.2,
+                "lat": 31.1,
+                "count": 5,
+                "confidence": 0.9,
+                "drone_id": 1,
+            },
             {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": 2, "confidence": 0.7},
         ]
         obs = detections_to_observations(raw)
@@ -4502,7 +5179,9 @@ class TestHardwareAdapter:
                 [{"t": 1.0, "lon": 122.0, "lat": 31.0, "count": -1, "confidence": 0.5}]
             )
         with pytest.raises(ValueError):
-            detections_to_observations([{"lon": 122.0, "lat": 31.0, "count": 1, "confidence": 0.5}])
+            detections_to_observations(
+                [{"lon": 122.0, "lat": 31.0, "count": 1, "confidence": 0.5}]
+            )
 
     def test_hardware_executor_drop_in_protocol(self):
         """桩子类只实现 fly_mission → 满足 SurveyExecutor 协议."""
@@ -4539,7 +5218,9 @@ class TestHardwareAdapter:
 
         class StubAdapter(HardwareSurveyExecutor):
             def fly_mission(self, waypoints):
-                return [{"t": 1.0, "lon": 122.0, "lat": 31.0, "count": 1, "confidence": 0.5}]
+                return [
+                    {"t": 1.0, "lon": 122.0, "lat": 31.0, "count": 1, "confidence": 0.5}
+                ]
 
         plan, spec = self._plan_and_spec()
         adapter = StubAdapter(spec)
@@ -4560,8 +5241,15 @@ class TestHardwareAdapter:
         class StubAdapter(HardwareSurveyExecutor):
             def fly_mission(self, waypoints):
                 # 每次返回一条检出 (模拟机载视觉)
-                return [{"t": START_S + 100, "lon": 122.5, "lat": 31.5,
-                         "count": 4, "confidence": 0.8}]
+                return [
+                    {
+                        "t": START_S + 100,
+                        "lon": 122.5,
+                        "lat": 31.5,
+                        "count": 4,
+                        "confidence": 0.8,
+                    }
+                ]
 
         pf = make_prob_field()
         spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
@@ -4656,8 +5344,11 @@ class TestRecoveryIO:
         from flotsam_pipeline.recovery import recovery_from_dict
 
         plan = recovery_from_dict(
-            {"schema": "flotsam.recovery-plan/v1", "zones": [],
-             "confirmed_mass_fraction": 0.0}
+            {
+                "schema": "flotsam.recovery-plan/v1",
+                "zones": [],
+                "confirmed_mass_fraction": 0.0,
+            }
         )
         assert plan.n_zones == 0
 
@@ -4706,14 +5397,19 @@ class TestRecoveryExecutorProtocol:
 class TestDryRun:
     """run_pipeline --dry-run: 离线预览配置 (无网络, 不写文件)."""
 
-    def test_dry_run_online_previews_and_writes_nothing(self, tmp_path, monkeypatch, capsys):
+    def test_dry_run_online_previews_and_writes_nothing(
+        self, tmp_path, monkeypatch, capsys
+    ):
         import flotsam_pipeline.run_pipeline as rp
 
         monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
         # 若 dry-run 误触网络/流场加载, 立即失败
         monkeypatch.setattr(
-            rp, "load_current_field",
-            lambda *a, **k: (_ for _ in ()).throw(AssertionError("dry-run 不应拉取流场")),
+            rp,
+            "load_current_field",
+            lambda *a, **k: (_ for _ in ()).throw(
+                AssertionError("dry-run 不应拉取流场")
+            ),
         )
         monkeypatch.setattr(
             rp.sys, "argv", ["run_pipeline", "--region", "yangtze", "--dry-run"]
@@ -4741,9 +5437,18 @@ class TestDryRun:
         observations_to_json(_sample_observations(), obs_path)
 
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze",
-             "--prior", str(prior_path), "--observations", str(obs_path), "--dry-run"],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--prior",
+                str(prior_path),
+                "--observations",
+                str(obs_path),
+                "--dry-run",
+            ],
         )
         rp.main()
         out = capsys.readouterr().out
@@ -4757,8 +5462,16 @@ class TestDryRun:
 
         monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze", "--prior", "/tmp/x.nc", "--dry-run"],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--prior",
+                "/tmp/x.nc",
+                "--dry-run",
+            ],
         )
         with pytest.raises(SystemExit) as e:
             rp.main()
@@ -4769,9 +5482,16 @@ class TestDryRun:
 
         monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze",
-             "--observations", str(tmp_path / "nope.json"), "--dry-run"],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--observations",
+                str(tmp_path / "nope.json"),
+                "--dry-run",
+            ],
         )
         with pytest.raises(SystemExit) as e:
             rp.main()
@@ -4785,10 +5505,18 @@ class TestDryRun:
         obs_path = tmp_path / "obs.json"
         observations_to_json(_sample_observations(), obs_path)
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze",
-             "--prior", str(tmp_path / "nope.nc"), "--observations", str(obs_path),
-             "--dry-run"],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--prior",
+                str(tmp_path / "nope.nc"),
+                "--observations",
+                str(obs_path),
+                "--dry-run",
+            ],
         )
         with pytest.raises(SystemExit) as e:
             rp.main()
@@ -4801,9 +5529,16 @@ class TestDryRun:
         bad = tmp_path / "bad.json"
         bad.write_text("{not json", encoding="utf-8")
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze",
-             "--observations", str(bad), "--dry-run"],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--observations",
+                str(bad),
+                "--dry-run",
+            ],
         )
         with pytest.raises(SystemExit) as e:
             rp.main()
@@ -4843,9 +5578,22 @@ class TestRunJson:
 
         monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze", "--currents", "ecco",
-             "--wind", "climate", "--rounds", "1", "--drones", "1", "--json"],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--currents",
+                "ecco",
+                "--wind",
+                "climate",
+                "--rounds",
+                "1",
+                "--drones",
+                "1",
+                "--json",
+            ],
         )
         rp.main()
 
@@ -4858,12 +5606,23 @@ class TestRunJson:
         assert payload["duration_s"] >= 0
         # 产物路径 (相对仓库根) 在 tmp REPO_ROOT 下真实存在
         arts = payload["artifacts"]
-        for key in ("manifest", "report_md", "field_nc", "evolution_nc",
-                    "mission_plan", "recovery_plan", "decision_trace", "prior"):
+        for key in (
+            "manifest",
+            "report_md",
+            "field_nc",
+            "evolution_nc",
+            "mission_plan",
+            "recovery_plan",
+            "decision_trace",
+            "prior",
+        ):
             assert (tmp_path / arts[key]).exists(), f"产物缺失: {arts[key]}"
         # 决策轨迹: 停止原因合法且与轨迹文件一致
         assert payload["summary"]["termination"] in (
-            "converged", "plateau", "max_rounds")
+            "converged",
+            "plateau",
+            "max_rounds",
+        )
         tr = json.loads((tmp_path / arts["decision_trace"]).read_text())
         assert tr["schema"] == "flotsam.decision-trace/v1"
         assert tr["termination"] == payload["summary"]["termination"]
@@ -4886,18 +5645,37 @@ class TestRunJson:
 
         monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
         pf = make_prob_field()
-        pf.meta = {"current_source": "ecco", "region": "yangtze",
-                   "sources": [{"label": "长江口", "lon": 122.0, "lat": 31.0,
-                                "strength": 1.0, "n_particles": 800}]}
+        pf.meta = {
+            "current_source": "ecco",
+            "region": "yangtze",
+            "sources": [
+                {
+                    "label": "长江口",
+                    "lon": 122.0,
+                    "lat": 31.0,
+                    "strength": 1.0,
+                    "n_particles": 800,
+                }
+            ],
+        }
         prior_path = tmp_path / "prior.nc"
         save_probability_field_nc(pf, prior_path, region_name="长江口")
         obs_path = tmp_path / "uploaded.json"
         observations_to_json(_sample_observations(), obs_path, region_name="长江口")
 
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze",
-             "--prior", str(prior_path), "--observations", str(obs_path), "--json"],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--prior",
+                str(prior_path),
+                "--observations",
+                str(obs_path),
+                "--json",
+            ],
         )
         rp.main()
 
@@ -4924,9 +5702,17 @@ class TestRunJson:
         observations_to_json(_sample_observations(), obs_path)
 
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze",
-             "--prior", str(prior_path), "--observations", str(obs_path)],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--prior",
+                str(prior_path),
+                "--observations",
+                str(obs_path),
+            ],
         )
         rp.main()
         last = capsys.readouterr().out.splitlines()[-1]
@@ -4938,7 +5724,8 @@ class TestRunJson:
 
         monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
         monkeypatch.setattr(
-            rp.sys, "argv",
+            rp.sys,
+            "argv",
             ["run_pipeline", "--region", "yangtze", "--dry-run", "--json"],
         )
         rp.main()
@@ -4959,11 +5746,20 @@ class TestBatchRegionsJson:
     def _child_stdout(run_key="yangtze_20260817T000000Z"):
         """模拟 run_pipeline --json 子进程: 进度行 + 末行 JSON 摘要."""
         summary = {
-            "status": "ok", "mode": "simulation", "region": "yangtze",
-            "run_key": run_key, "duration_s": 2.0,
-            "summary": {"n_rounds": 1, "n_sorties": 2, "n_observations": 3,
-                        "total_detected": 5, "total_distance_km": 100.0,
-                        "total_estimated": 240.0, "coverage_percent": 100.0},
+            "status": "ok",
+            "mode": "simulation",
+            "region": "yangtze",
+            "run_key": run_key,
+            "duration_s": 2.0,
+            "summary": {
+                "n_rounds": 1,
+                "n_sorties": 2,
+                "n_observations": 3,
+                "total_detected": 5,
+                "total_distance_km": 100.0,
+                "total_estimated": 240.0,
+                "coverage_percent": 100.0,
+            },
             "recovery": {"n_zones": 2, "confirmed_mass_fraction": 0.8},
         }
         return "[1] 概率场 ...\n" + json.dumps(summary, ensure_ascii=False)
@@ -4994,7 +5790,8 @@ class TestBatchRegionsJson:
 
         monkeypatch.setattr(br.subprocess, "run", fake_run)
         monkeypatch.setattr(
-            br.sys, "argv",
+            br.sys,
+            "argv",
             ["batch_regions", "--regions", "yangtze,pearl", "--json"],
         )
         with pytest.raises(SystemExit) as exc:
@@ -5025,7 +5822,8 @@ class TestBatchRegionsJson:
 
         monkeypatch.setattr(br.subprocess, "run", fake_run)
         monkeypatch.setattr(
-            br.sys, "argv",
+            br.sys,
+            "argv",
             ["batch_regions", "--regions", "yangtze,pearl", "--json"],
         )
         with pytest.raises(SystemExit) as exc:
@@ -5052,9 +5850,7 @@ class TestBatchRegionsJson:
             return self._FakeProc(returncode=0, stdout="✅ 完成\n====")
 
         monkeypatch.setattr(br.subprocess, "run", fake_run)
-        monkeypatch.setattr(
-            br.sys, "argv", ["batch_regions", "--regions", "yangtze"]
-        )
+        monkeypatch.setattr(br.sys, "argv", ["batch_regions", "--regions", "yangtze"])
         with pytest.raises(SystemExit) as exc:
             br.main()
         assert exc.value.code == 0
@@ -5135,10 +5931,14 @@ class TestConsolePipelineRun:
         assert "atlantis" in r.json()["detail"]
 
     def test_pipeline_run_bad_params_422(self, client):
-        assert client.post("/api/pipeline-run", json={"duration": 999}).status_code == 422
+        assert (
+            client.post("/api/pipeline-run", json={"duration": 999}).status_code == 422
+        )
         assert client.post("/api/pipeline-run", json={"drones": 0}).status_code == 422
         assert client.post("/api/pipeline-run", json={"rounds": "x"}).status_code == 422
-        assert client.post("/api/pipeline-run", json={"duration": True}).status_code == 422
+        assert (
+            client.post("/api/pipeline-run", json={"duration": True}).status_code == 422
+        )
 
     def test_pipeline_run_single_slot_lock_with_replay(self, client, tmp_path):
         """管线运行与回放共享单任务槽: 进行中再触发 → 409."""
@@ -5176,8 +5976,12 @@ class TestRecoveryAccounting:
 
         return RecoveryAccounting(
             zones=[
-                ZoneAccounting(zone_id=0, deployed=True, recovered_mass=12.5, note="布设成功"),
-                ZoneAccounting(zone_id=1, deployed=False, recovered_mass=0.0, note="海况超限"),
+                ZoneAccounting(
+                    zone_id=0, deployed=True, recovered_mass=12.5, note="布设成功"
+                ),
+                ZoneAccounting(
+                    zone_id=1, deployed=False, recovered_mass=0.0, note="海况超限"
+                ),
             ],
             recovered_mass=12.5,
             meta={"executor": "stub"},
@@ -5245,13 +6049,19 @@ class TestRecoveryAccounting:
 
         with pytest.raises(ValueError):
             accounting_from_dict(
-                {"schema": "flotsam.recovery-accounting/v1", "zones": [],
-                 "recovered_mass": -5.0}
+                {
+                    "schema": "flotsam.recovery-accounting/v1",
+                    "zones": [],
+                    "recovered_mass": -5.0,
+                }
             )
         with pytest.raises(ValueError):
             accounting_from_dict(
-                {"schema": "flotsam.recovery-accounting/v1", "zones": [],
-                 "recovered_mass": "12"}
+                {
+                    "schema": "flotsam.recovery-accounting/v1",
+                    "zones": [],
+                    "recovered_mass": "12",
+                }
             )
 
     def test_empty_zones_legal_and_defaults(self):
@@ -5259,9 +6069,10 @@ class TestRecoveryAccounting:
         from flotsam_pipeline.recovery import accounting_from_dict
 
         acc = accounting_from_dict(
-            {"schema": "flotsam.recovery-accounting/v1", "zones": [
-                {"zone_id": 0, "deployed": True}
-            ]}
+            {
+                "schema": "flotsam.recovery-accounting/v1",
+                "zones": [{"zone_id": 0, "deployed": True}],
+            }
         )
         assert acc.zones[0].recovered_mass == 0.0
         assert acc.zones[0].note == ""
@@ -5278,7 +6089,6 @@ class TestRecoveryAccounting:
         assert sum(z.recovered_mass for z in back.zones) == 12.5
 
 
-
 class TestDecisionTrace:
     """自适应闭环决策轨迹契约 flotsam.decision-trace/v1 (双向 + 校验)."""
 
@@ -5287,12 +6097,24 @@ class TestDecisionTrace:
 
         return DecisionTrace(
             rounds=[
-                RoundTrace(round=0, n_sorties=2, distance_km=120.5,
-                           n_observations=12, n_detected=8,
-                           mass_covered=0.4, converged=False),
-                RoundTrace(round=1, n_sorties=2, distance_km=90.0,
-                           n_observations=10, n_detected=6,
-                           mass_covered=0.8, converged=True),
+                RoundTrace(
+                    round=0,
+                    n_sorties=2,
+                    distance_km=120.5,
+                    n_observations=12,
+                    n_detected=8,
+                    mass_covered=0.4,
+                    converged=False,
+                ),
+                RoundTrace(
+                    round=1,
+                    n_sorties=2,
+                    distance_km=90.0,
+                    n_observations=10,
+                    n_detected=6,
+                    mass_covered=0.8,
+                    converged=True,
+                ),
             ],
             termination=termination,
             mode="simulation",
@@ -5315,7 +6137,9 @@ class TestDecisionTrace:
 
     def test_schema_versioned_and_termination_validated(self):
         from flotsam_pipeline.decision_trace import (
-            DECISION_TRACE_SCHEMA, trace_from_dict, trace_to_dict,
+            DECISION_TRACE_SCHEMA,
+            trace_from_dict,
+            trace_to_dict,
         )
 
         d = trace_to_dict(self._make_trace())
@@ -5370,9 +6194,16 @@ class TestDecisionTrace:
 
         class FakeResult:
             rounds = [
-                RoundStats(round=0, n_sorties=2, distance_km=100.0,
-                           n_observations=5, n_detected=3,
-                           mass_covered=0.6, converged=False, plateau=True),
+                RoundStats(
+                    round=0,
+                    n_sorties=2,
+                    distance_km=100.0,
+                    n_observations=5,
+                    n_detected=3,
+                    mass_covered=0.6,
+                    converged=False,
+                    plateau=True,
+                ),
             ]
 
         tr = trace_from_result(FakeResult(), mode="replay")
@@ -5384,10 +6215,13 @@ class TestDecisionTrace:
     def test_empty_rounds_legal(self):
         from flotsam_pipeline.decision_trace import trace_from_dict
 
-        tr = trace_from_dict({
-            "schema": "flotsam.decision-trace/v1",
-            "rounds": [], "termination": "max_rounds",
-        })
+        tr = trace_from_dict(
+            {
+                "schema": "flotsam.decision-trace/v1",
+                "rounds": [],
+                "termination": "max_rounds",
+            }
+        )
         assert tr.n_rounds == 0 and tr.mode == "simulation"
 
 
@@ -5397,7 +6231,9 @@ class TestConsoleDecisionTraceEndpoint:
     def test_decision_trace_endpoint(self, tmp_path, monkeypatch):
         import web_console.app as wc
         from flotsam_pipeline.decision_trace import (
-            DecisionTrace, RoundTrace, trace_to_json,
+            DecisionTrace,
+            RoundTrace,
+            trace_to_json,
         )
 
         runs_dir = tmp_path / "runs"
@@ -5407,9 +6243,17 @@ class TestConsoleDecisionTraceEndpoint:
         monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
 
         tr = DecisionTrace(
-            rounds=[RoundTrace(round=0, n_sorties=1, distance_km=50.0,
-                               n_observations=3, n_detected=2,
-                               mass_covered=0.5, converged=True)],
+            rounds=[
+                RoundTrace(
+                    round=0,
+                    n_sorties=1,
+                    distance_km=50.0,
+                    n_observations=3,
+                    n_detected=2,
+                    mass_covered=0.5,
+                    converged=True,
+                )
+            ],
             termination="converged",
         )
         trace_to_json(tr, run_dir / "decision_trace.json", region_name="测试")
@@ -5446,9 +6290,13 @@ class TestEnsemble:
     def _field_and_sources(self):
         field = make_current_field()
         sources = [ReleaseSource(lon=122.0, lat=31.0, n_particles=400, label="ens")]
-        kw = dict(duration_h=24.0, grid_res_deg=0.2,
-                  bbox=(121.0, 124.5, 30.0, 33.5),
-                  eddy_diffusivity=10.0, seed=42)
+        kw = dict(
+            duration_h=24.0,
+            grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+            eddy_diffusivity=10.0,
+            seed=42,
+        )
         return field, sources, kw
 
     def test_config_validation(self):
@@ -5478,8 +6326,9 @@ class TestEnsemble:
         from flotsam_pipeline.ensemble import EnsembleConfig, build_ensemble
 
         field, sources, kw = self._field_and_sources()
-        cfg = EnsembleConfig(n_members=1, windage_rel_spread=0.0,
-                             diffusivity_rel_spread=0.0)
+        cfg = EnsembleConfig(
+            n_members=1, windage_rel_spread=0.0, diffusivity_rel_spread=0.0
+        )
         ens = build_ensemble(field, sources, cfg, **kw)
         det = build_probability_field(field, sources, **kw)
         np.testing.assert_allclose(ens.members[0], det.prob, rtol=1e-12)
@@ -5508,7 +6357,7 @@ class TestEnsemble:
         """CRPS 解析性质: 点质量在观测处=0; 点质量距观测 d → CRPS=d."""
         from flotsam_pipeline.ensemble import crps_grid
 
-        lon = np.linspace(0, 2, 21)   # 0.1° 网格
+        lon = np.linspace(0, 2, 21)  # 0.1° 网格
         lat = np.linspace(0, 2, 21)
         prob = np.zeros((21, 21))
         prob[10, 10] = 1.0  # 点质量在 (1.0, 1.0)
@@ -5572,7 +6421,10 @@ class TestEnsemble:
         高 level 覆盖率 ≥ 低 level 覆盖率, 且 95% 区覆盖大多数真值.)
         """
         from flotsam_pipeline.ensemble import (
-            EnsembleConfig, build_ensemble, score_ensemble, twin_truth_endpoints,
+            EnsembleConfig,
+            build_ensemble,
+            score_ensemble,
+            twin_truth_endpoints,
         )
 
         field, sources, kw = self._field_and_sources()
@@ -5589,7 +6441,11 @@ class TestEnsemble:
         assert score["n_obs"] == 40
 
     def test_score_ensemble_empty_raises(self):
-        from flotsam_pipeline.ensemble import EnsembleConfig, build_ensemble, score_ensemble
+        from flotsam_pipeline.ensemble import (
+            EnsembleConfig,
+            build_ensemble,
+            score_ensemble,
+        )
 
         field, sources, kw = self._field_and_sources()
         ens = build_ensemble(field, sources, EnsembleConfig(n_members=2), **kw)
@@ -5602,7 +6458,9 @@ class TestEnsemble:
 
         r = subprocess.run(
             ["python3", "-m", "flotsam_pipeline.ensemble"],
-            capture_output=True, text=True, timeout=300,
+            capture_output=True,
+            text=True,
+            timeout=300,
             cwd=str(Path(__file__).parent.parent),
         )
         assert r.returncode == 0, r.stderr
@@ -5619,27 +6477,41 @@ class TestEnsemble:
         即"默认开启小集合不损失技巧, 但显式量化不确定性".
         """
         from flotsam_pipeline.ensemble import (
-            EnsembleConfig, build_ensemble, crps_grid, twin_truth_endpoints,
+            EnsembleConfig,
+            build_ensemble,
+            crps_grid,
+            twin_truth_endpoints,
         )
 
         field = make_current_field(u_const=0.25, v_const=0.08)
         sources = [ReleaseSource(lon=122.0, lat=31.0, n_particles=600, label="ab")]
-        kw = dict(duration_h=48.0, grid_res_deg=0.2,
-                  bbox=(121.0, 124.5, 30.0, 33.5),
-                  eddy_diffusivity=10.0, windage=0.02, seed=42)
+        kw = dict(
+            duration_h=48.0,
+            grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+            eddy_diffusivity=10.0,
+            windage=0.02,
+            seed=42,
+        )
         ens = build_ensemble(field, sources, EnsembleConfig(n_members=4), **kw)
         det = build_probability_field(field, sources, **kw)
         truth = twin_truth_endpoints(
-            field, sources, n_truth=30, seed=777,
+            field,
+            sources,
+            n_truth=30,
+            seed=777,
             **{k: v for k, v in kw.items() if k != "seed"},
         )
-        crps_e = float(np.mean(
-            [crps_grid(ens.mean, ens.lon, ens.lat, o, a) for o, a in truth]))
-        crps_d = float(np.mean(
-            [crps_grid(det.prob, det.lon, det.lat, o, a) for o, a in truth]))
+        crps_e = float(
+            np.mean([crps_grid(ens.mean, ens.lon, ens.lat, o, a) for o, a in truth])
+        )
+        crps_d = float(
+            np.mean([crps_grid(det.prob, det.lon, det.lat, o, a) for o, a in truth])
+        )
         assert float(ens.spread.sum()) > 0.0, "集合应有非零离散度"
-        assert crps_e <= crps_d * 1.05, (
-            f"集合 CRPS {crps_e:.2f}km 不应显著差于确定性 {crps_d:.2f}km")
+        assert (
+            crps_e <= crps_d * 1.05
+        ), f"集合 CRPS {crps_e:.2f}km 不应显著差于确定性 {crps_d:.2f}km"
 
     def test_default_run_archives_ensemble_nc(self, tmp_path, monkeypatch):
         """N2: 默认运行 (不传 --ensemble) 归档 ensemble.nc 并提升根 latest."""
@@ -5647,9 +6519,21 @@ class TestEnsemble:
 
         monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze", "--currents", "ecco",
-             "--wind", "climate", "--rounds", "1", "--drones", "1"],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--currents",
+                "ecco",
+                "--wind",
+                "climate",
+                "--rounds",
+                "1",
+                "--drones",
+                "1",
+            ],
         )
         rp.main()
         po = tmp_path / "pipeline_output"
@@ -5663,24 +6547,52 @@ class TestEnsemble:
 
         monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze", "--currents", "ecco",
-             "--wind", "climate", "--rounds", "1", "--drones", "1",
-             "--ensemble", "0"],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--currents",
+                "ecco",
+                "--wind",
+                "climate",
+                "--rounds",
+                "1",
+                "--drones",
+                "1",
+                "--ensemble",
+                "0",
+            ],
         )
         rp.main()
         po = tmp_path / "pipeline_output"
         assert not (po / "ensemble.nc").exists(), "--ensemble 0 应关闭集合"
 
-    def test_json_summary_includes_ensemble_artifact(self, tmp_path, monkeypatch, capsys):
+    def test_json_summary_includes_ensemble_artifact(
+        self, tmp_path, monkeypatch, capsys
+    ):
         """N2: --json 摘要 artifacts 含 ensemble 键且文件真实存在."""
         import flotsam_pipeline.run_pipeline as rp
 
         monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
         monkeypatch.setattr(
-            rp.sys, "argv",
-            ["run_pipeline", "--region", "yangtze", "--currents", "ecco",
-             "--wind", "climate", "--rounds", "1", "--drones", "1", "--json"],
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--currents",
+                "ecco",
+                "--wind",
+                "climate",
+                "--rounds",
+                "1",
+                "--drones",
+                "1",
+                "--json",
+            ],
         )
         rp.main()
         lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
@@ -5701,7 +6613,8 @@ class TestEnsemble:
         assert "[集合] 4 成员" in out and "ensemble.nc" in out
 
         monkeypatch.setattr(
-            rp.sys, "argv",
+            rp.sys,
+            "argv",
             ["run_pipeline", "--region", "yangtze", "--ensemble", "0", "--dry-run"],
         )
         rp.main()
@@ -5730,9 +6643,13 @@ class TestBacktrack:
             {
                 "lon": ("p_id", np.array([src_lon])),
                 "lat": ("p_id", np.array([src_lat])),
-                "release_date": ("p_id", np.array(
-                    [pd.Timestamp(t0, unit="s").to_datetime64()],
-                    dtype="datetime64[s]")),
+                "release_date": (
+                    "p_id",
+                    np.array(
+                        [pd.Timestamp(t0, unit="s").to_datetime64()],
+                        dtype="datetime64[s]",
+                    ),
+                ),
             },
             coords={"p_id": np.arange(1)},
         )
@@ -5741,8 +6658,11 @@ class TestBacktrack:
         end_lat = float(fwd.lat.values[0, -1])
 
         blon, blat = backtrack_2d(
-            field, np.array([end_lon]), np.array([end_lat]),
-            t0 + 48 * 3600, duration_h=48.0,
+            field,
+            np.array([end_lon]),
+            np.array([end_lat]),
+            t0 + 48 * 3600,
+            duration_h=48.0,
         )
         sep_km = float(_haversine_km(blon[0], blat[0], src_lon, src_lat))
         assert sep_km < 0.5, f"往返误差 {sep_km:.3f} km 应 < 0.5 km"
@@ -5770,9 +6690,13 @@ class TestBacktrack:
             {
                 "lon": ("p_id", np.array([122.5])),
                 "lat": ("p_id", np.array([31.5])),
-                "release_date": ("p_id", np.array(
-                    [pd.Timestamp(t0, unit="s").to_datetime64()],
-                    dtype="datetime64[s]")),
+                "release_date": (
+                    "p_id",
+                    np.array(
+                        [pd.Timestamp(t0, unit="s").to_datetime64()],
+                        dtype="datetime64[s]",
+                    ),
+                ),
             },
             coords={"p_id": np.arange(1)},
         )
@@ -5780,8 +6704,11 @@ class TestBacktrack:
         end_lon = float(fwd.lon.values[0, -1])
         end_lat = float(fwd.lat.values[0, -1])
         blon, blat = backtrack_2d(
-            field, np.array([end_lon]), np.array([end_lat]),
-            t0 + 24 * 3600, duration_h=24.0,
+            field,
+            np.array([end_lon]),
+            np.array([end_lat]),
+            t0 + 24 * 3600,
+            duration_h=24.0,
         )
         sep_km = float(_haversine_km(blon[0], blat[0], 122.5, 31.5))
         assert sep_km < 1.0, f"剪切场往返误差 {sep_km:.3f} km 应 < 1 km"
@@ -5882,9 +6809,13 @@ class TestBacktrack:
             {
                 "lon": ("p_id", np.array([src.lon])),
                 "lat": ("p_id", np.array([src.lat])),
-                "release_date": ("p_id", np.array(
-                    [pd.Timestamp(t0, unit="s").to_datetime64()],
-                    dtype="datetime64[s]")),
+                "release_date": (
+                    "p_id",
+                    np.array(
+                        [pd.Timestamp(t0, unit="s").to_datetime64()],
+                        dtype="datetime64[s]",
+                    ),
+                ),
             },
             coords={"p_id": np.arange(1)},
         )
@@ -5892,8 +6823,13 @@ class TestBacktrack:
         end_lon = float(fwd.lon.values[0, -1])
         end_lat = float(fwd.lat.values[0, -1])
         attr = backtrack_and_attribute(
-            field, np.array([end_lon]), np.array([end_lat]),
-            t0 + 48 * 3600, [src], duration_h=48.0, radius_km=50.0,
+            field,
+            np.array([end_lon]),
+            np.array([end_lat]),
+            t0 + 48 * 3600,
+            [src],
+            duration_h=48.0,
+            radius_km=50.0,
         )
         assert attr.fractions[0] == pytest.approx(1.0)
         assert attr.dominant_source == "源"
@@ -5904,7 +6840,9 @@ class TestBacktrack:
 
         r = subprocess.run(
             ["python3", "-m", "flotsam_pipeline.backtrack"],
-            capture_output=True, text=True, timeout=300,
+            capture_output=True,
+            text=True,
+            timeout=300,
             cwd=str(Path(__file__).parent.parent),
         )
         assert r.returncode == 0, r.stderr
@@ -6020,10 +6958,12 @@ class TestBayesAssimilation:
         """
         prior = self._prior()
         obs = [
-            Observation(t=0.0, lon=prior.lon[15], lat=prior.lat[15],
-                        count=3, confidence=1.0),
-            Observation(t=0.0, lon=prior.lon[17], lat=prior.lat[13],
-                        count=2, confidence=0.8),
+            Observation(
+                t=0.0, lon=prior.lon[15], lat=prior.lat[15], count=3, confidence=1.0
+            ),
+            Observation(
+                t=0.0, lon=prior.lon[17], lat=prior.lat[13], count=2, confidence=0.8
+            ),
         ]
         dist = assimilate_bayesian(prior, obs, sigma_km=15.0)
         vals = np.unique(np.round(dist.confidence, 4))
@@ -6073,18 +7013,20 @@ class TestBayesAssimilation:
         """
         prior = self._prior()
         obs = [
-            Observation(t=0.0, lon=prior.lon[15], lat=prior.lat[15],
-                        count=5, confidence=1.0),          # 真检出
-            Observation(t=0.0, lon=prior.lon[25], lat=prior.lat[25],
-                        count=1, confidence=0.3),          # 低置信虚警
+            Observation(
+                t=0.0, lon=prior.lon[15], lat=prior.lat[15], count=5, confidence=1.0
+            ),  # 真检出
+            Observation(
+                t=0.0, lon=prior.lon[25], lat=prior.lat[25], count=1, confidence=0.3
+            ),  # 低置信虚警
         ]
         bayes = assimilate_bayesian(prior, obs)
         heur = assimilate(prior, obs)
 
         # 1) 虚警格质量: 贝叶斯应显著更低
-        assert bayes.density[25, 25] < heur.density[25, 25], (
-            f"贝叶斯应抑制虚警: {bayes.density[25,25]:.2e} vs {heur.density[25,25]:.2e}"
-        )
+        assert (
+            bayes.density[25, 25] < heur.density[25, 25]
+        ), f"贝叶斯应抑制虚警: {bayes.density[25,25]:.2e} vs {heur.density[25,25]:.2e}"
         # 2) 判别比: 贝叶斯把质量更集中到真值相对虚警
         ratio_b = bayes.density[15, 15] / max(bayes.density[25, 25], 1e-15)
         ratio_h = heur.density[15, 15] / max(heur.density[25, 25], 1e-15)
@@ -6099,7 +7041,10 @@ class TestBayesAssimilation:
         field = make_current_field()
         src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="src")
         pf = build_probability_field(
-            field, [src], duration_h=48.0, grid_res_deg=0.2,
+            field,
+            [src],
+            duration_h=48.0,
+            grid_res_deg=0.2,
             bbox=(121.0, 124.5, 30.0, 33.5),
         )
         spec = DroneSpec(n_drones=3, range_km=200.0, base_lon=121.8, base_lat=31.3)
@@ -6112,8 +7057,13 @@ class TestBayesAssimilation:
             )
 
         result = run_adaptive_loop(
-            pf, spec, executor=sim, t_start=START_S,
-            max_rounds=3, mass_target=0.5, assimilate_fn=bayes_fn,
+            pf,
+            spec,
+            executor=sim,
+            t_start=START_S,
+            max_rounds=3,
+            mass_target=0.5,
+            assimilate_fn=bayes_fn,
         )
         assert result.n_rounds >= 1
         assert result.dist.meta["method"] == "bayesian_log_odds"
@@ -6185,13 +7135,14 @@ class TestEIGPlanner:
         conf[15, 15] = 0.75
         conf[5, 25] = 0.1
         dist = DistributionField(
-            lon=lon, lat=lat, density=density / density.sum(),
-            confidence=conf, meta={"posterior_presence_prob": p_post},
+            lon=lon,
+            lat=lat,
+            density=density / density.sum(),
+            confidence=conf,
+            meta={"posterior_presence_prob": p_post},
         )
         eig_targets = select_eig_targets(dist, top_k=2)
-        assert eig_targets[0][:2] == (5, 25), (
-            f"EIG 应首选未确认格 B: {eig_targets}"
-        )
+        assert eig_targets[0][:2] == (5, 25), f"EIG 应首选未确认格 B: {eig_targets}"
         # 对照: 启发式在此场景错选已确认格 A
         heur_targets = high_value_cells(dist, top_k=2)
         assert heur_targets[0][:2] == (15, 15), "启发式应错选 A (测试前提)"
@@ -6206,8 +7157,11 @@ class TestEIGPlanner:
         density[10, 10] = 0.5
         density[20, 20] = 0.5
         dist = DistributionField(
-            lon=lon, lat=lat, density=density / density.sum(),
-            confidence=np.zeros((31, 31)), meta={},
+            lon=lon,
+            lat=lat,
+            density=density / density.sum(),
+            confidence=np.zeros((31, 31)),
+            meta={},
         )
         targets = select_eig_targets(dist, top_k=5)
         assert len(targets) <= 5
@@ -6226,8 +7180,11 @@ class TestEIGPlanner:
         density = np.zeros((31, 31))
         density[15, 15] = 1.0
         dist = DistributionField(
-            lon=lon, lat=lat, density=density,
-            confidence=np.zeros((31, 31)), meta={},  # 无 posterior_presence_prob
+            lon=lon,
+            lat=lat,
+            density=density,
+            confidence=np.zeros((31, 31)),
+            meta={},  # 无 posterior_presence_prob
         )
         targets = select_eig_targets(dist, top_k=3)
         assert targets, "启发式后验也应能选目标"
@@ -6238,7 +7195,10 @@ class TestEIGPlanner:
         field = make_current_field()
         src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="src")
         pf = build_probability_field(
-            field, [src], duration_h=48.0, grid_res_deg=0.2,
+            field,
+            [src],
+            duration_h=48.0,
+            grid_res_deg=0.2,
             bbox=(121.0, 124.5, 30.0, 33.5),
         )
         spec = DroneSpec(n_drones=3, range_km=200.0, base_lon=121.8, base_lat=31.3)
@@ -6251,9 +7211,14 @@ class TestEIGPlanner:
             )
 
         result = run_adaptive_loop(
-            pf, spec, executor=sim, t_start=START_S,
-            max_rounds=3, mass_target=0.5,
-            assimilate_fn=bayes_fn, target_fn=select_eig_targets,
+            pf,
+            spec,
+            executor=sim,
+            t_start=START_S,
+            max_rounds=3,
+            mass_target=0.5,
+            assimilate_fn=bayes_fn,
+            target_fn=select_eig_targets,
         )
         assert result.n_rounds >= 1
         assert result.dist.meta["method"] == "bayesian_log_odds"
@@ -6286,7 +7251,9 @@ class TestProbValidation:
         from flotsam_pipeline.prob_validation import brier_skill_score
 
         o = np.array([1, 1, 0, 0])
-        assert brier_skill_score(np.array([1.0, 1.0, 0.0, 0.0]), o) == pytest.approx(1.0)
+        assert brier_skill_score(np.array([1.0, 1.0, 0.0, 0.0]), o) == pytest.approx(
+            1.0
+        )
         assert brier_skill_score(np.full(4, 0.5), o) == pytest.approx(0.0)
         # 反向预报 (总是报错) → 负 skill
         assert brier_skill_score(np.array([0.0, 0.0, 1.0, 1.0]), o) < 0
@@ -6324,7 +7291,9 @@ class TestProbValidation:
         """样本型 CRPS: 点质量在观测处=0; 偏移 d → d; 非负."""
         from flotsam_pipeline.prob_validation import crps_ensemble_sample
 
-        assert crps_ensemble_sample(np.array([5.0, 5.0, 5.0]), 5.0) == pytest.approx(0.0)
+        assert crps_ensemble_sample(np.array([5.0, 5.0, 5.0]), 5.0) == pytest.approx(
+            0.0
+        )
         assert crps_ensemble_sample(np.array([5.0, 5.0]), 8.0) == pytest.approx(3.0)
         rng = np.random.default_rng(2)
         x = rng.normal(0, 1, 50)
@@ -6380,22 +7349,26 @@ class TestProbValidation:
             score_probabilistic_field(np.zeros((5, 5)), lon, lat, [(1.0, 1.0)])
         with pytest.raises(ValueError):
             score_probabilistic_field(
-                prob, lon, lat, [(1.0, 1.0)],
+                prob,
+                lon,
+                lat,
+                [(1.0, 1.0)],
                 truth_presence=np.zeros((3, 3)),
             )
 
     def test_score_ensemble_deterministic_contrast(self):
         """score_ensemble 确定性对照 = member 0 单场 (修复: 原与集合相同)."""
         from flotsam_pipeline.ensemble import (
-            EnsembleConfig, build_ensemble, score_ensemble, twin_truth_endpoints,
+            EnsembleConfig,
+            build_ensemble,
+            score_ensemble,
+            twin_truth_endpoints,
         )
 
         field, sources, kw = TestEnsemble()._field_and_sources()
         ens = build_ensemble(field, sources, EnsembleConfig(n_members=4), **kw)
         truth_kw = {k: v for k, v in kw.items() if k != "seed"}
-        truth = twin_truth_endpoints(
-            field, sources, n_truth=20, seed=777, **truth_kw
-        )
+        truth = twin_truth_endpoints(field, sources, n_truth=20, seed=777, **truth_kw)
         score = score_ensemble(ens, truth, levels=(0.5, 0.95))
         assert "crps_deterministic_km" in score
         assert score["crps_deterministic_km"] > 0
@@ -6425,8 +7398,11 @@ class TestVRPPlanner:
                     cluster.append((yi, xi, 1.0))
         prob /= prob.sum()
         pf = ProbabilityField(
-            lon=lon, lat=lat, prob=prob,
-            uncertainty=np.zeros_like(prob), meta={"grid_res_deg": 0.1},
+            lon=lon,
+            lat=lat,
+            prob=prob,
+            uncertainty=np.zeros_like(prob),
+            meta={"grid_res_deg": 0.1},
         )
         return pf, cluster
 
@@ -6452,9 +7428,9 @@ class TestVRPPlanner:
         spec = DroneSpec(n_drones=1, range_km=800.0, base_lon=121.0, base_lat=30.0)
         s_ew = plan_sortie(0, cluster, pf, spec, 0.0, path_mode="boustrophedon")
         s_pca = plan_sortie(0, cluster, pf, spec, 0.0, path_mode="boustrophedon_pca")
-        assert s_pca.distance_km < s_ew.distance_km, (
-            f"PCA 应更短: {s_pca.distance_km:.0f} vs {s_ew.distance_km:.0f} km"
-        )
+        assert (
+            s_pca.distance_km < s_ew.distance_km
+        ), f"PCA 应更短: {s_pca.distance_km:.0f} vs {s_ew.distance_km:.0f} km"
         # 节省幅度应显著 (>10%)
         saving = (s_ew.distance_km - s_pca.distance_km) / s_ew.distance_km
         assert saving > 0.10, f"节省应 >10%, 实际 {saving:.0%}"
@@ -6468,9 +7444,9 @@ class TestVRPPlanner:
         lines = pca_sweep_lines(cluster, pf, spec)
         covered = cells_under_segments(lines, cluster, pf, spec)
         # 覆盖 ≥ 2/3 的簇内格
-        assert len(covered) >= len(cluster) * 2 / 3, (
-            f"覆盖 {len(covered)}/{len(cluster)} 格过少"
-        )
+        assert (
+            len(covered) >= len(cluster) * 2 / 3
+        ), f"覆盖 {len(covered)}/{len(cluster)} 格过少"
 
     def test_pca_not_worse_on_axis_aligned_band(self):
         """东西向对齐的带: PCA 不应显著更差 (主轴≈0 时退化为东西向)."""
@@ -6485,16 +7461,19 @@ class TestVRPPlanner:
                 cluster.append((yi, xi, 1.0))
         prob /= prob.sum()
         pf = ProbabilityField(
-            lon=lon, lat=lat, prob=prob,
-            uncertainty=np.zeros_like(prob), meta={"grid_res_deg": 0.1},
+            lon=lon,
+            lat=lat,
+            prob=prob,
+            uncertainty=np.zeros_like(prob),
+            meta={"grid_res_deg": 0.1},
         )
         spec = DroneSpec(n_drones=1, range_km=800.0, base_lon=121.0, base_lat=30.0)
         s_ew = plan_sortie(0, cluster, pf, spec, 0.0, path_mode="boustrophedon")
         s_pca = plan_sortie(0, cluster, pf, spec, 0.0, path_mode="boustrophedon_pca")
         # PCA 不应比东西向差超过 15%
-        assert s_pca.distance_km <= s_ew.distance_km * 1.15, (
-            f"轴对齐带 PCA 不应显著更差: {s_pca.distance_km:.0f} vs {s_ew.distance_km:.0f}"
-        )
+        assert (
+            s_pca.distance_km <= s_ew.distance_km * 1.15
+        ), f"轴对齐带 PCA 不应显著更差: {s_pca.distance_km:.0f} vs {s_ew.distance_km:.0f}"
 
     def test_schedule_across_windows_spreads(self):
         """多窗口调度: 架次铺到不同窗口, 不全塞第一个."""
@@ -6561,8 +7540,10 @@ class TestRecoverySiting:
         V = -alpha_h * y_km / 3.6
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -6580,8 +7561,10 @@ class TestRecoverySiting:
         V = omega_h * x_km / 3.6
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -6610,7 +7593,9 @@ class TestRecoverySiting:
         lat = field.lat
         r = ftle_field(field, lon, lat, float(field.time[0]), horizon_h=12.0)
         inner = r["ftle"][5:-5, 5:-5]
-        assert np.abs(inner).mean() < 0.01, f"旋转流 FTLE 应≈0, 实际 {np.abs(inner).mean()}"
+        assert (
+            np.abs(inner).mean() < 0.01
+        ), f"旋转流 FTLE 应≈0, 实际 {np.abs(inner).mean()}"
 
     def test_ftle_meta_records_params(self):
         """FTLE 返回 meta 记录 δ 与 T (跨参数比较的前提)."""
@@ -6635,12 +7620,19 @@ class TestRecoverySiting:
         U = c * (LAT - 31.0)
         V = np.zeros_like(U)
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        field = CurrentField2D(xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
-            coords={"lon": lon, "lat": lat, "time": times}))
+        field = CurrentField2D(
+            xr.Dataset(
+                {
+                    "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                    "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+                },
+                coords={"lon": lon, "lat": lat, "time": times},
+            )
+        )
         cells = [(yi, 30, 1.0) for yi in range(25, 36)]
-        r = convergence_intercept(field, cells, lon, lat, float(field.time[0]), horizon_h=24.0)
+        r = convergence_intercept(
+            field, cells, lon, lat, float(field.time[0]), horizon_h=24.0
+        )
         # 拦截点应偏离质心 (剪切把南北端拉开)
         assert (
             abs(r["intercept_lon"] - r["centroid_lon"]) > 0.01
@@ -6657,10 +7649,20 @@ class TestRecoverySiting:
         lon = field.lon
         lat = field.lat
         cells = [(yi, xi, 1.0) for yi in range(28, 33) for xi in range(28, 33)]
-        r = convergence_intercept(field, cells, lon, lat, float(field.time[0]), horizon_h=12.0)
+        r = convergence_intercept(
+            field, cells, lon, lat, float(field.time[0]), horizon_h=12.0
+        )
         np.testing.assert_allclose(r["convergence_density"].sum(), 1.0, rtol=1e-6)
-        assert r["convergence_lon"].min() <= r["intercept_lon"] <= r["convergence_lon"].max()
-        assert r["convergence_lat"].min() <= r["intercept_lat"] <= r["convergence_lat"].max()
+        assert (
+            r["convergence_lon"].min()
+            <= r["intercept_lon"]
+            <= r["convergence_lon"].max()
+        )
+        assert (
+            r["convergence_lat"].min()
+            <= r["intercept_lat"]
+            <= r["convergence_lat"].max()
+        )
 
     def test_convergence_intercept_empty_raises(self):
         """空 cells / 全零权重 抛错."""
@@ -6701,9 +7703,9 @@ class TestRecoverySiting:
         lons = 122.0 + rng.normal(0, 0.1, n)
         lats = 31.0 + rng.normal(0, 0.01, n)
         e = intercept_uncertainty_ellipse(lons, lats)
-        assert e["semi_major_km"] > 3 * e["semi_minor_km"], (
-            f"经向拉伸样本半长轴应远大于半短轴: {e['semi_major_km']:.1f} vs {e['semi_minor_km']:.1f}"
-        )
+        assert (
+            e["semi_major_km"] > 3 * e["semi_minor_km"]
+        ), f"经向拉伸样本半长轴应远大于半短轴: {e['semi_major_km']:.1f} vs {e['semi_minor_km']:.1f}"
 
     def test_uncertainty_ellipse_too_few_raises(self):
         """<2 样本 / 长度不一致 抛错."""
@@ -6712,9 +7714,7 @@ class TestRecoverySiting:
         with pytest.raises(ValueError):
             intercept_uncertainty_ellipse(np.array([122.0]), np.array([31.0]))
         with pytest.raises(ValueError):
-            intercept_uncertainty_ellipse(
-                np.array([122.0, 122.1]), np.array([31.0])
-            )
+            intercept_uncertainty_ellipse(np.array([122.0, 122.1]), np.array([31.0]))
 
 
 # ============================================================
@@ -6734,21 +7734,30 @@ class TestBeaching:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _particles(self, field, n=10):
         t0 = float(field.time[0])
-        return xr.Dataset(
-            {"lon": ("p_id", np.full(n, 121.0)),
-             "lat": ("p_id", np.linspace(30, 33, n)),
-             "release_date": ("p_id", np.full(
-                 n, pd.Timestamp(t0, unit="s").to_datetime64()))},
-            coords={"p_id": np.arange(n, dtype=np.int64)},
-        ), t0
+        return (
+            xr.Dataset(
+                {
+                    "lon": ("p_id", np.full(n, 121.0)),
+                    "lat": ("p_id", np.linspace(30, 33, n)),
+                    "release_date": (
+                        "p_id",
+                        np.full(n, pd.Timestamp(t0, unit="s").to_datetime64()),
+                    ),
+                },
+                coords={"p_id": np.arange(n, dtype=np.int64)},
+            ),
+            t0,
+        )
 
     def test_param_validation(self):
         """p_beach / p_resuspend 越界抛错."""
@@ -6757,11 +7766,19 @@ class TestBeaching:
         field = self._coast_field()
         p0, t0 = self._particles(field, n=2)
         with pytest.raises(ValueError):
-            advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=4,
-                                 save_every=4, p_beach=1.5)
+            advect_with_beaching(
+                field, p0, t0, dt=1800.0, num_timesteps=4, save_every=4, p_beach=1.5
+            )
         with pytest.raises(ValueError):
-            advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=4,
-                                 save_every=4, p_resuspend=-0.1)
+            advect_with_beaching(
+                field,
+                p0,
+                t0,
+                dt=1800.0,
+                num_timesteps=4,
+                save_every=4,
+                p_resuspend=-0.1,
+            )
 
     def test_certain_beaching_strands_all(self):
         """p_beach=1.0: 撞岸粒子全部搁浅, 停在最后海上位置."""
@@ -6769,8 +7786,17 @@ class TestBeaching:
 
         field = self._coast_field(u_const=1.5)
         p0, t0 = self._particles(field, n=40)
-        r = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=96,
-                                 save_every=96, p_beach=1.0, p_resuspend=0.0, seed=42)
+        r = advect_with_beaching(
+            field,
+            p0,
+            t0,
+            dt=1800.0,
+            num_timesteps=96,
+            save_every=96,
+            p_beach=1.0,
+            p_resuspend=0.0,
+            seed=42,
+        )
         assert r.n_beached_final == 40
         assert r.beached_fraction_final == pytest.approx(1.0)
         # 搁浅位置在海岸线海上侧 (lon <= 123 + 容差)
@@ -6783,21 +7809,40 @@ class TestBeaching:
 
         field = self._coast_field(u_const=1.5)
         p0, t0 = self._particles(field, n=40)
-        r = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=96,
-                                 save_every=96, p_beach=0.0, p_resuspend=0.0, seed=42)
+        r = advect_with_beaching(
+            field,
+            p0,
+            t0,
+            dt=1800.0,
+            num_timesteps=96,
+            save_every=96,
+            p_beach=0.0,
+            p_resuspend=0.0,
+            seed=42,
+        )
         assert r.n_beached_final == 0
         assert r.ledger["n_beach_events"] == 0
 
     def test_mass_conservation_identity(self):
         """质量守恒恒等式: 每步 n_floating + n_beach + n_exited == n_total."""
         from flotsam_pipeline.beaching import (
-            advect_with_beaching, check_mass_conservation,
+            advect_with_beaching,
+            check_mass_conservation,
         )
 
         field = self._coast_field(u_const=1.5)
         p0, t0 = self._particles(field, n=20)
-        r = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=96,
-                                 save_every=1, p_beach=1.0, p_resuspend=0.5, seed=42)
+        r = advect_with_beaching(
+            field,
+            p0,
+            t0,
+            dt=1800.0,
+            num_timesteps=96,
+            save_every=1,
+            p_beach=1.0,
+            p_resuspend=0.5,
+            seed=42,
+        )
         mc = check_mass_conservation(r)
         assert mc["conserved"], f"质量不守恒, 最大违反 {mc['max_violation']}"
         assert mc["max_violation"] == 0
@@ -6809,13 +7854,31 @@ class TestBeaching:
 
         field = self._coast_field(u_const=1.5)
         p0, t0 = self._particles(field, n=10)
-        rr = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=96,
-                                  save_every=1, p_beach=1.0, p_resuspend=0.5, seed=42)
+        rr = advect_with_beaching(
+            field,
+            p0,
+            t0,
+            dt=1800.0,
+            num_timesteps=96,
+            save_every=1,
+            p_beach=1.0,
+            p_resuspend=0.5,
+            seed=42,
+        )
         assert rr.ledger["n_resuspend_events"] > 0, "应有再悬浮事件"
         assert rr.ledger["n_beach_events"] > 0, "应有搁浅事件"
 
-        r_no = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=96,
-                                    save_every=1, p_beach=1.0, p_resuspend=0.0, seed=42)
+        r_no = advect_with_beaching(
+            field,
+            p0,
+            t0,
+            dt=1800.0,
+            num_timesteps=96,
+            save_every=1,
+            p_beach=1.0,
+            p_resuspend=0.0,
+            seed=42,
+        )
         assert r_no.ledger["n_resuspend_events"] == 0
 
     def test_probabilistic_beaching_intermediate(self):
@@ -6828,8 +7891,17 @@ class TestBeaching:
 
         field = self._coast_field(u_const=1.5)
         p0, t0 = self._particles(field, n=60)
-        r = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=73,
-                                 save_every=73, p_beach=0.5, p_resuspend=0.0, seed=42)
+        r = advect_with_beaching(
+            field,
+            p0,
+            t0,
+            dt=1800.0,
+            num_timesteps=73,
+            save_every=73,
+            p_beach=0.5,
+            p_resuspend=0.0,
+            seed=42,
+        )
         frac = r.beached_fraction_final
         assert 0.0 < frac < 1.0, f"概率搁浅比例应在 (0,1), 实际 {frac}"
 
@@ -6839,8 +7911,16 @@ class TestBeaching:
 
         field = self._coast_field(u_const=1.5)
         p0, t0 = self._particles(field, n=8)
-        r = advect_with_beaching(field, p0, t0, dt=1800.0, num_timesteps=20,
-                                 save_every=5, p_beach=1.0, seed=42)
+        r = advect_with_beaching(
+            field,
+            p0,
+            t0,
+            dt=1800.0,
+            num_timesteps=20,
+            save_every=5,
+            p_beach=1.0,
+            seed=42,
+        )
         assert r.lon.shape == (8, 4)
         assert r.lat.shape == (8, 4)
         assert r.state.shape == (8, 4)
@@ -6858,8 +7938,12 @@ class TestSatelliteIO:
         from flotsam_pipeline.satellite_io import SatelliteDetection
 
         base = dict(
-            t=1000.0, lon=122.0, lat=31.0, area_m2=50.0,
-            classifier_confidence=0.9, cloud_fraction=0.2,
+            t=1000.0,
+            lon=122.0,
+            lat=31.0,
+            area_m2=50.0,
+            classifier_confidence=0.9,
+            cloud_fraction=0.2,
         )
         base.update(kw)
         return SatelliteDetection(**base)
@@ -6892,7 +7976,8 @@ class TestSatelliteIO:
     def test_satellite_source_id(self):
         """卫星观测用专用负 drone_id, 与无人机 (≥0) 区分."""
         from flotsam_pipeline.satellite_io import (
-            SATELLITE_SOURCE_ID, detection_to_observation,
+            SATELLITE_SOURCE_ID,
+            detection_to_observation,
         )
 
         obs = detection_to_observation(self._det())
@@ -6962,8 +8047,12 @@ class TestCitizenIO:
         from flotsam_pipeline.citizen_io import CitizenReport
 
         base = dict(
-            t=1000.0, lon=122.0, lat=31.0, abundance=3,
-            report_quality=0.8, location_radius_m=0.0,
+            t=1000.0,
+            lon=122.0,
+            lat=31.0,
+            abundance=3,
+            report_quality=0.8,
+            location_radius_m=0.0,
         )
         base.update(kw)
         return CitizenReport(**base)
@@ -6971,7 +8060,8 @@ class TestCitizenIO:
     def test_abundance_to_count_mapping(self):
         """丰度等级 → 保守件数 (默认映射 1/5/20/100)."""
         from flotsam_pipeline.citizen_io import (
-            DEFAULT_ABUNDANCE_SCALE, report_to_observation,
+            DEFAULT_ABUNDANCE_SCALE,
+            report_to_observation,
         )
 
         for level, expected in DEFAULT_ABUNDANCE_SCALE.items():
@@ -6995,7 +8085,8 @@ class TestCitizenIO:
     def test_citizen_source_id(self):
         """公民观测用专用负 drone_id, 与无人机/卫星区分."""
         from flotsam_pipeline.citizen_io import (
-            CITIZEN_SOURCE_ID, report_to_observation,
+            CITIZEN_SOURCE_ID,
+            report_to_observation,
         )
         from flotsam_pipeline.satellite_io import SATELLITE_SOURCE_ID
 
@@ -7039,7 +8130,8 @@ class TestCitizenIO:
     def test_citizen_obs_feed_both_assimilators(self):
         """公民观测喂给启发式与贝叶斯同化器都正常."""
         from flotsam_pipeline.citizen_io import (
-            citizen_to_observations, make_synthetic_citizen_reports,
+            citizen_to_observations,
+            make_synthetic_citizen_reports,
         )
 
         reps = make_synthetic_citizen_reports(122.5, 31.5, 1000.0, n=8)
@@ -7060,8 +8152,10 @@ class TestParticleClasses:
 
     def _north_wind(self, speed=10.0):
         """恒定北风 (向北 speed m/s), 静水流下驱动类别分离."""
+
         def wind_uv(lat, lon, t):
             return np.zeros_like(lat), np.full_like(lat, speed)
+
         return wind_uv
 
     def test_default_classes_valid(self):
@@ -7073,7 +8167,12 @@ class TestParticleClasses:
         assert sum(c.fraction for c in v.values()) == pytest.approx(1.0)
         assert all(c.windage >= 0 for c in v.values())
         # windage 排序: pellet < film < fragment < macro
-        assert v["pellet"].windage < v["film"].windage < v["fragment"].windage < v["macro"].windage
+        assert (
+            v["pellet"].windage
+            < v["film"].windage
+            < v["fragment"].windage
+            < v["macro"].windage
+        )
 
     def test_validate_rejects_bad(self):
         """空表 / 全零占比 / 负参数 抛错."""
@@ -7105,7 +8204,9 @@ class TestParticleClasses:
     def test_class_separation_under_wind(self):
         """恒定风场: 高 windage 类别质心顺风漂移更远 (类别分离)."""
         from flotsam_pipeline.particle_classes import (
-            ParticleClass, build_class_probability_field, class_centroids,
+            ParticleClass,
+            build_class_probability_field,
+            class_centroids,
         )
 
         field = make_current_field(u_const=0.0, v_const=0.0)  # 静水
@@ -7115,14 +8216,18 @@ class TestParticleClasses:
             "high": ParticleClass("high", "高风漂", 0.03, 10.0, 0.5),
         }
         res = build_class_probability_field(
-            field, [src], classes=classes, duration_h=24.0,
-            grid_res_deg=0.2, bbox=(121.0, 124.5, 30.0, 33.5),
+            field,
+            [src],
+            classes=classes,
+            duration_h=24.0,
+            grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
             wind_uv_fn=self._north_wind(10.0),
         )
         cent = class_centroids(res)
-        assert cent["high"][1] > cent["low"][1], (
-            f"高 windage 应更偏北: {cent['high']} vs {cent['low']}"
-        )
+        assert (
+            cent["high"][1] > cent["low"][1]
+        ), f"高 windage 应更偏北: {cent['high']} vs {cent['low']}"
         # 分离量级: (0.03−0.001)×10m/s×24h ≈ 20 km ≈ 0.18°
         sep = cent["high"][1] - cent["low"][1]
         assert sep > 0.1, f"类别分离应 >0.1°, 实际 {sep:.3f}°"
@@ -7130,26 +8235,35 @@ class TestParticleClasses:
     def test_four_class_centroid_order(self):
         """默认四类: 质心纬度按 windage 升序排列 (pellet<film<fragment<macro)."""
         from flotsam_pipeline.particle_classes import (
-            build_class_probability_field, class_centroids,
+            build_class_probability_field,
+            class_centroids,
         )
 
         field = make_current_field(u_const=0.0, v_const=0.0)
         src = ReleaseSource(lon=122.0, lat=31.0, n_particles=600, label="src")
         res = build_class_probability_field(
-            field, [src], duration_h=24.0, grid_res_deg=0.2,
-            bbox=(121.0, 124.5, 30.0, 33.5), wind_uv_fn=self._north_wind(10.0),
+            field,
+            [src],
+            duration_h=24.0,
+            grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+            wind_uv_fn=self._north_wind(10.0),
         )
         cent = class_centroids(res)
         order = sorted(cent.items(), key=lambda kv: kv[1][1])
         keys = [k for k, _ in order]
-        assert keys == ["pellet", "film", "fragment", "macro"], (
-            f"质心应按 windage 升序: {keys}"
-        )
+        assert keys == [
+            "pellet",
+            "film",
+            "fragment",
+            "macro",
+        ], f"质心应按 windage 升序: {keys}"
 
     def test_total_field_normalized_and_weighted(self):
         """总概率场归一化 (sum≈1), 且为类别加权叠加."""
         from flotsam_pipeline.particle_classes import (
-            ParticleClass, build_class_probability_field,
+            ParticleClass,
+            build_class_probability_field,
         )
 
         field = make_current_field(u_const=0.0, v_const=0.0)
@@ -7159,8 +8273,12 @@ class TestParticleClasses:
             "b": ParticleClass("b", "B", 0.02, 10.0, 0.3),
         }
         res = build_class_probability_field(
-            field, [src], classes=classes, duration_h=12.0,
-            grid_res_deg=0.2, bbox=(121.0, 124.5, 30.0, 33.5),
+            field,
+            [src],
+            classes=classes,
+            duration_h=12.0,
+            grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
             wind_uv_fn=self._north_wind(10.0),
         )
         np.testing.assert_allclose(res.total.prob.sum(), 1.0, rtol=1e-6)
@@ -7175,8 +8293,12 @@ class TestParticleClasses:
         field = make_current_field(u_const=0.1, v_const=0.0)
         src = ReleaseSource(lon=122.0, lat=31.0, n_particles=400, label="src")
         res = build_class_probability_field(
-            field, [src], duration_h=12.0, grid_res_deg=0.2,
-            bbox=(121.0, 124.5, 30.0, 33.5), wind_uv_fn=None,
+            field,
+            [src],
+            duration_h=12.0,
+            grid_res_deg=0.2,
+            bbox=(121.0, 124.5, 30.0, 33.5),
+            wind_uv_fn=None,
         )
         np.testing.assert_allclose(res.total.prob.sum(), 1.0, rtol=1e-6)
         assert res.meta["n_classes"] == 4
@@ -7195,24 +8317,38 @@ class TestNesting:
         cU = np.full((len(clat), len(clon)), 0.2)
         cV = np.zeros_like(cU)
         times = pd.date_range("2000-01-01", periods=2, freq="D").values
-        coarse = CurrentField2D(xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(cU[:, :, None], 2, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(cV[:, :, None], 2, axis=2))},
-            coords={"lon": clon, "lat": clat, "time": times}))
+        coarse = CurrentField2D(
+            xr.Dataset(
+                {
+                    "U": (["lat", "lon", "time"], np.repeat(cU[:, :, None], 2, axis=2)),
+                    "V": (["lat", "lon", "time"], np.repeat(cV[:, :, None], 2, axis=2)),
+                },
+                coords={"lon": clon, "lat": clat, "time": times},
+            )
+        )
 
         flon = np.linspace(121, 124, 31)
         flat = np.linspace(30, 33, 31)
         LON, LAT = np.meshgrid(flon, flat)
         cx, cy = 122.5, 31.5
-        r_km = np.hypot((LON - cx) * 111.32 * np.cos(np.deg2rad(cy)), (LAT - cy) * 111.32)
-        theta = np.arctan2((LAT - cy) * 111.32, (LON - cx) * 111.32 * np.cos(np.deg2rad(cy)))
+        r_km = np.hypot(
+            (LON - cx) * 111.32 * np.cos(np.deg2rad(cy)), (LAT - cy) * 111.32
+        )
+        theta = np.arctan2(
+            (LAT - cy) * 111.32, (LON - cx) * 111.32 * np.cos(np.deg2rad(cy))
+        )
         speed = 0.5 * np.exp(-r_km / 50)
         fU = -speed * np.sin(theta)
         fV = speed * np.cos(theta)
-        fine = CurrentField2D(xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(fU[:, :, None], 2, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(fV[:, :, None], 2, axis=2))},
-            coords={"lon": flon, "lat": flat, "time": times}))
+        fine = CurrentField2D(
+            xr.Dataset(
+                {
+                    "U": (["lat", "lon", "time"], np.repeat(fU[:, :, None], 2, axis=2)),
+                    "V": (["lat", "lon", "time"], np.repeat(fV[:, :, None], 2, axis=2)),
+                },
+                coords={"lon": flon, "lat": flat, "time": times},
+            )
+        )
         return coarse, fine, fU, fV
 
     def test_weight_boundary_zero_interior_one(self):
@@ -7254,16 +8390,17 @@ class TestNesting:
     def test_boundary_consistency(self):
         """嵌套场在 bbox 边界上 ≈ 粗场插值 (RMS ≈ 0)."""
         from flotsam_pipeline.nesting import (
-            boundary_consistency_error, build_nested_field,
+            boundary_consistency_error,
+            build_nested_field,
         )
 
         coarse, fine, _, _ = self._coarse_fine()
         bbox = (121.0, 124.0, 30.0, 33.0)
         nds = build_nested_field(coarse, fine, bbox=bbox, transition_deg=0.5)
         err = boundary_consistency_error(nds, coarse, bbox)
-        assert err["boundary_rms_ms"] < 1e-6, (
-            f"边界应严格等于粗场, RMS={err['boundary_rms_ms']}"
-        )
+        assert (
+            err["boundary_rms_ms"] < 1e-6
+        ), f"边界应严格等于粗场, RMS={err['boundary_rms_ms']}"
         assert err["n_boundary_points"] > 0
 
     def test_interior_consistency(self):
@@ -7302,13 +8439,22 @@ class TestNesting:
         nested_field = CurrentField2D(nds)
         t0 = float(nested_field.time[0])
         p0 = xr.Dataset(
-            {"lon": ("p_id", np.array([122.5])),
-             "lat": ("p_id", np.array([31.5])),
-             "release_date": ("p_id", np.array(
-                 [pd.Timestamp(t0, unit="s").to_datetime64()], dtype="datetime64[s]"))},
+            {
+                "lon": ("p_id", np.array([122.5])),
+                "lat": ("p_id", np.array([31.5])),
+                "release_date": (
+                    "p_id",
+                    np.array(
+                        [pd.Timestamp(t0, unit="s").to_datetime64()],
+                        dtype="datetime64[s]",
+                    ),
+                ),
+            },
             coords={"p_id": np.arange(1)},
         )
-        out = advect_2d(nested_field, p0, t0, dt=1800.0, num_timesteps=24, save_every=24)
+        out = advect_2d(
+            nested_field, p0, t0, dt=1800.0, num_timesteps=24, save_every=24
+        )
         end_lon = float(out.lon.values[0, -1])
         end_lat = float(out.lat.values[0, -1])
         assert np.isfinite(end_lon) and np.isfinite(end_lat)
@@ -7397,8 +8543,14 @@ class TestSeasonal:
         field = self._monsoon_field()
         src = ReleaseSource(lon=122.0, lat=27.0, n_particles=400, label="季风带源")
         scen = monthly_release_scenarios(
-            field, [src], year=2025, duration_h=24 * 10,
-            grid_res_deg=0.25, dt_s=3600.0, windage=0.03, seed=42,
+            field,
+            [src],
+            year=2025,
+            duration_h=24 * 10,
+            grid_res_deg=0.25,
+            dt_s=3600.0,
+            windage=0.03,
+            seed=42,
         )
         assert set(scen) == set(range(1, 13))
         for m, pf in scen.items():
@@ -7414,8 +8566,14 @@ class TestSeasonal:
         field = self._monsoon_field()
         src = ReleaseSource(lon=122.0, lat=27.0, n_particles=600, label="源")
         scen = monthly_release_scenarios(
-            field, [src], year=2025, duration_h=24 * 15,
-            grid_res_deg=0.25, dt_s=3600.0, windage=0.03, seed=42,
+            field,
+            [src],
+            year=2025,
+            duration_h=24 * 15,
+            grid_res_deg=0.25,
+            dt_s=3600.0,
+            windage=0.03,
+            seed=42,
         )
         sm = aggregate_seasonal(scen)
 
@@ -7437,8 +8595,14 @@ class TestSeasonal:
         field = self._monsoon_field()
         src = ReleaseSource(lon=122.0, lat=27.0, n_particles=400, label="源")
         scen = monthly_release_scenarios(
-            field, [src], year=2025, duration_h=24 * 10,
-            grid_res_deg=0.25, dt_s=3600.0, windage=0.03, seed=42,
+            field,
+            [src],
+            year=2025,
+            duration_h=24 * 10,
+            grid_res_deg=0.25,
+            dt_s=3600.0,
+            windage=0.03,
+            seed=42,
         )
         sm = aggregate_seasonal(scen)
         assert set(sm.season_prob) == {"winter", "spring", "summer", "autumn"}
@@ -7456,7 +8620,8 @@ class TestSeasonal:
         lon1 = np.linspace(120, 125, 31)
         lon2 = np.linspace(120, 126, 31)  # 不同范围
         lat = np.linspace(20, 35, 31)
-        p = np.zeros((31, 31)); p[15, 15] = 1.0
+        p = np.zeros((31, 31))
+        p[15, 15] = 1.0
         f1 = ProbabilityField(lon=lon1, lat=lat, prob=p, uncertainty=np.zeros_like(p))
         f2 = ProbabilityField(lon=lon2, lat=lat, prob=p, uncertainty=np.zeros_like(p))
         with pytest.raises(ValueError):
@@ -7473,8 +8638,14 @@ class TestSeasonal:
         field = self._monsoon_field()
         src = ReleaseSource(lon=122.0, lat=27.0, n_particles=400, label="源")
         scen = monthly_release_scenarios(
-            field, [src], year=2025, duration_h=24 * 10,
-            grid_res_deg=0.25, dt_s=3600.0, windage=0.03, seed=42,
+            field,
+            [src],
+            year=2025,
+            duration_h=24 * 10,
+            grid_res_deg=0.25,
+            dt_s=3600.0,
+            windage=0.03,
+            seed=42,
         )
         sm = aggregate_seasonal(scen)
         hs = season_hotspots(sm, "winter", top_k=5)
@@ -7494,8 +8665,9 @@ class TestSeasonal:
 
         field = self._monsoon_field()
         src = ReleaseSource(lon=122.0, lat=27.0, n_particles=800, label="源")
-        kw = dict(year=2025, duration_h=24 * 15, grid_res_deg=0.25,
-                  dt_s=3600.0, windage=0.03)
+        kw = dict(
+            year=2025, duration_h=24 * 15, grid_res_deg=0.25, dt_s=3600.0, windage=0.03
+        )
         fc = aggregate_seasonal(monthly_release_scenarios(field, [src], seed=42, **kw))
         ob = aggregate_seasonal(monthly_release_scenarios(field, [src], seed=777, **kw))
         res = validate_seasonal_with_drifters(
@@ -7517,8 +8689,14 @@ class TestSeasonal:
         src = ReleaseSource(lon=122.0, lat=27.0, n_particles=300, label="源")
         sm = aggregate_seasonal(
             monthly_release_scenarios(
-                field, [src], year=2025, duration_h=24 * 5,
-                grid_res_deg=0.5, dt_s=3600.0, windage=0.03, seed=42,
+                field,
+                [src],
+                year=2025,
+                duration_h=24 * 5,
+                grid_res_deg=0.5,
+                dt_s=3600.0,
+                windage=0.03,
+                seed=42,
             )
         )
         bad = np.zeros((5, 5))
@@ -7543,8 +8721,10 @@ class TestFateStats:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -7552,13 +8732,20 @@ class TestFateStats:
     def _particles(self, field, n=100):
         """释放经度展开 (120.5-122.5) → 到岸时间跨月."""
         t0 = float(field.time[0])
-        return xr.Dataset(
-            {"lon": ("p_id", np.linspace(120.5, 122.5, n)),
-             "lat": ("p_id", np.full(n, 31.5)),
-             "release_date": ("p_id", np.full(
-                 n, pd.Timestamp(t0, unit="s").to_datetime64()))},
-            coords={"p_id": np.arange(n, dtype=np.int64)},
-        ), t0
+        return (
+            xr.Dataset(
+                {
+                    "lon": ("p_id", np.linspace(120.5, 122.5, n)),
+                    "lat": ("p_id", np.full(n, 31.5)),
+                    "release_date": (
+                        "p_id",
+                        np.full(n, pd.Timestamp(t0, unit="s").to_datetime64()),
+                    ),
+                },
+                coords={"p_id": np.arange(n, dtype=np.int64)},
+            ),
+            t0,
+        )
 
     def test_conservation_closed_long_horizon(self):
         """150 天长期积分: 每步账本恒等式 violation == 0."""
@@ -7566,9 +8753,16 @@ class TestFateStats:
 
         field = self._slow_coast_field()
         p0, t0 = self._particles(field)
-        fate = run_long_term_fate(field, p0, t0, horizon_days=150,
-                                  dt_s=6 * 3600, save_every=4,
-                                  p_beach=0.6, seed=42)
+        fate = run_long_term_fate(
+            field,
+            p0,
+            t0,
+            horizon_days=150,
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.6,
+            seed=42,
+        )
         assert fate.conservation["conserved"] is True
         assert fate.conservation["max_violation"] == 0
         assert fate.conservation["n_total"] == 100
@@ -7579,9 +8773,17 @@ class TestFateStats:
 
         field = self._slow_coast_field()
         p0, t0 = self._particles(field)
-        fate = run_long_term_fate(field, p0, t0, horizon_days=150,
-                                  dt_s=6 * 3600, save_every=4,
-                                  p_beach=0.6, p_resuspend=0.0, seed=42)
+        fate = run_long_term_fate(
+            field,
+            p0,
+            t0,
+            horizon_days=150,
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.6,
+            p_resuspend=0.0,
+            seed=42,
+        )
         d = np.diff(fate.beached_fraction_curve)
         assert np.all(d >= -1e-12)
         assert 0.0 < fate.beached_fraction_final <= 1.0
@@ -7597,9 +8799,16 @@ class TestFateStats:
 
         field = self._slow_coast_field()
         p0, t0 = self._particles(field)
-        fate = run_long_term_fate(field, p0, t0, horizon_days=150,
-                                  dt_s=6 * 3600, save_every=4,
-                                  p_beach=0.6, seed=42)
+        fate = run_long_term_fate(
+            field,
+            p0,
+            t0,
+            horizon_days=150,
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.6,
+            seed=42,
+        )
         mon = monthly_beaching_accumulation(fate)
         assert mon["n_full_months"] >= 3
         fr = mon["beached_fraction"]
@@ -7618,13 +8827,16 @@ class TestFateStats:
         from flotsam_pipeline.beaching import BeachingResult
 
         res = BeachingResult(
-            lon=np.zeros((1, 0)), lat=np.zeros((1, 0)),
+            lon=np.zeros((1, 0)),
+            lat=np.zeros((1, 0)),
             state=np.zeros((1, 0), dtype=np.int8),
             exit_code=np.zeros(1, dtype=np.int8),
-            ledger={}, meta={"n_particles": 1},
+            ledger={},
+            meta={"n_particles": 1},
         )
-        fate = FateStatistics(result=res, time_h=np.array([]),
-                              beached_fraction_curve=np.array([]))
+        fate = FateStatistics(
+            result=res, time_h=np.array([]), beached_fraction_curve=np.array([])
+        )
         mon = monthly_beaching_accumulation(fate)
         assert mon["n_full_months"] == 0 and mon["month_index"] == []
 
@@ -7637,11 +8849,20 @@ class TestFateStats:
 
         field = self._slow_coast_field()
         p0, t0 = self._particles(field)
-        fate = run_long_term_fate(field, p0, t0, horizon_days=150,
-                                  dt_s=6 * 3600, save_every=4,
-                                  p_beach=0.6, seed=42)
-        basins = {"west_release": (120.0, 122.0, 29.0, 34.0),
-                  "east_coast": (122.0, 123.1, 29.0, 34.0)}
+        fate = run_long_term_fate(
+            field,
+            p0,
+            t0,
+            horizon_days=150,
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.6,
+            seed=42,
+        )
+        basins = {
+            "west_release": (120.0, 122.0, 29.0, 34.0),
+            "east_coast": (122.0, 123.1, 29.0, 34.0),
+        }
         tm = basin_transport_matrix(fate, basins)
         assert tm["conserved"] is True
         assert sum(tm["row_sums"].values()) == tm["n_total"] == 100
@@ -7658,11 +8879,20 @@ class TestFateStats:
 
         field = self._slow_coast_field(u_const=0.3)  # 快流: 首 save 步已近岸
         p0, t0 = self._particles(field, n=40)
-        fate = run_long_term_fate(field, p0, t0, horizon_days=60,
-                                  dt_s=6 * 3600, save_every=4,
-                                  p_beach=0.8, seed=42)
-        basins = {"west_release": (120.0, 122.0, 29.0, 34.0),
-                  "east_coast": (122.0, 123.1, 29.0, 34.0)}
+        fate = run_long_term_fate(
+            field,
+            p0,
+            t0,
+            horizon_days=60,
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.8,
+            seed=42,
+        )
+        basins = {
+            "west_release": (120.0, 122.0, 29.0, 34.0),
+            "east_coast": (122.0, 123.1, 29.0, 34.0),
+        }
         tm = basin_transport_matrix(fate, basins)
         # 释放经度 120.5-122.5: 前 ~30 个在 west_release
         assert tm["row_sums"].get("west_release", 0) >= 20
@@ -7676,22 +8906,31 @@ class TestFateStats:
 
         field = self._slow_coast_field()
         p0, t0 = self._particles(field, n=20)
-        fate = run_long_term_fate(field, p0, t0, horizon_days=60,
-                                  dt_s=6 * 3600, save_every=4,
-                                  p_beach=0.6, seed=42)
+        fate = run_long_term_fate(
+            field,
+            p0,
+            t0,
+            horizon_days=60,
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.6,
+            seed=42,
+        )
         basins = {"west_release": (120.0, 122.0, 29.0, 34.0)}
         # 显式 origin: 全部指定在 west
         tm = basin_transport_matrix(
-            fate, basins,
-            origin_lon=np.full(20, 121.0), origin_lat=np.full(20, 31.5),
+            fate,
+            basins,
+            origin_lon=np.full(20, 121.0),
+            origin_lat=np.full(20, 31.5),
         )
         assert tm["origins"] == ["west_release"]
         assert tm["row_sums"]["west_release"] == 20
         # 长度不匹配
         with pytest.raises(ValueError):
-            basin_transport_matrix(fate, basins,
-                                   origin_lon=np.full(5, 121.0),
-                                   origin_lat=np.full(5, 31.5))
+            basin_transport_matrix(
+                fate, basins, origin_lon=np.full(5, 121.0), origin_lat=np.full(5, 31.5)
+            )
 
     def test_horizon_too_short_raises(self):
         """horizon 不足一个 dt 步抛错."""
@@ -7740,8 +8979,13 @@ class TestCurrentsIO:
         U[:, 15:] = np.nan  # 东侧陆地
         times = pd.date_range("2000-01-01", periods=2, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 2, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(np.zeros_like(U)[:, :, None], 2, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 2, axis=2)),
+                "V": (
+                    ["lat", "lon", "time"],
+                    np.repeat(np.zeros_like(U)[:, :, None], 2, axis=2),
+                ),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         field = CurrentField2D(ds)
@@ -7788,8 +9032,14 @@ class TestEnsembleIO:
         field = make_current_field(u_const=0.3, v_const=0.1)
         src = ReleaseSource(lon=122.0, lat=31.0, n_particles=200, label="源")
         return build_ensemble(
-            field, [src], EnsembleConfig(n_members=3),
-            duration_h=12, grid_res_deg=0.25, dt_s=3600.0, windage=0.02, seed=42,
+            field,
+            [src],
+            EnsembleConfig(n_members=3),
+            duration_h=12,
+            grid_res_deg=0.25,
+            dt_s=3600.0,
+            windage=0.02,
+            seed=42,
         )
 
     def test_round_trip_identical(self, tmp_path):
@@ -7881,8 +9131,13 @@ class TestSampleData:
         field, _ = load_current_field(source="ecco", bbox=(121.0, 125.0, 29.5, 33.0))
         src = ReleaseSource(lon=122.3, lat=31.2, n_particles=300, label="长江口")
         pf = build_probability_field(
-            field, [src], duration_h=24, grid_res_deg=0.1,
-            bbox=(121.0, 125.0, 29.5, 33.0), windage=0.02, seed=42,
+            field,
+            [src],
+            duration_h=24,
+            grid_res_deg=0.1,
+            bbox=(121.0, 125.0, 29.5, 33.0),
+            windage=0.02,
+            seed=42,
         )
         assert pf.prob.sum() == pytest.approx(1.0, abs=1e-6)
         assert (pf.prob > 0).sum() > 0
@@ -7905,36 +9160,49 @@ class TestClassFate:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _particles(self, field, n=80):
         t0 = float(field.time[0])
-        return xr.Dataset(
-            {"lon": ("p_id", np.linspace(121.0, 122.0, n)),
-             "lat": ("p_id", np.full(n, 31.5)),
-             "release_date": ("p_id", np.full(
-                 n, pd.Timestamp(t0, unit="s").to_datetime64()))},
-            coords={"p_id": np.arange(n, dtype=np.int64)},
-        ), t0
+        return (
+            xr.Dataset(
+                {
+                    "lon": ("p_id", np.linspace(121.0, 122.0, n)),
+                    "lat": ("p_id", np.full(n, 31.5)),
+                    "release_date": (
+                        "p_id",
+                        np.full(n, pd.Timestamp(t0, unit="s").to_datetime64()),
+                    ),
+                },
+                coords={"p_id": np.arange(n, dtype=np.int64)},
+            ),
+            t0,
+        )
 
     @staticmethod
     def _onshore_wind(lat, lon, t):
         """恒定向岸 (东向) 风 5 m/s."""
-        return (np.full_like(np.asarray(lat, dtype=np.float64), 5.0),
-                np.zeros_like(np.asarray(lat, dtype=np.float64)))
+        return (
+            np.full_like(np.asarray(lat, dtype=np.float64), 5.0),
+            np.zeros_like(np.asarray(lat, dtype=np.float64)),
+        )
 
     def _two_classes(self):
         from flotsam_pipeline.particle_classes import ParticleClass
 
         return {
-            "pellet": ParticleClass("pellet", "颗粒", windage=0.001,
-                                    eddy_diffusivity=5.0, fraction=0.5),
-            "macro": ParticleClass("macro", "大件", windage=0.03,
-                                   eddy_diffusivity=15.0, fraction=0.5),
+            "pellet": ParticleClass(
+                "pellet", "颗粒", windage=0.001, eddy_diffusivity=5.0, fraction=0.5
+            ),
+            "macro": ParticleClass(
+                "macro", "大件", windage=0.03, eddy_diffusivity=15.0, fraction=0.5
+            ),
         }
 
     def test_windage_ordering_under_onshore_wind(self):
@@ -7943,10 +9211,18 @@ class TestClassFate:
 
         field = self._coast_field()
         p0, t0 = self._particles(field)
-        cf = run_class_fate(field, p0, t0, horizon_days=20,
-                            classes=self._two_classes(), dt_s=6 * 3600,
-                            save_every=4, p_beach=0.6, seed=42,
-                            wind_uv_fn=self._onshore_wind)
+        cf = run_class_fate(
+            field,
+            p0,
+            t0,
+            horizon_days=20,
+            classes=self._two_classes(),
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.6,
+            seed=42,
+            wind_uv_fn=self._onshore_wind,
+        )
         fp = cf.class_beached_fraction_final("pellet")
         fm = cf.class_beached_fraction_final("macro")
         assert fm > fp
@@ -7957,12 +9233,22 @@ class TestClassFate:
 
         field = self._coast_field()
         p0, t0 = self._particles(field)
-        cf = run_class_fate(field, p0, t0, horizon_days=20,
-                            classes=self._two_classes(), dt_s=6 * 3600,
-                            save_every=4, p_beach=0.6, seed=42,
-                            wind_uv_fn=self._onshore_wind)
-        expect = (0.5 * cf.class_results["pellet"].beached_fraction_curve
-                  + 0.5 * cf.class_results["macro"].beached_fraction_curve)
+        cf = run_class_fate(
+            field,
+            p0,
+            t0,
+            horizon_days=20,
+            classes=self._two_classes(),
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.6,
+            seed=42,
+            wind_uv_fn=self._onshore_wind,
+        )
+        expect = (
+            0.5 * cf.class_results["pellet"].beached_fraction_curve
+            + 0.5 * cf.class_results["macro"].beached_fraction_curve
+        )
         np.testing.assert_allclose(cf.overall_beached_fraction_curve, expect)
 
     def test_per_class_mass_conservation(self):
@@ -7971,10 +9257,18 @@ class TestClassFate:
 
         field = self._coast_field()
         p0, t0 = self._particles(field)
-        cf = run_class_fate(field, p0, t0, horizon_days=20,
-                            classes=self._two_classes(), dt_s=6 * 3600,
-                            save_every=4, p_beach=0.6, seed=42,
-                            wind_uv_fn=self._onshore_wind)
+        cf = run_class_fate(
+            field,
+            p0,
+            t0,
+            horizon_days=20,
+            classes=self._two_classes(),
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.6,
+            seed=42,
+            wind_uv_fn=self._onshore_wind,
+        )
         for key, fate in cf.class_results.items():
             assert fate.conservation["conserved"] is True, key
             assert fate.conservation["max_violation"] == 0, key
@@ -7988,12 +9282,25 @@ class TestClassFate:
         p0, t0 = self._particles(field, n=40)
         # fraction 总和 = 2.0 → 归一化为各 0.5
         classes = {
-            "a": ParticleClass("a", "A", windage=0.001, eddy_diffusivity=5.0, fraction=1.0),
-            "b": ParticleClass("b", "B", windage=0.03, eddy_diffusivity=15.0, fraction=1.0),
+            "a": ParticleClass(
+                "a", "A", windage=0.001, eddy_diffusivity=5.0, fraction=1.0
+            ),
+            "b": ParticleClass(
+                "b", "B", windage=0.03, eddy_diffusivity=15.0, fraction=1.0
+            ),
         }
-        cf = run_class_fate(field, p0, t0, horizon_days=10, classes=classes,
-                            dt_s=6 * 3600, save_every=4, p_beach=0.6, seed=42,
-                            wind_uv_fn=self._onshore_wind)
+        cf = run_class_fate(
+            field,
+            p0,
+            t0,
+            horizon_days=10,
+            classes=classes,
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.6,
+            seed=42,
+            wind_uv_fn=self._onshore_wind,
+        )
         assert cf.classes["a"].fraction == pytest.approx(0.5)
         assert cf.classes["b"].fraction == pytest.approx(0.5)
 
@@ -8004,17 +9311,33 @@ class TestClassFate:
         field = self._coast_field()
         p0, t0 = self._particles(field, n=40)
         # 无风: 两类漂移相同, 差异只来自 p_beach 覆盖
-        cf = run_class_fate(field, p0, t0, horizon_days=30,
-                            classes=self._two_classes(), dt_s=6 * 3600,
-                            save_every=4, p_beach=0.2,
-                            p_beach_by_class={"macro": 1.0}, seed=42)
+        cf = run_class_fate(
+            field,
+            p0,
+            t0,
+            horizon_days=30,
+            classes=self._two_classes(),
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.2,
+            p_beach_by_class={"macro": 1.0},
+            seed=42,
+        )
         # macro p_beach=1.0 → 撞岸必搁浅, 应 >= pellet (p_beach=0.2)
-        assert (cf.class_beached_fraction_final("macro")
-                >= cf.class_beached_fraction_final("pellet"))
+        assert cf.class_beached_fraction_final(
+            "macro"
+        ) >= cf.class_beached_fraction_final("pellet")
         with pytest.raises(ValueError):
-            run_class_fate(field, p0, t0, horizon_days=5,
-                           classes=self._two_classes(), dt_s=6 * 3600,
-                           save_every=4, p_beach_by_class={"nonexistent": 0.5})
+            run_class_fate(
+                field,
+                p0,
+                t0,
+                horizon_days=5,
+                classes=self._two_classes(),
+                dt_s=6 * 3600,
+                save_every=4,
+                p_beach_by_class={"nonexistent": 0.5},
+            )
 
     def test_class_basin_transport_conserved(self):
         """逐类输运矩阵行和 == n_total."""
@@ -8022,12 +9345,22 @@ class TestClassFate:
 
         field = self._coast_field()
         p0, t0 = self._particles(field)
-        cf = run_class_fate(field, p0, t0, horizon_days=20,
-                            classes=self._two_classes(), dt_s=6 * 3600,
-                            save_every=4, p_beach=0.6, seed=42,
-                            wind_uv_fn=self._onshore_wind)
-        basins = {"west": (120.0, 122.0, 29.0, 34.0),
-                  "east_coast": (122.0, 123.1, 29.0, 34.0)}
+        cf = run_class_fate(
+            field,
+            p0,
+            t0,
+            horizon_days=20,
+            classes=self._two_classes(),
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.6,
+            seed=42,
+            wind_uv_fn=self._onshore_wind,
+        )
+        basins = {
+            "west": (120.0, 122.0, 29.0, 34.0),
+            "east_coast": (122.0, 123.1, 29.0, 34.0),
+        }
         tm = class_basin_transport(cf, basins)
         assert set(tm) == {"pellet", "macro"}
         for key, m in tm.items():
@@ -8040,8 +9373,16 @@ class TestClassFate:
 
         field = self._coast_field()
         p0, t0 = self._particles(field, n=40)
-        cf = run_class_fate(field, p0, t0, horizon_days=10, dt_s=6 * 3600,
-                            save_every=4, p_beach=0.6, seed=42)
+        cf = run_class_fate(
+            field,
+            p0,
+            t0,
+            horizon_days=10,
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.6,
+            seed=42,
+        )
         assert set(cf.class_results) == {"film", "fragment", "pellet", "macro"}
         assert 0.0 <= cf.overall_beached_fraction_final <= 1.0
 
@@ -8063,8 +9404,10 @@ class TestDynamicBasins:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -8074,16 +9417,25 @@ class TestDynamicBasins:
         from flotsam_pipeline.dynamic_basins import build_fate_map, fate_map_summary
 
         field = self._coast_field()
-        fm = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                            grid_res_deg=0.25, horizon_days=15,
-                            dt_s=6 * 3600, p_beach=0.8, seed=42)
+        fm = build_fate_map(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            grid_res_deg=0.25,
+            horizon_days=15,
+            dt_s=6 * 3600,
+            p_beach=0.8,
+            seed=42,
+        )
         assert fm.basin_id.shape == (17, 17)
         assert (fm.basin_id < 0).sum() > 0  # 东侧陆地
         s = fate_map_summary(fm)
         assert s["n_ocean"] > 0
         assert s["beached"]["cells"] > 0 and s["floating"]["cells"] > 0
-        fr = (s["beached"]["fraction"] + s["exited"]["fraction"]
-              + s["floating"]["fraction"])
+        fr = (
+            s["beached"]["fraction"]
+            + s["exited"]["fraction"]
+            + s["floating"]["fraction"]
+        )
         assert fr == pytest.approx(1.0)
 
     def test_nearshore_beaches_more_than_offshore(self):
@@ -8092,9 +9444,15 @@ class TestDynamicBasins:
         from flotsam_pipeline.dynamic_basins import build_fate_map
 
         field = self._coast_field()
-        fm = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                            grid_res_deg=0.25, horizon_days=15,
-                            dt_s=6 * 3600, p_beach=0.8, seed=42)
+        fm = build_fate_map(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            grid_res_deg=0.25,
+            horizon_days=15,
+            dt_s=6 * 3600,
+            p_beach=0.8,
+            seed=42,
+        )
 
         def col_beach_frac(col_idx):
             col = fm.basin_id[:, col_idx]
@@ -8112,9 +9470,15 @@ class TestDynamicBasins:
         from flotsam_pipeline.dynamic_basins import build_fate_map, fate_map_summary
 
         field = self._coast_field(u_const=0.0)
-        fm = build_fate_map(field, bbox=(120.5, 122.5, 29.5, 33.5),
-                            grid_res_deg=0.25, horizon_days=10,
-                            dt_s=6 * 3600, p_beach=0.8, seed=42)
+        fm = build_fate_map(
+            field,
+            bbox=(120.5, 122.5, 29.5, 33.5),
+            grid_res_deg=0.25,
+            horizon_days=10,
+            dt_s=6 * 3600,
+            p_beach=0.8,
+            seed=42,
+        )
         s = fate_map_summary(fm)
         assert s["floating"]["fraction"] == pytest.approx(1.0)
         ocean = fm.ocean_mask
@@ -8126,9 +9490,15 @@ class TestDynamicBasins:
         from flotsam_pipeline.dynamic_basins import build_fate_map
 
         field = self._coast_field(u_const=0.5)
-        fm = build_fate_map(field, bbox=(122.0, 122.9, 30.0, 33.0),
-                            grid_res_deg=0.25, horizon_days=15,
-                            dt_s=6 * 3600, p_beach=1.0, seed=42)
+        fm = build_fate_map(
+            field,
+            bbox=(122.0, 122.9, 30.0, 33.0),
+            grid_res_deg=0.25,
+            horizon_days=15,
+            dt_s=6 * 3600,
+            p_beach=1.0,
+            seed=42,
+        )
         ocean = fm.ocean_mask
         assert ocean.sum() > 0
         assert np.all(fm.basin_id[ocean] == BEACHED)
@@ -8141,9 +9511,15 @@ class TestDynamicBasins:
         )
 
         field = self._coast_field()
-        fm = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                            grid_res_deg=0.25, horizon_days=15,
-                            dt_s=6 * 3600, p_beach=0.8, seed=42)
+        fm = build_fate_map(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            grid_res_deg=0.25,
+            horizon_days=15,
+            dt_s=6 * 3600,
+            p_beach=0.8,
+            seed=42,
+        )
         # 近岸释放点 → beached; 远岸释放点 → floating
         res = basin_transport_from_fate_map(
             fm, np.array([122.75, 120.75]), np.array([31.5, 31.5])
@@ -8163,9 +9539,15 @@ class TestDynamicBasins:
         )
 
         field = self._coast_field()
-        fm = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                            grid_res_deg=0.25, horizon_days=15,
-                            dt_s=6 * 3600, p_beach=0.8, seed=42)
+        fm = build_fate_map(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            grid_res_deg=0.25,
+            horizon_days=15,
+            dt_s=6 * 3600,
+            p_beach=0.8,
+            seed=42,
+        )
         res = basin_transport_from_fate_map(
             fm, np.array([124.0]), np.array([31.5])  # 陆地 (lon>123)
         )
@@ -8264,7 +9646,9 @@ class TestPackaging:
         )
         r = subprocess.run(
             [sys.executable, "-c", code],
-            capture_output=True, text=True, timeout=120,
+            capture_output=True,
+            text=True,
+            timeout=120,
         )
         assert r.returncode == 0, r.stderr
         assert "IMPORT_OK" in r.stdout
@@ -8288,9 +9672,7 @@ class TestSeasonalValidation:
         dt = dt_h * 3600.0
         time = t_start + np.arange(n) * dt
         lat = lat0 + np.arange(n) * (v_ms * dt / 111320.0)
-        lon = lon0 + np.arange(n) * (
-            u_ms * dt / (111320.0 * np.cos(np.deg2rad(lat0)))
-        )
+        lon = lon0 + np.arange(n) * (u_ms * dt / (111320.0 * np.cos(np.deg2rad(lat0))))
         return DrifterTrack(drifter_id=drifter_id, time=time, lon=lon, lat=lat)
 
     def test_increments_recover_uniform_velocity(self):
@@ -8325,8 +9707,12 @@ class TestSeasonalValidation:
 
         tw = np.datetime64("2015-01-10").astype("datetime64[s]").astype(np.float64)
         ts = np.datetime64("2015-07-10").astype("datetime64[s]").astype(np.float64)
-        winter = self._track(122.0, 25.0, u_ms=-0.05, v_ms=0.0, t_start=tw, drifter_id="w")
-        summer = self._track(122.0, 25.0, u_ms=+0.05, v_ms=0.0, t_start=ts, drifter_id="s")
+        winter = self._track(
+            122.0, 25.0, u_ms=-0.05, v_ms=0.0, t_start=tw, drifter_id="w"
+        )
+        summer = self._track(
+            122.0, 25.0, u_ms=+0.05, v_ms=0.0, t_start=ts, drifter_id="s"
+        )
         inc = drifter_velocity_increments([winter, summer])
         obs = seasonal_mean_velocity(inc)
         assert obs["winter"]["u_ms"] < 0
@@ -8354,8 +9740,7 @@ class TestSeasonalValidation:
 
         model = model_seasonal_u_anomaly(lat=25.0, lon=122.0, year=2015)
         obs = {
-            s: {"u_ms": 0.02 + 0.05 * model[s], "v_ms": 0.0, "n": 100}
-            for s in model
+            s: {"u_ms": 0.02 + 0.05 * model[s], "v_ms": 0.0, "n": 100} for s in model
         }
         skill = seasonal_reversal_skill(obs, model)
         assert skill["correlation"] == pytest.approx(1.0, abs=1e-9)
@@ -8380,15 +9765,20 @@ class TestSeasonalValidation:
 
         model = model_seasonal_u_anomaly(lat=25.0, lon=122.0, year=2015)
         starts = {
-            "winter": "2015-01-10", "spring": "2015-04-10",
-            "summer": "2015-07-10", "autumn": "2015-10-10",
+            "winter": "2015-01-10",
+            "spring": "2015-04-10",
+            "summer": "2015-07-10",
+            "autumn": "2015-10-10",
         }
         tracks = []
         for i, (season, date) in enumerate(starts.items()):
             t0 = np.datetime64(date).astype("datetime64[s]").astype(np.float64)
             u = 0.02 + 0.05 * model[season]  # 背景流 + 季风形状
-            tracks.append(self._track(122.0, 25.0, u_ms=u, v_ms=0.0,
-                                      t_start=t0, drifter_id=f"d{i}"))
+            tracks.append(
+                self._track(
+                    122.0, 25.0, u_ms=u, v_ms=0.0, t_start=t0, drifter_id=f"d{i}"
+                )
+            )
         res = validate_seasonal_against_drifters(
             tracks, lat=25.0, lon=122.0, year=2015, lat_band=(20.0, 30.0)
         )
@@ -8412,8 +9802,14 @@ class TestSeasonalValidation:
         t1 = np.datetime64("2016-01-01").astype("datetime64[s]").astype(np.float64)
         try:
             tracks = fetch_gdp_drifters(
-                115.0, 132.0, 18.0, 34.0, t0, t1,
-                min_track_points=4, timeout_s=90,
+                115.0,
+                132.0,
+                18.0,
+                34.0,
+                t0,
+                t1,
+                min_track_points=4,
+                timeout_s=90,
             )
         except RuntimeError as e:
             pytest.skip(f"ERDDAP 不可达 (离线): {e}")
@@ -8456,14 +9852,18 @@ class TestEmulator:
         lon = np.linspace(120, 125, 51)
         lat = np.linspace(29, 34, 51)
         LON, LAT = np.meshgrid(lon, lat)
-        U = (0.25 + 0.12 * np.sin(np.deg2rad((LAT - 29) * 72))
-             - 0.15 * np.exp(-(((LON - 123.2) ** 2 + (LAT - 31.6) ** 2) / 0.7)))
-        V = (0.08 + 0.10 * np.cos(np.deg2rad((LON - 120) * 60))
-             + 0.005 * (LON - 122.5))
+        U = (
+            0.25
+            + 0.12 * np.sin(np.deg2rad((LAT - 29) * 72))
+            - 0.15 * np.exp(-(((LON - 123.2) ** 2 + (LAT - 31.6) ** 2) / 0.7))
+        )
+        V = 0.08 + 0.10 * np.cos(np.deg2rad((LON - 120) * 60)) + 0.005 * (LON - 122.5)
         times = pd.date_range("2000-01-01", periods=5, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 5, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 5, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 5, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 5, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -8572,21 +9972,30 @@ class TestSeasonalFate:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _particles(self, field, n=40, lon0=122.5, lat0=31.5):
         t0 = float(field.time[0])
-        return xr.Dataset(
-            {"lon": ("p_id", np.full(n, lon0)),
-             "lat": ("p_id", np.linspace(lat0 - 0.5, lat0 + 0.5, n)),
-             "release_date": ("p_id", np.full(
-                 n, pd.Timestamp(t0, unit="s").to_datetime64()))},
-            coords={"p_id": np.arange(n, dtype=np.int64)},
-        ), t0
+        return (
+            xr.Dataset(
+                {
+                    "lon": ("p_id", np.full(n, lon0)),
+                    "lat": ("p_id", np.linspace(lat0 - 0.5, lat0 + 0.5, n)),
+                    "release_date": (
+                        "p_id",
+                        np.full(n, pd.Timestamp(t0, unit="s").to_datetime64()),
+                    ),
+                },
+                coords={"p_id": np.arange(n, dtype=np.int64)},
+            ),
+            t0,
+        )
 
     def test_degenerate_zero_monsoon_bit_identical(self):
         """退化性质: 季风幅度=0 → 与稳态气候风长期归趋逐位一致."""
@@ -8598,16 +10007,29 @@ class TestSeasonalFate:
         p0, t0 = self._particles(field)
         kw = dict(dt_s=6 * 3600, save_every=4, p_beach=0.6, seed=7)
         fate_seasonal = run_seasonal_long_term_fate(
-            field, p0, t0, horizon_days=60, windage=0.03,
-            monsoon_kwargs={"monsoon_u": 0.0, "monsoon_v": 0.0}, **kw)
+            field,
+            p0,
+            t0,
+            horizon_days=60,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 0.0, "monsoon_v": 0.0},
+            **kw,
+        )
         fate_steady = run_long_term_fate(
-            field, p0, t0, horizon_days=60, windage=0.03,
-            wind_uv_fn=climate_wind_u_v, **kw)
+            field,
+            p0,
+            t0,
+            horizon_days=60,
+            windage=0.03,
+            wind_uv_fn=climate_wind_u_v,
+            **kw,
+        )
         assert np.array_equal(fate_seasonal.result.lon, fate_steady.result.lon)
         assert np.array_equal(fate_seasonal.result.lat, fate_steady.result.lat)
         assert np.array_equal(fate_seasonal.result.state, fate_steady.result.state)
-        assert np.array_equal(fate_seasonal.beached_fraction_curve,
-                              fate_steady.beached_fraction_curve)
+        assert np.array_equal(
+            fate_seasonal.beached_fraction_curve, fate_steady.beached_fraction_curve
+        )
 
     def test_engine_consumes_time_varying_wind(self):
         """时变消费: 同粒子同参数, 1 月释放向西漂, 7 月释放向东漂."""
@@ -8616,21 +10038,28 @@ class TestSeasonalFate:
         field = self._coast_field(u_const=0.0)  # 纯风驱
         _, t0 = self._particles(field)
         mk = {"monsoon_u": 8.0, "monsoon_v": 2.5}
-        kw = dict(dt_s=6 * 3600, save_every=4, p_beach=0.0, seed=3,
-                  eddy_diffusivity=0.0)
+        kw = dict(
+            dt_s=6 * 3600, save_every=4, p_beach=0.0, seed=3, eddy_diffusivity=0.0
+        )
         jan = float(pd.Timestamp("2000-01-15").timestamp())
         jul = float(pd.Timestamp("2000-07-15").timestamp())
         p0_jan, _ = self._particles(field)
         p0_jul, _ = self._particles(field)
         # 手工改 release_date 锚定月份
-        p0_jan["release_date"] = ("p_id", np.full(
-            40, pd.Timestamp(jan, unit="s").to_datetime64()))
-        p0_jul["release_date"] = ("p_id", np.full(
-            40, pd.Timestamp(jul, unit="s").to_datetime64()))
-        fj = run_seasonal_long_term_fate(field, p0_jan, jan, 5,
-                                         windage=0.03, monsoon_kwargs=mk, **kw)
-        ff = run_seasonal_long_term_fate(field, p0_jul, jul, 5,
-                                         windage=0.03, monsoon_kwargs=mk, **kw)
+        p0_jan["release_date"] = (
+            "p_id",
+            np.full(40, pd.Timestamp(jan, unit="s").to_datetime64()),
+        )
+        p0_jul["release_date"] = (
+            "p_id",
+            np.full(40, pd.Timestamp(jul, unit="s").to_datetime64()),
+        )
+        fj = run_seasonal_long_term_fate(
+            field, p0_jan, jan, 5, windage=0.03, monsoon_kwargs=mk, **kw
+        )
+        ff = run_seasonal_long_term_fate(
+            field, p0_jul, jul, 5, windage=0.03, monsoon_kwargs=mk, **kw
+        )
         # 冬季风向西 (离岸): 终点经度 < 起点; 夏季风向东 (向岸): > 起点
         assert np.nanmean(fj.result.lon[:, -1]) < 122.5
         assert np.nanmean(ff.result.lon[:, -1]) > 122.5
@@ -8641,21 +10070,33 @@ class TestSeasonalFate:
 
         field = self._coast_field(u_const=0.0)
         mk = {"monsoon_u": 8.0, "monsoon_v": 2.5}
-        kw = dict(dt_s=6 * 3600, save_every=24, p_beach=1.0,
-                  p_resuspend=0.0, seed=11, eddy_diffusivity=0.0)
+        kw = dict(
+            dt_s=6 * 3600,
+            save_every=24,
+            p_beach=1.0,
+            p_resuspend=0.0,
+            seed=11,
+            eddy_diffusivity=0.0,
+        )
 
         jan = float(pd.Timestamp("2000-01-15").timestamp())
         jul = float(pd.Timestamp("2000-07-15").timestamp())
         p0, _ = self._particles(field)
-        p0["release_date"] = ("p_id", np.full(
-            40, pd.Timestamp(jan, unit="s").to_datetime64()))
-        winter = run_seasonal_long_term_fate(field, p0, jan, 60,
-                                             windage=0.03, monsoon_kwargs=mk, **kw)
+        p0["release_date"] = (
+            "p_id",
+            np.full(40, pd.Timestamp(jan, unit="s").to_datetime64()),
+        )
+        winter = run_seasonal_long_term_fate(
+            field, p0, jan, 60, windage=0.03, monsoon_kwargs=mk, **kw
+        )
         p0b, _ = self._particles(field)
-        p0b["release_date"] = ("p_id", np.full(
-            40, pd.Timestamp(jul, unit="s").to_datetime64()))
-        summer = run_seasonal_long_term_fate(field, p0b, jul, 60,
-                                             windage=0.03, monsoon_kwargs=mk, **kw)
+        p0b["release_date"] = (
+            "p_id",
+            np.full(40, pd.Timestamp(jul, unit="s").to_datetime64()),
+        )
+        summer = run_seasonal_long_term_fate(
+            field, p0b, jul, 60, windage=0.03, monsoon_kwargs=mk, **kw
+        )
         assert summer.beached_fraction_final > 0.5  # 夏季向岸, 多数搁浅
         assert winter.beached_fraction_final == 0.0  # 冬季离岸, 无搁浅
         assert summer.beached_fraction_final > winter.beached_fraction_final
@@ -8667,9 +10108,18 @@ class TestSeasonalFate:
         field = self._coast_field(u_const=0.03)
         p0, t0 = self._particles(field, n=80)
         fate = run_seasonal_long_term_fate(
-            field, p0, t0, horizon_days=120, windage=0.03,
+            field,
+            p0,
+            t0,
+            horizon_days=120,
+            windage=0.03,
             monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.0},
-            dt_s=6 * 3600, save_every=4, p_beach=0.6, p_resuspend=0.1, seed=42)
+            dt_s=6 * 3600,
+            save_every=4,
+            p_beach=0.6,
+            p_resuspend=0.1,
+            seed=42,
+        )
         assert fate.conservation["conserved"] is True
         assert fate.conservation["max_violation"] == 0
 
@@ -8682,12 +10132,19 @@ class TestSeasonalFate:
         )
 
         field = self._coast_field(u_const=0.03)
-        sources = [ReleaseSource(lon=122.0, lat=31.5, n_particles=60,
-                                 label="test_src")]
+        sources = [ReleaseSource(lon=122.0, lat=31.5, n_particles=60, label="test_src")]
         sc = monthly_release_fate_scenarios(
-            field, sources, year=2000, horizon_days=30,
-            windage=0.03, monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.0},
-            dt_s=6 * 3600, save_every=10, p_beach=0.6, seed=5)
+            field,
+            sources,
+            year=2000,
+            horizon_days=30,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.0},
+            dt_s=6 * 3600,
+            save_every=10,
+            p_beach=0.6,
+            seed=5,
+        )
         assert sorted(sc) == list(range(1, 13))
         for fs in sc.values():
             assert fs.conservation["conserved"] is True
@@ -8696,15 +10153,15 @@ class TestSeasonalFate:
         assert sorted(agg["monthly_beached"]) == list(range(1, 13))
         # 月度值与情景终态一致
         for m, fs in sc.items():
-            assert agg["monthly_beached"][m] == pytest.approx(
-                fs.beached_fraction_final)
+            assert agg["monthly_beached"][m] == pytest.approx(fs.beached_fraction_final)
         # 季节均值 = 该季各月均值
         assert agg["season_beached"]["winter"] == pytest.approx(
-            np.mean([agg["monthly_beached"][m] for m in (12, 1, 2)]))
+            np.mean([agg["monthly_beached"][m] for m in (12, 1, 2)])
+        )
         assert agg["season_beached"]["summer"] == pytest.approx(
-            np.mean([agg["monthly_beached"][m] for m in (6, 7, 8)]))
-        assert set(agg["season_beached"]) == {"winter", "spring", "summer",
-                                              "autumn"}
+            np.mean([agg["monthly_beached"][m] for m in (6, 7, 8)])
+        )
+        assert set(agg["season_beached"]) == {"winter", "spring", "summer", "autumn"}
         vals = list(agg["monthly_beached"].values())
         assert agg["annual_beached"] == pytest.approx(np.mean(vals))
         assert agg["peak_month"] in range(1, 13)
@@ -8719,19 +10176,29 @@ class TestSeasonalFate:
         )
 
         field = self._coast_field(u_const=0.0)  # 纯风驱, 搁浅位置可预测
-        sources = [ReleaseSource(lon=122.5, lat=31.5, n_particles=40,
-                                 label="map_src")]
+        sources = [ReleaseSource(lon=122.5, lat=31.5, n_particles=40, label="map_src")]
         sc = monthly_release_fate_scenarios(
-            field, sources, year=2000, horizon_days=60, months=[1, 4, 7, 10],
-            windage=0.03, monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
-            dt_s=6 * 3600, save_every=24, p_beach=1.0, seed=11)
+            field,
+            sources,
+            year=2000,
+            horizon_days=60,
+            months=[1, 4, 7, 10],
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
+            dt_s=6 * 3600,
+            save_every=24,
+            p_beach=1.0,
+            seed=11,
+        )
         # bbox 覆盖全场海域 → 所有搁浅粒子都计入
-        bm = seasonal_beaching_map(sc, bbox=(119.5, 123.4, 28.5, 34.5),
-                                   grid_res_deg=0.25)
+        bm = seasonal_beaching_map(
+            sc, bbox=(119.5, 123.4, 28.5, 34.5), grid_res_deg=0.25
+        )
         total_beached = sum(fs.result.n_beached_final for fs in sc.values())
         assert bm["annual_map"].sum() == pytest.approx(total_beached)
         assert sum(v.sum() for v in bm["season_map"].values()) == pytest.approx(
-            bm["annual_map"].sum())
+            bm["annual_map"].sum()
+        )
         # 夏季 (7 月) 向岸: 热点在近岸; 冬季 (1 月) 离岸: 无搁浅
         assert bm["season_map"]["summer"].sum() > 0
         assert bm["season_map"]["winter"].sum() == 0
@@ -8751,8 +10218,10 @@ class TestSeasonalBasinTransport:
         V = np.zeros_like(U)
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -8760,13 +10229,23 @@ class TestSeasonalBasinTransport:
     def _scenarios(self, field, months=None):
         from flotsam_pipeline.models import ReleaseSource
         from flotsam_pipeline.seasonal_fate import monthly_release_fate_scenarios
-        sources = [ReleaseSource(lon=122.0, lat=31.5, n_particles=30,
-                                 label="g2_src")]
+
+        sources = [ReleaseSource(lon=122.0, lat=31.5, n_particles=30, label="g2_src")]
         return monthly_release_fate_scenarios(
-            field, sources, year=2000, horizon_days=30, months=months,
-            windage=0.03, monsoon_kwargs={"monsoon_u": 12.0, "monsoon_v": 2.5},
-            dt_s=6 * 3600, save_every=20, p_beach=0.0, p_resuspend=0.0,
-            eddy_diffusivity=0.0, seed=9)
+            field,
+            sources,
+            year=2000,
+            horizon_days=30,
+            months=months,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 12.0, "monsoon_v": 2.5},
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=0.0,
+            p_resuspend=0.0,
+            eddy_diffusivity=0.0,
+            seed=9,
+        )
 
     def test_seasonal_dominant_dest_flips(self):
         """解析方向性: 冬季向西漂入 west 盆地, 夏季向东漂入 east 盆地."""
@@ -8774,8 +10253,10 @@ class TestSeasonalBasinTransport:
 
         field = self._wide_ocean_field()
         sc = self._scenarios(field, months=[1, 7])
-        basins = {"west": (110.0, 121.5, 25.0, 38.0),
-                  "east": (122.5, 135.0, 25.0, 38.0)}
+        basins = {
+            "west": (110.0, 121.5, 25.0, 38.0),
+            "east": (122.5, 135.0, 25.0, 38.0),
+        }
         out = seasonal_basin_transport(sc, basins)
         # origin 名来自 W17 _assign_basin: 源在 122 → 落在 121.5-122.5 间隙
         # → outside. 用实际 origins 键
@@ -8789,8 +10270,10 @@ class TestSeasonalBasinTransport:
 
         field = self._wide_ocean_field()
         sc = self._scenarios(field)  # 全 12 月
-        basins = {"west": (110.0, 121.5, 25.0, 38.0),
-                  "east": (122.5, 135.0, 25.0, 38.0)}
+        basins = {
+            "west": (110.0, 121.5, 25.0, 38.0),
+            "east": (122.5, 135.0, 25.0, 38.0),
+        }
         out = seasonal_basin_transport(sc, basins)
         for season, fr in out["season_matrix"].items():
             for o in out["origins"]:
@@ -8798,8 +10281,7 @@ class TestSeasonalBasinTransport:
                 assert row_sum == pytest.approx(1.0), f"{season}/{o} 行和 {row_sum}"
         # 年度矩阵同样守恒
         for o in out["origins"]:
-            row_sum = sum(out["annual_matrix"].get((o, d), 0.0)
-                          for d in out["dests"])
+            row_sum = sum(out["annual_matrix"].get((o, d), 0.0) for d in out["dests"])
             assert row_sum == pytest.approx(1.0)
 
     def test_seasonal_contrast_positive(self):
@@ -8808,8 +10290,10 @@ class TestSeasonalBasinTransport:
 
         field = self._wide_ocean_field()
         sc = self._scenarios(field)
-        basins = {"west": (110.0, 121.5, 25.0, 38.0),
-                  "east": (122.5, 135.0, 25.0, 38.0)}
+        basins = {
+            "west": (110.0, 121.5, 25.0, 38.0),
+            "east": (122.5, 135.0, 25.0, 38.0),
+        }
         out = seasonal_basin_transport(sc, basins)
         origin = out["origins"][0]
         contrast_west = out["seasonal_contrast"][(origin, "west")]
@@ -8824,8 +10308,10 @@ class TestSeasonalBasinTransport:
 
         field = self._wide_ocean_field()
         sc = self._scenarios(field, months=[1, 2, 7])
-        basins = {"west": (110.0, 121.5, 25.0, 38.0),
-                  "east": (122.5, 135.0, 25.0, 38.0)}
+        basins = {
+            "west": (110.0, 121.5, 25.0, 38.0),
+            "east": (122.5, 135.0, 25.0, 38.0),
+        }
         out = seasonal_basin_transport(sc, basins)
         # winter = 1,2 月计数之和
         winter_total = sum(out["season_counts"]["winter"].values())
@@ -8853,8 +10339,10 @@ class TestCoastalBeachingFlux:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -8862,13 +10350,23 @@ class TestCoastalBeachingFlux:
     def _scenarios(self, field, months):
         from flotsam_pipeline.models import ReleaseSource
         from flotsam_pipeline.seasonal_fate import monthly_release_fate_scenarios
-        sources = [ReleaseSource(lon=122.5, lat=31.5, n_particles=40,
-                                 label="g3_src")]
+
+        sources = [ReleaseSource(lon=122.5, lat=31.5, n_particles=40, label="g3_src")]
         return monthly_release_fate_scenarios(
-            field, sources, year=2000, horizon_days=60, months=months,
-            windage=0.03, monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
-            dt_s=6 * 3600, save_every=24, p_beach=1.0, p_resuspend=0.0,
-            eddy_diffusivity=0.0, seed=11)
+            field,
+            sources,
+            year=2000,
+            horizon_days=60,
+            months=months,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
+            dt_s=6 * 3600,
+            save_every=24,
+            p_beach=1.0,
+            p_resuspend=0.0,
+            eddy_diffusivity=0.0,
+            seed=11,
+        )
 
     def test_flux_conservation(self):
         """守恒: 各岸段计数 + 段外 == 总搁浅粒子数."""
@@ -8876,12 +10374,13 @@ class TestCoastalBeachingFlux:
 
         field = self._coast_field()
         sc = self._scenarios(field, months=[1, 4, 7, 10])
-        segments = {"north_shore": (122.0, 123.4, 32.0, 34.5),
-                    "south_shore": (122.0, 123.4, 28.5, 32.0)}
+        segments = {
+            "north_shore": (122.0, 123.4, 32.0, 34.5),
+            "south_shore": (122.0, 123.4, 28.5, 32.0),
+        }
         out = coastal_beaching_flux(sc, segments)
         assert out["conserved"] is True
-        inside = sum(cnt for d in out["season_counts"].values()
-                     for cnt in d.values())
+        inside = sum(cnt for d in out["season_counts"].values() for cnt in d.values())
         assert inside + out["outside_count"] == out["total_beached"]
         expected_total = sum(fs.result.n_beached_final for fs in sc.values())
         assert out["total_beached"] == expected_total
@@ -8906,11 +10405,12 @@ class TestCoastalBeachingFlux:
         sc = self._scenarios(field, months=[6, 7])
         segments = {"shore": (122.0, 123.4, 28.5, 34.5)}
         out = coastal_beaching_flux(sc, segments)
-        raw = (out["season_counts"]["summer"]["shore"])
+        raw = out["season_counts"]["summer"]["shore"]
         assert out["annual_flux"]["shore"] == pytest.approx(raw * 12.0 / 2)
 
     def test_empty_scenarios_raises(self):
         from flotsam_pipeline.seasonal_fate import coastal_beaching_flux
+
         with pytest.raises(ValueError):
             coastal_beaching_flux({}, {"s": (0, 1, 0, 1)})
 
@@ -8923,8 +10423,10 @@ class TestCoastalBeachingFlux:
 
         field = self._coast_field()
         sc = self._scenarios(field, months=[1, 4, 7, 10])
-        segments = {"north_shore": (122.0, 123.4, 32.0, 34.5),
-                    "south_shore": (122.0, 123.4, 28.5, 32.0)}
+        segments = {
+            "north_shore": (122.0, 123.4, 32.0, 34.5),
+            "south_shore": (122.0, 123.4, 28.5, 32.0),
+        }
         out = coastal_beaching_flux(sc, segments)
         md = format_beaching_flux_markdown(out)
         assert "## 季节岸线搁浅通量" in md
@@ -8949,16 +10451,18 @@ class TestEnsembleSeasonalFate:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _sources(self):
         from flotsam_pipeline.models import ReleaseSource
-        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=40,
-                              label="g4_src")]
+
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=40, label="g4_src")]
 
     def test_degenerate_single_member_zero_spread(self):
         """退化: 1 成员 + 零扰动 → 与确定性月度情景逐位一致."""
@@ -8969,19 +10473,31 @@ class TestEnsembleSeasonalFate:
         )
 
         field = self._coast_field(u_const=0.03)
-        kw = dict(year=2000, horizon_days=30, months=[1, 7],
-                  windage=0.03, monsoon_kwargs={"monsoon_u": 4.0},
-                  seed=5, dt_s=6 * 3600, save_every=10, p_beach=0.6,
-                  eddy_diffusivity=0.0)
+        kw = dict(
+            year=2000,
+            horizon_days=30,
+            months=[1, 7],
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0},
+            seed=5,
+            dt_s=6 * 3600,
+            save_every=10,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
         det = monthly_release_fate_scenarios(field, self._sources(), **kw)
         ens = ensemble_seasonal_fate(
-            field, self._sources(),
-            cfg=EnsembleConfig(n_members=1, windage_rel_spread=0.0,
-                               diffusivity_rel_spread=0.0),
-            **kw)
+            field,
+            self._sources(),
+            cfg=EnsembleConfig(
+                n_members=1, windage_rel_spread=0.0, diffusivity_rel_spread=0.0
+            ),
+            **kw,
+        )
         for m in (1, 7):
             assert ens["monthly_median"][m] == pytest.approx(
-                det[m].beached_fraction_final, abs=1e-12)
+                det[m].beached_fraction_final, abs=1e-12
+            )
             assert ens["monthly_members"][m] == [det[m].beached_fraction_final]
 
     def test_interval_ordering_and_structure(self):
@@ -8991,27 +10507,36 @@ class TestEnsembleSeasonalFate:
 
         field = self._coast_field()
         ens = ensemble_seasonal_fate(
-            field, self._sources(), year=2000, horizon_days=45,
+            field,
+            self._sources(),
+            year=2000,
+            horizon_days=45,
             months=[1, 4, 7, 10],
-            cfg=EnsembleConfig(n_members=4, windage_rel_spread=0.5,
-                               diffusivity_rel_spread=0.0),
-            windage=0.03, monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
-            seed=11, dt_s=6 * 3600, save_every=15, p_beach=1.0,
-            eddy_diffusivity=0.0)
+            cfg=EnsembleConfig(
+                n_members=4, windage_rel_spread=0.5, diffusivity_rel_spread=0.0
+            ),
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=15,
+            p_beach=1.0,
+            eddy_diffusivity=0.0,
+        )
         for m in (1, 4, 7, 10):
             q = ens["monthly_q"][m]
             med = ens["monthly_median"][m]
             assert q[0.25] <= med <= q[0.75]
             assert len(ens["monthly_members"][m]) == 4
-            assert min(ens["monthly_members"][m]) <= med <= max(
-                ens["monthly_members"][m])
+            assert (
+                min(ens["monthly_members"][m]) <= med <= max(ens["monthly_members"][m])
+            )
         # 季节中位 = 该季月度中位均值 (1 月独属 winter)
-        assert ens["season_median"]["winter"] == pytest.approx(
-            ens["monthly_median"][1])
-        assert ens["season_median"]["summer"] == pytest.approx(
-            ens["monthly_median"][7])
+        assert ens["season_median"]["winter"] == pytest.approx(ens["monthly_median"][1])
+        assert ens["season_median"]["summer"] == pytest.approx(ens["monthly_median"][7])
         assert ens["annual_median"] == pytest.approx(
-            np.mean([ens["monthly_median"][m] for m in (1, 4, 7, 10)]))
+            np.mean([ens["monthly_median"][m] for m in (1, 4, 7, 10)])
+        )
 
     def test_spread_grows_with_perturbation(self):
         """敏感性: 扰动半宽 0.5 的 spread_index 严格大于零扰动 (=0).
@@ -9024,19 +10549,34 @@ class TestEnsembleSeasonalFate:
         from flotsam_pipeline.seasonal_fate import ensemble_seasonal_fate
 
         field = self._coast_field()  # 纯风驱, 搁浅对 windage 敏感
-        kw = dict(year=2000, horizon_days=3, months=[7],
-                  windage=0.015, monsoon_kwargs={"monsoon_u": 8.0,
-                                                 "monsoon_v": 2.5},
-                  seed=11, dt_s=6 * 3600, save_every=12, p_beach=1.0,
-                  eddy_diffusivity=0.0)
+        kw = dict(
+            year=2000,
+            horizon_days=3,
+            months=[7],
+            windage=0.015,
+            monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=12,
+            p_beach=1.0,
+            eddy_diffusivity=0.0,
+        )
         zero = ensemble_seasonal_fate(
-            field, self._sources(),
-            cfg=EnsembleConfig(n_members=4, windage_rel_spread=0.0,
-                               diffusivity_rel_spread=0.0), **kw)
+            field,
+            self._sources(),
+            cfg=EnsembleConfig(
+                n_members=4, windage_rel_spread=0.0, diffusivity_rel_spread=0.0
+            ),
+            **kw,
+        )
         pert = ensemble_seasonal_fate(
-            field, self._sources(),
-            cfg=EnsembleConfig(n_members=4, windage_rel_spread=0.5,
-                               diffusivity_rel_spread=0.0), **kw)
+            field,
+            self._sources(),
+            cfg=EnsembleConfig(
+                n_members=4, windage_rel_spread=0.5, diffusivity_rel_spread=0.0
+            ),
+            **kw,
+        )
         assert zero["spread_index"] == 0.0  # 全成员相同 → IQR=0
         assert pert["spread_index"] > 0.0  # windage 扰动 → 成员分散
         # 成员确实不同 (非全同)
@@ -9048,9 +10588,18 @@ class TestEnsembleSeasonalFate:
 
         field = self._coast_field(u_const=0.03)
         ens = ensemble_seasonal_fate(
-            field, self._sources(), year=2000, horizon_days=10, months=[1],
-            cfg=EnsembleConfig(n_members=2), windage=0.03, seed=3,
-            dt_s=6 * 3600, save_every=10, p_beach=0.5)
+            field,
+            self._sources(),
+            year=2000,
+            horizon_days=10,
+            months=[1],
+            cfg=EnsembleConfig(n_members=2),
+            windage=0.03,
+            seed=3,
+            dt_s=6 * 3600,
+            save_every=10,
+            p_beach=0.5,
+        )
         assert ens["meta"]["n_members"] == 2
         assert "parameter" in ens["meta"]["honest_boundary"]
 
@@ -9079,21 +10628,35 @@ class TestConsoleSeasonalFateEndpoint:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
-        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
-                              region_name="测试海域")
+        save_current_field_nc(
+            CurrentField2D(ds), run_dir / "currents.nc", region_name="测试海域"
+        )
         manifest = {
             "schema": "flotsam.run-manifest/v1",
-            "region": {"key": "test", "name": "测试海域",
-                       "bbox": [120.0, 125.0, 29.0, 34.0]},
-            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
-                         "strength": 1.0, "n_particles": 1200}],
+            "region": {
+                "key": "test",
+                "name": "测试海域",
+                "bbox": [120.0, 125.0, 29.0, 34.0],
+            },
+            "sources": [
+                {
+                    "label": "测试源",
+                    "lon": 122.0,
+                    "lat": 31.5,
+                    "strength": 1.0,
+                    "n_particles": 1200,
+                }
+            ],
         }
         (run_dir / "run_manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False), "utf-8")
+            json.dumps(manifest, ensure_ascii=False), "utf-8"
+        )
         return wc
 
     def test_seasonal_fate_endpoint_200(self, tmp_path, monkeypatch):
@@ -9102,8 +10665,10 @@ class TestConsoleSeasonalFateEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        r = client.get("/api/run/sf-run/seasonal-fate",
-                       params={"months": "1,7", "horizon_days": 30})
+        r = client.get(
+            "/api/run/sf-run/seasonal-fate",
+            params={"months": "1,7", "horizon_days": 30},
+        )
         assert r.status_code == 200
         body = r.json()
         assert set(body["monthly_beached"]) == {"1", "7"}
@@ -9137,17 +10702,13 @@ class TestConsoleSeasonalFateEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        r = client.get("/api/run/sf-run/seasonal-fate",
-                       params={"months": "abc"})
+        r = client.get("/api/run/sf-run/seasonal-fate", params={"months": "abc"})
         assert r.status_code == 422
-        r = client.get("/api/run/sf-run/seasonal-fate",
-                       params={"months": "0,13"})
+        r = client.get("/api/run/sf-run/seasonal-fate", params={"months": "0,13"})
         assert r.status_code == 422
-        r = client.get("/api/run/sf-run/seasonal-fate",
-                       params={"horizon_days": 3})
+        r = client.get("/api/run/sf-run/seasonal-fate", params={"horizon_days": 3})
         assert r.status_code == 422
-        r = client.get("/api/run/sf-run/seasonal-fate",
-                       params={"horizon_days": 200})
+        r = client.get("/api/run/sf-run/seasonal-fate", params={"horizon_days": 200})
         assert r.status_code == 422
 
     def test_seasonal_fate_directional(self, tmp_path, monkeypatch):
@@ -9156,11 +10717,12 @@ class TestConsoleSeasonalFateEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        r = client.get("/api/run/sf-run/seasonal-fate",
-                       params={"months": "1,7", "horizon_days": 30})
+        r = client.get(
+            "/api/run/sf-run/seasonal-fate",
+            params={"months": "1,7", "horizon_days": 30},
+        )
         body = r.json()
-        assert body["season_beached"]["summer"] > \
-            body["season_beached"]["winter"]
+        assert body["season_beached"]["summer"] > body["season_beached"]["winter"]
 
 
 class TestSeasonalFateMaps:
@@ -9176,8 +10738,10 @@ class TestSeasonalFateMaps:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -9187,29 +10751,46 @@ class TestSeasonalFateMaps:
         from flotsam_pipeline.dynamic_basins import build_fate_map
 
         field = self._coast_field(u_const=0.05)
-        fm_default = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                                    grid_res_deg=0.25, horizon_days=10,
-                                    dt_s=6 * 3600, p_beach=0.8, seed=42)
-        fm_explicit = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                                     grid_res_deg=0.25, horizon_days=10,
-                                     dt_s=6 * 3600, p_beach=0.8, seed=42,
-                                     start_unix=float(field.time[0]))
+        fm_default = build_fate_map(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            grid_res_deg=0.25,
+            horizon_days=10,
+            dt_s=6 * 3600,
+            p_beach=0.8,
+            seed=42,
+        )
+        fm_explicit = build_fate_map(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            grid_res_deg=0.25,
+            horizon_days=10,
+            dt_s=6 * 3600,
+            p_beach=0.8,
+            seed=42,
+            start_unix=float(field.time[0]),
+        )
         assert np.array_equal(fm_default.basin_id, fm_explicit.basin_id)
-        assert np.array_equal(fm_default.end_lon, fm_explicit.end_lon,
-                              equal_nan=True)
+        assert np.array_equal(fm_default.end_lon, fm_explicit.end_lon, equal_nan=True)
 
     def test_zero_monsoon_all_months_identical(self):
         """退化: 零季风 → 各月归趋图逐位一致 (季节风无差异)."""
         from flotsam_pipeline.seasonal_fate import seasonal_fate_maps
 
         field = self._coast_field(u_const=0.05)
-        maps = seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                                  year=2000, months=[1, 7],
-                                  horizon_days=10, grid_res_deg=0.25,
-                                  windage=0.03,
-                                  monsoon_kwargs={"monsoon_u": 0.0,
-                                                  "monsoon_v": 0.0},
-                                  seed=42, dt_s=6 * 3600, p_beach=0.8)
+        maps = seasonal_fate_maps(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            year=2000,
+            months=[1, 7],
+            horizon_days=10,
+            grid_res_deg=0.25,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 0.0, "monsoon_v": 0.0},
+            seed=42,
+            dt_s=6 * 3600,
+            p_beach=0.8,
+        )
         assert np.array_equal(maps[1].basin_id, maps[7].basin_id)
         assert np.array_equal(maps[1].end_lon, maps[7].end_lon, equal_nan=True)
 
@@ -9224,13 +10805,19 @@ class TestSeasonalFateMaps:
         )
 
         field = self._coast_field(u_const=0.0)
-        maps = seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                                  year=2000, months=[1, 7],
-                                  horizon_days=10, grid_res_deg=0.25,
-                                  windage=0.03,
-                                  monsoon_kwargs={"monsoon_u": 8.0,
-                                                  "monsoon_v": 2.5},
-                                  seed=42, dt_s=6 * 3600, p_beach=1.0)
+        maps = seasonal_fate_maps(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            year=2000,
+            months=[1, 7],
+            horizon_days=10,
+            grid_res_deg=0.25,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
+            seed=42,
+            dt_s=6 * 3600,
+            p_beach=1.0,
+        )
         oc = maps[1].ocean_mask
         # 冬季离岸: 无搁浅
         assert (maps[1].basin_id[oc] == BEACHED).sum() == 0
@@ -9253,17 +10840,31 @@ class TestSeasonalFateMaps:
         )
 
         field = self._coast_field(u_const=0.05)
-        maps = seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                                  year=2000, months=[1], horizon_days=5,
-                                  grid_res_deg=0.25, windage=0.0, seed=42,
-                                  dt_s=6 * 3600)
+        maps = seasonal_fate_maps(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            year=2000,
+            months=[1],
+            horizon_days=5,
+            grid_res_deg=0.25,
+            windage=0.0,
+            seed=42,
+            dt_s=6 * 3600,
+        )
         with pytest.raises(ValueError):
             seasonal_fate_map_diff(maps, 1, 7)  # 7 不在 maps
         # 形状不一致: 不同分辨率的第二张图
-        maps2 = seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                                   year=2000, months=[7], horizon_days=5,
-                                   grid_res_deg=0.5, windage=0.0, seed=42,
-                                   dt_s=6 * 3600)
+        maps2 = seasonal_fate_maps(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            year=2000,
+            months=[7],
+            horizon_days=5,
+            grid_res_deg=0.5,
+            windage=0.0,
+            seed=42,
+            dt_s=6 * 3600,
+        )
         with pytest.raises(ValueError):
             seasonal_fate_map_diff({**maps, 7: maps2[7]}, 1, 7)
 
@@ -9281,8 +10882,10 @@ class TestSeasonalDynamicTransport:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -9294,18 +10897,37 @@ class TestSeasonalDynamicTransport:
             monthly_release_fate_scenarios,
             seasonal_fate_maps,
         )
+
         field = self._coast_field()
         mk = {"monsoon_u": 8.0, "monsoon_v": 2.5}
-        maps = seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                                  year=2000, months=[7], horizon_days=10,
-                                  grid_res_deg=0.25, windage=0.03,
-                                  monsoon_kwargs=mk, seed=42,
-                                  dt_s=6 * 3600, p_beach=1.0)
+        maps = seasonal_fate_maps(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            year=2000,
+            months=[7],
+            horizon_days=10,
+            grid_res_deg=0.25,
+            windage=0.03,
+            monsoon_kwargs=mk,
+            seed=42,
+            dt_s=6 * 3600,
+            p_beach=1.0,
+        )
         src = [ReleaseSource(lon=122.5, lat=31.5, n_particles=40, label="h2")]
         sc = monthly_release_fate_scenarios(
-            field, src, year=2000, horizon_days=30, months=[1, 7],
-            windage=0.03, monsoon_kwargs=mk, seed=11,
-            dt_s=6 * 3600, save_every=20, p_beach=1.0, eddy_diffusivity=0.0)
+            field,
+            src,
+            year=2000,
+            horizon_days=30,
+            months=[1, 7],
+            windage=0.03,
+            monsoon_kwargs=mk,
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=1.0,
+            eddy_diffusivity=0.0,
+        )
         return maps[7], sc
 
     def test_directional_dest_flip(self):
@@ -9373,17 +10995,26 @@ class TestFloatingSubbasins:
         V = np.zeros_like(U)
         times = pd.date_range("2000-01-01", periods=2, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 2, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 2, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 2, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 2, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _fate_map(self, field):
         from flotsam_pipeline.dynamic_basins import build_fate_map
-        return build_fate_map(field, bbox=(120.5, 125.5, 29.5, 31.5),
-                              grid_res_deg=0.25, horizon_days=5,
-                              dt_s=6 * 3600, p_beach=0.5, seed=42)
+
+        return build_fate_map(
+            field,
+            bbox=(120.5, 125.5, 29.5, 31.5),
+            grid_res_deg=0.25,
+            horizon_days=5,
+            dt_s=6 * 3600,
+            p_beach=0.5,
+            seed=42,
+        )
 
     def test_single_cluster_degenerate(self):
         """退化: n_clusters=1 → 所有 FLOATING 单元同一亚盆地 (标签 0)."""
@@ -9420,10 +11051,8 @@ class TestFloatingSubbasins:
         clons = sorted(out["centroids_lon"])
         lon_min, lon_max = 120.5, 125.5
         assert clons[0] < (lon_min + lon_max) / 2 < clons[1]
-        assert clons[0] == pytest.approx(lon_min + (lon_max - lon_min) * 0.25,
-                                         abs=0.4)
-        assert clons[1] == pytest.approx(lon_min + (lon_max - lon_min) * 0.75,
-                                         abs=0.4)
+        assert clons[0] == pytest.approx(lon_min + (lon_max - lon_min) * 0.25, abs=0.4)
+        assert clons[1] == pytest.approx(lon_min + (lon_max - lon_min) * 0.75, abs=0.4)
 
     def test_deterministic_same_seed(self):
         """确定性: 同 seed 两次聚类逐位一致."""
@@ -9451,15 +11080,24 @@ class TestFloatingSubbasins:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         field = CurrentField2D(ds)
         from flotsam_pipeline.dynamic_basins import build_fate_map
-        fm = build_fate_map(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                            grid_res_deg=0.25, horizon_days=15,
-                            dt_s=6 * 3600, p_beach=0.8, seed=42)
+
+        fm = build_fate_map(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            grid_res_deg=0.25,
+            horizon_days=15,
+            dt_s=6 * 3600,
+            p_beach=0.8,
+            seed=42,
+        )
         out = cluster_floating_subbasins(fm, n_clusters=2, seed=0)
         floating = fm.basin_id == FLOATING
         lab = out["subbasin_id"]
@@ -9472,6 +11110,7 @@ class TestFloatingSubbasins:
 
     def test_invalid_n_clusters(self):
         from flotsam_pipeline.dynamic_basins import cluster_floating_subbasins
+
         fm = self._fate_map(self._zero_flow_field())
         with pytest.raises(ValueError):
             cluster_floating_subbasins(fm, n_clusters=0)
@@ -9490,21 +11129,30 @@ class TestSeasonalSubbasinComparison:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _maps(self, field, months=(1, 7), horizon_days=5, p_beach=0.0):
         from flotsam_pipeline.seasonal_fate import seasonal_fate_maps
-        return seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                                  year=2000, months=list(months),
-                                  horizon_days=horizon_days,
-                                  grid_res_deg=0.25, windage=0.03,
-                                  monsoon_kwargs={"monsoon_u": 8.0,
-                                                  "monsoon_v": 2.5},
-                                  seed=42, dt_s=6 * 3600, p_beach=p_beach)
+
+        return seasonal_fate_maps(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            year=2000,
+            months=list(months),
+            horizon_days=horizon_days,
+            grid_res_deg=0.25,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
+            seed=42,
+            dt_s=6 * 3600,
+            p_beach=p_beach,
+        )
 
     def test_directional_eastward_shift(self):
         """方向性 (先数值核算): 纯风驱场, 夏季向岸东风 → FLOATING 终点
@@ -9528,15 +11176,23 @@ class TestSeasonalSubbasinComparison:
         )
 
         field = self._coast_field(u_const=0.05)
-        maps = seasonal_fate_maps(field, bbox=(120.5, 124.5, 29.5, 33.5),
-                                  year=2000, months=[1, 7], horizon_days=5,
-                                  grid_res_deg=0.25, windage=0.03,
-                                  monsoon_kwargs={"monsoon_u": 0.0,
-                                                  "monsoon_v": 0.0},
-                                  seed=42, dt_s=6 * 3600, p_beach=0.0)
+        maps = seasonal_fate_maps(
+            field,
+            bbox=(120.5, 124.5, 29.5, 33.5),
+            year=2000,
+            months=[1, 7],
+            horizon_days=5,
+            grid_res_deg=0.25,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 0.0, "monsoon_v": 0.0},
+            seed=42,
+            dt_s=6 * 3600,
+            p_beach=0.0,
+        )
         out = seasonal_subbasin_comparison(maps, n_clusters=2, seed=0)
         assert out["mean_endpoint_lon"][1] == pytest.approx(
-            out["mean_endpoint_lon"][7], abs=1e-9)
+            out["mean_endpoint_lon"][7], abs=1e-9
+        )
         assert out["centroid_shift_km"][(1, 7)] == pytest.approx(0.0, abs=1e-6)
 
     def test_structure_and_determinism(self):
@@ -9550,10 +11206,12 @@ class TestSeasonalSubbasinComparison:
         assert set(a["per_month"]) == {1, 7}
         for m in (1, 7):
             assert a["per_month"][m]["n_floating"] > 0
-            assert np.array_equal(a["per_month"][m]["subbasin_id"],
-                                  b["per_month"][m]["subbasin_id"])
+            assert np.array_equal(
+                a["per_month"][m]["subbasin_id"], b["per_month"][m]["subbasin_id"]
+            )
         assert a["centroid_shift_km"][(1, 7)] == pytest.approx(
-            b["centroid_shift_km"][(1, 7)])
+            b["centroid_shift_km"][(1, 7)]
+        )
         assert "greedy nearest-neighbor" in a["meta"]["honest_boundary"]
 
     def test_all_beached_nan_shift(self):
@@ -9582,16 +11240,18 @@ class TestInterannualSeasonalFate:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _sources(self):
         from flotsam_pipeline.models import ReleaseSource
-        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=40,
-                              label="j1_src")]
+
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=40, label="j1_src")]
 
     def test_interannual_amplitude_properties(self):
         """年际指数: 值域 [-1,1], 确定性 (同 seed 同序列), 不同 seed 不同."""
@@ -9619,17 +11279,25 @@ class TestInterannualSeasonalFate:
         )
 
         field = self._coast_field(u_const=0.03)
-        kw = dict(months=[1], horizon_days=30, windage=0.03,
-                  monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.0},
-                  seed=5, dt_s=6 * 3600, save_every=10, p_beach=0.6,
-                  eddy_diffusivity=0.0)
-        det = monthly_release_fate_scenarios(field, self._sources(),
-                                             year=2000, **kw)
-        my = multiyear_seasonal_fate(field, self._sources(), start_year=2000,
-                                     n_years=2, eps=0.0, **kw)
+        kw = dict(
+            months=[1],
+            horizon_days=30,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.0},
+            seed=5,
+            dt_s=6 * 3600,
+            save_every=10,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
+        det = monthly_release_fate_scenarios(field, self._sources(), year=2000, **kw)
+        my = multiyear_seasonal_fate(
+            field, self._sources(), start_year=2000, n_years=2, eps=0.0, **kw
+        )
         for y in (2000, 2001):
-            assert my["scenarios"][y][1].beached_fraction_final == \
-                pytest.approx(det[1].beached_fraction_final, abs=1e-12)
+            assert my["scenarios"][y][1].beached_fraction_final == pytest.approx(
+                det[1].beached_fraction_final, abs=1e-12
+            )
 
     def test_interannual_variability(self):
         """年际变率: eps>0 多年 → 逐年年度搁浅份额不同 (std > 0).
@@ -9642,13 +11310,22 @@ class TestInterannualSeasonalFate:
         from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
 
         field = self._coast_field()
-        my = multiyear_seasonal_fate(field, self._sources(), start_year=2000,
-                                     n_years=4, months=[1], horizon_days=30,
-                                     windage=0.03, eps=0.6,
-                                     monsoon_kwargs={"monsoon_u": 4.0,
-                                                     "monsoon_v": 2.5},
-                                     seed=11, dt_s=6 * 3600, save_every=20,
-                                     p_beach=0.6, eddy_diffusivity=0.0)
+        my = multiyear_seasonal_fate(
+            field,
+            self._sources(),
+            start_year=2000,
+            n_years=4,
+            months=[1],
+            horizon_days=30,
+            windage=0.03,
+            eps=0.6,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
         annual = my["annual_beached_by_year"]
         assert len(annual) == 4
         vals = list(annual.values())
@@ -9664,11 +11341,20 @@ class TestInterannualSeasonalFate:
         from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
 
         field = self._coast_field()
-        kw = dict(start_year=2000, n_years=2, months=[7], horizon_days=15,
-                  windage=0.03, eps=0.5,
-                  monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
-                  seed=11, dt_s=6 * 3600, save_every=10, p_beach=1.0,
-                  eddy_diffusivity=0.0)
+        kw = dict(
+            start_year=2000,
+            n_years=2,
+            months=[7],
+            horizon_days=15,
+            windage=0.03,
+            eps=0.5,
+            monsoon_kwargs={"monsoon_u": 8.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=10,
+            p_beach=1.0,
+            eddy_diffusivity=0.0,
+        )
         a = multiyear_seasonal_fate(field, self._sources(), **kw)
         b = multiyear_seasonal_fate(field, self._sources(), **kw)
         for y in (2000, 2001):
@@ -9681,12 +11367,22 @@ class TestInterannualSeasonalFate:
         from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
 
         field = self._coast_field(u_const=0.03)
-        my = multiyear_seasonal_fate(field, self._sources(), start_year=2000,
-                                     n_years=2, months=[1, 7],
-                                     horizon_days=20, windage=0.03, eps=0.4,
-                                     monsoon_kwargs={"monsoon_u": 4.0},
-                                     seed=5, dt_s=6 * 3600, save_every=10,
-                                     p_beach=0.6, p_resuspend=0.1)
+        my = multiyear_seasonal_fate(
+            field,
+            self._sources(),
+            start_year=2000,
+            n_years=2,
+            months=[1, 7],
+            horizon_days=20,
+            windage=0.03,
+            eps=0.4,
+            monsoon_kwargs={"monsoon_u": 4.0},
+            seed=5,
+            dt_s=6 * 3600,
+            save_every=10,
+            p_beach=0.6,
+            p_resuspend=0.1,
+        )
         for y, months in my["scenarios"].items():
             for m, fs in months.items():
                 assert fs.conservation["conserved"] is True, f"{y}/{m}"
@@ -9694,12 +11390,21 @@ class TestInterannualSeasonalFate:
 
     def test_invalid_eps(self):
         from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
+
         field = self._coast_field(u_const=0.03)
         with pytest.raises(ValueError):
-            multiyear_seasonal_fate(field, self._sources(), start_year=2000,
-                                    n_years=1, months=[1], horizon_days=10,
-                                    eps=1.5, seed=1, dt_s=6 * 3600,
-                                    save_every=10)
+            multiyear_seasonal_fate(
+                field,
+                self._sources(),
+                start_year=2000,
+                n_years=1,
+                months=[1],
+                horizon_days=10,
+                eps=1.5,
+                seed=1,
+                dt_s=6 * 3600,
+                save_every=10,
+            )
 
 
 class TestMultiyearFateClimatology:
@@ -9715,27 +11420,38 @@ class TestMultiyearFateClimatology:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _sources(self):
         from flotsam_pipeline.models import ReleaseSource
-        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=40,
-                              label="j2_src")]
+
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=40, label="j2_src")]
 
     def _my(self, n_years=6, **kw):
         from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
-        defaults = dict(start_year=2000, n_years=n_years, months=[1, 7],
-                        horizon_days=20, windage=0.03, eps=0.5,
-                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
-                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
-                        eddy_diffusivity=0.0)
+
+        defaults = dict(
+            start_year=2000,
+            n_years=n_years,
+            months=[1, 7],
+            horizon_days=20,
+            windage=0.03,
+            eps=0.5,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
         defaults.update(kw)
-        return multiyear_seasonal_fate(self._coast_field(), self._sources(),
-                                       **defaults)
+        return multiyear_seasonal_fate(self._coast_field(), self._sources(), **defaults)
 
     def test_structure_and_mean_consistency(self):
         """结构 + 均值一致性: climatology_mean == 逐年值的算术平均."""
@@ -9745,12 +11461,12 @@ class TestMultiyearFateClimatology:
         clim = multiyear_fate_climatology(my)
         assert clim["n_years"] == 6
         vals = np.array(list(my["annual_beached_by_year"].values()))
-        assert clim["climatology_mean"] == pytest.approx(float(np.mean(vals)),
-                                                         abs=1e-12)
+        assert clim["climatology_mean"] == pytest.approx(
+            float(np.mean(vals)), abs=1e-12
+        )
         assert clim["annual_values"] == my["annual_beached_by_year"]
         # 均值标准误公式一致 (std/sqrt(n), ddof=0)
-        assert clim["sem"] == pytest.approx(float(np.std(vals) / np.sqrt(6)),
-                                            abs=1e-12)
+        assert clim["sem"] == pytest.approx(float(np.std(vals) / np.sqrt(6)), abs=1e-12)
 
     def test_quantile_consistency(self):
         """分位数与 np.quantile 逐位一致; (0,1) 区间包含全部年值."""
@@ -9762,7 +11478,8 @@ class TestMultiyearFateClimatology:
         vals = np.array(list(my["annual_beached_by_year"].values()))
         for q in qs:
             assert clim["quantiles"][q] == pytest.approx(
-                float(np.quantile(vals, q)), abs=1e-12)
+                float(np.quantile(vals, q)), abs=1e-12
+            )
         lo, hi = clim["interval"]
         assert lo <= vals.min() and vals.max() <= hi
 
@@ -9773,11 +11490,11 @@ class TestMultiyearFateClimatology:
         my = self._my(n_years=5)
         clim = multiyear_fate_climatology(my)
         for m in (1, 7):
-            per_year = [my["scenarios"][y][m].beached_fraction_final
-                        for y in my["scenarios"]]
+            per_year = [
+                my["scenarios"][y][m].beached_fraction_final for y in my["scenarios"]
+            ]
             mc = clim["monthly_climatology"][m]
-            assert mc["mean"] == pytest.approx(float(np.mean(per_year)),
-                                               abs=1e-12)
+            assert mc["mean"] == pytest.approx(float(np.mean(per_year)), abs=1e-12)
             assert mc["min"] <= mc["mean"] <= mc["max"]
 
     def test_prefix_consistency(self):
@@ -9789,12 +11506,15 @@ class TestMultiyearFateClimatology:
         my3 = self._my(n_years=3)
         for y in (2000, 2001, 2002):
             assert my6["annual_beached_by_year"][y] == pytest.approx(
-                my3["annual_beached_by_year"][y], abs=1e-12)
+                my3["annual_beached_by_year"][y], abs=1e-12
+            )
         c6 = multiyear_fate_climatology(my6)
         c3 = multiyear_fate_climatology(my3)
         tail = list(my6["annual_beached_by_year"].values())[3:]
-        assert abs(c6["climatology_mean"] - c3["climatology_mean"]) <= \
-            (max(tail) - min(tail)) + 1e-12
+        assert (
+            abs(c6["climatology_mean"] - c3["climatology_mean"])
+            <= (max(tail) - min(tail)) + 1e-12
+        )
 
     def test_markdown_report(self):
         """markdown 报表: 含年数/均值/逐年行/诚实边界."""
@@ -9814,6 +11534,7 @@ class TestMultiyearFateClimatology:
 
     def test_invalid_quantiles(self):
         from flotsam_pipeline.seasonal_fate import multiyear_fate_climatology
+
         my = self._my(n_years=2)
         with pytest.raises(ValueError):
             multiyear_fate_climatology(my, quantiles=(0.2, 1.5))
@@ -9834,41 +11555,57 @@ class TestMultiyearBeachingClimatologyMap:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
-        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
-                              label="k1_src")]
+
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n, label="k1_src")]
 
     def _my(self, n_years=4, **kw):
         from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
-        defaults = dict(start_year=2000, n_years=n_years, months=[1],
-                        horizon_days=30, windage=0.03, eps=0.6,
-                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
-                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
-                        eddy_diffusivity=0.0)
+
+        defaults = dict(
+            start_year=2000,
+            n_years=n_years,
+            months=[1],
+            horizon_days=30,
+            windage=0.03,
+            eps=0.6,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
         defaults.update(kw)
-        return multiyear_seasonal_fate(self._coast_field(), self._sources(),
-                                       **defaults)
+        return multiyear_seasonal_fate(self._coast_field(), self._sources(), **defaults)
 
     BBOX = (120.0, 125.0, 29.0, 34.0)
 
     def _expected_annual_counts(self, my):
         """独立核算: 逐年 bbox 内搁浅粒子数 (不经网格化)."""
         from flotsam_pipeline.beaching import BEACHED
+
         lon_min, lon_max, lat_min, lat_max = self.BBOX
         out = {}
         for y, ms in my["scenarios"].items():
             res = ms[1].result
             mask = res.state[:, -1] == BEACHED
             blon, blat = res.lon[:, -1][mask], res.lat[:, -1][mask]
-            inb = ((blon >= lon_min) & (blon <= lon_max)
-                   & (blat >= lat_min) & (blat <= lat_max))
+            inb = (
+                (blon >= lon_min)
+                & (blon <= lon_max)
+                & (blat >= lat_min)
+                & (blat <= lat_max)
+            )
             out[y] = int(inb.sum())
         return out
 
@@ -9879,13 +11616,13 @@ class TestMultiyearBeachingClimatologyMap:
         )
 
         my = self._my(n_years=4)
-        m = multiyear_beaching_climatology_map(my, self.BBOX,
-                                               grid_res_deg=0.5)
+        m = multiyear_beaching_climatology_map(my, self.BBOX, grid_res_deg=0.5)
         expected = self._expected_annual_counts(my)
         assert m["conserved"] is True
         assert m["total_beached_in_bbox"] == sum(expected.values())
         assert float(m["mean_map"].sum()) * 4 == pytest.approx(
-            float(sum(expected.values())), abs=1e-9)
+            float(sum(expected.values())), abs=1e-9
+        )
         for y in my["scenarios"]:
             assert float(m["annual_maps"][y].sum()) == expected[y]
 
@@ -9896,8 +11633,7 @@ class TestMultiyearBeachingClimatologyMap:
         )
 
         my = self._my(n_years=1)
-        m = multiyear_beaching_climatology_map(my, self.BBOX,
-                                               grid_res_deg=0.5)
+        m = multiyear_beaching_climatology_map(my, self.BBOX, grid_res_deg=0.5)
         single = m["annual_maps"][2000]
         np.testing.assert_allclose(m["mean_map"], single, atol=1e-12)
         np.testing.assert_allclose(m["q_low"], single, atol=1e-12)
@@ -9911,17 +11647,18 @@ class TestMultiyearBeachingClimatologyMap:
         )
 
         my = self._my(n_years=4)
-        m = multiyear_beaching_climatology_map(my, self.BBOX,
-                                               grid_res_deg=0.5,
-                                               quantiles=(0.25, 0.75))
+        m = multiyear_beaching_climatology_map(
+            my, self.BBOX, grid_res_deg=0.5, quantiles=(0.25, 0.75)
+        )
         years = sorted(my["scenarios"])
         stack = np.stack([m["annual_maps"][y] for y in years])  # (ny,nlat,nlon)
-        np.testing.assert_allclose(m["mean_map"], stack.mean(axis=0),
-                                   atol=1e-12)
-        np.testing.assert_allclose(m["q_low"], np.quantile(stack, 0.25, axis=0),
-                                   atol=1e-12)
-        np.testing.assert_allclose(m["q_high"], np.quantile(stack, 0.75, axis=0),
-                                   atol=1e-12)
+        np.testing.assert_allclose(m["mean_map"], stack.mean(axis=0), atol=1e-12)
+        np.testing.assert_allclose(
+            m["q_low"], np.quantile(stack, 0.25, axis=0), atol=1e-12
+        )
+        np.testing.assert_allclose(
+            m["q_high"], np.quantile(stack, 0.75, axis=0), atol=1e-12
+        )
         mean = stack.mean(axis=0)
         cv_exp = np.where(mean > 0, stack.std(axis=0) / mean, 0.0)
         np.testing.assert_allclose(m["cv_map"], cv_exp, atol=1e-12)
@@ -9943,15 +11680,13 @@ class TestMultiyearBeachingClimatologyMap:
         )
 
         my = self._my(n_years=4)
-        m = multiyear_beaching_climatology_map(my, self.BBOX,
-                                               grid_res_deg=0.5)
+        m = multiyear_beaching_climatology_map(my, self.BBOX, grid_res_deg=0.5)
         glon, glat = m["lon"], m["lat"]
         near = (glon >= 122.5) & (glon <= 123.4)
         assert m["mean_map"][:, near].sum() > 0
         assert m["cv_map"][:, near].max() > 0
         # 峰值年只可能是弱季风年 (2002/2003, amp<0; 数值核算 2000/2001 搁浅=0)
-        peaks = {p for p in m["peak_year_map"][:, near].ravel()
-                 if p is not None}
+        peaks = {p for p in m["peak_year_map"][:, near].ravel() if p is not None}
         assert peaks <= {2002, 2003}, f"峰值年应为弱季风年, 得到 {peaks}"
         far = glon < 121.0
         assert m["mean_map"][:, far].sum() == 0
@@ -9960,6 +11695,7 @@ class TestMultiyearBeachingClimatologyMap:
         from flotsam_pipeline.seasonal_fate import (
             multiyear_beaching_climatology_map,
         )
+
         my = self._my(n_years=1)
         with pytest.raises(ValueError):
             multiyear_beaching_climatology_map(my, self.BBOX, grid_res_deg=0.0)
@@ -9987,21 +11723,35 @@ class TestConsoleMultiyearFateEndpoint:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
-        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
-                              region_name="测试海域")
+        save_current_field_nc(
+            CurrentField2D(ds), run_dir / "currents.nc", region_name="测试海域"
+        )
         manifest = {
             "schema": "flotsam.run-manifest/v1",
-            "region": {"key": "test", "name": "测试海域",
-                       "bbox": [120.0, 125.0, 29.0, 34.0]},
-            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
-                         "strength": 1.0, "n_particles": 1200}],
+            "region": {
+                "key": "test",
+                "name": "测试海域",
+                "bbox": [120.0, 125.0, 29.0, 34.0],
+            },
+            "sources": [
+                {
+                    "label": "测试源",
+                    "lon": 122.0,
+                    "lat": 31.5,
+                    "strength": 1.0,
+                    "n_particles": 1200,
+                }
+            ],
         }
         (run_dir / "run_manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False), "utf-8")
+            json.dumps(manifest, ensure_ascii=False), "utf-8"
+        )
         return wc
 
     def test_multiyear_fate_endpoint_200(self, tmp_path, monkeypatch):
@@ -10010,9 +11760,10 @@ class TestConsoleMultiyearFateEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        r = client.get("/api/run/my-run/multiyear-fate",
-                       params={"n_years": 3, "eps": 0.5, "months": "1,7",
-                               "horizon_days": 30})
+        r = client.get(
+            "/api/run/my-run/multiyear-fate",
+            params={"n_years": 3, "eps": 0.5, "months": "1,7", "horizon_days": 30},
+        )
         assert r.status_code == 200
         body = r.json()
         assert body["n_years"] == 3
@@ -10043,18 +11794,42 @@ class TestConsoleMultiyearFateEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        assert client.get("/api/run/my-run/multiyear-fate",
-                          params={"n_years": 0}).status_code == 422
-        assert client.get("/api/run/my-run/multiyear-fate",
-                          params={"n_years": 200}).status_code == 422
-        assert client.get("/api/run/my-run/multiyear-fate",
-                          params={"eps": 1.5}).status_code == 422
-        assert client.get("/api/run/my-run/multiyear-fate",
-                          params={"eps": -0.1}).status_code == 422
-        assert client.get("/api/run/my-run/multiyear-fate",
-                          params={"months": "abc"}).status_code == 422
-        assert client.get("/api/run/my-run/multiyear-fate",
-                          params={"horizon_days": 3}).status_code == 422
+        assert (
+            client.get(
+                "/api/run/my-run/multiyear-fate", params={"n_years": 0}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/my-run/multiyear-fate", params={"n_years": 200}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/my-run/multiyear-fate", params={"eps": 1.5}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/my-run/multiyear-fate", params={"eps": -0.1}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/my-run/multiyear-fate", params={"months": "abc"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/my-run/multiyear-fate", params={"horizon_days": 3}
+            ).status_code
+            == 422
+        )
 
     def test_multiyear_fate_zero_eps_matches_seasonal(self, tmp_path, monkeypatch):
         """退化: eps=0 多年 → 逐年搁浅份额彼此一致 (同年循环重复)."""
@@ -10062,9 +11837,10 @@ class TestConsoleMultiyearFateEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        r = client.get("/api/run/my-run/multiyear-fate",
-                       params={"n_years": 2, "eps": 0.0, "months": "1",
-                               "horizon_days": 30})
+        r = client.get(
+            "/api/run/my-run/multiyear-fate",
+            params={"n_years": 2, "eps": 0.0, "months": "1", "horizon_days": 30},
+        )
         body = r.json()
         vals = list(body["annual_values"].values())
         assert body["interannual_cv"] == pytest.approx(0.0, abs=1e-9)
@@ -10084,30 +11860,43 @@ class TestMultiyearCoastalFluxClimatology:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
-        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
-                              label="l1_src")]
 
-    SEGMENTS = {"north": (122.5, 125.0, 31.5, 34.0),
-                "south": (122.5, 125.0, 29.0, 31.5)}
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n, label="l1_src")]
+
+    SEGMENTS = {
+        "north": (122.5, 125.0, 31.5, 34.0),
+        "south": (122.5, 125.0, 29.0, 31.5),
+    }
 
     def _my(self, n_years=4, **kw):
         from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
-        defaults = dict(start_year=2000, n_years=n_years, months=[1],
-                        horizon_days=30, windage=0.03, eps=0.6,
-                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
-                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
-                        eddy_diffusivity=0.0)
+
+        defaults = dict(
+            start_year=2000,
+            n_years=n_years,
+            months=[1],
+            horizon_days=30,
+            windage=0.03,
+            eps=0.6,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
         defaults.update(kw)
-        return multiyear_seasonal_fate(self._coast_field(), self._sources(),
-                                       **defaults)
+        return multiyear_seasonal_fate(self._coast_field(), self._sources(), **defaults)
 
     def test_conservation_and_structure(self):
         """守恒 + 结构: 逐年 conserved True; 均值与逐年通量自洽."""
@@ -10129,9 +11918,11 @@ class TestMultiyearCoastalFluxClimatology:
         for seg in self.SEGMENTS:
             vals = [per_year[y][seg] for y in sorted(per_year)]
             assert clim["mean_flux"][seg] == pytest.approx(
-                float(np.mean(vals)), abs=1e-9)
+                float(np.mean(vals)), abs=1e-9
+            )
             assert clim["annual_flux_by_year"][seg] == {
-                y: per_year[y][seg] for y in per_year}
+                y: per_year[y][seg] for y in per_year
+            }
 
     def test_single_year_degenerate(self):
         """退化: n_years=1 → mean == 该年通量, q_low == q_high, cv == 0."""
@@ -10145,11 +11936,14 @@ class TestMultiyearCoastalFluxClimatology:
         single = coastal_beaching_flux(my["scenarios"][2000], self.SEGMENTS)
         for seg in self.SEGMENTS:
             assert clim["mean_flux"][seg] == pytest.approx(
-                single["annual_flux"][seg], abs=1e-9)
+                single["annual_flux"][seg], abs=1e-9
+            )
             assert clim["q_low"][seg] == pytest.approx(
-                single["annual_flux"][seg], abs=1e-9)
+                single["annual_flux"][seg], abs=1e-9
+            )
             assert clim["q_high"][seg] == pytest.approx(
-                single["annual_flux"][seg], abs=1e-9)
+                single["annual_flux"][seg], abs=1e-9
+            )
             assert clim["cv"][seg] == pytest.approx(0.0, abs=1e-12)
 
     def test_cellwise_stats_match_numpy(self):
@@ -10159,16 +11953,18 @@ class TestMultiyearCoastalFluxClimatology:
         )
 
         my = self._my(n_years=4)
-        clim = multiyear_coastal_flux_climatology(my, self.SEGMENTS,
-                                                  quantiles=(0.25, 0.75))
+        clim = multiyear_coastal_flux_climatology(
+            my, self.SEGMENTS, quantiles=(0.25, 0.75)
+        )
         years = sorted(my["scenarios"])
         for seg in self.SEGMENTS:
-            vals = np.array([clim["annual_flux_by_year"][seg][y]
-                             for y in years])
+            vals = np.array([clim["annual_flux_by_year"][seg][y] for y in years])
             assert clim["q_low"][seg] == pytest.approx(
-                float(np.quantile(vals, 0.25)), abs=1e-9)
+                float(np.quantile(vals, 0.25)), abs=1e-9
+            )
             assert clim["q_high"][seg] == pytest.approx(
-                float(np.quantile(vals, 0.75)), abs=1e-9)
+                float(np.quantile(vals, 0.75)), abs=1e-9
+            )
             mean = vals.mean()
             cv_exp = vals.std() / mean if mean > 0 else 0.0
             assert clim["cv"][seg] == pytest.approx(cv_exp, abs=1e-9)
@@ -10189,8 +11985,7 @@ class TestMultiyearCoastalFluxClimatology:
         for seg in self.SEGMENTS:
             assert clim["mean_flux"][seg] > 0
             assert clim["cv"][seg] > 0
-            assert clim["peak_year"][seg] in (2002, 2003), \
-                f"{seg} 峰值年应为弱季风年"
+            assert clim["peak_year"][seg] in (2002, 2003), f"{seg} 峰值年应为弱季风年"
 
     def test_markdown_report(self):
         """markdown 报表: 含岸段行/均值/峰值年/诚实边界."""
@@ -10221,30 +12016,43 @@ class TestMultiyearBasinTransportClimatology:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
-        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
-                              label="m1_src")]
 
-    BASINS = {"nearshore": (122.6, 125.0, 29.0, 34.0),
-              "offshore": (120.0, 122.6, 29.0, 34.0)}
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n, label="m1_src")]
+
+    BASINS = {
+        "nearshore": (122.6, 125.0, 29.0, 34.0),
+        "offshore": (120.0, 122.6, 29.0, 34.0),
+    }
 
     def _my(self, n_years=4, **kw):
         from flotsam_pipeline.seasonal_fate import multiyear_seasonal_fate
-        defaults = dict(start_year=2000, n_years=n_years, months=[1],
-                        horizon_days=30, windage=0.03, eps=0.6,
-                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
-                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
-                        eddy_diffusivity=0.0)
+
+        defaults = dict(
+            start_year=2000,
+            n_years=n_years,
+            months=[1],
+            horizon_days=30,
+            windage=0.03,
+            eps=0.6,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
         defaults.update(kw)
-        return multiyear_seasonal_fate(self._coast_field(), self._sources(),
-                                       **defaults)
+        return multiyear_seasonal_fate(self._coast_field(), self._sources(), **defaults)
 
     def test_structure_and_bounds(self):
         """结构 + 份额 ∈ [0,1]; 逐年矩阵与独立核算一致."""
@@ -10260,8 +12068,9 @@ class TestMultiyearBasinTransportClimatology:
         for y, ms in my["scenarios"].items():
             tr = seasonal_basin_transport(ms, self.BASINS)
             for key, v in tr["annual_matrix"].items():
-                assert clim["annual_matrix_by_year"][key][y] == \
-                    pytest.approx(v, abs=1e-12)
+                assert clim["annual_matrix_by_year"][key][y] == pytest.approx(
+                    v, abs=1e-12
+                )
         for key, mean in clim["mean_matrix"].items():
             assert 0.0 <= mean <= 1.0, f"{key} 均值越界 {mean}"
 
@@ -10288,18 +12097,21 @@ class TestMultiyearBasinTransportClimatology:
         )
 
         my = self._my(n_years=4)
-        clim = multiyear_basin_transport_climatology(my, self.BASINS,
-                                                     quantiles=(0.25, 0.75))
+        clim = multiyear_basin_transport_climatology(
+            my, self.BASINS, quantiles=(0.25, 0.75)
+        )
         years = sorted(my["scenarios"])
         for key in clim["mean_matrix"]:
-            vals = np.array([clim["annual_matrix_by_year"][key][y]
-                             for y in years])
+            vals = np.array([clim["annual_matrix_by_year"][key][y] for y in years])
             assert clim["mean_matrix"][key] == pytest.approx(
-                float(vals.mean()), abs=1e-12)
+                float(vals.mean()), abs=1e-12
+            )
             assert clim["q_low"][key] == pytest.approx(
-                float(np.quantile(vals, 0.25)), abs=1e-12)
+                float(np.quantile(vals, 0.25)), abs=1e-12
+            )
             assert clim["q_high"][key] == pytest.approx(
-                float(np.quantile(vals, 0.75)), abs=1e-12)
+                float(np.quantile(vals, 0.75)), abs=1e-12
+            )
             mean = vals.mean()
             cv_exp = vals.std() / mean if mean > 0 else 0.0
             assert clim["cv"][key] == pytest.approx(cv_exp, abs=1e-12)
@@ -10336,8 +12148,9 @@ class TestMultiyearBasinTransportClimatology:
         my = self._my(n_years=3, eps=0.0)
         clim = multiyear_basin_transport_climatology(my, self.BASINS)
         for o in clim["dominant_dest_stability"]:
-            assert clim["dominant_dest_stability"][o]["consistency"] == \
-                pytest.approx(1.0, abs=1e-9)
+            assert clim["dominant_dest_stability"][o]["consistency"] == pytest.approx(
+                1.0, abs=1e-9
+            )
 
 
 class TestEnsembleMultiyearFate:
@@ -10353,16 +12166,18 @@ class TestEnsembleMultiyearFate:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
-        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
-                              label="n1_src")]
+
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n, label="n1_src")]
 
     def test_degenerate_single_member(self):
         """退化: n_members=1 零扰动 → 与确定性 multiyear_seasonal_fate 逐位一致."""
@@ -10373,18 +12188,29 @@ class TestEnsembleMultiyearFate:
         )
 
         field = self._coast_field()
-        kw = dict(start_year=2000, n_years=2, months=[1], horizon_days=30,
-                  eps=0.5, windage=0.03,
-                  monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
-                  seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
-                  eddy_diffusivity=0.0)
+        kw = dict(
+            start_year=2000,
+            n_years=2,
+            months=[1],
+            horizon_days=30,
+            eps=0.5,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
         det = multiyear_seasonal_fate(field, self._sources(), **kw)
-        cfg = EnsembleConfig(n_members=1, windage_rel_spread=0.0,
-                             diffusivity_rel_spread=0.0)
+        cfg = EnsembleConfig(
+            n_members=1, windage_rel_spread=0.0, diffusivity_rel_spread=0.0
+        )
         ens = ensemble_multiyear_fate(field, self._sources(), cfg=cfg, **kw)
         for y in (2000, 2001):
             assert ens["annual_median"][y] == pytest.approx(
-                det["annual_beached_by_year"][y], abs=1e-12)
+                det["annual_beached_by_year"][y], abs=1e-12
+            )
         assert ens["param_var"] == pytest.approx(0.0, abs=1e-12)
 
     def test_variance_properties(self):
@@ -10393,13 +12219,26 @@ class TestEnsembleMultiyearFate:
         from flotsam_pipeline.seasonal_fate import ensemble_multiyear_fate
 
         field = self._coast_field()
-        cfg = EnsembleConfig(n_members=3, windage_rel_spread=0.3,
-                             diffusivity_rel_spread=0.0)
+        cfg = EnsembleConfig(
+            n_members=3, windage_rel_spread=0.3, diffusivity_rel_spread=0.0
+        )
         ens = ensemble_multiyear_fate(
-            field, self._sources(), start_year=2000, n_years=2, months=[1],
-            horizon_days=20, eps=0.4, windage=0.03,
-            monsoon_kwargs={"monsoon_u": 4.0}, cfg=cfg, seed=11,
-            dt_s=6 * 3600, save_every=20, p_beach=0.6, eddy_diffusivity=0.0)
+            field,
+            self._sources(),
+            start_year=2000,
+            n_years=2,
+            months=[1],
+            horizon_days=20,
+            eps=0.4,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0},
+            cfg=cfg,
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
         assert ens["interannual_var"] >= 0.0
         assert ens["param_var"] >= 0.0
         assert 0.0 <= ens["variance_ratio"] <= 1.0
@@ -10416,14 +12255,26 @@ class TestEnsembleMultiyearFate:
         from flotsam_pipeline.seasonal_fate import ensemble_multiyear_fate
 
         field = self._coast_field()
-        cfg = EnsembleConfig(n_members=3, windage_rel_spread=0.0,
-                             diffusivity_rel_spread=0.0)
+        cfg = EnsembleConfig(
+            n_members=3, windage_rel_spread=0.0, diffusivity_rel_spread=0.0
+        )
         ens = ensemble_multiyear_fate(
-            field, self._sources(), start_year=2000, n_years=4, months=[1],
-            horizon_days=30, eps=0.6, windage=0.03,
-            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5}, cfg=cfg,
-            seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
-            eddy_diffusivity=0.0)
+            field,
+            self._sources(),
+            start_year=2000,
+            n_years=4,
+            months=[1],
+            horizon_days=30,
+            eps=0.6,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            cfg=cfg,
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
         assert ens["interannual_var"] > 0.0
         # 种子噪声远小于年际方差 (数值核算: param ~1e-5 vs inter ~0.25)
         assert ens["param_var"] < 1e-3
@@ -10440,14 +12291,26 @@ class TestEnsembleMultiyearFate:
         from flotsam_pipeline.seasonal_fate import ensemble_multiyear_fate
 
         field = self._coast_field(u_const=0.03)
-        cfg = EnsembleConfig(n_members=4, windage_rel_spread=0.5,
-                             diffusivity_rel_spread=0.0)
+        cfg = EnsembleConfig(
+            n_members=4, windage_rel_spread=0.5, diffusivity_rel_spread=0.0
+        )
         ens = ensemble_multiyear_fate(
-            field, self._sources(), start_year=2001, n_years=3, months=[7],
-            horizon_days=4, eps=0.0, windage=0.015,
-            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5}, cfg=cfg,
-            seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
-            eddy_diffusivity=0.0)
+            field,
+            self._sources(),
+            start_year=2001,
+            n_years=3,
+            months=[7],
+            horizon_days=4,
+            eps=0.0,
+            windage=0.015,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            cfg=cfg,
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=1.0,
+            eddy_diffusivity=0.0,
+        )
         assert ens["interannual_var"] == pytest.approx(0.0, abs=1e-12)
         assert ens["param_var"] > 0.0
         assert ens["variance_ratio"] < 0.1
@@ -10458,18 +12321,30 @@ class TestEnsembleMultiyearFate:
         from flotsam_pipeline.seasonal_fate import ensemble_multiyear_fate
 
         field = self._coast_field()
-        cfg = EnsembleConfig(n_members=2, windage_rel_spread=0.3,
-                             diffusivity_rel_spread=0.0)
-        kw = dict(start_year=2000, n_years=2, months=[1], horizon_days=15,
-                  eps=0.4, windage=0.03,
-                  monsoon_kwargs={"monsoon_u": 4.0}, cfg=cfg, seed=11,
-                  dt_s=6 * 3600, save_every=20, p_beach=0.6,
-                  eddy_diffusivity=0.0)
+        cfg = EnsembleConfig(
+            n_members=2, windage_rel_spread=0.3, diffusivity_rel_spread=0.0
+        )
+        kw = dict(
+            start_year=2000,
+            n_years=2,
+            months=[1],
+            horizon_days=15,
+            eps=0.4,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0},
+            cfg=cfg,
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
         a = ensemble_multiyear_fate(field, self._sources(), **kw)
         b = ensemble_multiyear_fate(field, self._sources(), **kw)
         for y in (2000, 2001):
             assert a["annual_median"][y] == pytest.approx(
-                b["annual_median"][y], abs=1e-12)
+                b["annual_median"][y], abs=1e-12
+            )
 
 
 class TestConsoleMultiyearEnsembleEndpoint:
@@ -10494,21 +12369,35 @@ class TestConsoleMultiyearEnsembleEndpoint:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
-        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
-                              region_name="测试海域")
+        save_current_field_nc(
+            CurrentField2D(ds), run_dir / "currents.nc", region_name="测试海域"
+        )
         manifest = {
             "schema": "flotsam.run-manifest/v1",
-            "region": {"key": "test", "name": "测试海域",
-                       "bbox": [120.0, 125.0, 29.0, 34.0]},
-            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
-                         "strength": 1.0, "n_particles": 1200}],
+            "region": {
+                "key": "test",
+                "name": "测试海域",
+                "bbox": [120.0, 125.0, 29.0, 34.0],
+            },
+            "sources": [
+                {
+                    "label": "测试源",
+                    "lon": 122.0,
+                    "lat": 31.5,
+                    "strength": 1.0,
+                    "n_particles": 1200,
+                }
+            ],
         }
         (run_dir / "run_manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False), "utf-8")
+            json.dumps(manifest, ensure_ascii=False), "utf-8"
+        )
         return wc
 
     def test_multiyear_ensemble_endpoint_200(self, tmp_path, monkeypatch):
@@ -10517,9 +12406,16 @@ class TestConsoleMultiyearEnsembleEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        r = client.get("/api/run/me-run/multiyear-ensemble",
-                       params={"n_years": 2, "eps": 0.4, "n_members": 2,
-                               "months": "1", "horizon_days": 20})
+        r = client.get(
+            "/api/run/me-run/multiyear-ensemble",
+            params={
+                "n_years": 2,
+                "eps": 0.4,
+                "n_members": 2,
+                "months": "1",
+                "horizon_days": 20,
+            },
+        )
         assert r.status_code == 200
         body = r.json()
         assert body["n_years"] == 2
@@ -10530,8 +12426,7 @@ class TestConsoleMultiyearEnsembleEndpoint:
         assert len(body["annual_median"]) == 2
         for y, q in body["annual_q"].items():
             assert q["0.25"] <= q["0.75"]
-        assert body["dominant_source"] in ("interannual", "parameter",
-                                           "none")
+        assert body["dominant_source"] in ("interannual", "parameter", "none")
         assert "parameter uncertainty" in body["meta"]["honest_boundary"]
 
     def test_multiyear_ensemble_missing_currents_404(self, tmp_path, monkeypatch):
@@ -10543,8 +12438,7 @@ class TestConsoleMultiyearEnsembleEndpoint:
         monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
         monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
         client = TestClient(wc.app)
-        assert client.get(
-            "/api/run/old-run/multiyear-ensemble").status_code == 404
+        assert client.get("/api/run/old-run/multiyear-ensemble").status_code == 404
 
     def test_multiyear_ensemble_bad_params_422(self, tmp_path, monkeypatch):
         """非法 n_years / eps / n_members / months / horizon → 422."""
@@ -10552,18 +12446,42 @@ class TestConsoleMultiyearEnsembleEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        assert client.get("/api/run/me-run/multiyear-ensemble",
-                          params={"n_years": 0}).status_code == 422
-        assert client.get("/api/run/me-run/multiyear-ensemble",
-                          params={"eps": 1.5}).status_code == 422
-        assert client.get("/api/run/me-run/multiyear-ensemble",
-                          params={"n_members": 0}).status_code == 422
-        assert client.get("/api/run/me-run/multiyear-ensemble",
-                          params={"n_members": 100}).status_code == 422
-        assert client.get("/api/run/me-run/multiyear-ensemble",
-                          params={"months": "abc"}).status_code == 422
-        assert client.get("/api/run/me-run/multiyear-ensemble",
-                          params={"horizon_days": 3}).status_code == 422
+        assert (
+            client.get(
+                "/api/run/me-run/multiyear-ensemble", params={"n_years": 0}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/me-run/multiyear-ensemble", params={"eps": 1.5}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/me-run/multiyear-ensemble", params={"n_members": 0}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/me-run/multiyear-ensemble", params={"n_members": 100}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/me-run/multiyear-ensemble", params={"months": "abc"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/me-run/multiyear-ensemble", params={"horizon_days": 3}
+            ).status_code
+            == 422
+        )
 
 
 class TestTrendMultiyearFate:
@@ -10579,16 +12497,18 @@ class TestTrendMultiyearFate:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
-        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
-                              label="p1_src")]
+
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n, label="p1_src")]
 
     def test_zero_trend_degenerate_to_j1(self):
         """退化: trend=0 → 与 multiyear_seasonal_fate 逐年逐位一致."""
@@ -10598,16 +12518,26 @@ class TestTrendMultiyearFate:
         )
 
         field = self._coast_field()
-        kw = dict(start_year=2000, n_years=2, months=[1], horizon_days=30,
-                  eps=0.5, windage=0.03,
-                  monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
-                  seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
-                  eddy_diffusivity=0.0)
+        kw = dict(
+            start_year=2000,
+            n_years=2,
+            months=[1],
+            horizon_days=30,
+            eps=0.5,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
         j1 = multiyear_seasonal_fate(field, self._sources(), **kw)
         tr = trend_multiyear_fate(field, self._sources(), trend=0.0, **kw)
         for y in (2000, 2001):
             assert tr["annual_beached_by_year"][y] == pytest.approx(
-                j1["annual_beached_by_year"][y], abs=1e-12)
+                j1["annual_beached_by_year"][y], abs=1e-12
+            )
         assert tr["trend_slope"] == pytest.approx(0.0, abs=1e-12)
 
     def test_directional_positive_trend(self):
@@ -10617,11 +12547,20 @@ class TestTrendMultiyearFate:
         from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
 
         field = self._coast_field(u_const=0.03)
-        kw = dict(start_year=2001, n_years=6, months=[7], horizon_days=4,
-                  eps=0.0, windage=0.015,
-                  monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
-                  seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
-                  eddy_diffusivity=0.0)
+        kw = dict(
+            start_year=2001,
+            n_years=6,
+            months=[7],
+            horizon_days=4,
+            eps=0.0,
+            windage=0.015,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=1.0,
+            eddy_diffusivity=0.0,
+        )
         tr = trend_multiyear_fate(field, self._sources(), trend=0.12, **kw)
         assert tr["trend_slope"] > 0.0
         # 末年搁浅份额 > 首年 (单调漂移)
@@ -10636,16 +12575,27 @@ class TestTrendMultiyearFate:
         from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
 
         field = self._coast_field()
-        kw = dict(start_year=2000, n_years=2, months=[1], horizon_days=15,
-                  eps=0.4, trend=0.05, windage=0.03,
-                  monsoon_kwargs={"monsoon_u": 4.0}, seed=11,
-                  dt_s=6 * 3600, save_every=10, p_beach=0.6,
-                  eddy_diffusivity=0.0)
+        kw = dict(
+            start_year=2000,
+            n_years=2,
+            months=[1],
+            horizon_days=15,
+            eps=0.4,
+            trend=0.05,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=10,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
         a = trend_multiyear_fate(field, self._sources(), **kw)
         b = trend_multiyear_fate(field, self._sources(), **kw)
         for y in (2000, 2001):
             assert a["annual_beached_by_year"][y] == pytest.approx(
-                b["annual_beached_by_year"][y], abs=1e-12)
+                b["annual_beached_by_year"][y], abs=1e-12
+            )
         assert a["trend_slope"] == pytest.approx(b["trend_slope"], abs=1e-12)
 
     def test_conservation_each_year_month(self):
@@ -10653,12 +12603,23 @@ class TestTrendMultiyearFate:
         from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
 
         field = self._coast_field(u_const=0.03)
-        tr = trend_multiyear_fate(field, self._sources(), start_year=2000,
-                                  n_years=2, months=[1, 7], horizon_days=20,
-                                  eps=0.4, trend=0.08, windage=0.03,
-                                  monsoon_kwargs={"monsoon_u": 4.0},
-                                  seed=5, dt_s=6 * 3600, save_every=10,
-                                  p_beach=0.6, p_resuspend=0.1)
+        tr = trend_multiyear_fate(
+            field,
+            self._sources(),
+            start_year=2000,
+            n_years=2,
+            months=[1, 7],
+            horizon_days=20,
+            eps=0.4,
+            trend=0.08,
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 4.0},
+            seed=5,
+            dt_s=6 * 3600,
+            save_every=10,
+            p_beach=0.6,
+            p_resuspend=0.1,
+        )
         for y, months in tr["scenarios"].items():
             for m, fs in months.items():
                 assert fs.conservation["conserved"] is True, f"{y}/{m}"
@@ -10667,12 +12628,21 @@ class TestTrendMultiyearFate:
     def test_invalid_trend(self):
         """trend 越界 (缩放因子可能变负) → ValueError."""
         from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
+
         field = self._coast_field(u_const=0.03)
         with pytest.raises(ValueError):
-            trend_multiyear_fate(field, self._sources(), start_year=2000,
-                                 n_years=1, months=[1], horizon_days=10,
-                                 trend=1.5, seed=1, dt_s=6 * 3600,
-                                 save_every=10)
+            trend_multiyear_fate(
+                field,
+                self._sources(),
+                start_year=2000,
+                n_years=1,
+                months=[1],
+                horizon_days=10,
+                trend=1.5,
+                seed=1,
+                dt_s=6 * 3600,
+                save_every=10,
+            )
 
 
 class TestConsoleTrendFateEndpoint:
@@ -10697,21 +12667,35 @@ class TestConsoleTrendFateEndpoint:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
-        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
-                              region_name="测试海域")
+        save_current_field_nc(
+            CurrentField2D(ds), run_dir / "currents.nc", region_name="测试海域"
+        )
         manifest = {
             "schema": "flotsam.run-manifest/v1",
-            "region": {"key": "test", "name": "测试海域",
-                       "bbox": [120.0, 125.0, 29.0, 34.0]},
-            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
-                         "strength": 1.0, "n_particles": 1200}],
+            "region": {
+                "key": "test",
+                "name": "测试海域",
+                "bbox": [120.0, 125.0, 29.0, 34.0],
+            },
+            "sources": [
+                {
+                    "label": "测试源",
+                    "lon": 122.0,
+                    "lat": 31.5,
+                    "strength": 1.0,
+                    "n_particles": 1200,
+                }
+            ],
         }
         (run_dir / "run_manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False), "utf-8")
+            json.dumps(manifest, ensure_ascii=False), "utf-8"
+        )
         return wc
 
     def test_trend_fate_endpoint_200(self, tmp_path, monkeypatch):
@@ -10720,9 +12704,16 @@ class TestConsoleTrendFateEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        r = client.get("/api/run/tf-run/trend-fate",
-                       params={"n_years": 3, "eps": 0.3, "trend": 0.05,
-                               "months": "1,7", "horizon_days": 30})
+        r = client.get(
+            "/api/run/tf-run/trend-fate",
+            params={
+                "n_years": 3,
+                "eps": 0.3,
+                "trend": 0.05,
+                "months": "1,7",
+                "horizon_days": 30,
+            },
+        )
         assert r.status_code == 200
         body = r.json()
         assert body["n_years"] == 3
@@ -10750,18 +12741,34 @@ class TestConsoleTrendFateEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        assert client.get("/api/run/tf-run/trend-fate",
-                          params={"n_years": 0}).status_code == 422
-        assert client.get("/api/run/tf-run/trend-fate",
-                          params={"eps": 1.5}).status_code == 422
-        assert client.get("/api/run/tf-run/trend-fate",
-                          params={"trend": 1.5}).status_code == 422
-        assert client.get("/api/run/tf-run/trend-fate",
-                          params={"trend": -1.5}).status_code == 422
-        assert client.get("/api/run/tf-run/trend-fate",
-                          params={"months": "abc"}).status_code == 422
-        assert client.get("/api/run/tf-run/trend-fate",
-                          params={"horizon_days": 3}).status_code == 422
+        assert (
+            client.get("/api/run/tf-run/trend-fate", params={"n_years": 0}).status_code
+            == 422
+        )
+        assert (
+            client.get("/api/run/tf-run/trend-fate", params={"eps": 1.5}).status_code
+            == 422
+        )
+        assert (
+            client.get("/api/run/tf-run/trend-fate", params={"trend": 1.5}).status_code
+            == 422
+        )
+        assert (
+            client.get("/api/run/tf-run/trend-fate", params={"trend": -1.5}).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/tf-run/trend-fate", params={"months": "abc"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/tf-run/trend-fate", params={"horizon_days": 3}
+            ).status_code
+            == 422
+        )
 
 
 class TestTrendBeachingSlopeMap:
@@ -10777,32 +12784,46 @@ class TestTrendBeachingSlopeMap:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
-        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
-                              label="r1_src")]
+
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n, label="r1_src")]
 
     BBOX = (120.0, 125.0, 29.0, 34.0)
 
     def _tr(self, trend=0.12, **kw):
         from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
-        defaults = dict(start_year=2001, n_years=6, months=[7],
-                        horizon_days=4, eps=0.0, windage=0.015,
-                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
-                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
-                        eddy_diffusivity=0.0)
+
+        defaults = dict(
+            start_year=2001,
+            n_years=6,
+            months=[7],
+            horizon_days=4,
+            eps=0.0,
+            windage=0.015,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=1.0,
+            eddy_diffusivity=0.0,
+        )
         defaults.update(kw)
-        return trend_multiyear_fate(self._coast_field(u_const=0.03),
-                                    self._sources(), trend=trend, **defaults)
+        return trend_multiyear_fate(
+            self._coast_field(u_const=0.03), self._sources(), trend=trend, **defaults
+        )
 
     def _expected_annual_counts(self, tr):
         from flotsam_pipeline.beaching import BEACHED
+
         lon_min, lon_max, lat_min, lat_max = self.BBOX
         out = {}
         for y, ms in tr["scenarios"].items():
@@ -10811,8 +12832,14 @@ class TestTrendBeachingSlopeMap:
                 res = fs.result
                 mask = res.state[:, -1] == BEACHED
                 blon, blat = res.lon[:, -1][mask], res.lat[:, -1][mask]
-                n += int(((blon >= lon_min) & (blon <= lon_max)
-                          & (blat >= lat_min) & (blat <= lat_max)).sum())
+                n += int(
+                    (
+                        (blon >= lon_min)
+                        & (blon <= lon_max)
+                        & (blat >= lat_min)
+                        & (blat <= lat_max)
+                    ).sum()
+                )
             out[y] = n
         return out
 
@@ -10848,8 +12875,7 @@ class TestTrendBeachingSlopeMap:
         for i in range(stack.shape[1]):
             for j in range(stack.shape[2]):
                 col = stack[:, i, j]
-                exp = (float(np.polyfit(years, col, 1)[0])
-                       if col.max() > 0 else 0.0)
+                exp = float(np.polyfit(years, col, 1)[0]) if col.max() > 0 else 0.0
                 assert m["slope_map"][i, j] == pytest.approx(exp, abs=1e-9)
 
     def test_directional_worsening_nearshore(self):
@@ -10869,6 +12895,7 @@ class TestTrendBeachingSlopeMap:
 
     def test_invalid_grid_res(self):
         from flotsam_pipeline.seasonal_fate import trend_beaching_slope_map
+
         tr = self._tr(n_years=2)
         with pytest.raises(ValueError):
             trend_beaching_slope_map(tr, self.BBOX, grid_res_deg=0.0)
@@ -10896,21 +12923,35 @@ class TestConsoleTrendSlopeMapEndpoint:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
-        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
-                              region_name="测试海域")
+        save_current_field_nc(
+            CurrentField2D(ds), run_dir / "currents.nc", region_name="测试海域"
+        )
         manifest = {
             "schema": "flotsam.run-manifest/v1",
-            "region": {"key": "test", "name": "测试海域",
-                       "bbox": [120.0, 125.0, 29.0, 34.0]},
-            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
-                         "strength": 1.0, "n_particles": 1200}],
+            "region": {
+                "key": "test",
+                "name": "测试海域",
+                "bbox": [120.0, 125.0, 29.0, 34.0],
+            },
+            "sources": [
+                {
+                    "label": "测试源",
+                    "lon": 122.0,
+                    "lat": 31.5,
+                    "strength": 1.0,
+                    "n_particles": 1200,
+                }
+            ],
         }
         (run_dir / "run_manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False), "utf-8")
+            json.dumps(manifest, ensure_ascii=False), "utf-8"
+        )
         return wc
 
     def test_trend_slope_map_endpoint_200(self, tmp_path, monkeypatch):
@@ -10919,10 +12960,17 @@ class TestConsoleTrendSlopeMapEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        r = client.get("/api/run/ts-run/trend-slope-map",
-                       params={"n_years": 3, "eps": 0.3, "trend": 0.05,
-                               "months": "1,7", "horizon_days": 30,
-                               "grid_res_deg": 0.5})
+        r = client.get(
+            "/api/run/ts-run/trend-slope-map",
+            params={
+                "n_years": 3,
+                "eps": 0.3,
+                "trend": 0.05,
+                "months": "1,7",
+                "horizon_days": 30,
+                "grid_res_deg": 0.5,
+            },
+        )
         assert r.status_code == 200
         body = r.json()
         assert body["n_worsening"] >= 0
@@ -10945,8 +12993,7 @@ class TestConsoleTrendSlopeMapEndpoint:
         monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
         monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
         client = TestClient(wc.app)
-        assert client.get(
-            "/api/run/old-run/trend-slope-map").status_code == 404
+        assert client.get("/api/run/old-run/trend-slope-map").status_code == 404
 
     def test_trend_slope_map_bad_params_422(self, tmp_path, monkeypatch):
         """非法 n_years / trend / grid_res_deg / months / horizon → 422."""
@@ -10954,18 +13001,42 @@ class TestConsoleTrendSlopeMapEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        assert client.get("/api/run/ts-run/trend-slope-map",
-                          params={"n_years": 0}).status_code == 422
-        assert client.get("/api/run/ts-run/trend-slope-map",
-                          params={"trend": 1.5}).status_code == 422
-        assert client.get("/api/run/ts-run/trend-slope-map",
-                          params={"grid_res_deg": 0.0}).status_code == 422
-        assert client.get("/api/run/ts-run/trend-slope-map",
-                          params={"grid_res_deg": 5.0}).status_code == 422
-        assert client.get("/api/run/ts-run/trend-slope-map",
-                          params={"months": "abc"}).status_code == 422
-        assert client.get("/api/run/ts-run/trend-slope-map",
-                          params={"horizon_days": 3}).status_code == 422
+        assert (
+            client.get(
+                "/api/run/ts-run/trend-slope-map", params={"n_years": 0}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/ts-run/trend-slope-map", params={"trend": 1.5}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/ts-run/trend-slope-map", params={"grid_res_deg": 0.0}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/ts-run/trend-slope-map", params={"grid_res_deg": 5.0}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/ts-run/trend-slope-map", params={"months": "abc"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/ts-run/trend-slope-map", params={"horizon_days": 3}
+            ).status_code
+            == 422
+        )
 
 
 class TestTrendCoastalFluxSlope:
@@ -10981,30 +13052,45 @@ class TestTrendCoastalFluxSlope:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
-        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
-                              label="t1_src")]
 
-    SEGMENTS = {"north": (122.5, 125.0, 31.5, 34.0),
-                "south": (122.5, 125.0, 29.0, 31.5)}
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n, label="t1_src")]
+
+    SEGMENTS = {
+        "north": (122.5, 125.0, 31.5, 34.0),
+        "south": (122.5, 125.0, 29.0, 31.5),
+    }
 
     def _tr(self, trend=0.12, **kw):
         from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
-        defaults = dict(start_year=2001, n_years=6, months=[7],
-                        horizon_days=4, eps=0.0, windage=0.015,
-                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
-                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
-                        eddy_diffusivity=0.0)
+
+        defaults = dict(
+            start_year=2001,
+            n_years=6,
+            months=[7],
+            horizon_days=4,
+            eps=0.0,
+            windage=0.015,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=1.0,
+            eddy_diffusivity=0.0,
+        )
         defaults.update(kw)
-        return trend_multiyear_fate(self._coast_field(u_const=0.03),
-                                    self._sources(), trend=trend, **defaults)
+        return trend_multiyear_fate(
+            self._coast_field(u_const=0.03), self._sources(), trend=trend, **defaults
+        )
 
     def test_conservation_and_structure(self):
         """守恒 + 结构: 逐年 conserved True; 逐年通量与独立核算一致."""
@@ -11023,7 +13109,8 @@ class TestTrendCoastalFluxSlope:
             assert f["conserved"] is True
             for seg in self.SEGMENTS:
                 assert out["annual_flux_by_year"][seg][y] == pytest.approx(
-                    f["annual_flux"][seg], abs=1e-9)
+                    f["annual_flux"][seg], abs=1e-9
+                )
 
     def test_zero_trend_flat(self):
         """退化: trend=0 → slope 全零 (无趋势无漂移)."""
@@ -11043,10 +13130,8 @@ class TestTrendCoastalFluxSlope:
         out = trend_coastal_flux_slope(tr, self.SEGMENTS)
         years = sorted(tr["scenarios"])
         for seg in self.SEGMENTS:
-            vals = np.array([out["annual_flux_by_year"][seg][y]
-                             for y in years])
-            exp = (float(np.polyfit(years, vals, 1)[0])
-                   if vals.max() > 0 else 0.0)
+            vals = np.array([out["annual_flux_by_year"][seg][y] for y in years])
+            exp = float(np.polyfit(years, vals, 1)[0]) if vals.max() > 0 else 0.0
             assert out["slope"][seg] == pytest.approx(exp, abs=1e-9)
 
     def test_directional_worsening_segment(self):
@@ -11083,21 +13168,35 @@ class TestConsoleTrendFluxSlopeEndpoint:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
-        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
-                              region_name="测试海域")
+        save_current_field_nc(
+            CurrentField2D(ds), run_dir / "currents.nc", region_name="测试海域"
+        )
         manifest = {
             "schema": "flotsam.run-manifest/v1",
-            "region": {"key": "test", "name": "测试海域",
-                       "bbox": [120.0, 125.0, 29.0, 34.0]},
-            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
-                         "strength": 1.0, "n_particles": 1200}],
+            "region": {
+                "key": "test",
+                "name": "测试海域",
+                "bbox": [120.0, 125.0, 29.0, 34.0],
+            },
+            "sources": [
+                {
+                    "label": "测试源",
+                    "lon": 122.0,
+                    "lat": 31.5,
+                    "strength": 1.0,
+                    "n_particles": 1200,
+                }
+            ],
         }
         (run_dir / "run_manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False), "utf-8")
+            json.dumps(manifest, ensure_ascii=False), "utf-8"
+        )
         return wc
 
     def test_trend_flux_slope_endpoint_200(self, tmp_path, monkeypatch):
@@ -11106,9 +13205,16 @@ class TestConsoleTrendFluxSlopeEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        r = client.get("/api/run/tfs-run/trend-flux-slope",
-                       params={"n_years": 3, "eps": 0.3, "trend": 0.05,
-                               "months": "1,7", "horizon_days": 30})
+        r = client.get(
+            "/api/run/tfs-run/trend-flux-slope",
+            params={
+                "n_years": 3,
+                "eps": 0.3,
+                "trend": 0.05,
+                "months": "1,7",
+                "horizon_days": 30,
+            },
+        )
         assert r.status_code == 200
         body = r.json()
         assert set(body["slope"]) == {"north", "south"}
@@ -11131,8 +13237,7 @@ class TestConsoleTrendFluxSlopeEndpoint:
         monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
         monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
         client = TestClient(wc.app)
-        assert client.get(
-            "/api/run/old-run/trend-flux-slope").status_code == 404
+        assert client.get("/api/run/old-run/trend-flux-slope").status_code == 404
 
     def test_trend_flux_slope_bad_params_422(self, tmp_path, monkeypatch):
         """非法 n_years / eps / trend / months / horizon → 422."""
@@ -11140,16 +13245,36 @@ class TestConsoleTrendFluxSlopeEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        assert client.get("/api/run/tfs-run/trend-flux-slope",
-                          params={"n_years": 0}).status_code == 422
-        assert client.get("/api/run/tfs-run/trend-flux-slope",
-                          params={"eps": 1.5}).status_code == 422
-        assert client.get("/api/run/tfs-run/trend-flux-slope",
-                          params={"trend": 1.5}).status_code == 422
-        assert client.get("/api/run/tfs-run/trend-flux-slope",
-                          params={"months": "abc"}).status_code == 422
-        assert client.get("/api/run/tfs-run/trend-flux-slope",
-                          params={"horizon_days": 3}).status_code == 422
+        assert (
+            client.get(
+                "/api/run/tfs-run/trend-flux-slope", params={"n_years": 0}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/tfs-run/trend-flux-slope", params={"eps": 1.5}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/tfs-run/trend-flux-slope", params={"trend": 1.5}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/tfs-run/trend-flux-slope", params={"months": "abc"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/tfs-run/trend-flux-slope", params={"horizon_days": 3}
+            ).status_code
+            == 422
+        )
 
 
 class TestTrendBasinTransportSlope:
@@ -11165,30 +13290,45 @@ class TestTrendBasinTransportSlope:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
-        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
-                              label="v1_src")]
 
-    BASINS = {"north_sea": (120.0, 123.0, 31.0, 34.0),
-              "south_sea": (120.0, 123.0, 29.0, 31.0)}
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n, label="v1_src")]
+
+    BASINS = {
+        "north_sea": (120.0, 123.0, 31.0, 34.0),
+        "south_sea": (120.0, 123.0, 29.0, 31.0),
+    }
 
     def _tr(self, trend=0.12, **kw):
         from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
-        defaults = dict(start_year=2001, n_years=6, months=[7],
-                        horizon_days=4, eps=0.0, windage=0.015,
-                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
-                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
-                        eddy_diffusivity=0.0)
+
+        defaults = dict(
+            start_year=2001,
+            n_years=6,
+            months=[7],
+            horizon_days=4,
+            eps=0.0,
+            windage=0.015,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=1.0,
+            eddy_diffusivity=0.0,
+        )
         defaults.update(kw)
-        return trend_multiyear_fate(self._coast_field(),
-                                    self._sources(), trend=trend, **defaults)
+        return trend_multiyear_fate(
+            self._coast_field(), self._sources(), trend=trend, **defaults
+        )
 
     def test_conservation_and_structure(self):
         """守恒 + 结构: 逐年份额与独立 seasonal_basin_transport 一致."""
@@ -11200,16 +13340,23 @@ class TestTrendBasinTransportSlope:
         tr = self._tr()
         out = trend_basin_transport_slope(tr, self.BASINS)
         assert out["conserved"] is True
-        assert set(out) >= {"slope", "annual_fraction_by_year",
-                            "strengthening_pairs", "weakening_pairs",
-                            "worst_pair", "dominant_dest_shift",
-                            "conserved", "meta"}
+        assert set(out) >= {
+            "slope",
+            "annual_fraction_by_year",
+            "strengthening_pairs",
+            "weakening_pairs",
+            "worst_pair",
+            "dominant_dest_shift",
+            "conserved",
+            "meta",
+        }
         # 独立核算逐年份额 (A/B)
         for y, ms in tr["scenarios"].items():
             bt = seasonal_basin_transport(ms, self.BASINS)
             for key, frac in bt["annual_matrix"].items():
-                assert out["annual_fraction_by_year"][key][y] == \
-                    pytest.approx(frac, abs=1e-9)
+                assert out["annual_fraction_by_year"][key][y] == pytest.approx(
+                    frac, abs=1e-9
+                )
 
     def test_zero_trend_flat(self):
         """退化: trend=0 → 所有 (o,d) 斜率 == 0, 无增强/减弱对."""
@@ -11232,8 +13379,7 @@ class TestTrendBasinTransportSlope:
         years = sorted(tr["scenarios"])
         for key, by_year in out["annual_fraction_by_year"].items():
             vals = np.array([by_year[y] for y in years])
-            exp = (float(np.polyfit(years, vals, 1)[0])
-                   if vals.max() > 0 else 0.0)
+            exp = float(np.polyfit(years, vals, 1)[0]) if vals.max() > 0 else 0.0
             assert out["slope"][key] == pytest.approx(exp, abs=1e-9)
 
     def test_directional_strengthening_path(self):
@@ -11304,21 +13450,35 @@ class TestConsoleTrendBasinSlopeEndpoint:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
-        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
-                              region_name="测试海域")
+        save_current_field_nc(
+            CurrentField2D(ds), run_dir / "currents.nc", region_name="测试海域"
+        )
         manifest = {
             "schema": "flotsam.run-manifest/v1",
-            "region": {"key": "test", "name": "测试海域",
-                       "bbox": [120.0, 125.0, 29.0, 34.0]},
-            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
-                         "strength": 1.0, "n_particles": 1200}],
+            "region": {
+                "key": "test",
+                "name": "测试海域",
+                "bbox": [120.0, 125.0, 29.0, 34.0],
+            },
+            "sources": [
+                {
+                    "label": "测试源",
+                    "lon": 122.0,
+                    "lat": 31.5,
+                    "strength": 1.0,
+                    "n_particles": 1200,
+                }
+            ],
         }
         (run_dir / "run_manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False), "utf-8")
+            json.dumps(manifest, ensure_ascii=False), "utf-8"
+        )
         return wc
 
     def test_trend_basin_slope_endpoint_200(self, tmp_path, monkeypatch):
@@ -11327,9 +13487,16 @@ class TestConsoleTrendBasinSlopeEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        r = client.get("/api/run/tbs-run/trend-basin-slope",
-                       params={"n_years": 3, "eps": 0.3, "trend": 0.05,
-                               "months": "1,7", "horizon_days": 30})
+        r = client.get(
+            "/api/run/tbs-run/trend-basin-slope",
+            params={
+                "n_years": 3,
+                "eps": 0.3,
+                "trend": 0.05,
+                "months": "1,7",
+                "horizon_days": 30,
+            },
+        )
         assert r.status_code == 200
         body = r.json()
         # 斜率键为 "origin→dest" 字符串 (JSON 安全)
@@ -11343,14 +13510,12 @@ class TestConsoleTrendBasinSlopeEndpoint:
         # 主导去向翻转: 每 origin 有 first/last/shifted
         assert len(body["dominant_dest_shift"]) > 0
         for o, shift in body["dominant_dest_shift"].items():
-            assert set(shift) == {"first_year_dest", "last_year_dest",
-                                  "shifted"}
+            assert set(shift) == {"first_year_dest", "last_year_dest", "shifted"}
         assert "least squares" in body["meta"]["honest_boundary"]
         assert body["meta"]["trend"] == 0.05
         assert body["meta"]["basins_quadrants"] == ["nw", "ne", "sw", "se"]
 
-    def test_trend_basin_slope_missing_currents_404(self, tmp_path,
-                                                    monkeypatch):
+    def test_trend_basin_slope_missing_currents_404(self, tmp_path, monkeypatch):
         import web_console.app as wc
         from fastapi.testclient import TestClient
 
@@ -11359,24 +13524,43 @@ class TestConsoleTrendBasinSlopeEndpoint:
         monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
         monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
         client = TestClient(wc.app)
-        assert client.get(
-            "/api/run/old-run/trend-basin-slope").status_code == 404
+        assert client.get("/api/run/old-run/trend-basin-slope").status_code == 404
 
     def test_trend_basin_slope_bad_params_422(self, tmp_path, monkeypatch):
         from fastapi.testclient import TestClient
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        assert client.get("/api/run/tbs-run/trend-basin-slope",
-                          params={"n_years": 0}).status_code == 422
-        assert client.get("/api/run/tbs-run/trend-basin-slope",
-                          params={"eps": 1.5}).status_code == 422
-        assert client.get("/api/run/tbs-run/trend-basin-slope",
-                          params={"trend": 1.5}).status_code == 422
-        assert client.get("/api/run/tbs-run/trend-basin-slope",
-                          params={"months": "abc"}).status_code == 422
-        assert client.get("/api/run/tbs-run/trend-basin-slope",
-                          params={"horizon_days": 3}).status_code == 422
+        assert (
+            client.get(
+                "/api/run/tbs-run/trend-basin-slope", params={"n_years": 0}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/tbs-run/trend-basin-slope", params={"eps": 1.5}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/tbs-run/trend-basin-slope", params={"trend": 1.5}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/tbs-run/trend-basin-slope", params={"months": "abc"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/tbs-run/trend-basin-slope", params={"horizon_days": 3}
+            ).status_code
+            == 422
+        )
 
 
 class TestReturnPeriodRisk:
@@ -11443,8 +13627,9 @@ class TestReturnPeriodRisk:
         n = len(vals)
         for i, v in enumerate(vals):
             exp = (n + 1 - (i + 1)) / (n + 1)
-            assert out["exceedance_prob_by_year"][2010 + i] == \
-                pytest.approx(exp, abs=1e-12)
+            assert out["exceedance_prob_by_year"][2010 + i] == pytest.approx(
+                exp, abs=1e-12
+            )
 
     def test_worst_year_and_observed_max(self):
         """observed_max 与 worst_year 命中最大年."""
@@ -11482,20 +13667,32 @@ class TestReturnPeriodRisk:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         field = CurrentField2D(ds)
         from flotsam_pipeline.models import ReleaseSource
-        src = [ReleaseSource(lon=122.5, lat=31.5, n_particles=40,
-                             label="x1_src")]
+
+        src = [ReleaseSource(lon=122.5, lat=31.5, n_particles=40, label="x1_src")]
         my = multiyear_seasonal_fate(
-            field, src, start_year=2001, n_years=6, months=[1],
-            horizon_days=4, eps=0.6, windage=0.03,
+            field,
+            src,
+            start_year=2001,
+            n_years=6,
+            months=[1],
+            horizon_days=4,
+            eps=0.6,
+            windage=0.03,
             monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
-            seed=11, dt_s=6 * 3600, save_every=20, p_beach=0.6,
-            eddy_diffusivity=0.0)
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=0.6,
+            eddy_diffusivity=0.0,
+        )
         out = return_period_risk(my, return_periods=(2, 5, 10))
         assert set(out["return_levels"]) == {2, 5, 10}
         assert out["n_years"] == 6
@@ -11526,21 +13723,35 @@ class TestConsoleReturnPeriodRiskEndpoint:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
-        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
-                              region_name="测试海域")
+        save_current_field_nc(
+            CurrentField2D(ds), run_dir / "currents.nc", region_name="测试海域"
+        )
         manifest = {
             "schema": "flotsam.run-manifest/v1",
-            "region": {"key": "test", "name": "测试海域",
-                       "bbox": [120.0, 125.0, 29.0, 34.0]},
-            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
-                         "strength": 1.0, "n_particles": 1200}],
+            "region": {
+                "key": "test",
+                "name": "测试海域",
+                "bbox": [120.0, 125.0, 29.0, 34.0],
+            },
+            "sources": [
+                {
+                    "label": "测试源",
+                    "lon": 122.0,
+                    "lat": 31.5,
+                    "strength": 1.0,
+                    "n_particles": 1200,
+                }
+            ],
         }
         (run_dir / "run_manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False), "utf-8")
+            json.dumps(manifest, ensure_ascii=False), "utf-8"
+        )
         return wc
 
     def test_return_period_risk_endpoint_200(self, tmp_path, monkeypatch):
@@ -11549,10 +13760,16 @@ class TestConsoleReturnPeriodRiskEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        r = client.get("/api/run/rpr-run/return-period-risk",
-                       params={"n_years": 5, "eps": 0.5, "months": "1",
-                               "horizon_days": 10,
-                               "return_periods": "2,5,10"})
+        r = client.get(
+            "/api/run/rpr-run/return-period-risk",
+            params={
+                "n_years": 5,
+                "eps": 0.5,
+                "months": "1",
+                "horizon_days": 10,
+                "return_periods": "2,5,10",
+            },
+        )
         assert r.status_code == 200
         body = r.json()
         assert set(body["return_levels"]) == {"2", "5", "10"}
@@ -11568,8 +13785,7 @@ class TestConsoleReturnPeriodRiskEndpoint:
         assert lv["5"] >= lv["2"]
         assert lv["10"] >= lv["5"]
 
-    def test_return_period_risk_missing_currents_404(self, tmp_path,
-                                                     monkeypatch):
+    def test_return_period_risk_missing_currents_404(self, tmp_path, monkeypatch):
         import web_console.app as wc
         from fastapi.testclient import TestClient
 
@@ -11578,26 +13794,49 @@ class TestConsoleReturnPeriodRiskEndpoint:
         monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
         monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
         client = TestClient(wc.app)
-        assert client.get(
-            "/api/run/old-run/return-period-risk").status_code == 404
+        assert client.get("/api/run/old-run/return-period-risk").status_code == 404
 
     def test_return_period_risk_bad_params_422(self, tmp_path, monkeypatch):
         from fastapi.testclient import TestClient
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        assert client.get("/api/run/rpr-run/return-period-risk",
-                          params={"n_years": 0}).status_code == 422
-        assert client.get("/api/run/rpr-run/return-period-risk",
-                          params={"eps": 1.5}).status_code == 422
-        assert client.get("/api/run/rpr-run/return-period-risk",
-                          params={"return_periods": "0.5"}).status_code == 422
-        assert client.get("/api/run/rpr-run/return-period-risk",
-                          params={"return_periods": "abc"}).status_code == 422
-        assert client.get("/api/run/rpr-run/return-period-risk",
-                          params={"months": "abc"}).status_code == 422
-        assert client.get("/api/run/rpr-run/return-period-risk",
-                          params={"horizon_days": 3}).status_code == 422
+        assert (
+            client.get(
+                "/api/run/rpr-run/return-period-risk", params={"n_years": 0}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/rpr-run/return-period-risk", params={"eps": 1.5}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/rpr-run/return-period-risk", params={"return_periods": "0.5"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/rpr-run/return-period-risk", params={"return_periods": "abc"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/rpr-run/return-period-risk", params={"months": "abc"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/rpr-run/return-period-risk", params={"horizon_days": 3}
+            ).status_code
+            == 422
+        )
 
 
 class TestTransportPathEntropy:
@@ -11627,26 +13866,33 @@ class TestTransportPathEntropy:
 
         for k in (2, 3, 4):
             fracs = {("src", f"d{i}"): 1.0 / k for i in range(k)}
-            bt = self._bt(fracs, origins=["src"],
-                          dests=[f"d{i}" for i in range(k)])
+            bt = self._bt(fracs, origins=["src"], dests=[f"d{i}" for i in range(k)])
             out = transport_path_entropy(bt)
             assert out["entropy_by_origin"]["src"] == pytest.approx(
-                np.log2(k), abs=1e-12), k
-            assert out["normalized_by_origin"]["src"] == pytest.approx(
-                1.0, abs=1e-12)
+                np.log2(k), abs=1e-12
+            ), k
+            assert out["normalized_by_origin"]["src"] == pytest.approx(1.0, abs=1e-12)
             assert out["n_active_dests_by_origin"]["src"] == k
 
     def test_monotone_concentration(self):
         """单调性: 更集中的分布熵更低."""
         from flotsam_pipeline.seasonal_fate import transport_path_entropy
 
-        bt = self._bt({
-            ("concentrated", "a"): 0.9, ("concentrated", "b"): 0.1,
-            ("spread", "a"): 0.5, ("spread", "b"): 0.5,
-        }, origins=["concentrated", "spread"], dests=["a", "b"])
+        bt = self._bt(
+            {
+                ("concentrated", "a"): 0.9,
+                ("concentrated", "b"): 0.1,
+                ("spread", "a"): 0.5,
+                ("spread", "b"): 0.5,
+            },
+            origins=["concentrated", "spread"],
+            dests=["a", "b"],
+        )
         out = transport_path_entropy(bt)
-        assert out["entropy_by_origin"]["concentrated"] < \
-            out["entropy_by_origin"]["spread"]
+        assert (
+            out["entropy_by_origin"]["concentrated"]
+            < out["entropy_by_origin"]["spread"]
+        )
         assert out["most_predictable_origin"] == "concentrated"
         assert out["least_predictable_origin"] == "spread"
 
@@ -11654,8 +13900,7 @@ class TestTransportPathEntropy:
         """换底一致: H_e = H_2 · ln2."""
         from flotsam_pipeline.seasonal_fate import transport_path_entropy
 
-        bt = self._bt({("src", "a"): 0.7, ("src", "b"): 0.2,
-                       ("src", "c"): 0.1})
+        bt = self._bt({("src", "a"): 0.7, ("src", "b"): 0.2, ("src", "c"): 0.1})
         h2 = transport_path_entropy(bt, base=2)["entropy_by_origin"]["src"]
         he = transport_path_entropy(bt, base=np.e)["entropy_by_origin"]["src"]
         assert he == pytest.approx(h2 * np.log(2), abs=1e-12)
@@ -11664,8 +13909,7 @@ class TestTransportPathEntropy:
         """零份额 dest 不计入活跃数, 不贡献熵 (0·log0 = 0)."""
         from flotsam_pipeline.seasonal_fate import transport_path_entropy
 
-        bt = self._bt({("src", "a"): 0.5, ("src", "b"): 0.5,
-                       ("src", "c"): 0.0})
+        bt = self._bt({("src", "a"): 0.5, ("src", "b"): 0.5, ("src", "c"): 0.0})
         out = transport_path_entropy(bt)
         assert out["entropy_by_origin"]["src"] == pytest.approx(1.0, abs=1e-12)
         assert out["n_active_dests_by_origin"]["src"] == 2
@@ -11675,8 +13919,7 @@ class TestTransportPathEntropy:
         from flotsam_pipeline.seasonal_fate import transport_path_entropy
 
         with pytest.raises(ValueError, match="annual_matrix"):
-            transport_path_entropy({"annual_matrix": {}, "origins": [],
-                                    "dests": []})
+            transport_path_entropy({"annual_matrix": {}, "origins": [], "dests": []})
 
     def test_end_to_end_with_basin_transport(self):
         """端到端: 接真实 seasonal_basin_transport 输出, 结构齐全."""
@@ -11695,22 +13938,34 @@ class TestTransportPathEntropy:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         field = CurrentField2D(ds)
         from flotsam_pipeline.models import ReleaseSource
-        src = [ReleaseSource(lon=122.5, lat=31.5, n_particles=60,
-                             label="y1_src")]
+
+        src = [ReleaseSource(lon=122.5, lat=31.5, n_particles=60, label="y1_src")]
         sc = monthly_release_fate_scenarios(
-            field, src, year=2001, months=[7], horizon_days=4,
-            windage=0.015, monsoon_kwargs={"monsoon_u": 4.0,
-                                           "monsoon_v": 2.5},
-            seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
-            eddy_diffusivity=0.0)
-        basins = {"north_sea": (120.0, 123.0, 31.0, 34.0),
-                  "south_sea": (120.0, 123.0, 29.0, 31.0)}
+            field,
+            src,
+            year=2001,
+            months=[7],
+            horizon_days=4,
+            windage=0.015,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=1.0,
+            eddy_diffusivity=0.0,
+        )
+        basins = {
+            "north_sea": (120.0, 123.0, 31.0, 34.0),
+            "south_sea": (120.0, 123.0, 29.0, 31.0),
+        }
         bt = seasonal_basin_transport(sc, basins)
         out = transport_path_entropy(bt)
         assert set(out["entropy_by_origin"]) == set(bt["origins"])
@@ -11742,21 +13997,35 @@ class TestConsoleTransportEntropyEndpoint:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
-        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
-                              region_name="测试海域")
+        save_current_field_nc(
+            CurrentField2D(ds), run_dir / "currents.nc", region_name="测试海域"
+        )
         manifest = {
             "schema": "flotsam.run-manifest/v1",
-            "region": {"key": "test", "name": "测试海域",
-                       "bbox": [120.0, 125.0, 29.0, 34.0]},
-            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
-                         "strength": 1.0, "n_particles": 1200}],
+            "region": {
+                "key": "test",
+                "name": "测试海域",
+                "bbox": [120.0, 125.0, 29.0, 34.0],
+            },
+            "sources": [
+                {
+                    "label": "测试源",
+                    "lon": 122.0,
+                    "lat": 31.5,
+                    "strength": 1.0,
+                    "n_particles": 1200,
+                }
+            ],
         }
         (run_dir / "run_manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False), "utf-8")
+            json.dumps(manifest, ensure_ascii=False), "utf-8"
+        )
         return wc
 
     def test_transport_entropy_endpoint_200(self, tmp_path, monkeypatch):
@@ -11765,13 +14034,14 @@ class TestConsoleTransportEntropyEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        r = client.get("/api/run/te-run/transport-entropy",
-                       params={"months": "1,7", "horizon_days": 10})
+        r = client.get(
+            "/api/run/te-run/transport-entropy",
+            params={"months": "1,7", "horizon_days": 10},
+        )
         assert r.status_code == 200
         body = r.json()
         assert len(body["entropy_by_origin"]) > 0
-        assert set(body["entropy_by_origin"]) == \
-            set(body["normalized_by_origin"])
+        assert set(body["entropy_by_origin"]) == set(body["normalized_by_origin"])
         for o, h in body["entropy_by_origin"].items():
             assert h >= 0
             assert 0.0 <= body["normalized_by_origin"][o] <= 1.0
@@ -11780,8 +14050,7 @@ class TestConsoleTransportEntropyEndpoint:
         assert body["meta"]["base"] == 2
         assert "Shannon" in body["meta"]["honest_boundary"]
 
-    def test_transport_entropy_missing_currents_404(self, tmp_path,
-                                                    monkeypatch):
+    def test_transport_entropy_missing_currents_404(self, tmp_path, monkeypatch):
         import web_console.app as wc
         from fastapi.testclient import TestClient
 
@@ -11790,22 +14059,37 @@ class TestConsoleTransportEntropyEndpoint:
         monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
         monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
         client = TestClient(wc.app)
-        assert client.get(
-            "/api/run/old-run/transport-entropy").status_code == 404
+        assert client.get("/api/run/old-run/transport-entropy").status_code == 404
 
     def test_transport_entropy_bad_params_422(self, tmp_path, monkeypatch):
         from fastapi.testclient import TestClient
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        assert client.get("/api/run/te-run/transport-entropy",
-                          params={"months": "abc"}).status_code == 422
-        assert client.get("/api/run/te-run/transport-entropy",
-                          params={"months": "13"}).status_code == 422
-        assert client.get("/api/run/te-run/transport-entropy",
-                          params={"horizon_days": 3}).status_code == 422
-        assert client.get("/api/run/te-run/transport-entropy",
-                          params={"horizon_days": 200}).status_code == 422
+        assert (
+            client.get(
+                "/api/run/te-run/transport-entropy", params={"months": "abc"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/te-run/transport-entropy", params={"months": "13"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/te-run/transport-entropy", params={"horizon_days": 3}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/te-run/transport-entropy", params={"horizon_days": 200}
+            ).status_code
+            == 422
+        )
 
 
 class TestBasinTransportRowSumInvariant:
@@ -11831,31 +14115,42 @@ class TestBasinTransportRowSumInvariant:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         field = CurrentField2D(ds)
         from flotsam_pipeline.models import ReleaseSource
+
         # 释放点落在盆地边界附近 → 粒子分散到两个 origin 盆地 (74/76)
-        src = [ReleaseSource(lon=122.0, lat=31.5, n_particles=150,
-                             label="rowsum_src")]
+        src = [ReleaseSource(lon=122.0, lat=31.5, n_particles=150, label="rowsum_src")]
         sc = monthly_release_fate_scenarios(
-            field, src, year=2000, horizon_days=10, months=[1, 7],
-            windage=0.03, monsoon_kwargs={"monsoon_u": 6.0,
-                                          "monsoon_v": 2.5},
-            dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42)
-        basins = {"nw": (120.0, 122.5, 31.5, 34.0),
-                  "ne": (122.5, 125.0, 31.5, 34.0),
-                  "sw": (120.0, 122.5, 29.0, 31.5),
-                  "se": (122.5, 125.0, 29.0, 31.5)}
+            field,
+            src,
+            year=2000,
+            horizon_days=10,
+            months=[1, 7],
+            windage=0.03,
+            monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=0.8,
+            seed=42,
+        )
+        basins = {
+            "nw": (120.0, 122.5, 31.5, 34.0),
+            "ne": (122.5, 125.0, 31.5, 34.0),
+            "sw": (120.0, 122.5, 29.0, 31.5),
+            "se": (122.5, 125.0, 29.0, 31.5),
+        }
         bt = seasonal_basin_transport(sc, basins)
         # 前置: 确实多 origin 且行和不等 (bug 触发条件)
         assert len(bt["origins"]) >= 2
         # 不变量: 每 origin 份额行和 == 1
         for o in bt["origins"]:
-            row_sum = sum(v for (oo, _d), v in bt["annual_matrix"].items()
-                          if oo == o)
+            row_sum = sum(v for (oo, _d), v in bt["annual_matrix"].items() if oo == o)
             assert row_sum == pytest.approx(1.0, abs=1e-12), o
             # 季节矩阵同行和 == 1
             for season, mat in bt["season_matrix"].items():
@@ -11877,30 +14172,45 @@ class TestInterannualEntropyTrend:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
-        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n,
-                              label="v1_src")]
 
-    BASINS = {"north_sea": (120.0, 123.0, 31.0, 34.0),
-              "south_sea": (120.0, 123.0, 29.0, 31.0)}
+        return [ReleaseSource(lon=122.5, lat=31.5, n_particles=n, label="v1_src")]
+
+    BASINS = {
+        "north_sea": (120.0, 123.0, 31.0, 34.0),
+        "south_sea": (120.0, 123.0, 29.0, 31.0),
+    }
 
     def _tr(self, trend=0.12, **kw):
         from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
-        defaults = dict(start_year=2001, n_years=6, months=[7],
-                        horizon_days=4, eps=0.0, windage=0.015,
-                        monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
-                        seed=11, dt_s=6 * 3600, save_every=20, p_beach=1.0,
-                        eddy_diffusivity=0.0)
+
+        defaults = dict(
+            start_year=2001,
+            n_years=6,
+            months=[7],
+            horizon_days=4,
+            eps=0.0,
+            windage=0.015,
+            monsoon_kwargs={"monsoon_u": 4.0, "monsoon_v": 2.5},
+            seed=11,
+            dt_s=6 * 3600,
+            save_every=20,
+            p_beach=1.0,
+            eddy_diffusivity=0.0,
+        )
         defaults.update(kw)
-        return trend_multiyear_fate(self._coast_field(),
-                                    self._sources(), trend=trend, **defaults)
+        return trend_multiyear_fate(
+            self._coast_field(), self._sources(), trend=trend, **defaults
+        )
 
     def test_conservation_and_structure(self):
         """结构 + A/B: 逐年熵与独立 transport_path_entropy 逐位一致."""
@@ -11913,14 +14223,18 @@ class TestInterannualEntropyTrend:
         tr = self._tr()
         out = interannual_entropy_trend(tr, self.BASINS)
         assert out["conserved"] is True
-        assert set(out) >= {"entropy_by_year", "entropy_slope",
-                            "most_dispersing_origin", "conserved", "meta"}
+        assert set(out) >= {
+            "entropy_by_year",
+            "entropy_slope",
+            "most_dispersing_origin",
+            "conserved",
+            "meta",
+        }
         for y, ms in tr["scenarios"].items():
             bt = seasonal_basin_transport(ms, self.BASINS)
             e = transport_path_entropy(bt)
             for o, h in e["entropy_by_origin"].items():
-                assert out["entropy_by_year"][y][o] == pytest.approx(
-                    h, abs=1e-12)
+                assert out["entropy_by_year"][y][o] == pytest.approx(h, abs=1e-12)
 
     def test_zero_trend_flat(self):
         """退化: trend=0 + eps=0 → 逐年熵恒定 → 斜率全 0."""
@@ -11940,10 +14254,8 @@ class TestInterannualEntropyTrend:
         out = interannual_entropy_trend(tr, self.BASINS)
         years = sorted(tr["scenarios"])
         for o in out["entropy_slope"]:
-            vals = np.array([out["entropy_by_year"][y].get(o, 0.0)
-                             for y in years])
-            exp = (float(np.polyfit(years, vals, 1)[0])
-                   if vals.max() > 0 else 0.0)
+            vals = np.array([out["entropy_by_year"][y].get(o, 0.0) for y in years])
+            exp = float(np.polyfit(years, vals, 1)[0]) if vals.max() > 0 else 0.0
             assert out["entropy_slope"][o] == pytest.approx(exp, abs=1e-9)
 
     def test_directional_dispersing(self):
@@ -11953,8 +14265,7 @@ class TestInterannualEntropyTrend:
 
         tr = self._tr()
         out = interannual_entropy_trend(tr, self.BASINS)
-        assert out["entropy_slope"]["north_sea"] == pytest.approx(
-            0.231348, abs=1e-4)
+        assert out["entropy_slope"]["north_sea"] == pytest.approx(0.231348, abs=1e-4)
         assert out["entropy_slope"]["north_sea"] > 0
         assert out["most_dispersing_origin"] == "north_sea"
 
@@ -11988,21 +14299,35 @@ class TestConsoleEntropyTrendEndpoint:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=3, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
-        save_current_field_nc(CurrentField2D(ds), run_dir / "currents.nc",
-                              region_name="测试海域")
+        save_current_field_nc(
+            CurrentField2D(ds), run_dir / "currents.nc", region_name="测试海域"
+        )
         manifest = {
             "schema": "flotsam.run-manifest/v1",
-            "region": {"key": "test", "name": "测试海域",
-                       "bbox": [120.0, 125.0, 29.0, 34.0]},
-            "sources": [{"label": "测试源", "lon": 122.0, "lat": 31.5,
-                         "strength": 1.0, "n_particles": 1200}],
+            "region": {
+                "key": "test",
+                "name": "测试海域",
+                "bbox": [120.0, 125.0, 29.0, 34.0],
+            },
+            "sources": [
+                {
+                    "label": "测试源",
+                    "lon": 122.0,
+                    "lat": 31.5,
+                    "strength": 1.0,
+                    "n_particles": 1200,
+                }
+            ],
         }
         (run_dir / "run_manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False), "utf-8")
+            json.dumps(manifest, ensure_ascii=False), "utf-8"
+        )
         return wc
 
     def test_entropy_trend_endpoint_200(self, tmp_path, monkeypatch):
@@ -12011,9 +14336,16 @@ class TestConsoleEntropyTrendEndpoint:
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        r = client.get("/api/run/et-run/entropy-trend",
-                       params={"n_years": 3, "eps": 0.3, "trend": 0.05,
-                               "months": "1,7", "horizon_days": 10})
+        r = client.get(
+            "/api/run/et-run/entropy-trend",
+            params={
+                "n_years": 3,
+                "eps": 0.3,
+                "trend": 0.05,
+                "months": "1,7",
+                "horizon_days": 10,
+            },
+        )
         assert r.status_code == 200
         body = r.json()
         assert len(body["entropy_by_year"]) == 3
@@ -12036,24 +14368,41 @@ class TestConsoleEntropyTrendEndpoint:
         monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
         monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
         client = TestClient(wc.app)
-        assert client.get(
-            "/api/run/old-run/entropy-trend").status_code == 404
+        assert client.get("/api/run/old-run/entropy-trend").status_code == 404
 
     def test_entropy_trend_bad_params_422(self, tmp_path, monkeypatch):
         from fastapi.testclient import TestClient
 
         wc = self._make_run(tmp_path, monkeypatch)
         client = TestClient(wc.app)
-        assert client.get("/api/run/et-run/entropy-trend",
-                          params={"n_years": 0}).status_code == 422
-        assert client.get("/api/run/et-run/entropy-trend",
-                          params={"eps": 1.5}).status_code == 422
-        assert client.get("/api/run/et-run/entropy-trend",
-                          params={"trend": 1.5}).status_code == 422
-        assert client.get("/api/run/et-run/entropy-trend",
-                          params={"months": "abc"}).status_code == 422
-        assert client.get("/api/run/et-run/entropy-trend",
-                          params={"horizon_days": 3}).status_code == 422
+        assert (
+            client.get(
+                "/api/run/et-run/entropy-trend", params={"n_years": 0}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get("/api/run/et-run/entropy-trend", params={"eps": 1.5}).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/et-run/entropy-trend", params={"trend": 1.5}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/et-run/entropy-trend", params={"months": "abc"}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                "/api/run/et-run/entropy-trend", params={"horizon_days": 3}
+            ).status_code
+            == 422
+        )
 
 
 # ============================================================
@@ -12068,8 +14417,7 @@ class TestWindageFieldExperiment:
     _M = np.pi / 180.0 * 6371e3
     _T0 = 1_700_000_000.0
 
-    def _tracks(self, windage, u_cur=0.5, wind=(5.0, 0.0), n=20, dt=900.0,
-                axis="east"):
+    def _tracks(self, windage, u_cur=0.5, wind=(5.0, 0.0), n=20, dt=900.0, axis="east"):
         """构造恒定流+恒定风下的物体/参照浮标轨迹 (解析可判)."""
         t = self._T0 + np.arange(n) * dt
         lat0 = 31.0
@@ -12078,7 +14426,8 @@ class TestWindageFieldExperiment:
         if axis == "east":
             lon_dr = 122.0 + u_cur * (t - self._T0) / (self._M * coslat)
             lon_obj = 122.0 + (u_cur + windage * wind[0]) * (t - self._T0) / (
-                self._M * coslat)
+                self._M * coslat
+            )
             lat = np.full(n, lat0)
             return t, lon_obj, lat, t, lon_dr, lat
         # north: 位移直接按纬度换算
@@ -12095,8 +14444,7 @@ class TestWindageFieldExperiment:
 
         t, lo, la, td, ld, lad = self._tracks(0.02)
         wind = np.tile([5.0, 0.0], (len(t) - 1, 1))
-        res = fit_windage_differential(t, lo, la, td, ld, lad,
-                                       wind_uv_segments=wind)
+        res = fit_windage_differential(t, lo, la, td, ld, lad, wind_uv_segments=wind)
         assert res["windage_fit"] == pytest.approx(0.02, abs=1e-9)
         assert res["n_segments_used"] == len(t) - 1
         assert "honest_boundary" in res
@@ -12107,11 +14455,11 @@ class TestWindageFieldExperiment:
             fit_windage_differential,
         )
 
-        t, lo, la, td, ld, lad = self._tracks(0.03, u_cur=0.3,
-                                              wind=(0.0, 8.0), axis="north")
+        t, lo, la, td, ld, lad = self._tracks(
+            0.03, u_cur=0.3, wind=(0.0, 8.0), axis="north"
+        )
         wind = np.tile([0.0, 8.0], (len(t) - 1, 1))
-        res = fit_windage_differential(t, lo, la, td, ld, lad,
-                                       wind_uv_segments=wind)
+        res = fit_windage_differential(t, lo, la, td, ld, lad, wind_uv_segments=wind)
         assert res["windage_fit"] == pytest.approx(0.03, abs=1e-9)
 
     def test_weak_wind_segments_excluded(self):
@@ -12123,8 +14471,7 @@ class TestWindageFieldExperiment:
         t, lo, la, td, ld, lad = self._tracks(0.02)
         wind = np.tile([5.0, 0.0], (len(t) - 1, 1))
         wind[10:, 0] = 0.2  # 后 9 段弱风
-        res = fit_windage_differential(t, lo, la, td, ld, lad,
-                                       wind_uv_segments=wind)
+        res = fit_windage_differential(t, lo, la, td, ld, lad, wind_uv_segments=wind)
         assert res["n_segments_used"] == 10
         assert res["n_segments_total"] == 19
         assert res["windage_fit"] == pytest.approx(0.02, abs=1e-9)
@@ -12137,8 +14484,7 @@ class TestWindageFieldExperiment:
 
         t, lo, la, td, ld, lad = self._tracks(0.0)
         wind = np.zeros((len(t) - 1, 2))
-        res = fit_windage_differential(t, lo, la, td, ld, lad,
-                                       wind_uv_segments=wind)
+        res = fit_windage_differential(t, lo, la, td, ld, lad, wind_uv_segments=wind)
         assert res["windage_fit"] is None
         assert res["n_segments_used"] == 0
 
@@ -12150,9 +14496,15 @@ class TestWindageFieldExperiment:
 
         t, lo, la, td, ld, lad = self._tracks(0.02)
         with pytest.raises(ValueError, match="窗口"):
-            fit_windage_differential(t, lo, la, td[:-3], ld[:-3], lad[:-3],
-                                     wind_uv_segments=np.tile(
-                                         [5.0, 0.0], (len(t) - 1, 1)))
+            fit_windage_differential(
+                t,
+                lo,
+                la,
+                td[:-3],
+                ld[:-3],
+                lad[:-3],
+                wind_uv_segments=np.tile([5.0, 0.0], (len(t) - 1, 1)),
+            )
 
     def test_wind_input_exclusive(self):
         """wind_uv_fn 与 wind_uv_segments 二选一 (都给/都不给 → 错)."""
@@ -12164,8 +14516,9 @@ class TestWindageFieldExperiment:
         wind = np.tile([5.0, 0.0], (len(t) - 1, 1))
         fn = lambda la_, lo_, tt: (5.0, 0.0)  # noqa: E731
         with pytest.raises(ValueError, match="只能提供一个"):
-            fit_windage_differential(t, lo, la, td, ld, lad,
-                                     wind_uv_fn=fn, wind_uv_segments=wind)
+            fit_windage_differential(
+                t, lo, la, td, ld, lad, wind_uv_fn=fn, wind_uv_segments=wind
+            )
         with pytest.raises(ValueError, match="只能提供一个"):
             fit_windage_differential(t, lo, la, td, ld, lad)
 
@@ -12177,13 +14530,11 @@ class TestWindageFieldExperiment:
 
         t, lo, la, td, ld, lad = self._tracks(0.02)
         wind = np.tile([5.0, 0.0], (len(t) - 1, 1))
-        r_seg = fit_windage_differential(t, lo, la, td, ld, lad,
-                                         wind_uv_segments=wind)
+        r_seg = fit_windage_differential(t, lo, la, td, ld, lad, wind_uv_segments=wind)
         r_fn = fit_windage_differential(
-            t, lo, la, td, ld, lad,
-            wind_uv_fn=lambda la_, lo_, tt: (5.0, 0.0))
-        assert r_fn["windage_fit"] == pytest.approx(
-            r_seg["windage_fit"], abs=1e-12)
+            t, lo, la, td, ld, lad, wind_uv_fn=lambda la_, lo_, tt: (5.0, 0.0)
+        )
+        assert r_fn["windage_fit"] == pytest.approx(r_seg["windage_fit"], abs=1e-12)
 
     def test_campaign_aggregation_by_class(self):
         """campaign: 2 类 × 6 件 → 逐类中位/四分位/件数 + 全局中位."""
@@ -12194,20 +14545,36 @@ class TestWindageFieldExperiment:
         tracks = []
         for i in range(6):
             t, lo, la, td, ld, lad = self._tracks(0.02 + 0.001 * i)
-            tracks.append({"object_id": f"film{i}", "class": "film",
-                           "group": i % 3, "t": t, "lon": lo, "lat": la,
-                           "drifter_t": td, "drifter_lon": ld,
-                           "drifter_lat": lad,
-                           "wind_uv_segments": np.tile(
-                               [5.0, 0.0], (len(t) - 1, 1))})
+            tracks.append(
+                {
+                    "object_id": f"film{i}",
+                    "class": "film",
+                    "group": i % 3,
+                    "t": t,
+                    "lon": lo,
+                    "lat": la,
+                    "drifter_t": td,
+                    "drifter_lon": ld,
+                    "drifter_lat": lad,
+                    "wind_uv_segments": np.tile([5.0, 0.0], (len(t) - 1, 1)),
+                }
+            )
         for i in range(6):
             t, lo, la, td, ld, lad = self._tracks(0.03 + 0.002 * i)
-            tracks.append({"object_id": f"macro{i}", "class": "macro",
-                           "group": i % 3, "t": t, "lon": lo, "lat": la,
-                           "drifter_t": td, "drifter_lon": ld,
-                           "drifter_lat": lad,
-                           "wind_uv_segments": np.tile(
-                               [5.0, 0.0], (len(t) - 1, 1))})
+            tracks.append(
+                {
+                    "object_id": f"macro{i}",
+                    "class": "macro",
+                    "group": i % 3,
+                    "t": t,
+                    "lon": lo,
+                    "lat": la,
+                    "drifter_t": td,
+                    "drifter_lon": ld,
+                    "drifter_lat": lad,
+                    "wind_uv_segments": np.tile([5.0, 0.0], (len(t) - 1, 1)),
+                }
+            )
         camp = fit_windage_campaign(tracks)
         film = camp["by_class"]["film"]
         macro = camp["by_class"]["macro"]
@@ -12239,11 +14606,17 @@ class TestRecoveryRecords:
 
         recovered = rtype in ("intercepted", "beached_collected")
         return RecoveryRecord(
-            oid, cls, self._T0, 122.0, 31.0, rtype,
+            oid,
+            cls,
+            self._T0,
+            122.0,
+            31.0,
+            rtype,
             recovery_t=self._T0 + 3600 if recovered else None,
             recovery_lon=lon if recovered else None,
             recovery_lat=lat if recovered else None,
-            mass_g=mass if recovered else None)
+            mass_g=mass if recovered else None,
+        )
 
     def test_validation_rejects_bad_records(self):
         from flotsam_pipeline.recovery_records import RecoveryRecord
@@ -12260,13 +14633,15 @@ class TestRecoveryRecords:
 
     def test_json_roundtrip(self):
         from flotsam_pipeline.recovery_records import (
-            records_from_json, records_to_json,
+            records_from_json,
+            records_to_json,
         )
 
-        recs = [self._rec("o0", "intercepted", 122.5, 31.0),
-                self._rec("o1", "lost"),
-                self._rec("m0", "beached_collected", 122.8, 31.2,
-                          cls="macro", mass=50.0)]
+        recs = [
+            self._rec("o0", "intercepted", 122.5, 31.0),
+            self._rec("o1", "lost"),
+            self._rec("m0", "beached_collected", 122.8, 31.2, cls="macro", mass=50.0),
+        ]
         back = records_from_json(records_to_json(recs))
         assert len(back) == 3
         assert back[0].object_id == "o0"
@@ -12282,10 +14657,11 @@ class TestRecoveryRecords:
     def test_recovery_rate_by_class(self):
         from flotsam_pipeline.recovery_records import recovery_rate_by_class
 
-        recs = [self._rec(f"o{i}", "intercepted" if i < 3 else "lost",
-                          122.5, 31.0) for i in range(4)]
-        recs.append(self._rec("m0", "beached_collected", 122.8, 31.2,
-                              cls="macro"))
+        recs = [
+            self._rec(f"o{i}", "intercepted" if i < 3 else "lost", 122.5, 31.0)
+            for i in range(4)
+        ]
+        recs.append(self._rec("m0", "beached_collected", 122.8, 31.2, cls="macro"))
         rates = recovery_rate_by_class(recs)
         assert rates["film"]["rate"] == pytest.approx(0.75)
         assert rates["film"]["n_lost"] == 1
@@ -12310,10 +14686,11 @@ class TestRecoveryRecords:
         from flotsam_pipeline.recovery_records import prediction_hit_rate
 
         prob, lon_g, lat_g = self._grid_prob()
-        recs = [self._rec(f"h{i}", "intercepted",
-                          123.0 + 0.05 * i - 0.1, 31.0) for i in range(6)]
-        recs += [self._rec(f"m{i}", "intercepted", 121.3, 32.7)
-                 for i in range(2)]
+        recs = [
+            self._rec(f"h{i}", "intercepted", 123.0 + 0.05 * i - 0.1, 31.0)
+            for i in range(6)
+        ]
+        recs += [self._rec(f"m{i}", "intercepted", 121.3, 32.7) for i in range(2)]
         hr = prediction_hit_rate(recs, prob, lon_g, lat_g, top_pct=20.0)
         assert hr["n_hits"] == 6
         assert hr["n_recovered"] == 8
@@ -12326,10 +14703,17 @@ class TestRecoveryRecords:
         from flotsam_pipeline.recovery_records import prediction_hit_rate
 
         prob, lon_g, lat_g = self._grid_prob()
-        scattered = [(121.2, 29.7), (124.8, 32.8), (121.5, 32.5),
-                     (124.5, 29.8), (122.0, 30.0)]
-        recs = [self._rec(f"s{i}", "intercepted", lo, la)
-                for i, (lo, la) in enumerate(scattered)]
+        scattered = [
+            (121.2, 29.7),
+            (124.8, 32.8),
+            (121.5, 32.5),
+            (124.5, 29.8),
+            (122.0, 30.0),
+        ]
+        recs = [
+            self._rec(f"s{i}", "intercepted", lo, la)
+            for i, (lo, la) in enumerate(scattered)
+        ]
         hr = prediction_hit_rate(recs, prob, lon_g, lat_g, top_pct=20.0)
         assert hr["n_hits"] == 0
         assert hr["hit_rate"] == pytest.approx(0.0)
@@ -12340,8 +14724,11 @@ class TestRecoveryRecords:
         from flotsam_pipeline.recovery_records import prediction_hit_rate
 
         prob, lon_g, lat_g = self._grid_prob()
-        recs = [self._rec("h0", "intercepted", 123.0, 31.0),
-                self._rec("l0", "lost"), self._rec("l1", "lost")]
+        recs = [
+            self._rec("h0", "intercepted", 123.0, 31.0),
+            self._rec("l0", "lost"),
+            self._rec("l1", "lost"),
+        ]
         hr = prediction_hit_rate(recs, prob, lon_g, lat_g, top_pct=20.0)
         assert hr["n_recovered"] == 1
         assert hr["n_hits"] == 1
@@ -12354,7 +14741,8 @@ class TestRecoveryRecords:
         )
 
         assert _binom_sf_two_tailed_min(5, 5, 0.2) == pytest.approx(
-            2 * 0.2 ** 5, abs=1e-9)
+            2 * 0.2**5, abs=1e-9
+        )
         assert _binom_sf_two_tailed_min(1, 5, 0.2) == pytest.approx(1.0)
         assert _binom_sf_two_tailed_min(0, 0, 0.2) == 1.0
 
@@ -12362,13 +14750,13 @@ class TestRecoveryRecords:
         """实测 vs 文献先验对照: deviation = measured − prior."""
         from flotsam_pipeline.recovery_records import windage_prior_comparison
 
-        by_class = {"film": {"median": 0.0225, "q25": 0.021, "q75": 0.024,
-                             "n_objects": 6},
-                    "macro": {"median": 0.035, "q25": 0.032, "q75": 0.038,
-                              "n_objects": 6}}
-        comp = windage_prior_comparison(by_class, {"film": 0.005,
-                                                   "macro": 0.03,
-                                                   "pellet": 0.001})
+        by_class = {
+            "film": {"median": 0.0225, "q25": 0.021, "q75": 0.024, "n_objects": 6},
+            "macro": {"median": 0.035, "q25": 0.032, "q75": 0.038, "n_objects": 6},
+        }
+        comp = windage_prior_comparison(
+            by_class, {"film": 0.005, "macro": 0.03, "pellet": 0.001}
+        )
         assert comp["film"]["deviation"] == pytest.approx(0.0175)
         assert comp["macro"]["deviation"] == pytest.approx(0.005)
         # 无实测的类别: deviation=None (不虚构)
@@ -12397,8 +14785,10 @@ class TestBeachingTrajectoryValidation:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=6, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 6, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 6, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 6, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 6, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -12416,8 +14806,10 @@ class TestBeachingTrajectoryValidation:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=6, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 6, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 6, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 6, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 6, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -12432,9 +14824,17 @@ class TestBeachingTrajectoryValidation:
         )
 
         fp = beaching_footprint(
-            self._uniform_east_field(), 121.0, 31.5, self._t0(),
-            duration_h=96.0, n_particles=600, p_beach=1.0,
-            jitter_deg=0.8, grid_res_deg=0.2, seed=42)
+            self._uniform_east_field(),
+            121.0,
+            31.5,
+            self._t0(),
+            duration_h=96.0,
+            n_particles=600,
+            p_beach=1.0,
+            jitter_deg=0.8,
+            grid_res_deg=0.2,
+            seed=42,
+        )
         assert fp["n_beached"] > 100  # 探针预验证 212/600
         # 足迹沿纬度展开 (非 delta)
         assert fp["beached_lat"].max() - fp["beached_lat"].min() > 1.0
@@ -12444,13 +14844,22 @@ class TestBeachingTrajectoryValidation:
     def test_hit_observation_in_footprint(self):
         """孪生方向性: 观测在释放带中心海岸 → 命中足迹, 高分位."""
         from flotsam_pipeline.beaching_trajectory_validation import (
-            beaching_footprint, score_observed_beaching,
+            beaching_footprint,
+            score_observed_beaching,
         )
 
         fp = beaching_footprint(
-            self._uniform_east_field(), 121.0, 31.5, self._t0(),
-            duration_h=96.0, n_particles=600, p_beach=1.0,
-            jitter_deg=0.8, grid_res_deg=0.2, seed=42)
+            self._uniform_east_field(),
+            121.0,
+            31.5,
+            self._t0(),
+            duration_h=96.0,
+            n_particles=600,
+            p_beach=1.0,
+            jitter_deg=0.8,
+            grid_res_deg=0.2,
+            seed=42,
+        )
         s = score_observed_beaching(fp, 122.95, 31.5)
         assert s["in_footprint"] is True
         assert s["prob_at_obs"] > 0.0
@@ -12461,13 +14870,22 @@ class TestBeachingTrajectoryValidation:
     def test_miss_observation_outside_footprint(self):
         """观测在释放带外远南 → 未命中, 分离距离大."""
         from flotsam_pipeline.beaching_trajectory_validation import (
-            beaching_footprint, score_observed_beaching,
+            beaching_footprint,
+            score_observed_beaching,
         )
 
         fp = beaching_footprint(
-            self._uniform_east_field(), 121.0, 31.5, self._t0(),
-            duration_h=96.0, n_particles=600, p_beach=1.0,
-            jitter_deg=0.8, grid_res_deg=0.2, seed=42)
+            self._uniform_east_field(),
+            121.0,
+            31.5,
+            self._t0(),
+            duration_h=96.0,
+            n_particles=600,
+            p_beach=1.0,
+            jitter_deg=0.8,
+            grid_res_deg=0.2,
+            seed=42,
+        )
         s = score_observed_beaching(fp, 122.95, 29.3)
         assert s["in_footprint"] is False
         assert s["prob_at_obs"] == 0.0
@@ -12476,12 +14894,20 @@ class TestBeachingTrajectoryValidation:
     def test_no_beaching_returns_none_stats(self):
         """离岸流无搁浅 → percentile/separation=None (不虚构)."""
         from flotsam_pipeline.beaching_trajectory_validation import (
-            beaching_footprint, score_observed_beaching,
+            beaching_footprint,
+            score_observed_beaching,
         )
 
         fp = beaching_footprint(
-            self._offshore_field(), 121.0, 31.5, self._t0(),
-            duration_h=48.0, n_particles=100, p_beach=1.0, seed=42)
+            self._offshore_field(),
+            121.0,
+            31.5,
+            self._t0(),
+            duration_h=48.0,
+            n_particles=100,
+            p_beach=1.0,
+            seed=42,
+        )
         assert fp["n_beached"] == 0
         s = score_observed_beaching(fp, 122.9, 31.5)
         assert s["percentile"] is None
@@ -12494,8 +14920,9 @@ class TestBeachingTrajectoryValidation:
         )
 
         with pytest.raises(ValueError, match="n_particles"):
-            beaching_footprint(self._uniform_east_field(), 121.0, 31.5,
-                               self._t0(), n_particles=0)
+            beaching_footprint(
+                self._uniform_east_field(), 121.0, 31.5, self._t0(), n_particles=0
+            )
 
     def test_determinism_same_seed(self):
         """同种子 → 足迹逐格一致 (逐源种子纪律的延续)."""
@@ -12503,12 +14930,20 @@ class TestBeachingTrajectoryValidation:
             beaching_footprint,
         )
 
-        kw = dict(duration_h=96.0, n_particles=300, p_beach=1.0,
-                  jitter_deg=0.8, grid_res_deg=0.2, seed=7)
-        fp1 = beaching_footprint(self._uniform_east_field(), 121.0, 31.5,
-                                 self._t0(), **kw)
-        fp2 = beaching_footprint(self._uniform_east_field(), 121.0, 31.5,
-                                 self._t0(), **kw)
+        kw = dict(
+            duration_h=96.0,
+            n_particles=300,
+            p_beach=1.0,
+            jitter_deg=0.8,
+            grid_res_deg=0.2,
+            seed=7,
+        )
+        fp1 = beaching_footprint(
+            self._uniform_east_field(), 121.0, 31.5, self._t0(), **kw
+        )
+        fp2 = beaching_footprint(
+            self._uniform_east_field(), 121.0, 31.5, self._t0(), **kw
+        )
         np.testing.assert_array_equal(fp1["prob"], fp2["prob"])
         assert fp1["n_beached"] == fp2["n_beached"]
 
@@ -12536,19 +14971,40 @@ class TestConsoleRecoveryUpload:
         return {
             "schema": SCHEMA,
             "records": [
-                {"object_id": "f0", "particle_class": "film",
-                 "release_t": 1000.0, "release_lon": 122.0, "release_lat": 31.0,
-                 "recovery_type": "intercepted", "recovery_t": 5000.0,
-                 "recovery_lon": 122.5, "recovery_lat": 31.1,
-                 "condition": "intact", "mass_g": 12.0},
-                {"object_id": "f1", "particle_class": "film",
-                 "release_t": 1000.0, "release_lon": 122.0, "release_lat": 31.0,
-                 "recovery_type": "lost"},
-                {"object_id": "m0", "particle_class": "macro",
-                 "release_t": 1000.0, "release_lon": 122.0, "release_lat": 31.0,
-                 "recovery_type": "beached_collected", "recovery_t": 9000.0,
-                 "recovery_lon": 122.9, "recovery_lat": 31.4,
-                 "condition": "fouled", "mass_g": 80.0},
+                {
+                    "object_id": "f0",
+                    "particle_class": "film",
+                    "release_t": 1000.0,
+                    "release_lon": 122.0,
+                    "release_lat": 31.0,
+                    "recovery_type": "intercepted",
+                    "recovery_t": 5000.0,
+                    "recovery_lon": 122.5,
+                    "recovery_lat": 31.1,
+                    "condition": "intact",
+                    "mass_g": 12.0,
+                },
+                {
+                    "object_id": "f1",
+                    "particle_class": "film",
+                    "release_t": 1000.0,
+                    "release_lon": 122.0,
+                    "release_lat": 31.0,
+                    "recovery_type": "lost",
+                },
+                {
+                    "object_id": "m0",
+                    "particle_class": "macro",
+                    "release_t": 1000.0,
+                    "release_lon": 122.0,
+                    "release_lat": 31.0,
+                    "recovery_type": "beached_collected",
+                    "recovery_t": 9000.0,
+                    "recovery_lon": 122.9,
+                    "recovery_lat": 31.4,
+                    "condition": "fouled",
+                    "mass_g": 80.0,
+                },
             ],
         }
 
@@ -12560,8 +15016,7 @@ class TestConsoleRecoveryUpload:
         assert "recovery_type" in j["meta"]["fields"]
 
     def test_recovery_upload_archives_and_summarizes(self, client):
-        r = client.post("/api/run/rec-run/recovery-upload",
-                        json=self._payload())
+        r = client.post("/api/run/rec-run/recovery-upload", json=self._payload())
         assert r.status_code == 200, r.text
         j = r.json()
         assert j["ok"] is True
@@ -12582,8 +15037,9 @@ class TestConsoleRecoveryUpload:
     def test_recovery_upload_bad_schema_422(self, client):
         bad = self._payload()
         bad["schema"] = "bogus/v9"
-        assert client.post("/api/run/rec-run/recovery-upload",
-                           json=bad).status_code == 422
+        assert (
+            client.post("/api/run/rec-run/recovery-upload", json=bad).status_code == 422
+        )
 
     def test_recovery_upload_bad_record_422(self, client):
         bad = self._payload()
@@ -12593,12 +15049,20 @@ class TestConsoleRecoveryUpload:
         assert "回收记录 #0" in r.json()["detail"]
 
     def test_recovery_upload_latest_409(self, client):
-        assert client.post("/api/run/latest/recovery-upload",
-                           json=self._payload()).status_code == 409
+        assert (
+            client.post(
+                "/api/run/latest/recovery-upload", json=self._payload()
+            ).status_code
+            == 409
+        )
 
     def test_recovery_upload_unknown_run_404(self, client):
-        assert client.post("/api/run/nope/recovery-upload",
-                           json=self._payload()).status_code == 404
+        assert (
+            client.post(
+                "/api/run/nope/recovery-upload", json=self._payload()
+            ).status_code
+            == 404
+        )
 
 
 class TestReportPdfFieldRecovery:
@@ -12614,13 +15078,31 @@ class TestReportPdfFieldRecovery:
         from flotsam_pipeline.recovery_records import RecoveryRecord
 
         recs = [
-            RecoveryRecord("f0", "film", 1000.0, 121.5, 31.5, "intercepted",
-                           recovery_t=5000.0, recovery_lon=122.0,
-                           recovery_lat=31.6, mass_g=12.0),
-            RecoveryRecord("m0", "macro", 1000.0, 121.5, 31.5,
-                           "beached_collected", recovery_t=9000.0,
-                           recovery_lon=122.5, recovery_lat=32.0,
-                           condition="fouled", mass_g=80.0),
+            RecoveryRecord(
+                "f0",
+                "film",
+                1000.0,
+                121.5,
+                31.5,
+                "intercepted",
+                recovery_t=5000.0,
+                recovery_lon=122.0,
+                recovery_lat=31.6,
+                mass_g=12.0,
+            ),
+            RecoveryRecord(
+                "m0",
+                "macro",
+                1000.0,
+                121.5,
+                31.5,
+                "beached_collected",
+                recovery_t=9000.0,
+                recovery_lon=122.5,
+                recovery_lat=32.0,
+                condition="fouled",
+                mass_g=80.0,
+            ),
         ]
         records_to_json(recs, d / "recovery_records.json")
         out = render_run_pdf(d)
@@ -12666,47 +15148,84 @@ class TestExperimentAnalysis:
         pkg["meta"]["region"] = "合成测试海域"
         for cls, ws in (("film", [0.02, 0.022]), ("macro", [0.03, 0.034])):
             for i, w in enumerate(ws):
-                pkg["tracks"].append({
-                    "object_id": f"{cls}{i}", "class": cls, "group": 0,
-                    "t": t.tolist(),
-                    "lon": (122.0 + (0.5 + w * 5.0) * (t - self._T0)
-                            / (self._M * coslat)).tolist(),
-                    "lat": lat.tolist(), "drifter_t": t.tolist(),
-                    "drifter_lon": lon_dr.tolist(),
-                    "drifter_lat": lat.tolist(),
-                    "wind_uv_segments": wind,
-                })
+                pkg["tracks"].append(
+                    {
+                        "object_id": f"{cls}{i}",
+                        "class": cls,
+                        "group": 0,
+                        "t": t.tolist(),
+                        "lon": (
+                            122.0
+                            + (0.5 + w * 5.0) * (t - self._T0) / (self._M * coslat)
+                        ).tolist(),
+                        "lat": lat.tolist(),
+                        "drifter_t": t.tolist(),
+                        "drifter_lon": lon_dr.tolist(),
+                        "drifter_lat": lat.tolist(),
+                        "wind_uv_segments": wind,
+                    }
+                )
         pkg["recovery_records"]["records"] = [
-            {"object_id": "film0", "particle_class": "film",
-             "release_t": self._T0, "release_lon": 122.0, "release_lat": 31.0,
-             "recovery_type": "intercepted", "recovery_t": self._T0 + 3600,
-             "recovery_lon": 123.0, "recovery_lat": 31.0, "mass_g": 10.0},
-            {"object_id": "film1", "particle_class": "film",
-             "release_t": self._T0, "release_lon": 122.0, "release_lat": 31.0,
-             "recovery_type": "intercepted", "recovery_t": self._T0 + 3600,
-             "recovery_lon": 121.3, "recovery_lat": 32.7, "mass_g": 8.0},
-            {"object_id": "macro0", "particle_class": "macro",
-             "release_t": self._T0, "release_lon": 122.0, "release_lat": 31.0,
-             "recovery_type": "beached_collected",
-             "recovery_t": self._T0 + 7200, "recovery_lon": 123.05,
-             "recovery_lat": 31.05, "mass_g": 50.0},
-            {"object_id": "macro1", "particle_class": "macro",
-             "release_t": self._T0, "release_lon": 122.0, "release_lat": 31.0,
-             "recovery_type": "lost"},
+            {
+                "object_id": "film0",
+                "particle_class": "film",
+                "release_t": self._T0,
+                "release_lon": 122.0,
+                "release_lat": 31.0,
+                "recovery_type": "intercepted",
+                "recovery_t": self._T0 + 3600,
+                "recovery_lon": 123.0,
+                "recovery_lat": 31.0,
+                "mass_g": 10.0,
+            },
+            {
+                "object_id": "film1",
+                "particle_class": "film",
+                "release_t": self._T0,
+                "release_lon": 122.0,
+                "release_lat": 31.0,
+                "recovery_type": "intercepted",
+                "recovery_t": self._T0 + 3600,
+                "recovery_lon": 121.3,
+                "recovery_lat": 32.7,
+                "mass_g": 8.0,
+            },
+            {
+                "object_id": "macro0",
+                "particle_class": "macro",
+                "release_t": self._T0,
+                "release_lon": 122.0,
+                "release_lat": 31.0,
+                "recovery_type": "beached_collected",
+                "recovery_t": self._T0 + 7200,
+                "recovery_lon": 123.05,
+                "recovery_lat": 31.05,
+                "mass_g": 50.0,
+            },
+            {
+                "object_id": "macro1",
+                "particle_class": "macro",
+                "release_t": self._T0,
+                "release_lon": 122.0,
+                "release_lat": 31.0,
+                "recovery_type": "lost",
+            },
         ]
         lon_g = np.linspace(121, 125, 41)
         lat_g = np.linspace(29.5, 33, 36)
         LON, LAT = np.meshgrid(lon_g, lat_g)
         prob = np.exp(-((LON - 123.0) ** 2 + (LAT - 31.0) ** 2) / 0.5)
         pkg["probability_field"] = {
-            "lon": lon_g.tolist(), "lat": lat_g.tolist(),
+            "lon": lon_g.tolist(),
+            "lat": lat_g.tolist(),
             "prob": prob.tolist(),
         }
         return pkg
 
     def test_template_schema_and_keys(self):
         from flotsam_pipeline.experiment_analysis import (
-            SCHEMA, make_package_template,
+            SCHEMA,
+            make_package_template,
         )
 
         t = make_package_template("exp-x")
@@ -12727,7 +15246,8 @@ class TestExperimentAnalysis:
         import json as _json
 
         from flotsam_pipeline.experiment_analysis import (
-            analyze_experiment, load_experiment_package,
+            analyze_experiment,
+            load_experiment_package,
         )
 
         p = tmp_path / "pkg.json"
@@ -12739,10 +15259,12 @@ class TestExperimentAnalysis:
         assert film["median"] == pytest.approx(0.021, abs=1e-9)
         assert macro["median"] == pytest.approx(0.032, abs=1e-9)
         # 实测 vs DEFAULT_CLASSES 先验 (film 0.5% / macro 3%)
-        assert res["windage"]["comparison"]["film"]["deviation"] \
-            == pytest.approx(0.016, abs=1e-9)
-        assert res["windage"]["comparison"]["macro"]["deviation"] \
-            == pytest.approx(0.002, abs=1e-9)
+        assert res["windage"]["comparison"]["film"]["deviation"] == pytest.approx(
+            0.016, abs=1e-9
+        )
+        assert res["windage"]["comparison"]["macro"]["deviation"] == pytest.approx(
+            0.002, abs=1e-9
+        )
 
         ov = res["recovery"]["rates"]["_overall"]
         assert (ov["n_deployed"], ov["n_recovered"], ov["n_lost"]) == (4, 3, 1)
@@ -12760,7 +15282,8 @@ class TestExperimentAnalysis:
         import json as _json
 
         from flotsam_pipeline.experiment_analysis import (
-            analyze_experiment, load_experiment_package,
+            analyze_experiment,
+            load_experiment_package,
         )
 
         pkg = self._synthetic_package()
@@ -12776,7 +15299,8 @@ class TestExperimentAnalysis:
 
     def test_render_report_sections(self):
         from flotsam_pipeline.experiment_analysis import (
-            analyze_experiment, render_experiment_report,
+            analyze_experiment,
+            render_experiment_report,
         )
 
         res = analyze_experiment(self._synthetic_package())
@@ -12833,8 +15357,10 @@ class TestExperimentAnalysis:
         V[:, land] = np.nan
         times = pd.date_range("2000-01-01", periods=6, freq="D").values
         ds = xr.Dataset(
-            {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 6, axis=2)),
-             "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 6, axis=2))},
+            {
+                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 6, axis=2)),
+                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 6, axis=2)),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         field = CurrentField2D(ds)
@@ -12844,9 +15370,18 @@ class TestExperimentAnalysis:
         t0 = float(pd.Timestamp("2000-01-01").timestamp())
         pkg = self._synthetic_package()
         pkg["beaching_observations"] = [
-            {"object_id": "b0", "release_lon": 122.5, "release_lat": 31.5,
-             "release_t": t0, "duration_h": 96.0, "n_particles": 400,
-             "p_beach": 1.0, "seed": 42, "obs_lon": 122.95, "obs_lat": 31.5},
+            {
+                "object_id": "b0",
+                "release_lon": 122.5,
+                "release_lat": 31.5,
+                "release_t": t0,
+                "duration_h": 96.0,
+                "n_particles": 400,
+                "p_beach": 1.0,
+                "seed": 42,
+                "obs_lon": 122.95,
+                "obs_lat": 31.5,
+            },
         ]
         res = analyze_experiment(pkg, field_nc=field_nc)
         assert res["beaching"] is not None

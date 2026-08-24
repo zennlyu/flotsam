@@ -207,9 +207,7 @@ def aggregate_seasonal(
     lon, lat = ref.lon, ref.lat
     for m in months[1:]:
         f = scenarios_by_month[m]
-        if not (
-            np.allclose(f.lon, lon) and np.allclose(f.lat, lat)
-        ):
+        if not (np.allclose(f.lon, lon) and np.allclose(f.lat, lat)):
             raise ValueError(f"月份 {m} 的网格与基准月 {months[0]} 不一致, 无法聚合")
 
     stack = np.stack([scenarios_by_month[m].prob for m in months])  # (nmon,nlat,nlon)

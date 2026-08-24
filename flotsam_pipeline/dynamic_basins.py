@@ -117,18 +117,27 @@ def build_fate_map(
         {
             "lon": ("p_id", x0),
             "lat": ("p_id", y0),
-            "release_date": ("p_id", np.full(
-                n, pd.Timestamp(start_time, unit="s").to_datetime64())),
+            "release_date": (
+                "p_id",
+                np.full(n, pd.Timestamp(start_time, unit="s").to_datetime64()),
+            ),
         },
         coords={"p_id": np.arange(n, dtype=np.int64)},
     )
 
     num_timesteps = int(horizon_days * 86400.0 / dt_s)
     res = advect_with_beaching(
-        field, p0, start_time,
-        dt=dt_s, num_timesteps=num_timesteps, save_every=num_timesteps,
-        p_beach=p_beach, p_resuspend=p_resuspend,
-        windage=windage, wind_uv_fn=wind_uv_fn, stokes_uv_fn=stokes_uv_fn,
+        field,
+        p0,
+        start_time,
+        dt=dt_s,
+        num_timesteps=num_timesteps,
+        save_every=num_timesteps,
+        p_beach=p_beach,
+        p_resuspend=p_resuspend,
+        windage=windage,
+        wind_uv_fn=wind_uv_fn,
+        stokes_uv_fn=stokes_uv_fn,
         seed=seed,
     )
 
@@ -176,8 +185,11 @@ def fate_map_summary(fate_map: FateMap) -> dict:
     ocean = fate_map.ocean_mask
     n_ocean = int(ocean.sum())
     out = {"n_ocean": n_ocean}
-    for name, code in (("beached", BEACHED), ("exited", EXITED),
-                       ("floating", FLOATING)):
+    for name, code in (
+        ("beached", BEACHED),
+        ("exited", EXITED),
+        ("floating", FLOATING),
+    ):
         cnt = int(np.sum(ocean & (fate_map.basin_id == code)))
         out[name] = {
             "cells": cnt,
@@ -206,12 +218,20 @@ def basin_labels_at(
     """
     olon = np.asarray(lon, dtype=np.float64)
     olat = np.asarray(lat, dtype=np.float64)
-    xi = np.clip(np.round((olon - fate_map.lon[0]) /
-                          (fate_map.lon[1] - fate_map.lon[0])).astype(int),
-                 0, len(fate_map.lon) - 1)
-    yi = np.clip(np.round((olat - fate_map.lat[0]) /
-                          (fate_map.lat[1] - fate_map.lat[0])).astype(int),
-                 0, len(fate_map.lat) - 1)
+    xi = np.clip(
+        np.round((olon - fate_map.lon[0]) / (fate_map.lon[1] - fate_map.lon[0])).astype(
+            int
+        ),
+        0,
+        len(fate_map.lon) - 1,
+    )
+    yi = np.clip(
+        np.round((olat - fate_map.lat[0]) / (fate_map.lat[1] - fate_map.lat[0])).astype(
+            int
+        ),
+        0,
+        len(fate_map.lat) - 1,
+    )
     return fate_map.basin_id[yi, xi]
 
 
@@ -265,13 +285,16 @@ def cluster_floating_subbasins(
             "fractions": {},
             "n_floating": 0,
             "n_iter_used": 0,
-            "meta": {"n_clusters": n_clusters, "seed": seed,
-                     "honest_boundary": (
-                         "geometric k-means clustering of tracer endpoints, "
-                         "not dynamic basin boundaries; k is an input "
-                         "assumption; one tracer per cell; local tangent-"
-                         "plane approximation"
-                     )},
+            "meta": {
+                "n_clusters": n_clusters,
+                "seed": seed,
+                "honest_boundary": (
+                    "geometric k-means clustering of tracer endpoints, "
+                    "not dynamic basin boundaries; k is an input "
+                    "assumption; one tracer per cell; local tangent-"
+                    "plane approximation"
+                ),
+            },
         }
 
     elon = fate_map.end_lon[floating]
@@ -379,8 +402,9 @@ def basin_transport_from_fate_map(
     assigned = n - n_unassigned
     return {
         "dest_counts": counts,
-        "dest_fractions": {k: (v / assigned if assigned else 0.0)
-                           for k, v in counts.items()},
+        "dest_fractions": {
+            k: (v / assigned if assigned else 0.0) for k, v in counts.items()
+        },
         "n_points": n,
         "n_unassigned": n_unassigned,
     }

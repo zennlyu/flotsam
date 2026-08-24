@@ -71,6 +71,7 @@ def _register_bundled_cjk() -> str | None:
         _bundled_family = ""  # 标记已尝试, 不再重试
         return None
 
+
 # A4 横向 (英寸)
 PAGE_W, PAGE_H = 11.69, 8.27
 
@@ -171,35 +172,57 @@ def _blueprint_frame(ax, title: str, sub: str = ""):
     for s in ax.spines.values():
         s.set_color(LINE)
         s.set_linewidth(0.8)
-    ax.set_title(
-        title, loc="left", color=CYAN, fontsize=9, family=MONO, pad=8
-    )
+    ax.set_title(title, loc="left", color=CYAN, fontsize=9, family=MONO, pad=8)
     if sub:
         ax.text(
-            1.0, 1.02, sub, transform=ax.transAxes, ha="right", va="bottom",
-            color=INK_DIM, fontsize=7, family=MONO,
+            1.0,
+            1.02,
+            sub,
+            transform=ax.transAxes,
+            ha="right",
+            va="bottom",
+            color=INK_DIM,
+            fontsize=7,
+            family=MONO,
         )
 
 
 def _page_header(fig, region_name: str, run_key: str, page_label: str):
     """页眉: 项目名 + 区域 + 运行键 + 页标签."""
     fig.text(
-        0.03, 0.965, "FLOTSAM MISSION REPORT", color=CYAN,
-        fontsize=11, family=MONO, weight="bold",
+        0.03,
+        0.965,
+        "FLOTSAM MISSION REPORT",
+        color=CYAN,
+        fontsize=11,
+        family=MONO,
+        weight="bold",
     )
     fig.text(
-        0.03, 0.935, f"{region_name}  ·  {run_key}",
-        color=INK, fontsize=9, family=MONO,
+        0.03,
+        0.935,
+        f"{region_name}  ·  {run_key}",
+        color=INK,
+        fontsize=9,
+        family=MONO,
     )
     fig.text(
-        0.97, 0.965, page_label, color=INK_DIM, fontsize=8,
-        family=MONO, ha="right",
+        0.97,
+        0.965,
+        page_label,
+        color=INK_DIM,
+        fontsize=8,
+        family=MONO,
+        ha="right",
     )
     # 页眉分隔线
     fig.add_artist(
         Line2D(
-            [0.03, 0.97], [0.925, 0.925], transform=fig.transFigure,
-            color=LINE, linewidth=0.8,
+            [0.03, 0.97],
+            [0.925, 0.925],
+            transform=fig.transFigure,
+            color=LINE,
+            linewidth=0.8,
         )
     )
 
@@ -207,19 +230,28 @@ def _page_header(fig, region_name: str, run_key: str, page_label: str):
 def _page_footer(fig):
     """页脚: 诚实边界声明 (与 HANDOFF 口径一致)."""
     fig.text(
-        0.03, 0.02,
+        0.03,
+        0.02,
         "预测精度 ~15-25 km (区域尺度) · 可靠窗口 24-48h · 观测为仿真 "
         "(接入真实无人机后置信度反映实际海况) · 分布场为相对单位",
-        color=INK_DIM, fontsize=6.5, family=MONO,
+        color=INK_DIM,
+        fontsize=6.5,
+        family=MONO,
     )
     fig.text(
-        0.97, 0.02, "flotsam.run-manifest/v1", color=INK_DIM,
-        fontsize=6.5, family=MONO, ha="right",
+        0.97,
+        0.02,
+        "flotsam.run-manifest/v1",
+        color=INK_DIM,
+        fontsize=6.5,
+        family=MONO,
+        ha="right",
     )
 
 
-def _text_table(ax, headers: list[str], rows: list[list[str]],
-                aligns: list[str] | None = None):
+def _text_table(
+    ax, headers: list[str], rows: list[list[str]], aligns: list[str] | None = None
+):
     """蓝图风格文本表格: 细横线分隔, 等宽字体."""
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
@@ -237,8 +269,14 @@ def _text_table(ax, headers: list[str], rows: list[list[str]],
     def draw_row(cells, y, color, weight="normal"):
         for x, cell, al in zip(xs, cells, aligns):
             ax.text(
-                x + 0.01, y, str(cell), color=color, fontsize=7.5,
-                family=MONO, weight=weight, va="center",
+                x + 0.01,
+                y,
+                str(cell),
+                color=color,
+                fontsize=7.5,
+                family=MONO,
+                weight=weight,
+                va="center",
                 ha={"l": "left", "r": "right", "c": "center"}[al],
             )
 
@@ -246,8 +284,11 @@ def _text_table(ax, headers: list[str], rows: list[list[str]],
     draw_row(headers, y, CYAN, weight="bold")
     ax.add_artist(
         Line2D(
-            [0, 1], [1 - row_h, 1 - row_h], transform=ax.transAxes,
-            color=LINE, linewidth=0.8,
+            [0, 1],
+            [1 - row_h, 1 - row_h],
+            transform=ax.transAxes,
+            color=LINE,
+            linewidth=0.8,
         )
     )
     for i, row in enumerate(rows):
@@ -260,7 +301,7 @@ def _text_table(ax, headers: list[str], rows: list[list[str]],
 # ============================================================
 def _page_summary(fig, data: dict, run_key: str, page_label: str):
     m = data["manifest"]
-    region = (m.get("region") or {})
+    region = m.get("region") or {}
     _page_header(fig, region.get("name", "—"), run_key, page_label)
 
     # ---- 左: MISSION SUMMARY 统计块 ----
@@ -269,14 +310,32 @@ def _page_summary(fig, data: dict, run_key: str, page_label: str):
     _blueprint_frame(ax, "MISSION SUMMARY 任务摘要")
     s = m.get("summary") or {}
     stats = [
-        ("ESTIMATED TOTAL 估计总量",
-         f"{s.get('total_estimated'):.0f}" if s.get("total_estimated") is not None else "—"),
+        (
+            "ESTIMATED TOTAL 估计总量",
+            (
+                f"{s.get('total_estimated'):.0f}"
+                if s.get("total_estimated") is not None
+                else "—"
+            ),
+        ),
         ("OBSERVATIONS 观测", str(s.get("n_observations", "—"))),
         ("SORTIES 架次", str(s.get("n_sorties", "—"))),
-        ("FLIGHT DIST 总航程",
-         f"{s.get('total_distance_km'):.0f} km" if s.get("total_distance_km") is not None else "—"),
-        ("COVERAGE 覆盖率",
-         f"{s.get('coverage_percent'):.1f}%" if s.get("coverage_percent") is not None else "—"),
+        (
+            "FLIGHT DIST 总航程",
+            (
+                f"{s.get('total_distance_km'):.0f} km"
+                if s.get("total_distance_km") is not None
+                else "—"
+            ),
+        ),
+        (
+            "COVERAGE 覆盖率",
+            (
+                f"{s.get('coverage_percent'):.1f}%"
+                if s.get("coverage_percent") is not None
+                else "—"
+            ),
+        ),
         ("ADAPTIVE ROUNDS 轮次", str(s.get("n_rounds", "—"))),
     ]
     for i, (label, val) in enumerate(stats):
@@ -297,33 +356,37 @@ def _page_summary(fig, data: dict, run_key: str, page_label: str):
     if f.get("river_source") and f["river_source"] != "static":
         badges.append("RIVER:DYN")
     if badges:
-        ax.text(0.04, 0.02, " · ".join(badges), color=INK_DIM,
-                fontsize=7, family=MONO)
+        ax.text(0.04, 0.02, " · ".join(badges), color=INK_DIM, fontsize=7, family=MONO)
 
     # ---- 右上: HOTSPOTS ----
     ax = fig.add_axes([0.52, 0.56, 0.45, 0.32])
     _blueprint_frame(ax, "HOTSPOTS 热点 Top5")
     rows = [
-        [f"#{h.get('rank', i + 1)}",
-         f"{_fmt_lon(h['lon'])} {_fmt_lat(h['lat'])}",
-         f"{h.get('density', 0):.4f}", f"{h.get('confidence', 0):.2f}"]
+        [
+            f"#{h.get('rank', i + 1)}",
+            f"{_fmt_lon(h['lon'])} {_fmt_lat(h['lat'])}",
+            f"{h.get('density', 0):.4f}",
+            f"{h.get('confidence', 0):.2f}",
+        ]
         for i, h in enumerate((m.get("hotspots") or [])[:5])
     ]
-    _text_table(ax, ["#", "POSITION", "DENSITY", "CONF"], rows,
-                aligns=["l", "l", "r", "r"])
+    _text_table(
+        ax, ["#", "POSITION", "DENSITY", "CONF"], rows, aligns=["l", "l", "r", "r"]
+    )
 
     # ---- 右中: SORTIES ----
     ax = fig.add_axes([0.52, 0.30, 0.45, 0.22])
     _blueprint_frame(ax, "SORTIES 架次明细")
     rows = [
-        [f"UAV-{so.get('drone_id', i):02d}",
-         f"{so.get('distance_km', 0):.0f}",
-         f"{so.get('duration_h', 0):.2f}",
-         str(so.get("n_observations", "—"))]
+        [
+            f"UAV-{so.get('drone_id', i):02d}",
+            f"{so.get('distance_km', 0):.0f}",
+            f"{so.get('duration_h', 0):.2f}",
+            str(so.get("n_observations", "—")),
+        ]
         for i, so in enumerate(m.get("sorties") or [])
     ]
-    _text_table(ax, ["DRONE", "KM", "H", "OBS"], rows,
-                aligns=["l", "r", "r", "r"])
+    _text_table(ax, ["DRONE", "KM", "H", "OBS"], rows, aligns=["l", "r", "r", "r"])
 
     # ---- 底部: RECOVERY + WIND ----
     rec = data.get("recovery")
@@ -331,18 +394,30 @@ def _page_summary(fig, data: dict, run_key: str, page_label: str):
     _blueprint_frame(ax, "PASSIVE RECOVERY 被动回收规划")
     if rec and rec.get("zones"):
         rows = [
-            [f"R{z.get('zone_id', i)}",
-             f"{_fmt_lon(z['lon'])} {_fmt_lat(z['lat'])}",
-             f"→ {_fmt_lon(z.get('intercept_lon', z['lon']))}",
-             f"{z.get('mass_fraction', 0) * 100:.1f}%",
-             f"{z.get('drift_km', 0):.1f} km"]
+            [
+                f"R{z.get('zone_id', i)}",
+                f"{_fmt_lon(z['lon'])} {_fmt_lat(z['lat'])}",
+                f"→ {_fmt_lon(z.get('intercept_lon', z['lon']))}",
+                f"{z.get('mass_fraction', 0) * 100:.1f}%",
+                f"{z.get('drift_km', 0):.1f} km",
+            ]
             for i, z in enumerate(rec["zones"][:5])
         ]
-        _text_table(ax, ["ZONE", "CENTROID", "INTERCEPT", "MASS", "DRIFT"],
-                    rows, aligns=["l", "l", "l", "r", "r"])
+        _text_table(
+            ax,
+            ["ZONE", "CENTROID", "INTERCEPT", "MASS", "DRIFT"],
+            rows,
+            aligns=["l", "l", "l", "r", "r"],
+        )
     else:
-        ax.text(0.01, 0.4, "无已确认回收区 (旧版运行或置信不足)",
-                color=INK_DIM, fontsize=8, family=MONO)
+        ax.text(
+            0.01,
+            0.4,
+            "无已确认回收区 (旧版运行或置信不足)",
+            color=INK_DIM,
+            fontsize=8,
+            family=MONO,
+        )
 
     ax = fig.add_axes([0.66, 0.07, 0.31, 0.18])
     _blueprint_frame(ax, "WIND WINDOWS 风窗口")
@@ -350,45 +425,85 @@ def _page_summary(fig, data: dict, run_key: str, page_label: str):
     for w in (m.get("wind_windows") or [])[:3]:
         t0 = _dt.datetime.fromtimestamp(w["t_start"], _dt.timezone.utc)
         t1 = _dt.datetime.fromtimestamp(w["t_end"], _dt.timezone.utc)
-        rows.append([f"{t0:%m-%d %H:%M}→{t1:%H:%M}Z",
-                     f"≤{w.get('max_wind_ms', 0):.1f}m/s"])
+        rows.append(
+            [f"{t0:%m-%d %H:%M}→{t1:%H:%M}Z", f"≤{w.get('max_wind_ms', 0):.1f}m/s"]
+        )
     _text_table(ax, ["WINDOW (UTC)", "MAX"], rows, aligns=["l", "r"])
     _page_footer(fig)
 
 
-def _contour_map(ax, lon, lat, density, confidence=None, title="",
-                 sources=(), hotspots=(), zones=()):
+def _contour_map(
+    ax, lon, lat, density, confidence=None, title="", sources=(), hotspots=(), zones=()
+):
     """单幅蓝图地图: 密度等值线 (实线青) + 置信度 (虚线琥珀) + 标记."""
     levels = _density_levels(density)
     if levels:
         # 主线稿加粗: 隔一层 1.2, 其余 0.8 (mpl 3.10 无 cs.collections,
         # 用逐层 linewidth 列表实现)
         widths = [1.2 if i % 2 == 1 else 0.8 for i in range(len(levels))]
-        ax.contour(lon, lat, density, levels=levels, colors=CYAN,
-                   linewidths=widths)
+        ax.contour(lon, lat, density, levels=levels, colors=CYAN, linewidths=widths)
     if confidence is not None:
-        ax.contour(lon, lat, confidence, levels=[0.25, 0.5, 0.75],
-                   colors=AMBER, linewidths=0.7, linestyles="dashed")
+        ax.contour(
+            lon,
+            lat,
+            confidence,
+            levels=[0.25, 0.5, 0.75],
+            colors=AMBER,
+            linewidths=0.7,
+            linestyles="dashed",
+        )
     # 经纬网格
     ax.grid(True, linewidth=0.5, alpha=0.6)
     # 标记
     for src in sources:
-        ax.plot(src["lon"], src["lat"], marker="s", ms=4,
-                color=CYAN, markeredgecolor=CYAN, markerfacecolor="none")
+        ax.plot(
+            src["lon"],
+            src["lat"],
+            marker="s",
+            ms=4,
+            color=CYAN,
+            markeredgecolor=CYAN,
+            markerfacecolor="none",
+        )
     for h in hotspots:
-        ax.plot(h["lon"], h["lat"], marker="o", ms=7, fillstyle="none",
-                markeredgecolor=CYAN, markeredgewidth=0.9)
-        ax.annotate(str(h.get("rank", "")), (h["lon"], h["lat"]),
-                    color=CYAN, fontsize=6, family=MONO, ha="center",
-                    va="center")
+        ax.plot(
+            h["lon"],
+            h["lat"],
+            marker="o",
+            ms=7,
+            fillstyle="none",
+            markeredgecolor=CYAN,
+            markeredgewidth=0.9,
+        )
+        ax.annotate(
+            str(h.get("rank", "")),
+            (h["lon"], h["lat"]),
+            color=CYAN,
+            fontsize=6,
+            family=MONO,
+            ha="center",
+            va="center",
+        )
     for z in zones:
-        ax.add_patch(Circle((z["lon"], z["lat"]), 0.12, fill=False,
-                            edgecolor=GREEN, linestyle="dashed",
-                            linewidth=0.9))
-        ax.plot(z.get("intercept_lon", z["lon"]),
-                z.get("intercept_lat", z["lat"]),
-                marker="D", ms=4, color=GREEN, markerfacecolor="none",
-                markeredgecolor=GREEN)
+        ax.add_patch(
+            Circle(
+                (z["lon"], z["lat"]),
+                0.12,
+                fill=False,
+                edgecolor=GREEN,
+                linestyle="dashed",
+                linewidth=0.9,
+            )
+        )
+        ax.plot(
+            z.get("intercept_lon", z["lon"]),
+            z.get("intercept_lat", z["lat"]),
+            marker="D",
+            ms=4,
+            color=GREEN,
+            markerfacecolor="none",
+            markeredgecolor=GREEN,
+        )
     ax.set_aspect("equal")
     ax.tick_params(labelsize=6, length=2)
     for lbl in ax.get_xticklabels() + ax.get_yticklabels():
@@ -403,9 +518,13 @@ def _page_field(fig, data: dict, run_key: str, page_label: str):
     f = data["field"]
     ax = fig.add_axes([0.05, 0.09, 0.90, 0.80])
     _contour_map(
-        ax, f["lon"], f["lat"], f["density"], f["confidence"],
+        ax,
+        f["lon"],
+        f["lat"],
+        f["density"],
+        f["confidence"],
         title="POSTERIOR DISTRIBUTION FIELD 后验分布场 "
-              "(实线=密度 对数间隔 · 虚线=置信度)",
+        "(实线=密度 对数间隔 · 虚线=置信度)",
         sources=m.get("sources") or [],
         hotspots=(m.get("hotspots") or [])[:5],
         zones=(data.get("recovery") or {}).get("zones") or [],
@@ -423,24 +542,37 @@ def _page_evolution(fig, data: dict, run_key: str, page_label: str):
     nrows = int(np.ceil(nt / ncols))
     for k in range(nt):
         r, c = divmod(k, ncols)
-        ax = fig.add_axes([
-            0.04 + c * 0.235, 0.86 - (r + 1) * (0.78 / nrows) + 0.04,
-            0.215, 0.78 / nrows - 0.05,
-        ])
+        ax = fig.add_axes(
+            [
+                0.04 + c * 0.235,
+                0.86 - (r + 1) * (0.78 / nrows) + 0.04,
+                0.215,
+                0.78 / nrows - 0.05,
+            ]
+        )
         frame = evo["prob"][k]
         levels = _density_levels(frame, n=4)
         if levels:
-            ax.contour(evo["lon"], evo["lat"], frame, levels=levels,
-                       colors=CYAN, linewidths=0.7)
+            ax.contour(
+                evo["lon"],
+                evo["lat"],
+                frame,
+                levels=levels,
+                colors=CYAN,
+                linewidths=0.7,
+            )
         ax.grid(True, linewidth=0.4, alpha=0.5)
         ax.set_aspect("equal")
         ax.tick_params(labelsize=5, length=1.5)
         _blueprint_frame(ax, f"t+{evo['time_h'][k]:.0f}h")
     fig.text(
-        0.03, 0.90,
+        0.03,
+        0.90,
         "FORECAST EVOLUTION 预测演化 — 给定流场下的拉格朗日粒子概率场快照 "
         "(预测, 非观测; 每帧各自归一化)",
-        color=INK_DIM, fontsize=7, family=MONO,
+        color=INK_DIM,
+        fontsize=7,
+        family=MONO,
     )
     _page_footer(fig)
 
@@ -459,25 +591,62 @@ def _page_recovery(fig, data: dict, run_key: str, page_label: str):
     if f is not None:
         levels = _density_levels(f["density"])
         if levels:
-            ax.contour(f["lon"], f["lat"], f["density"], levels=levels,
-                       colors=CYAN_DIM, linewidths=0.7)  # 暗化背景
+            ax.contour(
+                f["lon"],
+                f["lat"],
+                f["density"],
+                levels=levels,
+                colors=CYAN_DIM,
+                linewidths=0.7,
+            )  # 暗化背景
     for src in m.get("sources") or []:
-        ax.plot(src["lon"], src["lat"], marker="s", ms=4,
-                color=CYAN, markeredgecolor=CYAN, markerfacecolor="none")
+        ax.plot(
+            src["lon"],
+            src["lat"],
+            marker="s",
+            ms=4,
+            color=CYAN,
+            markeredgecolor=CYAN,
+            markerfacecolor="none",
+        )
     for z in zones:
-        ax.add_patch(Circle((z["lon"], z["lat"]), 0.12, fill=False,
-                            edgecolor=GREEN, linestyle="dashed",
-                            linewidth=1.0))
-        ax.annotate(f"R{z.get('zone_id', '')}", (z["lon"], z["lat"]),
-                    color=GREEN, fontsize=7, family=MONO,
-                    ha="center", va="center")
+        ax.add_patch(
+            Circle(
+                (z["lon"], z["lat"]),
+                0.12,
+                fill=False,
+                edgecolor=GREEN,
+                linestyle="dashed",
+                linewidth=1.0,
+            )
+        )
+        ax.annotate(
+            f"R{z.get('zone_id', '')}",
+            (z["lon"], z["lat"]),
+            color=GREEN,
+            fontsize=7,
+            family=MONO,
+            ha="center",
+            va="center",
+        )
         ix = z.get("intercept_lon", z["lon"])
         iy = z.get("intercept_lat", z["lat"])
         if (ix, iy) != (z["lon"], z["lat"]):
-            ax.annotate("", xy=(ix, iy), xytext=(z["lon"], z["lat"]),
-                        arrowprops=dict(arrowstyle="->", color=GREEN, lw=0.9))
-        ax.plot(ix, iy, marker="D", ms=5, color=GREEN,
-                markerfacecolor="none", markeredgecolor=GREEN)
+            ax.annotate(
+                "",
+                xy=(ix, iy),
+                xytext=(z["lon"], z["lat"]),
+                arrowprops=dict(arrowstyle="->", color=GREEN, lw=0.9),
+            )
+        ax.plot(
+            ix,
+            iy,
+            marker="D",
+            ms=5,
+            color=GREEN,
+            markerfacecolor="none",
+            markeredgecolor=GREEN,
+        )
     ax.grid(True, linewidth=0.5, alpha=0.6)
     ax.set_aspect("equal")
     ax.tick_params(labelsize=6, length=2)
@@ -493,34 +662,55 @@ def _page_recovery(fig, data: dict, run_key: str, page_label: str):
     ax = fig.add_axes([0.65, 0.36, 0.32, 0.50])
     _blueprint_frame(ax, "ZONE MANIFEST 回收区清单")
     rows = [
-        [f"R{z.get('zone_id', i)}",
-         f"{_fmt_lon(z['lon'])} {_fmt_lat(z['lat'])}",
-         f"{z.get('mass_fraction', 0) * 100:.1f}%",
-         f"{z.get('confidence', 0):.2f}",
-         f"{z.get('drift_km', 0):.0f}km"]
+        [
+            f"R{z.get('zone_id', i)}",
+            f"{_fmt_lon(z['lon'])} {_fmt_lat(z['lat'])}",
+            f"{z.get('mass_fraction', 0) * 100:.1f}%",
+            f"{z.get('confidence', 0):.2f}",
+            f"{z.get('drift_km', 0):.0f}km",
+        ]
         for i, z in enumerate(zones)
     ]
-    _text_table(ax, ["ZONE", "CENTROID", "MASS", "CONF", "DRIFT"], rows,
-                aligns=["l", "l", "r", "r", "r"])
+    _text_table(
+        ax,
+        ["ZONE", "CENTROID", "MASS", "CONF", "DRIFT"],
+        rows,
+        aligns=["l", "l", "r", "r", "r"],
+    )
 
     # ---- 右下: 已确认质量份额 ----
     ax = fig.add_axes([0.65, 0.10, 0.32, 0.20])
     ax.axis("off")
     _blueprint_frame(ax, "CONFIRMED MASS 已确认质量份额")
     cmf = rec.get("confirmed_mass_fraction")
-    ax.text(0.04, 0.42,
-            f"{cmf * 100:.0f}%" if cmf is not None else "—",
-            color=GREEN, fontsize=20, family=MONO, weight="bold")
-    ax.text(0.04, 0.08, f"{len(zones)} zones · 仅置信≥阈值格参与",
-            color=INK_DIM, fontsize=7, family=MONO)
+    ax.text(
+        0.04,
+        0.42,
+        f"{cmf * 100:.0f}%" if cmf is not None else "—",
+        color=GREEN,
+        fontsize=20,
+        family=MONO,
+        weight="bold",
+    )
+    ax.text(
+        0.04,
+        0.08,
+        f"{len(zones)} zones · 仅置信≥阈值格参与",
+        color=INK_DIM,
+        fontsize=7,
+        family=MONO,
+    )
 
     # ---- 诚实边界 ----
     fig.text(
-        0.04, 0.055,
+        0.04,
+        0.055,
         "被动回收为规划建议, 不控制真实装置 · 拦截点沿同一套流场前向平流 "
         "(horizon 见 recovery_plan.json meta) · 精度继承预测子系统 "
         "~15-25km · 未确认区不投入回收资源",
-        color=INK_DIM, fontsize=6.5, family=MONO,
+        color=INK_DIM,
+        fontsize=6.5,
+        family=MONO,
     )
     _page_footer(fig)
 
@@ -545,19 +735,41 @@ def _page_field_recovery(fig, data: dict, run_key: str, page_label: str):
     if f is not None:
         levels = _density_levels(f["density"])
         if levels:
-            ax.contour(f["lon"], f["lat"], f["density"], levels=levels,
-                       colors=CYAN_DIM, linewidths=0.7)
+            ax.contour(
+                f["lon"],
+                f["lat"],
+                f["density"],
+                levels=levels,
+                colors=CYAN_DIM,
+                linewidths=0.7,
+            )
     for r in records:
-        ax.plot(r["release_lon"], r["release_lat"], marker="^", ms=5,
-                color=AMBER, markerfacecolor="none", markeredgecolor=AMBER)
+        ax.plot(
+            r["release_lon"],
+            r["release_lat"],
+            marker="^",
+            ms=5,
+            color=AMBER,
+            markerfacecolor="none",
+            markeredgecolor=AMBER,
+        )
         if r.get("recovery_lon") is not None:
             color = GREEN if r["recovery_type"] == "intercepted" else CYAN
-            ax.plot(r["recovery_lon"], r["recovery_lat"], marker="o", ms=5,
-                    color=color, markerfacecolor="none", markeredgecolor=color)
-            ax.annotate("", xy=(r["recovery_lon"], r["recovery_lat"]),
-                        xytext=(r["release_lon"], r["release_lat"]),
-                        arrowprops=dict(arrowstyle="->", color=INK_DIM,
-                                        lw=0.6, alpha=0.6))
+            ax.plot(
+                r["recovery_lon"],
+                r["recovery_lat"],
+                marker="o",
+                ms=5,
+                color=color,
+                markerfacecolor="none",
+                markeredgecolor=color,
+            )
+            ax.annotate(
+                "",
+                xy=(r["recovery_lon"], r["recovery_lat"]),
+                xytext=(r["release_lon"], r["release_lat"]),
+                arrowprops=dict(arrowstyle="->", color=INK_DIM, lw=0.6, alpha=0.6),
+            )
     ax.grid(True, linewidth=0.5, alpha=0.6)
     ax.set_aspect("equal")
     ax.tick_params(labelsize=6, length=2)
@@ -575,47 +787,70 @@ def _page_field_recovery(fig, data: dict, run_key: str, page_label: str):
         recs = [RecoveryRecord(**r) for r in records]
         rates = recovery_rate_by_class(recs)
     except (TypeError, ValueError):
-        rates = {"_overall": {"n_deployed": len(records), "n_recovered": 0,
-                              "n_lost": 0, "rate": 0.0}}
+        rates = {
+            "_overall": {
+                "n_deployed": len(records),
+                "n_recovered": 0,
+                "n_lost": 0,
+                "rate": 0.0,
+            }
+        }
     ax = fig.add_axes([0.63, 0.42, 0.34, 0.44])
     _blueprint_frame(ax, "RECOVERY RATE 分类别回收率")
     rows = [
-        [cls, f"{v['n_recovered']}/{v['n_deployed']}",
-         f"{v['rate'] * 100:.0f}%", f"{v['n_lost']}"]
-        for cls, v in rates.items() if cls != "_overall"
+        [
+            cls,
+            f"{v['n_recovered']}/{v['n_deployed']}",
+            f"{v['rate'] * 100:.0f}%",
+            f"{v['n_lost']}",
+        ]
+        for cls, v in rates.items()
+        if cls != "_overall"
     ]
     ov = rates["_overall"]
-    rows.append(["TOTAL", f"{ov['n_recovered']}/{ov['n_deployed']}",
-                 f"{ov['rate'] * 100:.0f}%", f"{ov['n_lost']}"])
-    _text_table(ax, ["CLASS", "RECOVERED", "RATE", "LOST"], rows,
-                aligns=["l", "r", "r", "r"])
+    rows.append(
+        [
+            "TOTAL",
+            f"{ov['n_recovered']}/{ov['n_deployed']}",
+            f"{ov['rate'] * 100:.0f}%",
+            f"{ov['n_lost']}",
+        ]
+    )
+    _text_table(
+        ax, ["CLASS", "RECOVERED", "RATE", "LOST"], rows, aligns=["l", "r", "r", "r"]
+    )
 
     # ---- 右下: 记录清单 (前 12 条) ----
     ax = fig.add_axes([0.63, 0.10, 0.34, 0.28])
     _blueprint_frame(ax, "RECORDS 回收记录 (前 12 条)")
     rows = [
-        [str(r.get("object_id", ""))[:10],
-         str(r.get("particle_class", ""))[:8],
-         str(r.get("recovery_type", ""))[:12],
-         f"{r['mass_g']:.0f}g" if r.get("mass_g") is not None else "—"]
+        [
+            str(r.get("object_id", ""))[:10],
+            str(r.get("particle_class", ""))[:8],
+            str(r.get("recovery_type", ""))[:12],
+            f"{r['mass_g']:.0f}g" if r.get("mass_g") is not None else "—",
+        ]
         for r in records[:12]
     ]
-    _text_table(ax, ["ID", "CLASS", "TYPE", "MASS"], rows,
-                aligns=["l", "l", "l", "r"])
+    _text_table(ax, ["ID", "CLASS", "TYPE", "MASS"], rows, aligns=["l", "l", "l", "r"])
 
     # ---- 诚实边界 ----
     fig.text(
-        0.04, 0.055,
+        0.04,
+        0.055,
         "回收记录为真实投放实验回填数据 (flotsam.recovery-records/v1) · "
         "命中率/显著性须用 recovery_records.prediction_hit_rate 配合同期"
         "概率场另行计算 · 丢失件不进回收率分子",
-        color=INK_DIM, fontsize=6.5, family=MONO,
+        color=INK_DIM,
+        fontsize=6.5,
+        family=MONO,
     )
     _page_footer(fig)
 
 
-def render_run_pdf(run_dir: str | Path, out_path: str | Path | None = None,
-                   run_key: str | None = None) -> Path:
+def render_run_pdf(
+    run_dir: str | Path, out_path: str | Path | None = None, run_key: str | None = None
+) -> Path:
     """渲染一个运行目录为蓝图风格 PDF.
 
     Args:

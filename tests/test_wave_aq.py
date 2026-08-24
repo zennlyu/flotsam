@@ -43,7 +43,7 @@ def _fvcom_grid():
     lon360 = 269.0 + np.arange(5) * 0.25
     lat = 28.5 + np.arange(5) * 0.25
     LON, LAT = np.meshgrid(lon360, lat)
-    return LON.ravel(), LAT.ravel()          # (25,)
+    return LON.ravel(), LAT.ravel()  # (25,)
 
 
 def _linear_u(latc):
@@ -57,7 +57,8 @@ class TestPureFunctions:
     def test_norm_lon(self):
         np.testing.assert_allclose(
             fcoops._norm_lon(np.array([0.0, 180.0, 269.5, 359.0])),
-            [0.0, -180.0, -90.5, -1.0])
+            [0.0, -180.0, -90.5, -1.0],
+        )
 
     def test_filled_masked_to_nan(self):
         data = np.ma.masked_array([1.0, 2.0, 3.0], mask=[False, True, False])
@@ -76,7 +77,7 @@ class TestPureFunctions:
             units = "seconds since 2026-08-03 00:00:00"
 
             def __getitem__(self, i):
-                return np.array([10800.0])   # +3h
+                return np.array([10800.0])  # +3h
 
         base = pd.Timestamp("2026-08-03").timestamp()
         assert fcoops._decode_fvcom_time(_T()) == pytest.approx([base + 10800.0])
@@ -117,7 +118,8 @@ class TestCatalogParsing:
     def test_forecast_cycle_filter_and_sort(self, monkeypatch):
         monkeypatch.setattr(fcoops, "_fetch_text", lambda *a, **k: _MOCK_CATALOG)
         urls = fcoops.list_coops_field_urls(
-            "NGOFS2", "20260803", cycle="t21z", kind="forecast")
+            "NGOFS2", "20260803", cycle="t21z", kind="forecast"
+        )
         names = [u.rsplit("/", 1)[-1] for u in urls]
         # 只留 t21z 的 fields.f*, 且按时次升序
         assert names == [
@@ -130,14 +132,17 @@ class TestCatalogParsing:
     def test_nowcast_kind(self, monkeypatch):
         monkeypatch.setattr(fcoops, "_fetch_text", lambda *a, **k: _MOCK_CATALOG)
         urls = fcoops.list_coops_field_urls(
-            "NGOFS2", "20260803", cycle="t21z", kind="nowcast")
-        assert [u.rsplit("/", 1)[-1] for u in urls] == \
-            ["ngofs2.t21z.20260803.fields.n000.nc"]
+            "NGOFS2", "20260803", cycle="t21z", kind="nowcast"
+        )
+        assert [u.rsplit("/", 1)[-1] for u in urls] == [
+            "ngofs2.t21z.20260803.fields.n000.nc"
+        ]
 
     def test_all_cycles(self, monkeypatch):
         monkeypatch.setattr(fcoops, "_fetch_text", lambda *a, **k: _MOCK_CATALOG)
         urls = fcoops.list_coops_field_urls(
-            "NGOFS2", "20260803", cycle=None, kind="forecast")
+            "NGOFS2", "20260803", cycle=None, kind="forecast"
+        )
         # t21z f000/f003/f006 + t12z f000 = 4 个
         assert len(urls) == 4
 
@@ -155,23 +160,30 @@ class TestUnstructuredHardening:
         lon = np.ma.masked_array([1.0, 2.0], mask=[False, False])
         u = np.ma.masked_array([[0.1, 0.2]], mask=[[False, True]])
         uv = uio.UnstructuredVelocity(
-            lon=lon, lat=np.array([1.0, 2.0]), time=np.array([0.0]),
-            u=u, v=np.zeros((1, 2)),
+            lon=lon,
+            lat=np.array([1.0, 2.0]),
+            time=np.array([0.0]),
+            u=u,
+            v=np.zeros((1, 2)),
         )
         assert not np.ma.isMaskedArray(uv.lon)
         assert uv.u.dtype == np.float64
-        assert np.isnan(uv.u[0, 1])          # mask → NaN
+        assert np.isnan(uv.u[0, 1])  # mask → NaN
 
     def test_nan_coords_filtered_in_regular_grid(self):
         # 4 个有限点构成非退化三角 + 1 个 NaN 坐标点 (应被剔除, 不炸 qhull)
         lon = np.array([0.0, 2.0, 0.0, 2.0, np.nan])
         lat = np.array([0.0, 0.0, 1.0, 1.0, 0.5])
         uv = uio.UnstructuredVelocity(
-            lon=lon, lat=lat, time=np.array([0.0]),
-            u=np.ones((1, 5)) * 0.1, v=np.zeros((1, 5)),
+            lon=lon,
+            lat=lat,
+            time=np.array([0.0]),
+            u=np.ones((1, 5)) * 0.1,
+            v=np.zeros((1, 5)),
         )
         ds = uio.unstructured_to_regular_grid(
-            uv, np.linspace(0, 2, 5), np.linspace(0, 1, 3))
+            uv, np.linspace(0, 2, 5), np.linspace(0, 1, 3)
+        )
         # 不抛 qhull 错; 有有限值输出
         assert np.isfinite(ds["U"].values).any()
 
@@ -211,8 +223,9 @@ def _fake_factory(lonc, latc, u3, v3, time_by_url, units):
     def factory(path, *a, **k):
         # 只对远端 OpenDAP URL 返回假数据; 本地文件 (缓存读写) 走真实 netCDF4
         if str(path).startswith("http"):
-            return _FakeDataset(lonc, latc, u3, v3,
-                                np.array([time_by_url[path]]), units)
+            return _FakeDataset(
+                lonc, latc, u3, v3, np.array([time_by_url[path]]), units
+            )
         return real_dataset(path, *a, **k)
 
     return factory
@@ -226,7 +239,8 @@ class TestFetch:
         u_data = _linear_u(latc)
         # (time=1, siglay=1, nele) masked array — 模拟 netCDF4 真实返回
         u3 = np.ma.masked_array(
-            np.broadcast_to(u_data, (1, 1, len(lonc))).copy(), mask=False)
+            np.broadcast_to(u_data, (1, 1, len(lonc))).copy(), mask=False
+        )
         v3 = np.ma.masked_array(np.zeros((1, 1, len(lonc))), mask=False)
         base = pd.Timestamp("2026-08-03").timestamp()
         urls = [
@@ -235,15 +249,17 @@ class TestFetch:
         ]
         time_by_url = {urls[0]: base + 0.0, urls[1]: base + 10800.0}
         monkeypatch.setattr(
-            netCDF4, "Dataset",
-            _fake_factory(lonc, latc, u3, v3, time_by_url,
-                          "seconds since 2026-08-03 00:00:00"))
+            netCDF4,
+            "Dataset",
+            _fake_factory(
+                lonc, latc, u3, v3, time_by_url, "seconds since 2026-08-03 00:00:00"
+            ),
+        )
         return urls
 
     def test_bbox_subset_and_stack(self, monkeypatch, tmp_path):
         urls = self._setup(monkeypatch, tmp_path)
-        uv = fcoops.fetch_fvcom_coops(
-            urls, -90.6, -89.9, 28.6, 29.4, use_cache=False)
+        uv = fcoops.fetch_fvcom_coops(urls, -90.6, -89.9, 28.6, 29.4, use_cache=False)
         # bbox 内 3 列 x 3 行 = 9 单元
         assert uv.lon.shape == (9,)
         assert uv.u.shape == (2, 9)
@@ -256,14 +272,14 @@ class TestFetch:
         urls = self._setup(monkeypatch, tmp_path)
         # 故意乱序传入, 输出仍应升序
         uv = fcoops.fetch_fvcom_coops(
-            list(reversed(urls)), -90.6, -89.9, 28.6, 29.4, use_cache=False)
+            list(reversed(urls)), -90.6, -89.9, 28.6, 29.4, use_cache=False
+        )
         assert np.all(np.diff(uv.time) > 0)
 
     def test_empty_bbox_raises(self, monkeypatch, tmp_path):
         urls = self._setup(monkeypatch, tmp_path)
         with pytest.raises(RuntimeError, match="无 FVCOM 单元"):
-            fcoops.fetch_fvcom_coops(
-                urls, 0.0, 1.0, 0.0, 1.0, use_cache=False)
+            fcoops.fetch_fvcom_coops(urls, 0.0, 1.0, 0.0, 1.0, use_cache=False)
 
     def test_empty_urls_raises(self):
         with pytest.raises(RuntimeError):
@@ -272,7 +288,8 @@ class TestFetch:
     def test_cache_roundtrip(self, monkeypatch, tmp_path):
         urls = self._setup(monkeypatch, tmp_path)
         uv1 = fcoops.fetch_fvcom_coops(
-            urls, -90.6, -89.9, 28.6, 29.4, cache_dir=tmp_path)
+            urls, -90.6, -89.9, 28.6, 29.4, cache_dir=tmp_path
+        )
         # 第二次: 命中缓存 (把 netCDF4.Dataset 换成对远端 URL 抛错的,
         # 但放行本地文件读 — 证明没走网络, 只读了缓存)
         import netCDF4
@@ -286,7 +303,8 @@ class TestFetch:
 
         monkeypatch.setattr(netCDF4, "Dataset", _block_remote)
         uv2 = fcoops.fetch_fvcom_coops(
-            urls, -90.6, -89.9, 28.6, 29.4, cache_dir=tmp_path)
+            urls, -90.6, -89.9, 28.6, 29.4, cache_dir=tmp_path
+        )
         np.testing.assert_allclose(uv1.u, uv2.u)
         np.testing.assert_allclose(uv1.time, uv2.time)
         assert uv2.meta.get("cached") is True
@@ -302,19 +320,21 @@ class TestOneStop:
         lonc, latc = _fvcom_grid()
         lonc_n = fcoops._norm_lon(lonc)
         uv = uio.UnstructuredVelocity(
-            lon=lonc_n, lat=latc, time=np.array([0.0, 3600.0]),
+            lon=lonc_n,
+            lat=latc,
+            time=np.array([0.0, 3600.0]),
             u=np.tile(_linear_u(latc)[None, :], (2, 1)),
             v=np.zeros((2, len(latc))),
         )
         monkeypatch.setattr(
-            fcoops, "list_coops_field_urls",
-            lambda *a, **k: ["u1", "u2"])
+            fcoops, "list_coops_field_urls", lambda *a, **k: ["u1", "u2"]
+        )
         monkeypatch.setattr(fcoops, "fetch_fvcom_coops", lambda *a, **k: uv)
         fld = fcoops.fetch_fvcom_coops_field(
-            "NGOFS2", "20260803", -91.0, -89.0, 28.5, 29.5,
-            resolution_deg=0.1)
+            "NGOFS2", "20260803", -91.0, -89.0, 28.5, 29.5, resolution_deg=0.1
+        )
         assert isinstance(fld, CurrentField2D)
-        assert fld.U.shape[0] == 2            # 两个时刻
+        assert fld.U.shape[0] == 2  # 两个时刻
         assert np.isfinite(fld.U).any()
 
 
@@ -327,15 +347,25 @@ class TestLiveEndToEnd:
 
         try:
             urls = fcoops.list_coops_field_urls(
-                "NGOFS2", "20260803", cycle="t21z", kind="forecast")
+                "NGOFS2", "20260803", cycle="t21z", kind="forecast"
+            )
         except Exception as e:  # noqa: BLE001 - 网络/服务不可达 → skip
             pytest.skip(f"CO-OPS 目录不可达: {e}")
 
         try:
             fld = fcoops.fetch_fvcom_coops_field(
-                "NGOFS2", "20260803", -91.0, -89.5, 28.5, 29.5,
-                cycle="t21z", kind="forecast", max_files=3,
-                resolution_deg=0.02, cache_dir=tmp_path)
+                "NGOFS2",
+                "20260803",
+                -91.0,
+                -89.5,
+                28.5,
+                29.5,
+                cycle="t21z",
+                kind="forecast",
+                max_files=3,
+                resolution_deg=0.02,
+                cache_dir=tmp_path,
+            )
         except Exception as e:  # noqa: BLE001
             pytest.skip(f"NGOFS2 OpenDAP 不可达: {e}")
 
@@ -347,17 +377,29 @@ class TestLiveEndToEnd:
         # 平流: 释放于密西西比三角洲口内点
         n = 12
         rng = np.random.default_rng(42)
-        p0 = xr.Dataset({
-            "lon": ("p_id", -90.3 + rng.uniform(-0.1, 0.1, n)),
-            "lat": ("p_id", 29.1 + rng.uniform(-0.1, 0.1, n)),
-            "release_date": ("p_id",
-                             np.full(n, fld.time[0]).astype("datetime64[s]")),
-            "p_id": ("p_id", np.arange(n)),
-        })
-        out = advect_2d(fld, p0, start_time=float(fld.time[0]),
-                        dt=1800.0, num_timesteps=6, save_every=1)
+        p0 = xr.Dataset(
+            {
+                "lon": ("p_id", -90.3 + rng.uniform(-0.1, 0.1, n)),
+                "lat": ("p_id", 29.1 + rng.uniform(-0.1, 0.1, n)),
+                "release_date": (
+                    "p_id",
+                    np.full(n, fld.time[0]).astype("datetime64[s]"),
+                ),
+                "p_id": ("p_id", np.arange(n)),
+            }
+        )
+        out = advect_2d(
+            fld,
+            p0,
+            start_time=float(fld.time[0]),
+            dt=1800.0,
+            num_timesteps=6,
+            save_every=1,
+        )
         # 诚实口径: 结构 + 有限位移即可, 数值不锁定 (业务场随时间变化)
         assert out.lon.shape == (n, 6)
-        disp = np.sqrt((out.lon.values[:, -1] - out.lon.values[:, 0]) ** 2
-                       + (out.lat.values[:, -1] - out.lat.values[:, 0]) ** 2)
+        disp = np.sqrt(
+            (out.lon.values[:, -1] - out.lon.values[:, 0]) ** 2
+            + (out.lat.values[:, -1] - out.lat.values[:, 0]) ** 2
+        )
         assert np.isfinite(disp).any()

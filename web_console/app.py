@@ -180,8 +180,7 @@ async def regions():
                 "bbox": list(r.bbox),
                 "base": [r.base_lon, r.base_lat],
                 "sources": [
-                    {"label": s.label, "lon": s.lon, "lat": s.lat}
-                    for s in r.sources
+                    {"label": s.label, "lon": s.lon, "lat": s.lat} for s in r.sources
                 ],
             }
         )
@@ -227,9 +226,7 @@ async def run_decision_trace(key: str):
     d = _run_dir(key)
     p = d / "decision_trace.json"
     if not p.exists():
-        raise HTTPException(
-            404, f"运行 {key} 缺少 decision_trace.json (旧版运行?)"
-        )
+        raise HTTPException(404, f"运行 {key} 缺少 decision_trace.json (旧版运行?)")
     return json.loads(p.read_text("utf-8"))
 
 
@@ -297,8 +294,12 @@ async def run_ensemble(key: str):
     payload = {
         "lon": np.round(ds["lon"].values, 6).tolist(),
         "lat": np.round(ds["lat"].values, 6).tolist(),
-        "mean": np.round(np.asarray(ds["ensemble_mean"].values, dtype=np.float64), 8).tolist(),
-        "spread": np.round(np.asarray(ds["ensemble_spread"].values, dtype=np.float64), 8).tolist(),
+        "mean": np.round(
+            np.asarray(ds["ensemble_mean"].values, dtype=np.float64), 8
+        ).tolist(),
+        "spread": np.round(
+            np.asarray(ds["ensemble_spread"].values, dtype=np.float64), 8
+        ).tolist(),
         "n_members": int(ds.sizes["member"]),
         "attrs": {k: str(v) for k, v in ds.attrs.items()},
     }
@@ -400,8 +401,13 @@ async def run_backtrack(key: str, request: Request):
             sources = []
 
     attr = backtrack_and_attribute(
-        field, lons, lats, t_end, sources,
-        duration_h=duration_h, radius_km=radius_km,
+        field,
+        lons,
+        lats,
+        t_end,
+        sources,
+        duration_h=duration_h,
+        radius_km=radius_km,
     )
     return {
         "back_points": [
@@ -419,9 +425,11 @@ async def run_backtrack(key: str, request: Request):
         "meta": {
             "t_end": t_end,
             "duration_h": duration_h,
-            "currents_file": str(currents_path.relative_to(REPO_ROOT))
-            if currents_path.is_relative_to(REPO_ROOT)
-            else str(currents_path),
+            "currents_file": (
+                str(currents_path.relative_to(REPO_ROOT))
+                if currents_path.is_relative_to(REPO_ROOT)
+                else str(currents_path)
+            ),
             "n_sources": len(sources),
         },
     }
@@ -473,7 +481,9 @@ async def run_seasonal_fate(
         region_bbox = m["region"]["bbox"]
         raw_sources = m["sources"]
     except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(422, f"run_manifest.json 缺 region.bbox/sources: {e}") from e
+        raise HTTPException(
+            422, f"run_manifest.json 缺 region.bbox/sources: {e}"
+        ) from e
     if not raw_sources:
         raise HTTPException(422, "运行清单无释放源, 无法计算季节归趋")
 
@@ -489,7 +499,8 @@ async def run_seasonal_fate(
     # 端点限速: 每源粒子上限 150 (按需计算, 保持响应 <1s 量级)
     sources = [
         ReleaseSource(
-            lon=float(s["lon"]), lat=float(s["lat"]),
+            lon=float(s["lon"]),
+            lat=float(s["lat"]),
             strength=float(s.get("strength", 1.0)),
             n_particles=min(int(s.get("n_particles", 150)), 150),
             label=str(s.get("label", "")),
@@ -498,10 +509,17 @@ async def run_seasonal_fate(
     ]
 
     sc = monthly_release_fate_scenarios(
-        field, sources, year=2000, horizon_days=horizon_days,
-        months=month_list, windage=0.03,
+        field,
+        sources,
+        year=2000,
+        horizon_days=horizon_days,
+        months=month_list,
+        windage=0.03,
         monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
-        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+        dt_s=6 * 3600,
+        save_every=20,
+        p_beach=0.8,
+        seed=42,
     )
     agg = aggregate_seasonal_fate(sc)
 
@@ -518,9 +536,7 @@ async def run_seasonal_fate(
         "monthly_beached": {
             str(mo): round(v, 4) for mo, v in agg["monthly_beached"].items()
         },
-        "season_beached": {
-            s: round(v, 4) for s, v in agg["season_beached"].items()
-        },
+        "season_beached": {s: round(v, 4) for s, v in agg["season_beached"].items()},
         "annual_beached": round(agg["annual_beached"], 4),
         "seasonality_index": round(agg["seasonality_index"], 4),
         "peak_month": agg["peak_month"],
@@ -614,7 +630,8 @@ async def run_multiyear_fate(
     # 端点限速: 每源粒子上限 100 (n_years × 月数情景, 保持响应秒级)
     sources = [
         ReleaseSource(
-            lon=float(s["lon"]), lat=float(s["lat"]),
+            lon=float(s["lon"]),
+            lat=float(s["lat"]),
             strength=float(s.get("strength", 1.0)),
             n_particles=min(int(s.get("n_particles", 100)), 100),
             label=str(s.get("label", "")),
@@ -623,10 +640,19 @@ async def run_multiyear_fate(
     ]
 
     my = multiyear_seasonal_fate(
-        field, sources, start_year=2000, n_years=n_years,
-        horizon_days=horizon_days, months=month_list, eps=eps,
-        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
-        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+        field,
+        sources,
+        start_year=2000,
+        n_years=n_years,
+        horizon_days=horizon_days,
+        months=month_list,
+        eps=eps,
+        windage=0.03,
+        monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600,
+        save_every=20,
+        p_beach=0.8,
+        seed=42,
     )
     clim = multiyear_fate_climatology(my)
 
@@ -636,9 +662,7 @@ async def run_multiyear_fate(
         "sem": round(clim["sem"], 4),
         "std": round(clim["std"], 4),
         "interannual_cv": round(clim["interannual_cv"], 4),
-        "quantiles": {
-            f"{q:.2f}": round(v, 4) for q, v in clim["quantiles"].items()
-        },
+        "quantiles": {f"{q:.2f}": round(v, 4) for q, v in clim["quantiles"].items()},
         "interval": [round(v, 4) for v in clim["interval"]],
         "annual_values": {
             str(y): round(v, 4) for y, v in clim["annual_values"].items()
@@ -735,7 +759,8 @@ async def run_multiyear_ensemble(
     field = load_current_field_nc(currents_path)
     sources = [
         ReleaseSource(
-            lon=float(s["lon"]), lat=float(s["lat"]),
+            lon=float(s["lon"]),
+            lat=float(s["lat"]),
             strength=float(s.get("strength", 1.0)),
             n_particles=min(int(s.get("n_particles", 60)), 60),
             label=str(s.get("label", "")),
@@ -745,23 +770,30 @@ async def run_multiyear_ensemble(
 
     cfg = EnsembleConfig(n_members=n_members)
     ens = ensemble_multiyear_fate(
-        field, sources, start_year=2000, n_years=n_years,
-        horizon_days=horizon_days, months=month_list, eps=eps, cfg=cfg,
-        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
-        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+        field,
+        sources,
+        start_year=2000,
+        n_years=n_years,
+        horizon_days=horizon_days,
+        months=month_list,
+        eps=eps,
+        cfg=cfg,
+        windage=0.03,
+        monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600,
+        save_every=20,
+        p_beach=0.8,
+        seed=42,
     )
 
     ratio = ens["variance_ratio"]
     total = ens["interannual_var"] + ens["param_var"]
-    dominant = ("none" if total <= 0
-                else ("interannual" if ratio > 0.5 else "parameter"))
+    dominant = "none" if total <= 0 else ("interannual" if ratio > 0.5 else "parameter")
 
     return {
         "n_years": n_years,
         "n_members": n_members,
-        "annual_median": {
-            str(y): round(v, 4) for y, v in ens["annual_median"].items()
-        },
+        "annual_median": {str(y): round(v, 4) for y, v in ens["annual_median"].items()},
         "annual_q": {
             str(y): {f"{q:.2f}": round(v, 4) for q, v in qq.items()}
             for y, qq in ens["annual_q"].items()
@@ -850,7 +882,8 @@ async def run_trend_fate(
     field = load_current_field_nc(currents_path)
     sources = [
         ReleaseSource(
-            lon=float(s["lon"]), lat=float(s["lat"]),
+            lon=float(s["lon"]),
+            lat=float(s["lat"]),
             strength=float(s.get("strength", 1.0)),
             n_particles=min(int(s.get("n_particles", 100)), 100),
             label=str(s.get("label", "")),
@@ -859,16 +892,27 @@ async def run_trend_fate(
     ]
 
     tr = trend_multiyear_fate(
-        field, sources, start_year=2000, n_years=n_years,
-        horizon_days=horizon_days, months=month_list, eps=eps, trend=trend,
-        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
-        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+        field,
+        sources,
+        start_year=2000,
+        n_years=n_years,
+        horizon_days=horizon_days,
+        months=month_list,
+        eps=eps,
+        trend=trend,
+        windage=0.03,
+        monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600,
+        save_every=20,
+        p_beach=0.8,
+        seed=42,
     )
 
     slope = tr["trend_slope"]
     # 趋势方向: 斜率阈值 1e-4 份额/年 (低于此视为无显著趋势)
-    direction = ("worsening" if slope > 1e-4
-                 else ("improving" if slope < -1e-4 else "flat"))
+    direction = (
+        "worsening" if slope > 1e-4 else ("improving" if slope < -1e-4 else "flat")
+    )
 
     return {
         "n_years": n_years,
@@ -959,7 +1003,9 @@ async def run_trend_slope_map(
         region_bbox = m["region"]["bbox"]
         raw_sources = m["sources"]
     except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(422, f"run_manifest.json 缺 region.bbox/sources: {e}") from e
+        raise HTTPException(
+            422, f"run_manifest.json 缺 region.bbox/sources: {e}"
+        ) from e
     if not raw_sources:
         raise HTTPException(422, "运行清单无释放源, 无法计算趋势斜率图")
 
@@ -973,7 +1019,8 @@ async def run_trend_slope_map(
     field = load_current_field_nc(currents_path)
     sources = [
         ReleaseSource(
-            lon=float(s["lon"]), lat=float(s["lat"]),
+            lon=float(s["lon"]),
+            lat=float(s["lat"]),
             strength=float(s.get("strength", 1.0)),
             n_particles=min(int(s.get("n_particles", 100)), 100),
             label=str(s.get("label", "")),
@@ -982,13 +1029,25 @@ async def run_trend_slope_map(
     ]
 
     tr = trend_multiyear_fate(
-        field, sources, start_year=2000, n_years=n_years,
-        horizon_days=horizon_days, months=month_list, eps=eps, trend=trend,
-        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
-        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+        field,
+        sources,
+        start_year=2000,
+        n_years=n_years,
+        horizon_days=horizon_days,
+        months=month_list,
+        eps=eps,
+        trend=trend,
+        windage=0.03,
+        monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600,
+        save_every=20,
+        p_beach=0.8,
+        seed=42,
     )
     smap = trend_beaching_slope_map(
-        tr, tuple(float(x) for x in region_bbox), grid_res_deg=grid_res_deg,
+        tr,
+        tuple(float(x) for x in region_bbox),
+        grid_res_deg=grid_res_deg,
     )
 
     slope = smap["slope_map"]
@@ -998,15 +1057,19 @@ async def run_trend_slope_map(
         "n_worsening": smap["n_worsening"],
         "n_improving": smap["n_improving"],
         "worst_cell": (
-            {"lon": round(worst["lon"], 4), "lat": round(worst["lat"], 4),
-             # 斜率不抹到 0: 量级可小于 1e-4, round4 会把正斜率显示成 0
-             # (2026-08 AJ 波发现: 依赖升级扰动边界 FP 后暴露) — 用 8 位精度
-             "slope": round(worst["slope"], 8)} if worst else None
+            {
+                "lon": round(worst["lon"], 4),
+                "lat": round(worst["lat"], 4),
+                # 斜率不抹到 0: 量级可小于 1e-4, round4 会把正斜率显示成 0
+                # (2026-08 AJ 波发现: 依赖升级扰动边界 FP 后暴露) — 用 8 位精度
+                "slope": round(worst["slope"], 8),
+            }
+            if worst
+            else None
         ),
         "max_slope": round(float(slope.max()), 8),
         "min_slope": round(float(slope.min()), 8),
-        "mean_nonzero_slope": round(float(nonzero.mean()), 4)
-        if len(nonzero) else 0.0,
+        "mean_nonzero_slope": round(float(nonzero.mean()), 4) if len(nonzero) else 0.0,
         "conserved": smap["conserved"],
         "lon": [round(float(x), 4) for x in smap["lon"]],
         "lat": [round(float(x), 4) for x in smap["lat"]],
@@ -1081,7 +1144,9 @@ async def run_trend_flux_slope(
         region_bbox = m["region"]["bbox"]
         raw_sources = m["sources"]
     except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(422, f"run_manifest.json 缺 region.bbox/sources: {e}") from e
+        raise HTTPException(
+            422, f"run_manifest.json 缺 region.bbox/sources: {e}"
+        ) from e
     if not raw_sources:
         raise HTTPException(422, "运行清单无释放源, 无法计算趋势岸段通量")
 
@@ -1095,7 +1160,8 @@ async def run_trend_flux_slope(
     field = load_current_field_nc(currents_path)
     sources = [
         ReleaseSource(
-            lon=float(s["lon"]), lat=float(s["lat"]),
+            lon=float(s["lon"]),
+            lat=float(s["lat"]),
             strength=float(s.get("strength", 1.0)),
             n_particles=min(int(s.get("n_particles", 100)), 100),
             label=str(s.get("label", "")),
@@ -1104,10 +1170,20 @@ async def run_trend_flux_slope(
     ]
 
     tr = trend_multiyear_fate(
-        field, sources, start_year=2000, n_years=n_years,
-        horizon_days=horizon_days, months=month_list, eps=eps, trend=trend,
-        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
-        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+        field,
+        sources,
+        start_year=2000,
+        n_years=n_years,
+        horizon_days=horizon_days,
+        months=month_list,
+        eps=eps,
+        trend=trend,
+        windage=0.03,
+        monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600,
+        save_every=20,
+        p_beach=0.8,
+        seed=42,
     )
 
     # 岸段自动划分: 区域 bbox 按纬度中线分南北两段 (同 G5 seasonal-fate)
@@ -1199,7 +1275,9 @@ async def run_trend_basin_slope(
         region_bbox = m["region"]["bbox"]
         raw_sources = m["sources"]
     except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(422, f"run_manifest.json 缺 region.bbox/sources: {e}") from e
+        raise HTTPException(
+            422, f"run_manifest.json 缺 region.bbox/sources: {e}"
+        ) from e
     if not raw_sources:
         raise HTTPException(422, "运行清单无释放源, 无法计算趋势跨盆地输运")
 
@@ -1213,7 +1291,8 @@ async def run_trend_basin_slope(
     field = load_current_field_nc(currents_path)
     sources = [
         ReleaseSource(
-            lon=float(s["lon"]), lat=float(s["lat"]),
+            lon=float(s["lon"]),
+            lat=float(s["lat"]),
             strength=float(s.get("strength", 1.0)),
             n_particles=min(int(s.get("n_particles", 100)), 100),
             label=str(s.get("label", "")),
@@ -1222,10 +1301,20 @@ async def run_trend_basin_slope(
     ]
 
     tr = trend_multiyear_fate(
-        field, sources, start_year=2000, n_years=n_years,
-        horizon_days=horizon_days, months=month_list, eps=eps, trend=trend,
-        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
-        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+        field,
+        sources,
+        start_year=2000,
+        n_years=n_years,
+        horizon_days=horizon_days,
+        months=month_list,
+        eps=eps,
+        trend=trend,
+        windage=0.03,
+        monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600,
+        save_every=20,
+        p_beach=0.8,
+        seed=42,
     )
 
     # 盆地自动四分: 区域 bbox 按经度/纬度中线切四象限 (nw/ne/sw/se)
@@ -1246,11 +1335,9 @@ async def run_trend_basin_slope(
 
     return {
         "slope": {_pair_str(k): round(v, 6) for k, v in out["slope"].items()},
-        "strengthening_pairs": [_pair_str(k)
-                                for k in out["strengthening_pairs"]],
+        "strengthening_pairs": [_pair_str(k) for k in out["strengthening_pairs"]],
         "weakening_pairs": [_pair_str(k) for k in out["weakening_pairs"]],
-        "worst_pair": (_pair_str(out["worst_pair"])
-                       if out["worst_pair"] else None),
+        "worst_pair": (_pair_str(out["worst_pair"]) if out["worst_pair"] else None),
         "dominant_dest_shift": out["dominant_dest_shift"],
         "annual_fraction_by_year": {
             _pair_str(k): {str(y): round(v, 4) for y, v in by_year.items()}
@@ -1321,8 +1408,7 @@ async def run_return_period_risk(
     if not (7.0 <= horizon_days <= 90.0):
         raise HTTPException(422, "horizon_days 须在 [7, 90]")
     try:
-        rp_list = sorted({float(x) for x in return_periods.split(",")
-                          if x.strip()})
+        rp_list = sorted({float(x) for x in return_periods.split(",") if x.strip()})
     except ValueError as e:
         raise HTTPException(422, f"return_periods 不是合法数值列表: {e}") from e
     if not rp_list or any(T < 1 for T in rp_list):
@@ -1346,7 +1432,8 @@ async def run_return_period_risk(
     field = load_current_field_nc(currents_path)
     sources = [
         ReleaseSource(
-            lon=float(s["lon"]), lat=float(s["lat"]),
+            lon=float(s["lon"]),
+            lat=float(s["lat"]),
             strength=float(s.get("strength", 1.0)),
             n_particles=min(int(s.get("n_particles", 100)), 100),
             label=str(s.get("label", "")),
@@ -1355,10 +1442,19 @@ async def run_return_period_risk(
     ]
 
     my = multiyear_seasonal_fate(
-        field, sources, start_year=2000, n_years=n_years,
-        horizon_days=horizon_days, months=month_list, eps=eps,
-        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
-        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+        field,
+        sources,
+        start_year=2000,
+        n_years=n_years,
+        horizon_days=horizon_days,
+        months=month_list,
+        eps=eps,
+        windage=0.03,
+        monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600,
+        save_every=20,
+        p_beach=0.8,
+        seed=42,
     )
     out = return_period_risk(my, return_periods=tuple(rp_list))
 
@@ -1366,13 +1462,12 @@ async def run_return_period_risk(
         return str(int(T)) if float(T).is_integer() else f"{T:g}"
 
     return {
-        "return_levels": {_t_str(T): round(v, 4)
-                          for T, v in out["return_levels"].items()},
-        "extrapolated": {_t_str(T): v
-                         for T, v in out["extrapolated"].items()},
+        "return_levels": {
+            _t_str(T): round(v, 4) for T, v in out["return_levels"].items()
+        },
+        "extrapolated": {_t_str(T): v for T, v in out["extrapolated"].items()},
         "exceedance_prob_by_year": {
-            str(y): round(v, 4) for y, v in
-            out["exceedance_prob_by_year"].items()
+            str(y): round(v, 4) for y, v in out["exceedance_prob_by_year"].items()
         },
         "observed_max": round(out["observed_max"], 4),
         "worst_year": out["worst_year"],
@@ -1435,7 +1530,9 @@ async def run_transport_entropy(
         region_bbox = m["region"]["bbox"]
         raw_sources = m["sources"]
     except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(422, f"run_manifest.json 缺 region.bbox/sources: {e}") from e
+        raise HTTPException(
+            422, f"run_manifest.json 缺 region.bbox/sources: {e}"
+        ) from e
     if not raw_sources:
         raise HTTPException(422, "运行清单无释放源, 无法计算输运路径熵")
 
@@ -1450,7 +1547,8 @@ async def run_transport_entropy(
     field = load_current_field_nc(currents_path)
     sources = [
         ReleaseSource(
-            lon=float(s["lon"]), lat=float(s["lat"]),
+            lon=float(s["lon"]),
+            lat=float(s["lat"]),
             strength=float(s.get("strength", 1.0)),
             n_particles=min(int(s.get("n_particles", 150)), 150),
             label=str(s.get("label", "")),
@@ -1459,10 +1557,17 @@ async def run_transport_entropy(
     ]
 
     sc = monthly_release_fate_scenarios(
-        field, sources, year=2000, horizon_days=horizon_days,
-        months=month_list, windage=0.03,
+        field,
+        sources,
+        year=2000,
+        horizon_days=horizon_days,
+        months=month_list,
+        windage=0.03,
         monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
-        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+        dt_s=6 * 3600,
+        save_every=20,
+        p_beach=0.8,
+        seed=42,
     )
 
     # 盆地自动四分: 区域 bbox 按经度/纬度中线切四象限 (同 V2)
@@ -1558,7 +1663,9 @@ async def run_entropy_trend(
         region_bbox = m["region"]["bbox"]
         raw_sources = m["sources"]
     except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(422, f"run_manifest.json 缺 region.bbox/sources: {e}") from e
+        raise HTTPException(
+            422, f"run_manifest.json 缺 region.bbox/sources: {e}"
+        ) from e
     if not raw_sources:
         raise HTTPException(422, "运行清单无释放源, 无法计算年际熵变率")
 
@@ -1572,7 +1679,8 @@ async def run_entropy_trend(
     field = load_current_field_nc(currents_path)
     sources = [
         ReleaseSource(
-            lon=float(s["lon"]), lat=float(s["lat"]),
+            lon=float(s["lon"]),
+            lat=float(s["lat"]),
             strength=float(s.get("strength", 1.0)),
             n_particles=min(int(s.get("n_particles", 100)), 100),
             label=str(s.get("label", "")),
@@ -1581,10 +1689,20 @@ async def run_entropy_trend(
     ]
 
     tr = trend_multiyear_fate(
-        field, sources, start_year=2000, n_years=n_years,
-        horizon_days=horizon_days, months=month_list, eps=eps, trend=trend,
-        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
-        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+        field,
+        sources,
+        start_year=2000,
+        n_years=n_years,
+        horizon_days=horizon_days,
+        months=month_list,
+        eps=eps,
+        trend=trend,
+        windage=0.03,
+        monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600,
+        save_every=20,
+        p_beach=0.8,
+        seed=42,
     )
 
     # 盆地自动四分: 区域 bbox 按经度/纬度中线切四象限 (同 V2/Y2)
@@ -1604,9 +1722,7 @@ async def run_entropy_trend(
             str(y): {o: round(h, 4) for o, h in origins.items()}
             for y, origins in out["entropy_by_year"].items()
         },
-        "entropy_slope": {
-            o: round(s, 6) for o, s in out["entropy_slope"].items()
-        },
+        "entropy_slope": {o: round(s, 6) for o, s in out["entropy_slope"].items()},
         "most_dispersing_origin": out["most_dispersing_origin"],
         "conserved": out["conserved"],
         "meta": {
@@ -1758,9 +1874,7 @@ async def run_upload(key: str, request: Request):
     """
     d = _run_dir(key)
     if key == "latest":
-        raise HTTPException(
-            409, "latest 是旧布局伪运行, 无法归档上传; 请选择具体运行"
-        )
+        raise HTTPException(409, "latest 是旧布局伪运行, 无法归档上传; 请选择具体运行")
     try:
         body = await request.json()
     except Exception as e:  # noqa: BLE001 - 非法 JSON
@@ -1813,9 +1927,7 @@ async def run_citizen_upload(key: str, request: Request):
     """
     d = _run_dir(key)
     if key == "latest":
-        raise HTTPException(
-            409, "latest 是旧布局伪运行, 无法归档上传; 请选择具体运行"
-        )
+        raise HTTPException(409, "latest 是旧布局伪运行, 无法归档上传; 请选择具体运行")
     try:
         body = await request.json()
     except Exception as e:  # noqa: BLE001 - 非法 JSON
@@ -1996,14 +2108,20 @@ def run_replay(key: str):
     with _JOB_LOCK:
         if _JOB is not None and _poll_job(_JOB)["status"] == "running":
             raise HTTPException(
-                409, f"已有后台任务进行中 ({_JOB['kind']}: {_JOB['region']}); 请等待完成"
+                409,
+                f"已有后台任务进行中 ({_JOB['kind']}: {_JOB['region']}); 请等待完成",
             )
         region_key = key.split("_")[0]
         cmd = [
-            sys.executable, "-m", "flotsam_pipeline.run_pipeline",
-            "--region", region_key,
-            "--prior", str(prior_path),
-            "--observations", str(obs_path),
+            sys.executable,
+            "-m",
+            "flotsam_pipeline.run_pipeline",
+            "--region",
+            region_key,
+            "--prior",
+            str(prior_path),
+            "--observations",
+            str(obs_path),
         ]
         job = _start_job("replay", region_key, cmd, f"replay_{region_key}.log")
     return {
@@ -2078,20 +2196,33 @@ async def pipeline_run(request: Request):
     with _JOB_LOCK:
         if _JOB is not None and _poll_job(_JOB)["status"] == "running":
             raise HTTPException(
-                409, f"已有后台任务进行中 ({_JOB['kind']}: {_JOB['region']}); 请等待完成"
+                409,
+                f"已有后台任务进行中 ({_JOB['kind']}: {_JOB['region']}); 请等待完成",
             )
         cmd = [
-            sys.executable, "-m", "flotsam_pipeline.run_pipeline",
-            "--region", region_key,
-            "--duration", str(duration),
-            "--drones", str(drones),
-            "--rounds", str(rounds),
+            sys.executable,
+            "-m",
+            "flotsam_pipeline.run_pipeline",
+            "--region",
+            region_key,
+            "--duration",
+            str(duration),
+            "--drones",
+            str(drones),
+            "--rounds",
+            str(rounds),
         ]
         # 离线模式 (一键部署, W19): FLOTSAM_OFFLINE=1 时用合成/气候态强迫,
         # 不拉 HYCOM/ERA5/Open-Meteo. 配合 FLOTSAM_ECCO_NC 指向样例流场.
         if os.environ.get("FLOTSAM_OFFLINE") == "1":
-            cmd += ["--currents", "ecco", "--wind", "climate",
-                    "--no-stokes", "--no-river-dynamic"]
+            cmd += [
+                "--currents",
+                "ecco",
+                "--wind",
+                "climate",
+                "--no-stokes",
+                "--no-river-dynamic",
+            ]
         job = _start_job("pipeline", region_key, cmd, f"pipeline_{region_key}.log")
     return {
         "ok": True,
@@ -2140,9 +2271,7 @@ def run_report_pdf(key: str):
             render_run_pdf(d, out, run_key=key)
         except Exception as e:  # 渲染失败不应 500 裸抛
             raise HTTPException(500, f"PDF 渲染失败: {e}") from e
-    return FileResponse(
-        out, media_type="application/pdf", filename=f"{key}_report.pdf"
-    )
+    return FileResponse(out, media_type="application/pdf", filename=f"{key}_report.pdf")
 
 
 # ------------------------------------------------------------

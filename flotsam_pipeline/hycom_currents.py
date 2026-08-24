@@ -166,9 +166,7 @@ def fetch_hycom_currents(
                 if c in da.dims:
                     out = da.isel(depth=0, **{c: slice(i0, i1)})
                     return out.rename({c: "time"}) if c != "time" else out
-            raise RuntimeError(
-                f"water_u/v 无可识别时间维 (dims={da.dims})"
-            )
+            raise RuntimeError(f"water_u/v 无可识别时间维 (dims={da.dims})")
 
         u_da = _slice_time(u_da_raw)
         v_da = _slice_time(v_da_raw)
@@ -401,18 +399,21 @@ def load_current_field(
         # RuntimeError 由调用方降级 (与 hycom 同一约定)
         from .cmems_currents import load_glorys_field
 
-        return load_glorys_field(bbox, start_unix=start_unix,
-                                 duration_h=duration_h, cache_dir=cache_dir)
+        return load_glorys_field(
+            bbox, start_unix=start_unix, duration_h=duration_h, cache_dir=cache_dir
+        )
 
     if source == "ecco":
         import os
 
         repo_root = Path(__file__).parent.parent
         # FLOTSAM_ECCO_NC 可覆盖默认路径 (一键部署挂载小体量合成样例场)
-        nc = Path(os.environ.get(
-            "FLOTSAM_ECCO_NC",
-            repo_root / "simulation_output" / "aligned_currents_2d.nc",
-        ))
+        nc = Path(
+            os.environ.get(
+                "FLOTSAM_ECCO_NC",
+                repo_root / "simulation_output" / "aligned_currents_2d.nc",
+            )
+        )
         if not nc.exists():
             raise RuntimeError(
                 f"缺少 ECCO 流场 {nc}; 请运行 web_demo/run_pipeline.py 生成, "
@@ -435,9 +436,7 @@ def save_current_field_nc(field, path: str | Path, region_name: str = "") -> Non
         path: 输出 .nc 路径
         region_name: 写入 attrs 的区域名 (可选)
     """
-    time_dt = (
-        pd.to_datetime(field.time, unit="s").to_numpy().astype("datetime64[s]")
-    )
+    time_dt = pd.to_datetime(field.time, unit="s").to_numpy().astype("datetime64[s]")
     ds = xr.Dataset(
         {
             "U": (["time", "lat", "lon"], field.U),

@@ -265,32 +265,34 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
 
     if args.json:
         run_dir = f"pipeline_output/runs/{run_key}"
-        _emit_run_json({
-            "status": "ok",
-            "mode": "offline-replay",
-            "region": region.key,
-            "run_key": run_key,
-            "duration_s": round(time.time() - t0, 1),
-            "artifacts": {
-                "run_dir": run_dir,
-                "manifest": f"{run_dir}/run_manifest.json",
-                "report_md": f"{run_dir}/pollution_report.md",
-                "field_nc": f"{run_dir}/distribution_field.nc",
-                "mission_plan": f"{run_dir}/mission_plan.json",
-                "recovery_plan": f"{run_dir}/recovery_plan.json",
-                "prior": f"{run_dir}/prior.nc",
-            },
-            "summary": {
-                "n_observations": len(observations),
-                "total_detected": int(total_detected),
-                "total_estimated": float(report.total_estimated),
-                "coverage_percent": float(report.coverage_percent),
-            },
-            "recovery": {
-                "n_zones": recovery.n_zones,
-                "confirmed_mass_fraction": float(recovery.confirmed_mass_fraction),
-            },
-        })
+        _emit_run_json(
+            {
+                "status": "ok",
+                "mode": "offline-replay",
+                "region": region.key,
+                "run_key": run_key,
+                "duration_s": round(time.time() - t0, 1),
+                "artifacts": {
+                    "run_dir": run_dir,
+                    "manifest": f"{run_dir}/run_manifest.json",
+                    "report_md": f"{run_dir}/pollution_report.md",
+                    "field_nc": f"{run_dir}/distribution_field.nc",
+                    "mission_plan": f"{run_dir}/mission_plan.json",
+                    "recovery_plan": f"{run_dir}/recovery_plan.json",
+                    "prior": f"{run_dir}/prior.nc",
+                },
+                "summary": {
+                    "n_observations": len(observations),
+                    "total_detected": int(total_detected),
+                    "total_estimated": float(report.total_estimated),
+                    "coverage_percent": float(report.coverage_percent),
+                },
+                "recovery": {
+                    "n_zones": recovery.n_zones,
+                    "confirmed_mass_fraction": float(recovery.confirmed_mass_fraction),
+                },
+            }
+        )
 
 
 def _dry_run_preview(args, region) -> None:
@@ -313,12 +315,18 @@ def _dry_run_preview(args, region) -> None:
     print("=" * 60)
     print("不拉取流场/风场 (无网络), 不写任何文件; 以下为本次运行的配置预览.")
     print()
-    print(f"[区域] {region.key}: bbox lon [{lon_min}, {lon_max}], "
-          f"lat [{lat_min}, {lat_max}]")
-    print(f"       中心 {region.center[0]:.2f}E, {region.center[1]:.2f}N; "
-          f"基地 {region.base_lon:.2f}E, {region.base_lat:.2f}N")
-    print(f"       释放源 {len(region.sources)} 个: "
-          + ", ".join(s.label or f"src{i}" for i, s in enumerate(region.sources)))
+    print(
+        f"[区域] {region.key}: bbox lon [{lon_min}, {lon_max}], "
+        f"lat [{lat_min}, {lat_max}]"
+    )
+    print(
+        f"       中心 {region.center[0]:.2f}E, {region.center[1]:.2f}N; "
+        f"基地 {region.base_lon:.2f}E, {region.base_lat:.2f}N"
+    )
+    print(
+        f"       释放源 {len(region.sources)} 个: "
+        + ", ".join(s.label or f"src{i}" for i, s in enumerate(region.sources))
+    )
 
     # ---- 模式判定 (与 main() 相同逻辑) ----
     if args.prior:
@@ -345,8 +353,10 @@ def _dry_run_preview(args, region) -> None:
         except (ValueError, json.JSONDecodeError) as e:
             print(f"\n✗ 观测文件解析失败: {e}")
             sys.exit(2)
-        print(f"[输入] 观测 {len(uploaded)} 条 ← {obs_path} "
-              f"(累计检出 {sum(o.count for o in uploaded)})")
+        print(
+            f"[输入] 观测 {len(uploaded)} 条 ← {obs_path} "
+            f"(累计检出 {sum(o.count for o in uploaded)})"
+        )
     if args.prior:
         from .probability_field import load_probability_field_nc
 
@@ -356,34 +366,50 @@ def _dry_run_preview(args, region) -> None:
             sys.exit(2)
         pf = load_probability_field_nc(prior_path)
         print(f"[输入] 先验概率场 {pf.nlat}x{pf.nlon} ← {prior_path}")
-        print("       (离线回放: 网格/源继承先验, 不重拉流场/风场, "
-              "无演化/风窗口, 回收拦截点退回质心)")
-        print("\n[预期产物] distribution_field.nc, pollution_report.md, "
-              "mission_plan.json (空), recovery_plan.json, prior.nc, "
-              "run_manifest.json → 归档 runs/ + 提升根 latest")
+        print(
+            "       (离线回放: 网格/源继承先验, 不重拉流场/风场, "
+            "无演化/风窗口, 回收拦截点退回质心)"
+        )
+        print(
+            "\n[预期产物] distribution_field.nc, pollution_report.md, "
+            "mission_plan.json (空), recovery_plan.json, prior.nc, "
+            "run_manifest.json → 归档 runs/ + 提升根 latest"
+        )
         print("=" * 60)
         return
 
     # ---- 在线模式 (仿真 / 在线回放) 的预测与巡航配置 ----
-    print(f"\n[预测] 时长 {args.duration:.0f}h; 网格 {nlat}x{nlon} "
-          f"(分辨率 {grid_res}°); 粒子 {n_particles}")
-    print(f"       流场 {args.currents} (HYCOM 近实时优先, 失败降级 ECCO); "
-          f"风场 {args.wind} (ERA5 优先, 失败降级气候态)")
-    print(f"       Stokes 漂移 {'开' if args.stokes else '关'}; "
-          f"河流动态输入 {'开' if args.river_dynamic else '关'}")
+    print(
+        f"\n[预测] 时长 {args.duration:.0f}h; 网格 {nlat}x{nlon} "
+        f"(分辨率 {grid_res}°); 粒子 {n_particles}"
+    )
+    print(
+        f"       流场 {args.currents} (HYCOM 近实时优先, 失败降级 ECCO); "
+        f"风场 {args.wind} (ERA5 优先, 失败降级气候态)"
+    )
+    print(
+        f"       Stokes 漂移 {'开' if args.stokes else '关'}; "
+        f"河流动态输入 {'开' if args.river_dynamic else '关'}"
+    )
     print(f"[演化] {evo_frames} 帧快照 (t+6h → t+{int(args.duration)}h, 间隔 6h)")
     if args.ensemble >= 2:
-        print(f"[集合] {args.ensemble} 成员扰动物理集合 (windage/扩散扰动) "
-              f"→ ensemble.nc (均值 + 离散度)")
+        print(
+            f"[集合] {args.ensemble} 成员扰动物理集合 (windage/扩散扰动) "
+            f"→ ensemble.nc (均值 + 离散度)"
+        )
     elif args.ensemble == 0:
         print("[集合] 关闭 (--ensemble 0)")
-    print(f"[巡航] {args.drones} 架无人机, 最多 {args.rounds} 轮自适应; "
-          f"航程 360km, 巡航 20m/s, 幅宽 500m, 抗风 12m/s, 续航 3h")
+    print(
+        f"[巡航] {args.drones} 架无人机, 最多 {args.rounds} 轮自适应; "
+        f"航程 360km, 巡航 20m/s, 幅宽 500m, 抗风 12m/s, 续航 3h"
+    )
     ens_artifact = "ensemble.nc, " if args.ensemble >= 2 else ""
-    print("\n[预期产物] prior.nc, distribution_field.nc, evolution.nc, "
-          f"{ens_artifact}"
-          "mission_plan.json, recovery_plan.json, pollution_report.md, "
-          "run_manifest.json → 归档 runs/ + 提升根 latest")
+    print(
+        "\n[预期产物] prior.nc, distribution_field.nc, evolution.nc, "
+        f"{ens_artifact}"
+        "mission_plan.json, recovery_plan.json, pollution_report.md, "
+        "run_manifest.json → 归档 runs/ + 提升根 latest"
+    )
     print("=" * 60)
 
 
@@ -1005,28 +1031,30 @@ def main():
         }
         if args.ensemble >= 2:  # 集合产物仅在启用集合时存在 (N2)
             artifacts["ensemble"] = f"{run_dir}/ensemble.nc"
-        _emit_run_json({
-            "status": "ok",
-            "mode": "replay" if replay_mode else "simulation",
-            "region": region.key,
-            "run_key": run_key,
-            "duration_s": round(time.time() - t0, 1),
-            "artifacts": artifacts,
-            "summary": {
-                "n_rounds": result.n_rounds,
-                "n_sorties": plan.n_sorties,
-                "n_observations": len(observations),
-                "total_detected": int(total_detected),
-                "total_distance_km": round(result.total_distance_km, 1),
-                "total_estimated": float(report.total_estimated),
-                "coverage_percent": float(report.coverage_percent),
-                "termination": trace.termination,
-            },
-            "recovery": {
-                "n_zones": recovery.n_zones,
-                "confirmed_mass_fraction": float(recovery.confirmed_mass_fraction),
-            },
-        })
+        _emit_run_json(
+            {
+                "status": "ok",
+                "mode": "replay" if replay_mode else "simulation",
+                "region": region.key,
+                "run_key": run_key,
+                "duration_s": round(time.time() - t0, 1),
+                "artifacts": artifacts,
+                "summary": {
+                    "n_rounds": result.n_rounds,
+                    "n_sorties": plan.n_sorties,
+                    "n_observations": len(observations),
+                    "total_detected": int(total_detected),
+                    "total_distance_km": round(result.total_distance_km, 1),
+                    "total_estimated": float(report.total_estimated),
+                    "coverage_percent": float(report.coverage_percent),
+                    "termination": trace.termination,
+                },
+                "recovery": {
+                    "n_zones": recovery.n_zones,
+                    "confirmed_mass_fraction": float(recovery.confirmed_mass_fraction),
+                },
+            }
+        )
 
 
 if __name__ == "__main__":

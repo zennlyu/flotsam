@@ -122,8 +122,9 @@ def run_seasonal_long_term_fate(
     )
 
 
-def _particles_from_sources(sources, start_unix: float, seed: int,
-                            spread_deg: float) -> xr.Dataset:
+def _particles_from_sources(
+    sources, start_unix: float, seed: int, spread_deg: float
+) -> xr.Dataset:
     """从 ReleaseSource 列表生成粒子 (源位置周围小幅散布), 全部在
     start_unix 同时释放. 与 probability_field 的散布约定一致
     (hashlib 而非内置 hash, 保证跨进程可复现)."""
@@ -143,8 +144,11 @@ def _particles_from_sources(sources, start_unix: float, seed: int,
     n = len(lon)
     release_dt = np.full(n, pd.Timestamp(start_unix, unit="s").to_datetime64())
     return xr.Dataset(
-        {"lon": ("p_id", lon), "lat": ("p_id", lat),
-         "release_date": ("p_id", release_dt)},
+        {
+            "lon": ("p_id", lon),
+            "lat": ("p_id", lat),
+            "release_date": ("p_id", release_dt),
+        },
         coords={"p_id": np.arange(n, dtype=np.int64)},
     )
 
@@ -186,9 +190,14 @@ def monthly_release_fate_scenarios(
         start_unix = float(pd.Timestamp(year=year, month=m, day=15).timestamp())
         p0 = _particles_from_sources(sources, start_unix, seed, spread_deg)
         out[m] = run_seasonal_long_term_fate(
-            field, p0, start_unix, horizon_days,
-            windage=windage, monsoon_kwargs=monsoon_kwargs,
-            seed=seed, **fate_kwargs,
+            field,
+            p0,
+            start_unix,
+            horizon_days,
+            windage=windage,
+            monsoon_kwargs=monsoon_kwargs,
+            seed=seed,
+            **fate_kwargs,
         )
     return out
 
@@ -325,8 +334,9 @@ def multiyear_seasonal_fate(
 
     # 缩放因子下界检查: 最坏年 (a=−1) 且趋势最不利的一端仍须 > 0,
     # 否则季风振幅反相 (物理上无意义) → 拒绝.
-    worst = min(1.0 + eps * (-1.0) + trend * 0.0,
-                1.0 + eps * (-1.0) + trend * (n_years - 1))
+    worst = min(
+        1.0 + eps * (-1.0) + trend * 0.0, 1.0 + eps * (-1.0) + trend * (n_years - 1)
+    )
     if worst <= 0.0:
         raise ValueError(
             f"eps={eps}/trend={trend}/n_years={n_years} 组合使某年季风缩放"
@@ -344,13 +354,22 @@ def multiyear_seasonal_fate(
         # ∈ (0, ...]; eps=0 且 trend=0 时恒为 1.0 (逐位退化)
         scale = 1.0 + eps * a + trend * y_idx
         amplitudes[year] = a
-        year_monsoon = {**monsoon_kwargs,
-                        "monsoon_u": base_u * scale,
-                        "monsoon_v": base_v * scale}
+        year_monsoon = {
+            **monsoon_kwargs,
+            "monsoon_u": base_u * scale,
+            "monsoon_v": base_v * scale,
+        }
         sc = monthly_release_fate_scenarios(
-            field, sources, year=year, horizon_days=horizon_days,
-            months=months, windage=windage, monsoon_kwargs=year_monsoon,
-            seed=seed, spread_deg=spread_deg, **fate_kwargs,
+            field,
+            sources,
+            year=year,
+            horizon_days=horizon_days,
+            months=months,
+            windage=windage,
+            monsoon_kwargs=year_monsoon,
+            seed=seed,
+            spread_deg=spread_deg,
+            **fate_kwargs,
         )
         scenarios[year] = sc
         annual_aggregates[year] = aggregate_seasonal_fate(sc)
@@ -362,8 +381,10 @@ def multiyear_seasonal_fate(
     interannual_cv = std / mean if mean > 0 else 0.0
     if len(vals):
         years = list(annual_beached)
-        extreme = {"max": years[int(np.argmax(vals))],
-                   "min": years[int(np.argmin(vals))]}
+        extreme = {
+            "max": years[int(np.argmax(vals))],
+            "min": years[int(np.argmin(vals))],
+        }
     else:
         extreme = {"max": None, "min": None}
 
@@ -385,16 +406,21 @@ def multiyear_seasonal_fate(
             "eps": eps,
             "trend": trend,
             "interannual_seed": interannual_seed,
-            "months": sorted(next(iter(scenarios.values())).keys())
-            if scenarios else [],
+            "months": (
+                sorted(next(iter(scenarios.values())).keys()) if scenarios else []
+            ),
             "honest_boundary": (
                 "interannual variability modulates monsoon first-harmonic "
                 "amplitude only (pseudo-random index, not ENSO/observed "
                 "modes); currents stay steady; leap-year dayofyear shifts "
                 "season phase by ~1 day after Feb 29"
-                + ("; trend is a prescribed linear parameterization of "
-                   "long-term monsoon change, not a climate-model "
-                   "projection" if trend != 0.0 else "")
+                + (
+                    "; trend is a prescribed linear parameterization of "
+                    "long-term monsoon change, not a climate-model "
+                    "projection"
+                    if trend != 0.0
+                    else ""
+                )
             ),
         },
     }
@@ -421,8 +447,13 @@ def trend_multiyear_fate(
     (数据工作, 接口已预留). 其余同 J1.
     """
     return multiyear_seasonal_fate(
-        field, sources, start_year=start_year, n_years=n_years,
-        horizon_days=horizon_days, trend=trend, **kwargs,
+        field,
+        sources,
+        start_year=start_year,
+        n_years=n_years,
+        horizon_days=horizon_days,
+        trend=trend,
+        **kwargs,
     )
 
 
@@ -469,8 +500,7 @@ def multiyear_fate_climatology(
     sem = float(std / np.sqrt(n)) if n else 0.0
 
     if n:
-        qvals = {float(q): float(np.quantile(vals, q))
-                 for q in sorted(quantiles)}
+        qvals = {float(q): float(np.quantile(vals, q)) for q in sorted(quantiles)}
     else:
         qvals = {float(q): 0.0 for q in sorted(quantiles)}
     interval = (min(qvals.values()), max(qvals.values()))
@@ -548,14 +578,12 @@ def return_period_risk(
         raise ValueError("my['annual_beached_by_year'] 为空")
     return_periods = tuple(return_periods)
     if len(return_periods) == 0 or any(T < 1 for T in return_periods):
-        raise ValueError(
-            f"return_periods 须非空且每项 ≥ 1, 得到 {return_periods}")
+        raise ValueError(f"return_periods 须非空且每项 ≥ 1, 得到 {return_periods}")
 
     vals = np.array([annual[y] for y in years], dtype=np.float64)
     n = len(vals)
 
-    return_levels = {T: float(np.quantile(vals, 1.0 - 1.0 / T))
-                     for T in return_periods}
+    return_levels = {T: float(np.quantile(vals, 1.0 - 1.0 / T)) for T in return_periods}
     extrapolated = {T: bool(T > n) for T in return_periods}
 
     # Weibull 绘图位置: 升序 rank (1 起, 平手按年份先后), 超越概率
@@ -563,8 +591,7 @@ def return_period_risk(
     order = np.argsort(vals, kind="stable")
     ranks = np.empty(n, dtype=int)
     ranks[order] = np.arange(1, n + 1)
-    exceedance = {y: float((n + 1 - ranks[i]) / (n + 1))
-                  for i, y in enumerate(years)}
+    exceedance = {y: float((n + 1 - ranks[i]) / (n + 1)) for i, y in enumerate(years)}
 
     worst_idx = int(np.argmax(vals))
     return {
@@ -599,8 +626,10 @@ def format_multiyear_climatology_markdown(
         f"- 气候态平均搁浅份额: **{clim['climatology_mean']:.2%}** "
         f"± {clim['sem']:.2%} (SEM)"
     )
-    lines.append(f"- 年际标准差: {clim['std']:.2%}, "
-                 f"年际变异系数: {clim['interannual_cv']:.3f}")
+    lines.append(
+        f"- 年际标准差: {clim['std']:.2%}, "
+        f"年际变异系数: {clim['interannual_cv']:.3f}"
+    )
     qs = clim["quantiles"]
     q_str = ", ".join(f"q{q:.2f}={v:.2%}" for q, v in sorted(qs.items()))
     lines.append(f"- 分位区间: {q_str}")
@@ -621,8 +650,9 @@ def format_multiyear_climatology_markdown(
         lines.append("| 月份 | 多年均值 | 最小 | 最大 |")
         lines.append("|---|---|---|---|")
         for m, mc in sorted(clim["monthly_climatology"].items()):
-            lines.append(f"| {m} | {mc['mean']:.2%} | {mc['min']:.2%} "
-                         f"| {mc['max']:.2%} |")
+            lines.append(
+                f"| {m} | {mc['mean']:.2%} | {mc['min']:.2%} " f"| {mc['max']:.2%} |"
+            )
         lines.append("")
 
     lines.append(f"> 诚实边界: {clim['meta']['honest_boundary']}")
@@ -892,8 +922,11 @@ def trend_beaching_slope_map(
     n_improving = int((slope_map < 0).sum())
     if n_worsening > 0:
         wi, wj = np.unravel_index(int(np.argmax(slope_map)), slope_map.shape)
-        worst_cell = {"lon": float(glon[wj]), "lat": float(glat[wi]),
-                      "slope": float(slope_map[wi, wj])}
+        worst_cell = {
+            "lon": float(glon[wj]),
+            "lat": float(glat[wi]),
+            "slope": float(slope_map[wi, wj]),
+        }
     else:
         worst_cell = None
 
@@ -1003,8 +1036,7 @@ def seasonal_basin_transport(
     seasonal_contrast: dict[tuple[str, str], float] = {}
     for o in origins:
         for d in dests:
-            vals = [season_matrix[s].get((o, d), 0.0)
-                    for s in season_matrix]
+            vals = [season_matrix[s].get((o, d), 0.0) for s in season_matrix]
             if len(vals) >= 2:
                 seasonal_contrast[(o, d)] = float(max(vals) - min(vals))
 
@@ -1087,8 +1119,7 @@ def multiyear_basin_transport_climatology(
     annual_by_key: dict[tuple[str, str], dict[int, float]] = {}
     for key in sorted(all_keys):
         annual_by_key[key] = {
-            y: float(per_year[y]["annual_matrix"].get(key, 0.0))
-            for y in years
+            y: float(per_year[y]["annual_matrix"].get(key, 0.0)) for y in years
         }
 
     mean_matrix: dict[tuple[str, str], float] = {}
@@ -1097,25 +1128,23 @@ def multiyear_basin_transport_climatology(
     peak_year: dict[tuple[str, str], int | None] = {}
     cv: dict[tuple[str, str], float] = {}
     for key in sorted(all_keys):
-        vals = np.array([annual_by_key[key][y] for y in years],
-                        dtype=np.float64)
+        vals = np.array([annual_by_key[key][y] for y in years], dtype=np.float64)
         mean = float(vals.mean())
         mean_matrix[key] = mean
         q_low[key] = float(np.quantile(vals, q_lo))
         q_high[key] = float(np.quantile(vals, q_hi))
         cv[key] = float(vals.std() / mean) if mean > 0 else 0.0
-        peak_year[key] = (years[int(np.argmax(vals))]
-                          if vals.max() > 0 else None)
+        peak_year[key] = years[int(np.argmax(vals))] if vals.max() > 0 else None
 
     # 主导去向稳定性: 每年每 origin 的主导 dest (份额最大; 全零年记 None)
     stability: dict[str, dict] = {}
     for o in origins:
         by_year: dict[int, str | None] = {}
         for y in years:
-            row = {d: per_year[y]["annual_matrix"].get((o, d), 0.0)
-                   for d in dests}
-            by_year[y] = max(row, key=row.get) if any(
-                v > 0 for v in row.values()) else None
+            row = {d: per_year[y]["annual_matrix"].get((o, d), 0.0) for d in dests}
+            by_year[y] = (
+                max(row, key=row.get) if any(v > 0 for v in row.values()) else None
+            )
         modes = [d for d in by_year.values() if d is not None]
         if modes:
             # 众数 (平手取字典序最小, 保证确定性)
@@ -1124,8 +1153,11 @@ def multiyear_basin_transport_climatology(
             consistency = counts[mode] / len(years)
         else:
             mode, consistency = None, 0.0
-        stability[o] = {"mode": mode, "consistency": float(consistency),
-                        "by_year": by_year}
+        stability[o] = {
+            "mode": mode,
+            "consistency": float(consistency),
+            "by_year": by_year,
+        }
 
     return {
         "n_years": len(years),
@@ -1216,8 +1248,7 @@ def coastal_beaching_flux(
         for seg in segments
     }
     peak_season = {
-        seg: max(SEASON_DEF, key=lambda s: season_counts[s][seg])
-        for seg in segments
+        seg: max(SEASON_DEF, key=lambda s: season_counts[s][seg]) for seg in segments
     }
 
     return {
@@ -1325,15 +1356,13 @@ def multiyear_coastal_flux_climatology(
     peak_year: dict[str, int | None] = {}
     cv: dict[str, float] = {}
     for seg in segments:
-        vals = np.array([annual_by_seg[seg][y] for y in years],
-                        dtype=np.float64)
+        vals = np.array([annual_by_seg[seg][y] for y in years], dtype=np.float64)
         mean = float(vals.mean())
         mean_flux[seg] = mean
         q_low[seg] = float(np.quantile(vals, q_lo))
         q_high[seg] = float(np.quantile(vals, q_hi))
         cv[seg] = float(vals.std() / mean) if mean > 0 else 0.0
-        peak_year[seg] = (years[int(np.argmax(vals))]
-                          if vals.max() > 0 else None)
+        peak_year[seg] = years[int(np.argmax(vals))] if vals.max() > 0 else None
 
     return {
         "n_years": len(years),
@@ -1426,8 +1455,7 @@ def trend_coastal_flux_slope(
 
     slope: dict[str, float] = {}
     for seg in segments:
-        vals = np.array([annual_by_seg[seg][y] for y in years],
-                        dtype=np.float64)
+        vals = np.array([annual_by_seg[seg][y] for y in years], dtype=np.float64)
         if len(years) >= 2 and vals.max() > 0:
             slope[seg] = _centered_year_slope(years, vals)
         else:
@@ -1505,15 +1533,13 @@ def trend_basin_transport_slope(
         all_keys.update(per_year[y]["annual_matrix"].keys())
 
     annual_by_key: dict[tuple[str, str], dict[int, float]] = {
-        key: {y: float(per_year[y]["annual_matrix"].get(key, 0.0))
-              for y in years}
+        key: {y: float(per_year[y]["annual_matrix"].get(key, 0.0)) for y in years}
         for key in sorted(all_keys)
     }
 
     slope: dict[tuple[str, str], float] = {}
     for key in sorted(all_keys):
-        vals = np.array([annual_by_key[key][y] for y in years],
-                        dtype=np.float64)
+        vals = np.array([annual_by_key[key][y] for y in years], dtype=np.float64)
         if len(years) >= 2 and vals.max() > 0:
             slope[key] = _centered_year_slope(years, vals)
         else:
@@ -1521,10 +1547,12 @@ def trend_basin_transport_slope(
 
     # |slope| <= 1e-12 视为平 (polyfit 对常数序列有 ~1e-17 浮点噪声)
     _FLAT_TOL = 1e-12
-    strengthening = sorted((k for k, s in slope.items() if s > _FLAT_TOL),
-                           key=lambda k: -slope[k])
-    weakening = sorted((k for k, s in slope.items() if s < -_FLAT_TOL),
-                       key=lambda k: slope[k])
+    strengthening = sorted(
+        (k for k, s in slope.items() if s > _FLAT_TOL), key=lambda k: -slope[k]
+    )
+    weakening = sorted(
+        (k for k, s in slope.items() if s < -_FLAT_TOL), key=lambda k: slope[k]
+    )
     worst_pair = strengthening[0] if strengthening else None
 
     # 主导去向翻转: 各 origin 首尾年份额最大的 dest (全零年记 None)
@@ -1534,10 +1562,10 @@ def trend_basin_transport_slope(
     for o in origins:
         ends: dict[str, str | None] = {}
         for tag, y in (("first", years[0]), ("last", years[-1])):
-            row = {d: per_year[y]["annual_matrix"].get((o, d), 0.0)
-                   for d in dests}
-            ends[tag] = (max(row, key=row.get)
-                         if any(v > 0 for v in row.values()) else None)
+            row = {d: per_year[y]["annual_matrix"].get((o, d), 0.0) for d in dests}
+            ends[tag] = (
+                max(row, key=row.get) if any(v > 0 for v in row.values()) else None
+            )
         dominant_dest_shift[o] = {
             "first_year_dest": ends["first"],
             "last_year_dest": ends["last"],
@@ -1606,8 +1634,9 @@ def transport_path_entropy(
     normalized_by_origin: dict[str, float] = {}
     n_active: dict[str, int] = {}
     for o in origins:
-        ps = np.array([v for (oo, _d), v in matrix.items()
-                       if oo == o and v > 0], dtype=np.float64)
+        ps = np.array(
+            [v for (oo, _d), v in matrix.items() if oo == o and v > 0], dtype=np.float64
+        )
         k = int(ps.size)
         n_active[o] = k
         if k == 0:
@@ -1616,8 +1645,7 @@ def transport_path_entropy(
             continue
         h = float(-(ps * np.log(ps) / np.log(base)).sum())
         entropy_by_origin[o] = h
-        normalized_by_origin[o] = (h / float(np.log(k) / np.log(base))
-                                   if k > 1 else 0.0)
+        normalized_by_origin[o] = h / float(np.log(k) / np.log(base)) if k > 1 else 0.0
 
     most = min(entropy_by_origin, key=entropy_by_origin.get)
     least = max(entropy_by_origin, key=entropy_by_origin.get)
@@ -1681,14 +1709,14 @@ def interannual_entropy_trend(
     for y in years:
         # seasonal_basin_transport 内部校验逐月 W17 矩阵守恒, 不守恒抛错
         bt = seasonal_basin_transport(scenarios[y], basins)
-        entropy_by_year[y] = transport_path_entropy(bt, base=base)[
-            "entropy_by_origin"]
+        entropy_by_year[y] = transport_path_entropy(bt, base=base)["entropy_by_origin"]
 
     origins = sorted(entropy_by_year[years[0]])
     entropy_slope: dict[str, float] = {}
     for o in origins:
-        vals = np.array([entropy_by_year[y].get(o, 0.0) for y in years],
-                        dtype=np.float64)
+        vals = np.array(
+            [entropy_by_year[y].get(o, 0.0) for y in years], dtype=np.float64
+        )
         if len(years) >= 2 and vals.max() > 0:
             entropy_slope[o] = _centered_year_slope(years, vals)
         else:
@@ -1762,10 +1790,15 @@ def seasonal_fate_maps(
     for m in months:
         start_unix = float(pd.Timestamp(year=year, month=m, day=15).timestamp())
         out[m] = build_fate_map(
-            field, bbox,
-            grid_res_deg=grid_res_deg, horizon_days=horizon_days,
-            windage=windage, wind_uv_fn=wind_fn, seed=seed,
-            start_unix=start_unix, **fate_map_kwargs,
+            field,
+            bbox,
+            grid_res_deg=grid_res_deg,
+            horizon_days=horizon_days,
+            windage=windage,
+            wind_uv_fn=wind_fn,
+            seed=seed,
+            start_unix=start_unix,
+            **fate_map_kwargs,
         )
     return out
 
@@ -1901,8 +1934,10 @@ def seasonal_dynamic_transport(
         dominant_dest[season] = max(dests, key=lambda d: counts[d])
 
     seasonal_contrast = {
-        d: float(max(season_matrix[s][d] for s in season_matrix)
-                 - min(season_matrix[s][d] for s in season_matrix))
+        d: float(
+            max(season_matrix[s][d] for s in season_matrix)
+            - min(season_matrix[s][d] for s in season_matrix)
+        )
         for d in dests
     }
 
@@ -1972,12 +2007,11 @@ def seasonal_subbasin_comparison(
         """度 → 局部切平面 km (参考纬度取所有月份终点纬度均值)."""
         lats = [mean_lat[m] for m in months if not np.isnan(mean_lat[m])]
         lat0 = float(np.mean(lats)) if lats else 0.0
-        return (lon * 111.320 * float(np.cos(np.deg2rad(lat0))),
-                lat * 111.132)
+        return (lon * 111.320 * float(np.cos(np.deg2rad(lat0))), lat * 111.132)
 
     shift: dict[tuple[int, int], float] = {}
     for i, ma in enumerate(months):
-        for mb in months[i + 1:]:
+        for mb in months[i + 1 :]:
             ca = per_month[ma]
             cb = per_month[mb]
             if ca["n_floating"] == 0 or cb["n_floating"] == 0:
@@ -2069,20 +2103,20 @@ def ensemble_seasonal_fate(
         for i in range(cfg.n_members):
             p = cfg.member_params(i, windage, base_K)
             fs = run_seasonal_long_term_fate(
-                field, p0, start_unix, horizon_days,
+                field,
+                p0,
+                start_unix,
+                horizon_days,
                 windage=p["windage"],
                 monsoon_kwargs=monsoon_kwargs,
                 seed=seed + p["seed_offset"],
                 eddy_diffusivity=p["eddy_diffusivity"],
-                **{k: v for k, v in fate_kwargs.items()
-                   if k != "eddy_diffusivity"},
+                **{k: v for k, v in fate_kwargs.items() if k != "eddy_diffusivity"},
             )
             member_fracs.append(fs.beached_fraction_final)
         monthly_members[m] = member_fracs
 
-    monthly_median = {
-        m: float(np.median(v)) for m, v in monthly_members.items()
-    }
+    monthly_median = {m: float(np.median(v)) for m, v in monthly_members.items()}
     monthly_q = {
         m: {q: float(np.quantile(v, q)) for q in (0.25, 0.75)}
         for m, v in monthly_members.items()
@@ -2174,12 +2208,18 @@ def ensemble_multiyear_fate(
     for i in range(cfg.n_members):
         p = cfg.member_params(i, windage, fate_kwargs.get("eddy_diffusivity", 0.0))
         my = multiyear_seasonal_fate(
-            field, sources, start_year=start_year, n_years=n_years,
-            horizon_days=horizon_days, months=months, eps=eps,
-            windage=p["windage"], monsoon_kwargs=monsoon_kwargs,
-            seed=seed + p["seed_offset"], spread_deg=spread_deg,
-            **{k: v for k, v in fate_kwargs.items()
-               if k != "eddy_diffusivity"},
+            field,
+            sources,
+            start_year=start_year,
+            n_years=n_years,
+            horizon_days=horizon_days,
+            months=months,
+            eps=eps,
+            windage=p["windage"],
+            monsoon_kwargs=monsoon_kwargs,
+            seed=seed + p["seed_offset"],
+            spread_deg=spread_deg,
+            **{k: v for k, v in fate_kwargs.items() if k != "eddy_diffusivity"},
             eddy_diffusivity=p["eddy_diffusivity"],
         )
         member_annual[i] = my["annual_beached_by_year"]
@@ -2191,11 +2231,12 @@ def ensemble_multiyear_fate(
     )  # (n_members, n_years)
 
     med = arr.mean(axis=0)  # 成员均值逐年 (中位口径见 annual_q)
-    annual_median = {y: float(np.median(arr[:, j]))
-                     for j, y in enumerate(years)}
+    annual_median = {y: float(np.median(arr[:, j])) for j, y in enumerate(years)}
     annual_q = {
-        y: {0.25: float(np.quantile(arr[:, j], 0.25)),
-            0.75: float(np.quantile(arr[:, j], 0.75))}
+        y: {
+            0.25: float(np.quantile(arr[:, j], 0.25)),
+            0.75: float(np.quantile(arr[:, j], 0.75)),
+        }
         for j, y in enumerate(years)
     }
 
@@ -2251,8 +2292,10 @@ def _demo() -> int:
     V[:, land] = np.nan
     times = pd.date_range("2000-01-01", periods=3, freq="D").values
     ds = xr.Dataset(
-        {"U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-         "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2))},
+        {
+            "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
+            "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
+        },
         coords={"lon": lon, "lat": lat, "time": times},
     )
     field = CurrentField2D(ds)
@@ -2261,9 +2304,16 @@ def _demo() -> int:
     print("Flotsam 季节化长期归趋 demo (合成东海岸 + 一阶谐波季风)")
     print("=" * 64)
     sc = monthly_release_fate_scenarios(
-        field, sources, year=2000, horizon_days=60,
-        windage=0.03, monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
-        dt_s=6 * 3600, save_every=20, p_beach=0.8, seed=42,
+        field,
+        sources,
+        year=2000,
+        horizon_days=60,
+        windage=0.03,
+        monsoon_kwargs={"monsoon_u": 6.0, "monsoon_v": 2.5},
+        dt_s=6 * 3600,
+        save_every=20,
+        p_beach=0.8,
+        seed=42,
     )
     agg = aggregate_seasonal_fate(sc)
     print(f"情景数: {len(sc)} (逐月), 年度平均搁浅份额 {agg['annual_beached']:.2%}")
@@ -2274,8 +2324,10 @@ def _demo() -> int:
             print(f"  {s:7s} 搁浅份额: {agg['season_beached'][s]:.2%}")
 
     # 季节跨盆地输运
-    basins = {"nearshore": (122.0, 123.4, 29.0, 34.0),
-              "offshore": (120.0, 122.0, 29.0, 34.0)}
+    basins = {
+        "nearshore": (122.0, 123.4, 29.0, 34.0),
+        "offshore": (120.0, 122.0, 29.0, 34.0),
+    }
     tr = seasonal_basin_transport(sc, basins)
     print("\n季节跨盆地输运 (主导 dest):")
     for s, dom in tr["dominant_dest"].items():
@@ -2283,8 +2335,10 @@ def _demo() -> int:
             print(f"  {s:7s} {o} → {d}")
 
     # 岸段搁浅通量
-    segments = {"north_shore": (122.0, 123.4, 32.0, 34.5),
-                "south_shore": (122.0, 123.4, 28.5, 32.0)}
+    segments = {
+        "north_shore": (122.0, 123.4, 32.0, 34.5),
+        "south_shore": (122.0, 123.4, 28.5, 32.0),
+    }
     flux = coastal_beaching_flux(sc, segments)
     print("\n" + format_beaching_flux_markdown(flux))
     print("=" * 64)

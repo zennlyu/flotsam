@@ -73,7 +73,11 @@ class ParticleClass:
 # (leeway 方法论); Novelli et al. 2017 (漂浮塑料风漂实验, 实测 0.6–4%).
 DEFAULT_CLASSES: dict[str, ParticleClass] = {
     "film": ParticleClass(
-        "film", "薄膜", windage=0.005, eddy_diffusivity=10.0, fraction=0.40,
+        "film",
+        "薄膜",
+        windage=0.005,
+        eddy_diffusivity=10.0,
+        fraction=0.40,
         note="低干舷薄膜, windage ~0.5% (文献范围低端)",
         windage_range=(0.002, 0.02),
         provenance=(
@@ -82,7 +86,11 @@ DEFAULT_CLASSES: dict[str, ParticleClass] = {
         ),
     ),
     "fragment": ParticleClass(
-        "fragment", "碎片", windage=0.01, eddy_diffusivity=10.0, fraction=0.35,
+        "fragment",
+        "碎片",
+        windage=0.01,
+        eddy_diffusivity=10.0,
+        fraction=0.35,
         note="中等干舷碎片, windage ~1%",
         windage_range=(0.005, 0.03),
         provenance=(
@@ -91,7 +99,11 @@ DEFAULT_CLASSES: dict[str, ParticleClass] = {
         ),
     ),
     "pellet": ParticleClass(
-        "pellet", "颗粒", windage=0.001, eddy_diffusivity=5.0, fraction=0.15,
+        "pellet",
+        "颗粒",
+        windage=0.001,
+        eddy_diffusivity=5.0,
+        fraction=0.15,
         note="近水面颗粒, windage ~0.1% (几乎随流)",
         windage_range=(0.0005, 0.003),
         provenance=(
@@ -100,7 +112,11 @@ DEFAULT_CLASSES: dict[str, ParticleClass] = {
         ),
     ),
     "macro": ParticleClass(
-        "macro", "大件", windage=0.03, eddy_diffusivity=15.0, fraction=0.10,
+        "macro",
+        "大件",
+        windage=0.03,
+        eddy_diffusivity=15.0,
+        fraction=0.10,
         note="高干舷大件 (瓶/泡沫), windage ~3% (文献范围高端)",
         windage_range=(0.01, 0.05),
         provenance=(
@@ -159,17 +175,23 @@ def validate_classes(classes: dict[str, ParticleClass]) -> dict[str, ParticleCla
             lo, hi = c.windage_range
             if not (lo <= c.windage <= hi):
                 raise ValueError(
-                    f"类别 {key!r} windage {c.windage} 超出声明区间 "
-                    f"[{lo}, {hi}]"
+                    f"类别 {key!r} windage {c.windage} 超出声明区间 " f"[{lo}, {hi}]"
                 )
         frac = c.fraction / total
-        note = c.note if abs(total - 1.0) < 1e-9 else (
-            f"{c.note}; fraction 已归一化 (原和 {total:.3f})"
+        note = (
+            c.note
+            if abs(total - 1.0) < 1e-9
+            else (f"{c.note}; fraction 已归一化 (原和 {total:.3f})")
         )
         out[key] = ParticleClass(
-            key=c.key, label=c.label, windage=c.windage,
-            eddy_diffusivity=c.eddy_diffusivity, fraction=frac, note=note,
-            windage_range=c.windage_range, provenance=c.provenance,
+            key=c.key,
+            label=c.label,
+            windage=c.windage,
+            eddy_diffusivity=c.eddy_diffusivity,
+            fraction=frac,
+            note=note,
+            windage_range=c.windage_range,
+            provenance=c.provenance,
         )
     return out
 
@@ -255,8 +277,11 @@ def build_class_probability_field(
         meta={
             "class_weighted": True,
             "classes": {
-                k: {"windage": c.windage, "eddy_diffusivity": c.eddy_diffusivity,
-                    "fraction": c.fraction}
+                k: {
+                    "windage": c.windage,
+                    "eddy_diffusivity": c.eddy_diffusivity,
+                    "fraction": c.fraction,
+                }
                 for k, c in cls.items()
             },
         },

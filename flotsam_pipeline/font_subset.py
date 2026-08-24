@@ -70,9 +70,11 @@ def check_coverage(font_path: str | Path | None = None) -> list[str]:
     return sorted(ch for ch in collect_vocab() if ord(ch) not in cmap)
 
 
-def rebuild_subset(source_font: str | Path,
-                   out_path: str | Path | None = None,
-                   vocab_path: str | Path | None = None) -> Path:
+def rebuild_subset(
+    source_font: str | Path,
+    out_path: str | Path | None = None,
+    vocab_path: str | Path | None = None,
+) -> Path:
     """用 pyftsubset 按当前字汇重建子集, 并写字汇清单 vocab.txt.
 
     Args:
@@ -130,12 +132,20 @@ def main(argv: list[str] | None = None) -> int:
         description="报告 CJK 字汇检查 / 子集重建",
     )
     g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--check", action="store_true",
-                   help="检查打包子集是否覆盖报告字汇 (缺字退出码 1)")
-    g.add_argument("--rebuild", action="store_true",
-                   help="用 --source 指定的完整字体重建子集")
-    ap.add_argument("--source", type=str, default=None,
-                    help="完整 Noto Sans SC 字体路径 (--rebuild 必需)")
+    g.add_argument(
+        "--check",
+        action="store_true",
+        help="检查打包子集是否覆盖报告字汇 (缺字退出码 1)",
+    )
+    g.add_argument(
+        "--rebuild", action="store_true", help="用 --source 指定的完整字体重建子集"
+    )
+    ap.add_argument(
+        "--source",
+        type=str,
+        default=None,
+        help="完整 Noto Sans SC 字体路径 (--rebuild 必需)",
+    )
     args = ap.parse_args(argv)
 
     if args.check:
@@ -144,8 +154,10 @@ def main(argv: list[str] | None = None) -> int:
         cjk_n = sum(1 for ch in vocab if "\u4e00" <= ch <= "\u9fff")
         if missing:
             print(f"✗ 子集缺 {len(missing)} 字: {''.join(missing[:30])}")
-            print("  → 重建: python -m flotsam_pipeline.font_subset "
-                  "--rebuild --source <NotoSansSC-Regular.otf>")
+            print(
+                "  → 重建: python -m flotsam_pipeline.font_subset "
+                "--rebuild --source <NotoSansSC-Regular.otf>"
+            )
             return 1
         print(f"✓ 子集覆盖全部报告字汇 ({cjk_n} CJK 字符)")
         return 0

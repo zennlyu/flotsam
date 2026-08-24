@@ -63,28 +63,46 @@ class Campaign:
 # 全球主要强流区 — 都落在 GLBy0.08 存档窗口内, 且浮标覆盖好
 CAMPAIGNS: dict[str, Campaign] = {
     "kuroshio": Campaign(
-        key="kuroshio", name="黑潮延续体 (西北太平洋)",
-        bbox=(128.0, 140.0, 28.0, 36.0), start="2024-06-01", days=14,
+        key="kuroshio",
+        name="黑潮延续体 (西北太平洋)",
+        bbox=(128.0, 140.0, 28.0, 36.0),
+        start="2024-06-01",
+        days=14,
     ),
     "gulf_stream": Campaign(
-        key="gulf_stream", name="湾流 (西北大西洋)",
-        bbox=(-75.0, -55.0, 32.0, 42.0), start="2024-06-01", days=14,
+        key="gulf_stream",
+        name="湾流 (西北大西洋)",
+        bbox=(-75.0, -55.0, 32.0, 42.0),
+        start="2024-06-01",
+        days=14,
     ),
     "north_atlantic": Campaign(
-        key="north_atlantic", name="北大西洋漂流",
-        bbox=(-40.0, -15.0, 45.0, 55.0), start="2024-07-01", days=14,
+        key="north_atlantic",
+        name="北大西洋漂流",
+        bbox=(-40.0, -15.0, 45.0, 55.0),
+        start="2024-07-01",
+        days=14,
     ),
     "agulhas": Campaign(
-        key="agulhas", name="阿古拉斯流 (西南印度洋)",
-        bbox=(15.0, 35.0, -40.0, -28.0), start="2024-06-01", days=14,
+        key="agulhas",
+        name="阿古拉斯流 (西南印度洋)",
+        bbox=(15.0, 35.0, -40.0, -28.0),
+        start="2024-06-01",
+        days=14,
     ),
     "california": Campaign(
-        key="california", name="加利福尼亚流 (东北太平洋)",
-        bbox=(-135.0, -118.0, 28.0, 42.0), start="2024-07-01", days=14,
+        key="california",
+        name="加利福尼亚流 (东北太平洋)",
+        bbox=(-135.0, -118.0, 28.0, 42.0),
+        start="2024-07-01",
+        days=14,
     ),
     "us_east_shelf": Campaign(
-        key="us_east_shelf", name="美国东岸陆架 (近岸)",
-        bbox=(-76.0, -68.0, 35.0, 42.0), start="2024-05-01", days=30,
+        key="us_east_shelf",
+        name="美国东岸陆架 (近岸)",
+        bbox=(-76.0, -68.0, 35.0, 42.0),
+        start="2024-05-01",
+        days=30,
     ),
 }
 
@@ -145,7 +163,12 @@ def run_campaign(
     # ---- 1. 浮标 ----
     try:
         tracks = fetch_gdp_drifters(
-            lon_min, lon_max, lat_min, lat_max, t_start, t_end,
+            lon_min,
+            lon_max,
+            lat_min,
+            lat_max,
+            t_start,
+            t_end,
             min_track_points=campaign.min_track_points,
         )
     except RuntimeError as e:
@@ -170,8 +193,14 @@ def run_campaign(
     f_t1 = max(t.t_start for t in tracks) + (forecast_h + 6) * 3600
     try:
         ds = fetch_hycom_historical(
-            f_lon_min, f_lon_max, f_lat_min, f_lat_max,
-            f_t0, (f_t1 - f_t0) / 3600, cache_dir=CACHE_DIR, verbose=verbose,
+            f_lon_min,
+            f_lon_max,
+            f_lat_min,
+            f_lat_max,
+            f_t0,
+            (f_t1 - f_t0) / 3600,
+            cache_dir=CACHE_DIR,
+            verbose=verbose,
         )
     except RuntimeError as e:
         result.error = f"历史流场拉取失败: {e}"
@@ -204,8 +233,11 @@ def run_campaign(
             wind_uv_fn = None
         if wind_uv_fn is not None:
             result.with_wind = validate_against_drifters(
-                field_obj, tracks, forecast_h=forecast_h,
-                windage=windage, wind_uv_fn=wind_uv_fn,
+                field_obj,
+                tracks,
+                forecast_h=forecast_h,
+                windage=windage,
+                wind_uv_fn=wind_uv_fn,
             )
 
     return result
@@ -243,7 +275,12 @@ def run_leadtime_study(
 
     try:
         tracks = fetch_gdp_drifters(
-            lon_min, lon_max, lat_min, lat_max, t_start, t_end,
+            lon_min,
+            lon_max,
+            lat_min,
+            lat_max,
+            t_start,
+            t_end,
             min_track_points=campaign.min_track_points,
         )
     except RuntimeError:
@@ -265,8 +302,14 @@ def run_leadtime_study(
     f_t1 = max(t.t_start for t in tracks) + (max_lead + 6) * 3600
     try:
         ds = fetch_hycom_historical(
-            f_lon_min, f_lon_max, f_lat_min, f_lat_max,
-            f_t0, (f_t1 - f_t0) / 3600, cache_dir=CACHE_DIR, verbose=verbose,
+            f_lon_min,
+            f_lon_max,
+            f_lat_min,
+            f_lat_max,
+            f_t0,
+            (f_t1 - f_t0) / 3600,
+            cache_dir=CACHE_DIR,
+            verbose=verbose,
         )
     except RuntimeError:
         return {}
@@ -326,8 +369,11 @@ def sweep_windage(
     out: dict[float, list[ValidationResult]] = {}
     for w in windages:
         out[w] = validate_against_drifters(
-            field, tracks, forecast_h=forecast_h,
-            windage=w, wind_uv_fn=wind_uv_fn,
+            field,
+            tracks,
+            forecast_h=forecast_h,
+            windage=w,
+            wind_uv_fn=wind_uv_fn,
         )
     return out
 
@@ -382,7 +428,12 @@ def run_windage_sweep(
     # ---- 1. 浮标 ----
     try:
         tracks = fetch_gdp_drifters(
-            lon_min, lon_max, lat_min, lat_max, t_start, t_end,
+            lon_min,
+            lon_max,
+            lat_min,
+            lat_max,
+            t_start,
+            t_end,
             min_track_points=campaign.min_track_points,
         )
     except RuntimeError as e:
@@ -407,8 +458,14 @@ def run_windage_sweep(
     f_t1 = max(t.t_start for t in tracks) + (forecast_h + 6) * 3600
     try:
         ds = fetch_hycom_historical(
-            f_lon_min, f_lon_max, f_lat_min, f_lat_max,
-            f_t0, (f_t1 - f_t0) / 3600, cache_dir=CACHE_DIR, verbose=verbose,
+            f_lon_min,
+            f_lon_max,
+            f_lat_min,
+            f_lat_max,
+            f_t0,
+            (f_t1 - f_t0) / 3600,
+            cache_dir=CACHE_DIR,
+            verbose=verbose,
         )
     except RuntimeError as e:
         result.error = f"历史流场拉取失败: {e}"
@@ -437,7 +494,10 @@ def run_windage_sweep(
 
     # ---- 4. 逐档扫描 ----
     result.results = sweep_windage(
-        field_obj, tracks, windages, forecast_h=forecast_h,
+        field_obj,
+        tracks,
+        windages,
+        forecast_h=forecast_h,
         wind_uv_fn=wind_uv_fn,
     )
     med = result.median_skills
@@ -470,9 +530,11 @@ def render_windage_report(
     ]
     # 收集所有出现过的档位 (并集, 升序)
     all_w = sorted({w for s in sweeps for w in s.results})
-    header = "| 战役 | 浮标数 | 风源 | " + " | ".join(
-        f"{w * 100:g}%" for w in all_w
-    ) + " | 最优 windage |"
+    header = (
+        "| 战役 | 浮标数 | 风源 | "
+        + " | ".join(f"{w * 100:g}%" for w in all_w)
+        + " | 最优 windage |"
+    )
     sep = "|---" * (len(all_w) + 4) + "|"
     lines += [header, sep]
     for s in sweeps:
@@ -491,9 +553,7 @@ def render_windage_report(
                 cells.append(f"{med[w]:.3f}{mark}")
             else:
                 cells.append("—")
-        best = (
-            f"{s.best_windage * 100:g}%" if s.best_windage is not None else "—"
-        )
+        best = f"{s.best_windage * 100:g}%" if s.best_windage is not None else "—"
         lines.append(
             f"| {s.campaign.name} | {s.n_drifters} | {s.wind_source or '—'} | "
             + " | ".join(cells)
@@ -580,11 +640,25 @@ def render_windage_figure(
         ys = [med[w] for w in ws]
         color = cmap(i / max(len(ok) - 1, 1))
         best = s.best_windage
-        ax.plot(xs, ys, marker="o", markersize=4, linewidth=1.6,
-                color=color, label=s.campaign.name)
+        ax.plot(
+            xs,
+            ys,
+            marker="o",
+            markersize=4,
+            linewidth=1.6,
+            color=color,
+            label=s.campaign.name,
+        )
         if best is not None and best in med:
-            ax.scatter([best * 100], [med[best]], s=70, color=color,
-                       edgecolors="#e6edf3", linewidths=1.2, zorder=5)
+            ax.scatter(
+                [best * 100],
+                [med[best]],
+                s=70,
+                color=color,
+                edgecolors="#e6edf3",
+                linewidths=1.2,
+                zorder=5,
+            )
 
     ax.axhline(0.0, color="#8b949e", linewidth=0.8, linestyle="--", alpha=0.6)
     ax.set_xlabel("Windage (%)", color="#8b949e", fontsize=10)
@@ -592,15 +666,24 @@ def render_windage_figure(
     ax.set_title(
         f"Windage 敏感性验证 — {len(ok)} 海域 × GDP 浮标 "
         f"({forecast_h:.0f}h, HYCOM 1/12° + ERA5 风)",
-        color="#e6edf3", fontsize=11,
+        color="#e6edf3",
+        fontsize=11,
     )
-    ax.legend(loc="best", fontsize=8, facecolor="#161b22",
-              edgecolor="#30363d", labelcolor="#e6edf3")
+    ax.legend(
+        loc="best",
+        fontsize=8,
+        facecolor="#161b22",
+        edgecolor="#30363d",
+        labelcolor="#e6edf3",
+    )
     ax.grid(True, color="#21262d", linewidth=0.5, alpha=0.5)
     fig.text(
-        0.99, 0.01,
+        0.99,
+        0.01,
         "技巧=0 为'预测原地不动'基线; 圆环=逐海域最优 windage",
-        ha="right", color="#8b949e", fontsize=7,
+        ha="right",
+        color="#8b949e",
+        fontsize=7,
     )
     fig.tight_layout()
     fig.savefig(path, dpi=130, facecolor=fig.get_facecolor())
@@ -667,7 +750,9 @@ def render_campaign_report(
         co_mean = np.mean([x.skill for x in all_co])
         w_mean = np.mean([x.skill for x in all_wind])
         delta = w_mean - co_mean
-        verdict = "提升" if delta > 0.01 else ("拖累" if delta < -0.01 else "基本无影响")
+        verdict = (
+            "提升" if delta > 0.01 else ("拖累" if delta < -0.01 else "基本无影响")
+        )
         lines += [
             "",
             f"**风漂强迫项结论**: 加风后平均技巧 {co_mean:.3f} → {w_mean:.3f} "
@@ -734,16 +819,22 @@ def run_estuary_selfcheck(
         region = get_region(key)
         try:
             field, _ = load_current_field(
-                source="hycom", bbox=region.bbox, duration_h=96.0,
-                cache_dir=CACHE_DIR, verbose=False,
+                source="hycom",
+                bbox=region.bbox,
+                duration_h=96.0,
+                cache_dir=CACHE_DIR,
+                verbose=False,
             )
         except RuntimeError:
             field, _ = load_current_field(source="ecco", bbox=region.bbox)
         lon_min, lon_max, lat_min, lat_max = region.bbox
         tracks = make_synthetic_drifters(
-            field, n_drifters=n_drifters, duration_h=forecast_h * 2,
+            field,
+            n_drifters=n_drifters,
+            duration_h=forecast_h * 2,
             lon_range=(lon_min + 0.5, lon_max - 0.5),
-            lat_range=(lat_min + 0.5, lat_max - 0.5), seed=42,
+            lat_range=(lat_min + 0.5, lat_max - 0.5),
+            seed=42,
         )
         results = validate_against_drifters(
             field, tracks, forecast_h=forecast_h, windage=0.0
@@ -764,7 +855,8 @@ def main():
 
     parser = argparse.ArgumentParser(description="漂移预测验证战役")
     parser.add_argument(
-        "--only", default=None,
+        "--only",
+        default=None,
         help=f"只跑指定战役 (可选: {', '.join(CAMPAIGNS)})",
     )
     parser.add_argument(
@@ -817,7 +909,8 @@ def main():
         print(f"\n报告: {out_dir / 'windage_sweep_report.md'}")
         try:
             fig_path = render_windage_figure(
-                sweeps, out_dir / "windage_sweep_figure.png",
+                sweeps,
+                out_dir / "windage_sweep_figure.png",
                 forecast_h=args.forecast_h,
             )
             print(f"案例图: {fig_path}")
@@ -835,9 +928,7 @@ def main():
         camp = CAMPAIGNS[key]
         print(f"\n▶ {camp.name} ({camp.start} +{camp.days}d)")
         t0 = time.time()
-        res = run_campaign(
-            camp, forecast_h=args.forecast_h, with_wind=not args.no_wind
-        )
+        res = run_campaign(camp, forecast_h=args.forecast_h, with_wind=not args.no_wind)
         if res.error:
             print(f"  [skip] {res.error}")
         else:
@@ -848,7 +939,9 @@ def main():
             )
             if res.with_wind:
                 w_sep, w_skill, _ = res.wind_stats
-                print(f"  加风:   n={len(res.with_wind)} 分离 {w_sep:.1f}km 技巧 {w_skill:.3f}")
+                print(
+                    f"  加风:   n={len(res.with_wind)} 分离 {w_sep:.1f}km 技巧 {w_skill:.3f}"
+                )
         results.append(res)
 
     out_dir = REPO_ROOT / "pipeline_output"
@@ -904,7 +997,9 @@ def main():
                     f"| {np.median(seps):.1f} | {np.median(skills):.3f} "
                     f"| {(skills > 0).mean() * 100:.0f}% |"
                 )
-        with open(out_dir / "validation_campaign_report.md", "a", encoding="utf-8") as f:
+        with open(
+            out_dir / "validation_campaign_report.md", "a", encoding="utf-8"
+        ) as f:
             f.write("\n".join(lt_lines) + "\n")
         print(f"已追加到: {out_dir / 'validation_campaign_report.md'}")
 

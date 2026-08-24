@@ -96,10 +96,14 @@ def separation_km(
         np.deg2rad(np.asarray(a, dtype=np.float64))
         for a in (lat_a, lon_a, lat_b, lon_b)
     )
-    return 2.0 * _EARTH_RADIUS_KM * np.arcsin(
-        np.sqrt(
-            np.sin((la2 - la1) / 2.0) ** 2
-            + np.cos(la1) * np.cos(la2) * np.sin((lo2 - lo1) / 2.0) ** 2
+    return (
+        2.0
+        * _EARTH_RADIUS_KM
+        * np.arcsin(
+            np.sqrt(
+                np.sin((la2 - la1) / 2.0) ** 2
+                + np.cos(la1) * np.cos(la2) * np.sin((lo2 - lo1) / 2.0) ** 2
+            )
         )
     )
 
@@ -147,12 +151,8 @@ def parcels_endpoints(
     dlon = rng.normal(0.0, jitter_km / 1000.0 / 1.11, n_particles)
     dlat = rng.normal(0.0, jitter_km / 1000.0 / 1.11, n_particles)
 
-    U = field.U if fill_nan is None else np.nan_to_num(
-        field.U, nan=fill_nan
-    )
-    V = field.V if fill_nan is None else np.nan_to_num(
-        field.V, nan=fill_nan
-    )
+    U = field.U if fill_nan is None else np.nan_to_num(field.U, nan=fill_nan)
+    V = field.V if fill_nan is None else np.nan_to_num(field.V, nan=fill_nan)
     ds = xr.Dataset(
         {
             "U": (("time", "lat", "lon"), U),
@@ -209,9 +209,7 @@ def run_oracle_check(
     if t0 is None:
         t0 = float(pd.Timestamp("2024-06-01").timestamp())
 
-    use_parcels = (
-        backend == "parcels" or (backend == "auto" and parcels_available())
-    )
+    use_parcels = backend == "parcels" or (backend == "auto" and parcels_available())
     if backend == "parcels" and not parcels_available():
         raise ImportError("backend='parcels' 但 parcels 未安装")
 
@@ -221,8 +219,13 @@ def run_oracle_check(
 
     if use_parcels:
         lon_r, lat_r = parcels_endpoints(
-            field, release, t0, duration_h, dt_s,
-            n_particles=n_particles, seed=seed,
+            field,
+            release,
+            t0,
+            duration_h,
+            dt_s,
+            n_particles=n_particles,
+            seed=seed,
         )
         mode = "parcels-crossmodel"
         note = (
@@ -231,8 +234,13 @@ def run_oracle_check(
         )
     else:
         lon_r, lat_r = integrate_endpoints(
-            field, release, t0, duration_h, dt_s / float(refinement),
-            n_particles=n_particles, seed=seed,
+            field,
+            release,
+            t0,
+            duration_h,
+            dt_s / float(refinement),
+            n_particles=n_particles,
+            seed=seed,
         )
         mode = "dt-convergence"
         note = (
@@ -248,7 +256,9 @@ def run_oracle_check(
         "n_particles": n_particles,
         "duration_h": duration_h,
         "dt_s": dt_s,
-        "separation_km_median": float(np.median(finite)) if len(finite) else float("nan"),
+        "separation_km_median": (
+            float(np.median(finite)) if len(finite) else float("nan")
+        ),
         "separation_km_max": float(np.max(finite)) if len(finite) else float("nan"),
         "meta": {
             "backend_note": note,
@@ -394,9 +404,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args(argv)
 
-    results = run_selfcheck_benchmark(
-        n_particles=args.particles, seed=args.seed
-    )
+    results = run_selfcheck_benchmark(n_particles=args.particles, seed=args.seed)
     report = render_oracle_report(results)
     if args.out:
         Path(args.out).write_text(report, encoding="utf-8")
@@ -461,9 +469,7 @@ def run_oracle_check_masked(
     if t0 is None:
         t0 = float(pd.Timestamp("2024-06-01").timestamp())
 
-    use_parcels = backend == "parcels" or (
-        backend == "auto" and parcels_available()
-    )
+    use_parcels = backend == "parcels" or (backend == "auto" and parcels_available())
     if backend == "parcels" and not parcels_available():
         raise ImportError("backend='parcels' 但 parcels 未安装")
 
@@ -472,8 +478,14 @@ def run_oracle_check_masked(
     )
     if use_parcels:
         lon_r, lat_r = parcels_endpoints(
-            field, release, t0, duration_h, dt_s,
-            n_particles=n_particles, seed=seed, fill_nan=nan_fill,
+            field,
+            release,
+            t0,
+            duration_h,
+            dt_s,
+            n_particles=n_particles,
+            seed=seed,
+            fill_nan=nan_fill,
         )
         note = (
             f"reference = Parcels AdvectionRK4 with land NaN->{nan_fill} "
@@ -483,8 +495,13 @@ def run_oracle_check_masked(
         mode = "parcels-crossmodel-masked"
     else:
         lon_r, lat_r = integrate_endpoints(
-            field, release, t0, duration_h, dt_s / float(refinement),
-            n_particles=n_particles, seed=seed,
+            field,
+            release,
+            t0,
+            duration_h,
+            dt_s / float(refinement),
+            n_particles=n_particles,
+            seed=seed,
         )
         note = (
             f"reference = same kernel at dt/{refinement} on the masked "
@@ -512,9 +529,7 @@ def run_oracle_check_masked(
         "separation_km_median": (
             float(np.median(finite)) if len(finite) else float("nan")
         ),
-        "separation_km_max": (
-            float(np.max(finite)) if len(finite) else float("nan")
-        ),
+        "separation_km_max": (float(np.max(finite)) if len(finite) else float("nan")),
         "meta": {
             "backend_note": note,
             "nan_fill": nan_fill,

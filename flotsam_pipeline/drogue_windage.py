@@ -50,7 +50,9 @@ def split_tracks_by_drogue(
         子轨迹 id 后缀 `_d{start}` / `_u{start}` (起点索引).
     """
     groups: dict[str, list[DrifterTrack]] = {
-        "drogued": [], "undrogued": [], "n_skipped_no_info": 0,
+        "drogued": [],
+        "undrogued": [],
+        "n_skipped_no_info": 0,
     }
     for trk in tracks:
         if trk.drogue is None or len(trk.drogue) != len(trk.time):
@@ -127,8 +129,11 @@ def run_drogue_windage_experiment(
     for group in ("drogued", "undrogued"):
         for w in windage_levels:
             out[group][w] = validate_against_drifters(
-                field, groups[group], forecast_h=forecast_h,
-                windage=float(w), wind_uv_fn=wind_uv_fn,
+                field,
+                groups[group],
+                forecast_h=forecast_h,
+                windage=float(w),
+                wind_uv_fn=wind_uv_fn,
                 stokes_uv_fn=stokes_uv_fn,
             )
 
@@ -159,9 +164,7 @@ def run_drogue_windage_experiment(
             for w in windage_levels
             if not np.isnan(summary[g][w]["median_skill"])
         }
-        comparison["optimal_windage"][g] = (
-            max(meds, key=meds.get) if meds else None
-        )
+        comparison["optimal_windage"][g] = max(meds, key=meds.get) if meds else None
 
     return {
         **out,
@@ -213,12 +216,15 @@ def main(argv: list[str] | None = None) -> int:
         prog="python -m flotsam_pipeline.drogue_windage",
         description="拖伞状态天然风滑实验 (公开数据, 零成本)",
     )
-    ap.add_argument("--bbox", default="140,165,30,42",
-                    help="lon_min,lon_max,lat_min,lat_max (黑潮延续体默认)")
-    ap.add_argument("--start", type=float, default=None,
-                    help="起始 unix 秒 (默认 2024-06 全月)")
-    ap.add_argument("--end", type=float, default=None,
-                    help="结束 unix 秒")
+    ap.add_argument(
+        "--bbox",
+        default="140,165,30,42",
+        help="lon_min,lon_max,lat_min,lat_max (黑潮延续体默认)",
+    )
+    ap.add_argument(
+        "--start", type=float, default=None, help="起始 unix 秒 (默认 2024-06 全月)"
+    )
+    ap.add_argument("--end", type=float, default=None, help="结束 unix 秒")
     ap.add_argument("--levels", default="0,0.005,0.01,0.02")
     ap.add_argument("--forecast-h", type=float, default=24.0)
     ap.add_argument("--min-points", type=int, default=12)
@@ -242,7 +248,10 @@ def main(argv: list[str] | None = None) -> int:
     tracks = __import__(
         "flotsam_pipeline.external_validation", fromlist=["fetch_gdp_drifters"]
     ).fetch_gdp_drifters(
-        *bbox, args.start, args.end, include_drogue=True,
+        *bbox,
+        args.start,
+        args.end,
+        include_drogue=True,
     )
     if not tracks:
         print("无浮标轨迹 (窗口/区域内无数据或网络不可达)")
@@ -254,9 +263,12 @@ def main(argv: list[str] | None = None) -> int:
     f_t0 = min(t.t_start for t in tracks)
     f_t1 = max(t.t_start for t in tracks) + (args.forecast_h + 6) * 3600
     ds = fetch_hycom_historical(
-        float(all_lon.min()) - margin, float(all_lon.max()) + margin,
-        float(all_lat.min()) - margin, float(all_lat.max()) + margin,
-        f_t0, (f_t1 - f_t0) / 3600.0,
+        float(all_lon.min()) - margin,
+        float(all_lon.max()) + margin,
+        float(all_lat.min()) - margin,
+        float(all_lat.max()) + margin,
+        f_t0,
+        (f_t1 - f_t0) / 3600.0,
     )
     field = CurrentField2D(ds)
 
@@ -265,12 +277,19 @@ def main(argv: list[str] | None = None) -> int:
     region_lat = (bbox[2] + bbox[3]) / 2.0
     region_lon = (bbox[0] + bbox[1]) / 2.0
     wind_uv_fn, _wind_src = get_wind_uv_fn(
-        region_lat, region_lon, args.start, args.end,
-        source="era5", verbose=True,
+        region_lat,
+        region_lon,
+        args.start,
+        args.end,
+        source="era5",
+        verbose=True,
     )
     res = run_drogue_windage_experiment(
-        field, tracks, wind_uv_fn=wind_uv_fn,
-        windage_levels=levels, forecast_h=args.forecast_h,
+        field,
+        tracks,
+        wind_uv_fn=wind_uv_fn,
+        windage_levels=levels,
+        forecast_h=args.forecast_h,
         min_points=args.min_points,
     )
     report = render_drogue_report(res, region=str(args.bbox))

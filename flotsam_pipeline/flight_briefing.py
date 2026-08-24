@@ -206,8 +206,12 @@ def main(argv: list[str] | None = None) -> int:
         description="从 mission_plan.json 生成人工机组飞行简报 (Markdown)",
     )
     ap.add_argument("plan", help="mission_plan.json 路径")
-    ap.add_argument("--out", type=str, default=None, help="输出路径 (缺省打印到 stdout)")
-    ap.add_argument("--region", type=str, default="", help="区域名 (缺省读 plan 内字段)")
+    ap.add_argument(
+        "--out", type=str, default=None, help="输出路径 (缺省打印到 stdout)"
+    )
+    ap.add_argument(
+        "--region", type=str, default="", help="区域名 (缺省读 plan 内字段)"
+    )
     ap.add_argument("--run-key", type=str, default="", help="运行键 (写入上传命令)")
     ap.add_argument(
         "--prior", type=str, default="", help="prior.nc 相对路径 (写入离线回放命令)"

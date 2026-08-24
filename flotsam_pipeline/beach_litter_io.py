@@ -54,10 +54,13 @@ class BeachLitterSurvey:
 
 def _plastic_total(props: dict) -> int:
     """71 个 Plastic__* 计数字段求和 (非塑料类别不计入)."""
-    return int(sum(
-        v for k, v in props.items()
-        if k.startswith("Plastic") and isinstance(v, (int, float))
-    ))
+    return int(
+        sum(
+            v
+            for k, v in props.items()
+            if k.startswith("Plastic") and isinstance(v, (int, float))
+        )
+    )
 
 
 def _parse_date(raw: str) -> str | None:
@@ -102,19 +105,24 @@ def parse_ospar_wfs(geojson: dict) -> list[BeachLitterSurvey]:
             continue
 
         plastic = _plastic_total(props)
-        surveys.append(BeachLitterSurvey(
-            beach_id=str(props.get("Beach_ID", "")),
-            beach_name=str(props.get("Beach_name", "")),
-            country=str(props.get("Country", "")),
-            region=str(props.get("Region", "")),
-            lon=lon, lat=lat,
-            survey_date=date_iso,
-            period=int(props.get("Period", -1)),
-            plastic_items=plastic,
-            items_per_100m=float(plastic),
-            meta={"survey_id": props.get("Survey_ID"),
-                  "ref_no": props.get("RefNo")},
-        ))
+        surveys.append(
+            BeachLitterSurvey(
+                beach_id=str(props.get("Beach_ID", "")),
+                beach_name=str(props.get("Beach_name", "")),
+                country=str(props.get("Country", "")),
+                region=str(props.get("Region", "")),
+                lon=lon,
+                lat=lat,
+                survey_date=date_iso,
+                period=int(props.get("Period", -1)),
+                plastic_items=plastic,
+                items_per_100m=float(plastic),
+                meta={
+                    "survey_id": props.get("Survey_ID"),
+                    "ref_no": props.get("RefNo"),
+                },
+            )
+        )
     return surveys
 
 

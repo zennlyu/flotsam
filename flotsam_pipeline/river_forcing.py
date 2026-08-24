@@ -179,7 +179,11 @@ def strength_multiplier(
     r_win = runoff[mask]
     if len(r_win) == 0:
         return 1.0
-    baseline = np.percentile(runoff[runoff > 0], baseline_percentile) if (runoff > 0).any() else 0.0
+    baseline = (
+        np.percentile(runoff[runoff > 0], baseline_percentile)
+        if (runoff > 0).any()
+        else 0.0
+    )
     if baseline <= 0:
         return 1.0
     mult = float(r_win.mean() / baseline)

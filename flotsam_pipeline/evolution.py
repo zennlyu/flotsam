@@ -189,7 +189,9 @@ def build_evolution(
 # ============================================================
 # NetCDF I/O
 # ============================================================
-def save_evolution_nc(evo: ProbabilityEvolution, path: str | Path, region_name: str = ""):
+def save_evolution_nc(
+    evo: ProbabilityEvolution, path: str | Path, region_name: str = ""
+):
     """ProbabilityEvolution → CF NetCDF (time × lat × lon)."""
     ds = xr.Dataset(
         {

@@ -55,12 +55,16 @@ def grid_from_cmems_ds(ds: xr.Dataset) -> StokesDriftGrid:
     lon_order = np.argsort(lon)
     lat_order = np.argsort(lat)
 
-    vsdx = ds["VSDX"].transpose("time", "lat", "lon").values[:, lat_order, :][
-        :, :, lon_order
-    ]
-    vsdy = ds["VSDY"].transpose("time", "lat", "lon").values[:, lat_order, :][
-        :, :, lon_order
-    ]
+    vsdx = (
+        ds["VSDX"]
+        .transpose("time", "lat", "lon")
+        .values[:, lat_order, :][:, :, lon_order]
+    )
+    vsdy = (
+        ds["VSDY"]
+        .transpose("time", "lat", "lon")
+        .values[:, lat_order, :][:, :, lon_order]
+    )
     time_unix = (
         pd.to_datetime(np.asarray(ds.time.values), utc=True)
         .tz_localize(None)
@@ -69,7 +73,9 @@ def grid_from_cmems_ds(ds: xr.Dataset) -> StokesDriftGrid:
         .astype(np.float64)
     )
     return StokesDriftGrid(
-        lat=lat[lat_order], lon=lon[lon_order], time=time_unix,
+        lat=lat[lat_order],
+        lon=lon[lon_order],
+        time=time_unix,
         # StokesDriftGrid 约定 u/v 形状 (nlat, nlon, ntime)
         u=np.nan_to_num(vsdx).transpose(1, 2, 0),
         v=np.nan_to_num(vsdy).transpose(1, 2, 0),
@@ -127,8 +133,12 @@ def make_stokes_uv_fn_cmems(
     二级降级可直接替换.
     """
     grid = fetch_wave_stokes_cmems(
-        lat, lon, start_unix, end_unix,
-        radius_deg=radius_deg, step_deg=step_deg,
+        lat,
+        lon,
+        start_unix,
+        end_unix,
+        radius_deg=radius_deg,
+        step_deg=step_deg,
     )
 
     def stokes_uv_fn(lat_q, lon_q, t_q):

@@ -56,9 +56,9 @@ DEFAULT_TIMEOUT_S = 60.0
 
 # 公开 FVCOM 型 OFS (非结构网格)。ROMS 型 (CBOFS 等曲线网格) 不在此列。
 FVCOM_MODELS = {
-    "NGOFS2",   # 北墨西哥湾
-    "CIOFS",    # Cook Inlet
-    "SFBay",    # 旧金山湾 (SFBOFS)
+    "NGOFS2",  # 北墨西哥湾
+    "CIOFS",  # Cook Inlet
+    "SFBay",  # 旧金山湾 (SFBOFS)
 }
 
 
@@ -219,8 +219,10 @@ def fetch_fvcom_coops(
                 lonc = _norm_lon(_filled(d.variables["lonc"][:]))
                 latc = _filled(d.variables["latc"][:])
                 mask = (
-                    (lonc >= lon_min) & (lonc <= lon_max)
-                    & (latc >= lat_min) & (latc <= lat_max)
+                    (lonc >= lon_min)
+                    & (lonc <= lon_max)
+                    & (latc >= lat_min)
+                    & (latc <= lat_max)
                 )
                 if not mask.any():
                     raise RuntimeError(
@@ -243,11 +245,16 @@ def fetch_fvcom_coops(
 
     order = np.argsort(times)
     uv = UnstructuredVelocity(
-        lon=lonc[idx], lat=latc[idx],
+        lon=lonc[idx],
+        lat=latc[idx],
         time=np.asarray(times)[order],
-        u=np.stack(us)[order], v=np.stack(vs)[order],
-        meta={"source": "fvcom_coops", "layer": "surface siglay=0",
-              "n_urls": len(urls)},
+        u=np.stack(us)[order],
+        v=np.stack(vs)[order],
+        meta={
+            "source": "fvcom_coops",
+            "layer": "surface siglay=0",
+            "n_urls": len(urls),
+        },
     )
 
     if cache_path is not None:
@@ -265,7 +272,8 @@ def _save_cached(uv: UnstructuredVelocity, path: Path) -> None:
         d.createDimension("n_pts", len(uv.lon))
         d.createDimension("time", len(uv.time))
         for name, arr, dim in [
-            ("lon", uv.lon, "n_pts"), ("lat", uv.lat, "n_pts"),
+            ("lon", uv.lon, "n_pts"),
+            ("lat", uv.lat, "n_pts"),
             ("time", uv.time, "time"),
         ]:
             v = d.createVariable(name, "f8", (dim,))
@@ -318,7 +326,13 @@ def fetch_fvcom_coops_field(
     if max_files is not None:
         urls = urls[:max_files]
     uv = fetch_fvcom_coops(
-        urls, lon_min, lon_max, lat_min, lat_max,
-        cache_dir=cache_dir, use_cache=use_cache, verbose=verbose,
+        urls,
+        lon_min,
+        lon_max,
+        lat_min,
+        lat_max,
+        cache_dir=cache_dir,
+        use_cache=use_cache,
+        verbose=verbose,
     )
     return unstructured_to_current_field(uv, resolution_deg=resolution_deg)

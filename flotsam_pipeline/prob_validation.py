@@ -140,9 +140,7 @@ def reliability_deviation(
 # ============================================================
 # CRPS — 样本型 (集合点值) 与气候态对照
 # ============================================================
-def crps_ensemble_sample(
-    members: np.ndarray, obs: float
-) -> float:
+def crps_ensemble_sample(members: np.ndarray, obs: float) -> float:
     """一维集合 CRPS (成员为标量点值):
     CRPS = (1/M)Σ|x_m−y| − (1/(2M²))Σ_mΣ_m'|x_m−x_m'|.
 

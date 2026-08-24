@@ -16,8 +16,10 @@ jobs:
           python-version: "3.11"
       - name: Install black
         run: pip install black
+      # 只检查自有代码 — vendored 上游 (ADVECTOR/ INTEGRATOR/ documentation/)
+      # 保持原样, 不纳入格式化契约
       - name: Check formatting
-        run: black --check .
+        run: black --check flotsam_pipeline web_demo web_console scripts tests
 
   test:
     name: Pytest (portable suite)
@@ -32,6 +34,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
         run: |
-          pip install numpy pandas scipy xarray netcdf4 matplotlib pytest
+          pip install numpy pandas scipy xarray netcdf4 matplotlib pytest \
+            fastapi httpx fonttools pypdf
       - name: Run portable tests (no OpenCL)
         run: pytest -q -m "not opencl"

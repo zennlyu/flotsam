@@ -103,7 +103,9 @@ def build_sample_field(
     return ds
 
 
-def generate_sample_data(out_path: str | Path | None = None, verbose: bool = True) -> Path:
+def generate_sample_data(
+    out_path: str | Path | None = None, verbose: bool = True
+) -> Path:
     """生成合成样例场并写 NetCDF. 返回输出路径.
 
     out_path 缺省 = $FLOTSAM_ECCO_NC 或 simulation_output/sample_currents.nc

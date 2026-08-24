@@ -107,10 +107,18 @@ def trace_to_dict(trace: DecisionTrace, region_name: str = "") -> dict:
     }
 
 
-def trace_to_json(trace: DecisionTrace, path: str | Path | None = None,
-                  region_name: str = "", **kwargs) -> str:
-    text = json.dumps(trace_to_dict(trace, region_name=region_name),
-                      ensure_ascii=False, indent=2, **kwargs)
+def trace_to_json(
+    trace: DecisionTrace,
+    path: str | Path | None = None,
+    region_name: str = "",
+    **kwargs,
+) -> str:
+    text = json.dumps(
+        trace_to_dict(trace, region_name=region_name),
+        ensure_ascii=False,
+        indent=2,
+        **kwargs,
+    )
     if path is not None:
         Path(path).write_text(text, encoding="utf-8")
     return text
@@ -165,7 +173,9 @@ def trace_from_dict(d: dict) -> DecisionTrace:
 
     termination = d.get("termination", "")
     if termination not in (
-        TERMINATION_CONVERGED, TERMINATION_PLATEAU, TERMINATION_MAX_ROUNDS
+        TERMINATION_CONVERGED,
+        TERMINATION_PLATEAU,
+        TERMINATION_MAX_ROUNDS,
     ):
         raise ValueError(f"未知 termination: {termination!r}")
 
@@ -176,8 +186,7 @@ def trace_from_dict(d: dict) -> DecisionTrace:
     meta = d.get("meta") or {}
     if not isinstance(meta, dict):
         raise ValueError("meta 须为对象")
-    return DecisionTrace(rounds=rounds, termination=termination,
-                         mode=mode, meta=meta)
+    return DecisionTrace(rounds=rounds, termination=termination, mode=mode, meta=meta)
 
 
 def trace_from_json(text: str | Path) -> DecisionTrace:

@@ -125,14 +125,25 @@ def build_nested_field(
     times = fine_field.time
 
     if bbox is None:
-        bbox = (float(lon.min()), float(lon.max()),
-                float(lat.min()), float(lat.max()))
+        bbox = (float(lon.min()), float(lon.max()), float(lat.min()), float(lat.max()))
 
     if transition_deg is None:
-        coarse_spacing = float(np.nanmin([
-            abs(np.diff(coarse_field.lon)).mean() if len(coarse_field.lon) > 1 else np.inf,
-            abs(np.diff(coarse_field.lat)).mean() if len(coarse_field.lat) > 1 else np.inf,
-        ]))
+        coarse_spacing = float(
+            np.nanmin(
+                [
+                    (
+                        abs(np.diff(coarse_field.lon)).mean()
+                        if len(coarse_field.lon) > 1
+                        else np.inf
+                    ),
+                    (
+                        abs(np.diff(coarse_field.lat)).mean()
+                        if len(coarse_field.lat) > 1
+                        else np.inf
+                    ),
+                ]
+            )
+        )
         transition_deg = max(coarse_spacing * 2.0, 1e-3)
 
     w = nesting_weight(lon, lat, bbox, transition_deg)
@@ -197,7 +208,11 @@ def boundary_consistency_error(
     dU = (Un - Uc)[mask]
     dV = (Vn - Vc)[mask]
     finite = np.isfinite(dU) & np.isfinite(dV)
-    rms = float(np.sqrt(np.mean(dU[finite] ** 2 + dV[finite] ** 2))) if finite.any() else 0.0
+    rms = (
+        float(np.sqrt(np.mean(dU[finite] ** 2 + dV[finite] ** 2)))
+        if finite.any()
+        else 0.0
+    )
 
     return {
         "boundary_rms_ms": rms,

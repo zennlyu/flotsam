@@ -143,9 +143,7 @@ def citizen_observations_roundtrip(
     base_meta = {"source": "citizen_science", "source_id": CITIZEN_SOURCE_ID}
     if meta:
         base_meta.update(meta)
-    d = observations_to_dict(
-        observations, region_name=region_name, meta=base_meta
-    )
+    d = observations_to_dict(observations, region_name=region_name, meta=base_meta)
     return observations_from_dict(d)
 
 

@@ -143,8 +143,12 @@ def pca_sweep_lines(
 
 
 def _point_segment_dist_km(
-    px: float, py: float,
-    ax: float, ay: float, bx: float, by: float,
+    px: float,
+    py: float,
+    ax: float,
+    ay: float,
+    bx: float,
+    by: float,
 ) -> float:
     """点 (px,py) 到线段 (a,b) 的最短距离 (km 平面坐标)."""
     abx, aby = bx - ax, by - ay
@@ -186,9 +190,7 @@ def cells_under_segments(
             (lat - lat0) * KM_PER_DEG,
         )
 
-    seg_xy = [
-        (*to_xy(w[0], w[1]), *to_xy(e[0], e[1])) for w, e in segments
-    ]
+    seg_xy = [(*to_xy(w[0], w[1]), *to_xy(e[0], e[1])) for w, e in segments]
     covered = []
     for yi, xi, _ in cluster:
         px, py = to_xy(float(pf.lon[xi]), float(pf.lat[yi]))

@@ -144,8 +144,13 @@ def convergence_intercept(
     weights = weights / wsum
 
     end_lon, end_lat = _advect_points(
-        field, lons, lats, t_start, horizon_h,
-        windage=windage, wind_uv_fn=wind_uv_fn,
+        field,
+        lons,
+        lats,
+        t_start,
+        horizon_h,
+        windage=windage,
+        wind_uv_fn=wind_uv_fn,
     )
 
     # 汇聚密度场: 终点落格 (权重加权)
@@ -245,8 +250,10 @@ def ftle_field(
 
     # 扰动: +dlon, -dlon, +dlat, -dlat
     offsets = [
-        (delta_deg, 0.0), (-delta_deg, 0.0),
-        (0.0, delta_deg), (0.0, -delta_deg),
+        (delta_deg, 0.0),
+        (-delta_deg, 0.0),
+        (0.0, delta_deg),
+        (0.0, -delta_deg),
     ]
     all_lon = np.concatenate([base_lon] + [base_lon + o[0] for o in offsets])
     all_lat = np.concatenate([base_lat] + [base_lat + o[1] for o in offsets])
@@ -255,12 +262,19 @@ def ftle_field(
 
     # 拆回: 基准 + 4 扰动
     def split(arr):
-        return arr[:n], arr[n:2*n], arr[2*n:3*n], arr[3*n:4*n], arr[4*n:5*n]
+        return (
+            arr[:n],
+            arr[n : 2 * n],
+            arr[2 * n : 3 * n],
+            arr[3 * n : 4 * n],
+            arr[4 * n : 5 * n],
+        )
 
     b_lon, px_lon, mx_lon, py_lon, my_lon = split(end_lon)
     b_lat, px_lat, mx_lat, py_lat, my_lat = split(end_lat)
 
     coslat = np.cos(np.deg2rad(base_lat))
+
     # 局部 km 坐标差分 (以基准终点为原点)
     def dkm(lo, la):
         dx = (lo - b_lon) * KM_PER_DEG * coslat
@@ -274,33 +288,45 @@ def ftle_field(
 
     # 初始扰动在局部 km 的尺度
     d0x = delta_deg * KM_PER_DEG * coslat  # 经向扰动 (km)
-    d0y = delta_deg * KM_PER_DEG           # 纬向扰动 (km)
+    d0y = delta_deg * KM_PER_DEG  # 纬向扰动 (km)
 
     # Jacobian 列: ∂φ/∂x0 ≈ (φ(x0+δx)−φ(x0−δx)) / (2δx)
     # 中心差分; 若任一侧 NaN (搁浅) 退化为单侧
     F11 = np.where(
         np.isfinite(dx_px) & np.isfinite(dx_mx),
         (dx_px - dx_mx) / np.maximum(2 * d0x, 1e-9),
-        np.where(np.isfinite(dx_px), dx_px / np.maximum(d0x, 1e-9),
-                 dx_mx / np.maximum(d0x, 1e-9)),
+        np.where(
+            np.isfinite(dx_px),
+            dx_px / np.maximum(d0x, 1e-9),
+            dx_mx / np.maximum(d0x, 1e-9),
+        ),
     )
     F21 = np.where(
         np.isfinite(dy_px) & np.isfinite(dy_mx),
         (dy_px - dy_mx) / np.maximum(2 * d0x, 1e-9),
-        np.where(np.isfinite(dy_px), dy_px / np.maximum(d0x, 1e-9),
-                 dy_mx / np.maximum(d0x, 1e-9)),
+        np.where(
+            np.isfinite(dy_px),
+            dy_px / np.maximum(d0x, 1e-9),
+            dy_mx / np.maximum(d0x, 1e-9),
+        ),
     )
     F12 = np.where(
         np.isfinite(dx_py) & np.isfinite(dx_my),
         (dx_py - dx_my) / np.maximum(2 * d0y, 1e-9),
-        np.where(np.isfinite(dx_py), dx_py / np.maximum(d0y, 1e-9),
-                 dx_my / np.maximum(d0y, 1e-9)),
+        np.where(
+            np.isfinite(dx_py),
+            dx_py / np.maximum(d0y, 1e-9),
+            dx_my / np.maximum(d0y, 1e-9),
+        ),
     )
     F22 = np.where(
         np.isfinite(dy_py) & np.isfinite(dy_my),
         (dy_py - dy_my) / np.maximum(2 * d0y, 1e-9),
-        np.where(np.isfinite(dy_py), dy_py / np.maximum(d0y, 1e-9),
-                 dy_my / np.maximum(d0y, 1e-9)),
+        np.where(
+            np.isfinite(dy_py),
+            dy_py / np.maximum(d0y, 1e-9),
+            dy_my / np.maximum(d0y, 1e-9),
+        ),
     )
 
     # σ_max(F) = sqrt(λ_max(F^T F)), 2x2 解析

@@ -69,19 +69,29 @@ def beaching_risk_by_segment(
         {
             "lon": ("p_id", rng.uniform(lon_min, lon_max, n_particles)),
             "lat": ("p_id", rng.uniform(lat_min, lat_max, n_particles)),
-            "release_date": ("p_id", np.full(
-                n_particles, pd.Timestamp(t0, unit="s").to_datetime64())),
+            "release_date": (
+                "p_id",
+                np.full(n_particles, pd.Timestamp(t0, unit="s").to_datetime64()),
+            ),
         },
         coords={"p_id": np.arange(n_particles, dtype=np.int64)},
     )
 
     num_timesteps = int(duration_h * 3600 / dt)
     res = advect_with_beaching(
-        field, p0, start_time=t0, dt=dt, num_timesteps=num_timesteps,
-        save_every=max(num_timesteps // 4, 1), p_beach=p_beach,
-        p_resuspend=p_resuspend, seed=seed, windage=windage,
+        field,
+        p0,
+        start_time=t0,
+        dt=dt,
+        num_timesteps=num_timesteps,
+        save_every=max(num_timesteps // 4, 1),
+        p_beach=p_beach,
+        p_resuspend=p_resuspend,
+        seed=seed,
+        windage=windage,
         wind_uv_fn=wind_uv_fn,
-        onshore_speed_ms=onshore_speed_ms, onshore_band_km=onshore_band_km,
+        onshore_speed_ms=onshore_speed_ms,
+        onshore_band_km=onshore_band_km,
     )
 
     # 终态搁浅粒子位置
@@ -94,8 +104,7 @@ def beaching_risk_by_segment(
     for lo, la in zip(blon, blat):
         placed = False
         for s in segments:
-            if (s["lon_min"] <= lo < s["lon_max"]
-                    and s["lat_min"] <= la < s["lat_max"]):
+            if s["lon_min"] <= lo < s["lon_max"] and s["lat_min"] <= la < s["lat_max"]:
                 counts[s["id"]] += 1
                 placed = True
                 break
@@ -116,8 +125,10 @@ def beaching_risk_by_segment(
         "n_released": n_particles,
         "ledger_ok": bool(ledger["conserved"]),
         "meta": {
-            "p_beach": p_beach, "duration_h": duration_h,
-            "n_particles": n_particles, "seed": seed,
+            "p_beach": p_beach,
+            "duration_h": duration_h,
+            "n_particles": n_particles,
+            "seed": seed,
             "release_bbox": release_bbox,
             "onshore_speed_ms": onshore_speed_ms,
             "onshore_band_km": onshore_band_km,
@@ -163,19 +174,29 @@ def beaching_risk_by_beach(
         {
             "lon": ("p_id", rng.uniform(lon_min, lon_max, n_particles)),
             "lat": ("p_id", rng.uniform(lat_min, lat_max, n_particles)),
-            "release_date": ("p_id", np.full(
-                n_particles, pd.Timestamp(t0, unit="s").to_datetime64())),
+            "release_date": (
+                "p_id",
+                np.full(n_particles, pd.Timestamp(t0, unit="s").to_datetime64()),
+            ),
         },
         coords={"p_id": np.arange(n_particles, dtype=np.int64)},
     )
 
     num_timesteps = int(duration_h * 3600 / dt)
     res = advect_with_beaching(
-        field, p0, start_time=t0, dt=dt, num_timesteps=num_timesteps,
-        save_every=max(num_timesteps // 4, 1), p_beach=p_beach,
-        p_resuspend=p_resuspend, seed=seed, windage=windage,
+        field,
+        p0,
+        start_time=t0,
+        dt=dt,
+        num_timesteps=num_timesteps,
+        save_every=max(num_timesteps // 4, 1),
+        p_beach=p_beach,
+        p_resuspend=p_resuspend,
+        seed=seed,
+        windage=windage,
         wind_uv_fn=wind_uv_fn,
-        onshore_speed_ms=onshore_speed_ms, onshore_band_km=onshore_band_km,
+        onshore_speed_ms=onshore_speed_ms,
+        onshore_band_km=onshore_band_km,
     )
 
     beached_mask = res.state[:, -1] == BEACHED
@@ -204,9 +225,12 @@ def beaching_risk_by_beach(
         "n_released": n_particles,
         "ledger_ok": bool(ledger["conserved"]),
         "meta": {
-            "p_beach": p_beach, "duration_h": duration_h,
-            "n_particles": n_particles, "seed": seed,
-            "release_bbox": release_bbox, "n_beaches": len(beaches),
+            "p_beach": p_beach,
+            "duration_h": duration_h,
+            "n_particles": n_particles,
+            "seed": seed,
+            "release_bbox": release_bbox,
+            "n_beaches": len(beaches),
             "onshore_speed_ms": onshore_speed_ms,
             "onshore_band_km": onshore_band_km,
         },
@@ -218,9 +242,10 @@ def _haversine_km(lon1, lat1, lon2, lat2):
     R = 6371.0
     dla = np.radians(np.asarray(lat2) - lat1)
     dlo = np.radians(np.asarray(lon2) - lon1)
-    a = (np.sin(dla / 2) ** 2
-         + np.cos(np.radians(lat1)) * np.cos(np.radians(lat2))
-         * np.sin(dlo / 2) ** 2)
+    a = (
+        np.sin(dla / 2) ** 2
+        + np.cos(np.radians(lat1)) * np.cos(np.radians(lat2)) * np.sin(dlo / 2) ** 2
+    )
     return 2 * R * np.arcsin(np.sqrt(a))
 
 
@@ -257,10 +282,17 @@ def run_beaching_validation(
         dict: counts / n_beached / n_released / ledger_ok / score / meta
     """
     risk = beaching_risk_by_beach(
-        field, release_bbox=release_bbox, beaches=beaches,
-        duration_h=duration_h, n_particles=n_particles, p_beach=p_beach,
-        seed=seed, windage=windage, wind_uv_fn=wind_uv_fn,
-        onshore_speed_ms=onshore_speed_ms, onshore_band_km=onshore_band_km,
+        field,
+        release_bbox=release_bbox,
+        beaches=beaches,
+        duration_h=duration_h,
+        n_particles=n_particles,
+        p_beach=p_beach,
+        seed=seed,
+        windage=windage,
+        wind_uv_fn=wind_uv_fn,
+        onshore_speed_ms=onshore_speed_ms,
+        onshore_band_km=onshore_band_km,
     )
     score = score_beaching_vs_litter(risk["counts"], observed_items)
     return {
@@ -333,8 +365,7 @@ def _betainc(a: float, b: float, x: float) -> float:
         return 0.0
     if x >= 1.0:
         return 1.0
-    ln_bt = (lgamma(a + b) - lgamma(a) - lgamma(b)
-             + a * np.log(x) + b * np.log(1.0 - x))
+    ln_bt = lgamma(a + b) - lgamma(a) - lgamma(b) + a * np.log(x) + b * np.log(1.0 - x)
     bt = exp(ln_bt)
     if x < (a + 1.0) / (a + b + 2.0):
         return bt * _betacf(a, b, x) / a
@@ -379,10 +410,7 @@ def score_beaching_vs_litter(
         dict: spearman_rho (float | None), n_common, common_segments,
               honest_boundary
     """
-    common = [
-        k for k in model_counts
-        if k in observed_items and k != "outside"
-    ]
+    common = [k for k in model_counts if k in observed_items and k != "outside"]
     n = len(common)
     if n < 3:
         return {
@@ -504,13 +532,19 @@ def run_ospar_beaching_campaign(
     all_lat = [a["lat"] for a in agg.values()] + [lat_min, lat_max]
     if field_bbox is None:
         m = 0.5
-        field_bbox = (min(all_lon) - m, max(all_lon) + m,
-                      min(all_lat) - m, max(all_lat) + m)
+        field_bbox = (
+            min(all_lon) - m,
+            max(all_lon) + m,
+            min(all_lat) - m,
+            max(all_lat) + m,
+        )
     beaches = []
     observed: dict[str, float] = {}
     for bid, a in agg.items():
-        if (field_bbox[0] <= a["lon"] <= field_bbox[1]
-                and field_bbox[2] <= a["lat"] <= field_bbox[3]):
+        if (
+            field_bbox[0] <= a["lon"] <= field_bbox[1]
+            and field_bbox[2] <= a["lat"] <= field_bbox[3]
+        ):
             beaches.append({"id": bid, "lon": a["lon"], "lat": a["lat"]})
             observed[bid] = a["mean_items_per_100m"]
     if len(beaches) < 3:
@@ -524,10 +558,14 @@ def run_ospar_beaching_campaign(
     t0 = pd.Timestamp(start, tz="UTC").timestamp()
     try:
         field = _load_field(
-            lon_min=field_bbox[0], lon_max=field_bbox[1],
-            lat_min=field_bbox[2], lat_max=field_bbox[3],
-            start_unix=t0, duration_h=duration_h,
-            cache_dir=cache_dir, verbose=verbose,
+            lon_min=field_bbox[0],
+            lon_max=field_bbox[1],
+            lat_min=field_bbox[2],
+            lat_max=field_bbox[3],
+            start_unix=t0,
+            duration_h=duration_h,
+            cache_dir=cache_dir,
+            verbose=verbose,
         )
     except RuntimeError as e:
         out["error"] = f"HYCOM 流场拉取失败: {e}"
@@ -535,22 +573,30 @@ def run_ospar_beaching_campaign(
 
     # ---- 4. 搁浅验证 ----
     res = run_beaching_validation(
-        field, beaches=beaches, observed_items=observed,
-        release_bbox=release_bbox, duration_h=duration_h,
-        n_particles=n_particles, p_beach=p_beach, seed=seed,
-        onshore_speed_ms=onshore_speed_ms, onshore_band_km=onshore_band_km,
+        field,
+        beaches=beaches,
+        observed_items=observed,
+        release_bbox=release_bbox,
+        duration_h=duration_h,
+        n_particles=n_particles,
+        p_beach=p_beach,
+        seed=seed,
+        onshore_speed_ms=onshore_speed_ms,
+        onshore_band_km=onshore_band_km,
     )
-    out.update({
-        "counts": res["counts"],
-        "observed": observed,
-        "n_beached": res["n_beached"],
-        "n_floating": res["n_floating"],
-        "n_exited": res["n_exited"],
-        "n_released": res["n_released"],
-        "ledger_ok": res["ledger_ok"],
-        "score": res["score"],
-        "meta": {**res["meta"], "start": start, "field_bbox": field_bbox},
-    })
+    out.update(
+        {
+            "counts": res["counts"],
+            "observed": observed,
+            "n_beached": res["n_beached"],
+            "n_floating": res["n_floating"],
+            "n_exited": res["n_exited"],
+            "n_released": res["n_released"],
+            "ledger_ok": res["ledger_ok"],
+            "score": res["score"],
+            "meta": {**res["meta"], "start": start, "field_bbox": field_bbox},
+        }
+    )
     if verbose:
         rho = res["score"]["spearman_rho"]
         p = res["score"]["p_value"]
@@ -642,25 +688,35 @@ def render_beaching_figure(res: dict, path):
     ax.tick_params(colors="#8b949e", labelsize=9)
     for spine in ax.spines.values():
         spine.set_color("#30363d")
-    ax.scatter(xs, ys, s=60, color="#58a6ff", edgecolors="#e6edf3",
-               linewidths=0.8, zorder=5)
+    ax.scatter(
+        xs, ys, s=60, color="#58a6ff", edgecolors="#e6edf3", linewidths=0.8, zorder=5
+    )
     for k, x, y in zip(common, xs, ys):
-        ax.annotate(k, (x, y), textcoords="offset points", xytext=(5, 4),
-                    color="#8b949e", fontsize=7)
-    ax.set_xlabel("模型搁浅计数 (粒, 均匀离岸代理源)", color="#8b949e",
-                  fontsize=10)
+        ax.annotate(
+            k,
+            (x, y),
+            textcoords="offset points",
+            xytext=(5, 4),
+            color="#8b949e",
+            fontsize=7,
+        )
+    ax.set_xlabel("模型搁浅计数 (粒, 均匀离岸代理源)", color="#8b949e", fontsize=10)
     ax.set_ylabel("OSPAR 观测塑料 (items/100m)", color="#8b949e", fontsize=10)
     rho_s = "—" if rho is None else f"{rho:.3f}"
     ax.set_title(
         f"搁浅预测 vs 真实海滩垃圾 — {res.get('region', '')} "
         f"(Spearman ρ={rho_s}, n={score.get('n_common', 0)})",
-        color="#e6edf3", fontsize=11,
+        color="#e6edf3",
+        fontsize=11,
     )
     ax.grid(True, color="#21262d", linewidth=0.5, alpha=0.5)
     fig.text(
-        0.99, 0.01,
+        0.99,
+        0.01,
         "对照空间相对排序, 非绝对量; OSPAR 为存量非增量",
-        ha="right", color="#8b949e", fontsize=7,
+        ha="right",
+        color="#8b949e",
+        fontsize=7,
     )
     fig.tight_layout()
     fig.savefig(path, dpi=130, facecolor=fig.get_facecolor())

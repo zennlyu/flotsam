@@ -34,8 +34,11 @@ ARCHIVE_END = pd.Timestamp("2024-09-30", tz="UTC")
 
 # AS 新增窗口键
 AS_NEW_KEYS = {
-    "kuroshio_aug2", "kuroshio_sep",
-    "gulf_stream_jul", "gulf_stream_aug", "gulf_stream_sep",
+    "kuroshio_aug2",
+    "kuroshio_sep",
+    "gulf_stream_jul",
+    "gulf_stream_aug",
+    "gulf_stream_sep",
     "north_atlantic_aug",
 }
 

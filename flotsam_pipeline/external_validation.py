@@ -34,9 +34,7 @@ import xarray as xr
 
 from .numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 
-AOML_ERDDAP = (
-    "https://erddap.aoml.noaa.gov/gdp/erddap/tabledap/drifter_6hour_qc.json"
-)
+AOML_ERDDAP = "https://erddap.aoml.noaa.gov/gdp/erddap/tabledap/drifter_6hour_qc.json"
 
 
 # ============================================================
@@ -355,14 +353,18 @@ def fetch_gdp_drifters(
                 try:
                     return float(
                         np.datetime64(s.rstrip("Z"), "s")
-                        .astype("datetime64[s]").astype(np.float64)
+                        .astype("datetime64[s]")
+                        .astype(np.float64)
                     )
                 except Exception:  # noqa: BLE001
                     return None
 
             lost_vals = [
-                u for r, keep in zip(pts, ok) if keep
-                for u in [_to_unix(r[4])] if u is not None and u > 0
+                u
+                for r, keep in zip(pts, ok)
+                if keep
+                for u in [_to_unix(r[4])]
+                if u is not None and u > 0
             ]
             if lost_vals:
                 lost = lost_vals[0]
@@ -372,8 +374,14 @@ def fetch_gdp_drifters(
                 meta_extra["drogue_unknown"] = True
 
         tracks.append(
-            DrifterTrack(drifter_id=did, time=t, lon=lon, lat=lat,
-                         meta=meta_extra, drogue=drogue_arr)
+            DrifterTrack(
+                drifter_id=did,
+                time=t,
+                lon=lon,
+                lat=lat,
+                meta=meta_extra,
+                drogue=drogue_arr,
+            )
         )
     return tracks
 
@@ -500,10 +508,15 @@ def main():
         # 离线孪生: 用近实时流场生成合成浮标
         bbox = (121.0, 125.0, 29.5, 33.0)
         field, current_source = load_current_field(
-            source="hycom", bbox=bbox, duration_h=96.0, cache_dir=cache_dir,
+            source="hycom",
+            bbox=bbox,
+            duration_h=96.0,
+            cache_dir=cache_dir,
             verbose=True,
         )
-        print(f"[0] 流场 ({current_source}): 起始 {np.datetime64(int(float(field.time[0])), 's')}")
+        print(
+            f"[0] 流场 ({current_source}): 起始 {np.datetime64(int(float(field.time[0])), 's')}"
+        )
         tracks = make_synthetic_drifters(field, n_drifters=12, duration_h=48.0)
         source_name = "合成孪生实验 (同内核+独立种子+扩散)"
         region_name = "长江口—杭州湾"
@@ -518,7 +531,12 @@ def main():
         )
         try:
             tracks = fetch_gdp_drifters(
-                lon_min, lon_max, lat_min, lat_max, t_start, t_end,
+                lon_min,
+                lon_max,
+                lat_min,
+                lat_max,
+                t_start,
+                t_end,
                 min_track_points=10,
             )
         except RuntimeError as e:
@@ -534,8 +552,14 @@ def main():
         all_lon = np.concatenate([t.lon for t in tracks])
         all_lat = np.concatenate([t.lat for t in tracks])
         margin = 1.5
-        f_lon_min, f_lon_max = float(all_lon.min()) - margin, float(all_lon.max()) + margin
-        f_lat_min, f_lat_max = float(all_lat.min()) - margin, float(all_lat.max()) + margin
+        f_lon_min, f_lon_max = (
+            float(all_lon.min()) - margin,
+            float(all_lon.max()) + margin,
+        )
+        f_lat_min, f_lat_max = (
+            float(all_lat.min()) - margin,
+            float(all_lat.max()) + margin,
+        )
         f_t0 = min(t.t_start for t in tracks)
         f_t1 = max(t.t_start for t in tracks) + (args.forecast_h + 6) * 3600
         print(
@@ -545,8 +569,14 @@ def main():
         )
         try:
             ds = fetch_hycom_historical(
-                f_lon_min, f_lon_max, f_lat_min, f_lat_max,
-                f_t0, (f_t1 - f_t0) / 3600, cache_dir=cache_dir, verbose=True,
+                f_lon_min,
+                f_lon_max,
+                f_lat_min,
+                f_lat_max,
+                f_t0,
+                (f_t1 - f_t0) / 3600,
+                cache_dir=cache_dir,
+                verbose=True,
             )
         except RuntimeError as e:
             print(f"[error] GLBy0.08 历史流场不可用: {e}")
@@ -555,9 +585,7 @@ def main():
 
     print(f"[2] 浮标轨迹: {len(tracks)} 条 ({source_name})")
 
-    results = validate_against_drifters(
-        field, tracks, forecast_h=args.forecast_h
-    )
+    results = validate_against_drifters(field, tracks, forecast_h=args.forecast_h)
     print(f"[3] 有效验证: {len(results)} 条")
     for r in results:
         print(

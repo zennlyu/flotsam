@@ -35,8 +35,14 @@ def _uniform_field(u=0.10, v=0.0):
     LON, LAT = np.meshgrid(lon, lat)
     ds = xr.Dataset(
         {
-            "U": (("lat", "lon", "time"), np.full_like(np.repeat(LON[:, :, None], 25, axis=2), u)),
-            "V": (("lat", "lon", "time"), np.full_like(np.repeat(LON[:, :, None], 25, axis=2), v)),
+            "U": (
+                ("lat", "lon", "time"),
+                np.full_like(np.repeat(LON[:, :, None], 25, axis=2), u),
+            ),
+            "V": (
+                ("lat", "lon", "time"),
+                np.full_like(np.repeat(LON[:, :, None], 25, axis=2), v),
+            ),
         },
         coords={"lon": lon, "lat": lat, "time": times},
     )
@@ -48,15 +54,24 @@ def _run(field, wind_uv_fn=None, windage=0.0, wind_slip_form="additive"):
         {
             "lon": ("p_id", np.array([122.0])),
             "lat": ("p_id", np.array([31.0])),
-            "release_date": ("p_id", np.full(1, pd.Timestamp(T0, unit="s").to_datetime64())),
+            "release_date": (
+                "p_id",
+                np.full(1, pd.Timestamp(T0, unit="s").to_datetime64()),
+            ),
         },
         coords={"p_id": np.arange(1, dtype=np.int64)},
     )
     out = advect_2d(
-        field=field, p0=p0, start_time=T0, dt=600.0,
-        num_timesteps=int(12 * 3600 / 600), save_every=int(12 * 3600 / 600),
-        advection_scheme="taylor2", seed=42,
-        windage=windage, wind_uv_fn=wind_uv_fn,
+        field=field,
+        p0=p0,
+        start_time=T0,
+        dt=600.0,
+        num_timesteps=int(12 * 3600 / 600),
+        save_every=int(12 * 3600 / 600),
+        advection_scheme="taylor2",
+        seed=42,
+        windage=windage,
+        wind_uv_fn=wind_uv_fn,
         wind_slip_form=wind_slip_form,
     )
     return float(out.lon.values[0, -1]), float(out.lat.values[0, -1])
@@ -72,6 +87,7 @@ class TestLeewaySlipForm:
                 np.full_like(np.atleast_1d(lat).astype(float), u),
                 np.full_like(np.atleast_1d(lon).astype(float), v),
             )
+
         return fn
 
     def test_default_is_additive_legacy(self):
@@ -90,8 +106,10 @@ class TestLeewaySlipForm:
         w = 0.02
         x_pure, _ = _run(_uniform_field(), windage=0.0)
         x_leeway, _ = _run(
-            _uniform_field(), windage=w,
-            wind_uv_fn=self._const_wind(0.0, 0.0), wind_slip_form="leeway",
+            _uniform_field(),
+            windage=w,
+            wind_uv_fn=self._const_wind(0.0, 0.0),
+            wind_slip_form="leeway",
         )
         disp_pure = x_pure - 122.0
         disp_leeway = x_leeway - 122.0
@@ -107,9 +125,12 @@ class TestLeewaySlipForm:
 
     def test_invalid_form_rejected(self):
         with pytest.raises(ValueError, match="wind_slip_form"):
-            _run(_uniform_field(), windage=0.01,
-                 wind_uv_fn=self._const_wind(5.0, 0.0),
-                 wind_slip_form="bogus")
+            _run(
+                _uniform_field(),
+                windage=0.01,
+                wind_uv_fn=self._const_wind(5.0, 0.0),
+                wind_slip_form="bogus",
+            )
 
     def test_no_wind_fn_unaffected(self):
         """不传风函数时两种形式等价 (分支未激活)."""
@@ -129,15 +150,15 @@ class TestGlorysNormalize:
 
     @staticmethod
     def _glorys_like_ds():
-        lon = np.arange(118.0, 126.0, 0.25)          # [0,360) 约定, 32 格
-        lat = np.array([28.0, 29.0, 30.0, 31.0])     # 升序
-        depth = np.array([0.49, 1.5, 5.0])           # 表层在前
+        lon = np.arange(118.0, 126.0, 0.25)  # [0,360) 约定, 32 格
+        lat = np.array([28.0, 29.0, 30.0, 31.0])  # 升序
+        depth = np.array([0.49, 1.5, 5.0])  # 表层在前
         times = pd.date_range("2024-06-01", periods=4, freq="D").values
         uo = np.stack(
             [0.10 + 0.001 * k * np.ones((len(lat), len(lon))) for k in range(4)],
             axis=0,
         )[:, :, :, None]
-        uo = np.repeat(uo, len(depth), axis=3)       # (time,lat,lon,depth)
+        uo = np.repeat(uo, len(depth), axis=3)  # (time,lat,lon,depth)
         vo = np.full_like(uo, 0.02)
         ds = xr.Dataset(
             {
@@ -156,8 +177,9 @@ class TestGlorysNormalize:
         assert set(out.U.dims) == {"time", "lat", "lon"}
         assert "depth" not in out.dims
         # 数值保真: 表层切片后与输入一致 (该经度段本已升序, 重排恒等)
-        np.testing.assert_allclose(out.U.values,
-                                   self._glorys_like_ds().uo.isel(depth=0).values)
+        np.testing.assert_allclose(
+            out.U.values, self._glorys_like_ds().uo.isel(depth=0).values
+        )
 
     def test_normalize_lon_convention(self):
         from flotsam_pipeline.cmems_currents import normalize_glorys
@@ -165,7 +187,7 @@ class TestGlorysNormalize:
         out = normalize_glorys(self._glorys_like_ds())
         lon = out.lon.values
         assert lon.min() >= -180.0 and lon.max() < 180.0
-        assert np.all(np.diff(lon) > 0)              # 升序
+        assert np.all(np.diff(lon) > 0)  # 升序
         assert ((lon > 122.0) & (lon < 123.0)).sum() > 0
 
     def test_normalize_output_feeds_kernel(self):
@@ -191,8 +213,12 @@ class TestGlorysLiveFetch:
         start = pd.Timestamp.now(tz="UTC").normalize().timestamp() - 8 * 86400
         try:
             ds = fetch_glorys_currents(
-                121.0, 123.0, 30.0, 32.0,
-                start_unix=start, duration_h=48.0,
+                121.0,
+                123.0,
+                30.0,
+                32.0,
+                start_unix=start,
+                duration_h=48.0,
             )
         except RuntimeError as e:
             pytest.skip(f"CMEMS 不可用 (未登录/配额/服务异常): {e}")

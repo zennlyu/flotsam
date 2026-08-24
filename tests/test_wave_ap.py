@@ -42,8 +42,10 @@ def _tri_nodes():
     lat = np.linspace(30.0, 32.0, 11)
     LON, LAT = np.meshgrid(lon, lat)
     rng = np.random.default_rng(7)
-    return (LON.ravel() + rng.normal(0, 0.01, LON.size),
-            LAT.ravel() + rng.normal(0, 0.01, LAT.size))
+    return (
+        LON.ravel() + rng.normal(0, 0.01, LON.size),
+        LAT.ravel() + rng.normal(0, 0.01, LAT.size),
+    )
 
 
 def _linear_uv(lon, lat, a=0.05, b=0.01, c=0.03, d=0.008):
@@ -71,15 +73,21 @@ class TestContract:
     def test_lon_lat_mismatch(self):
         with pytest.raises(ValueError, match="lon/lat"):
             uio.UnstructuredVelocity(
-                lon=np.zeros(5), lat=np.zeros(4),
-                time=np.array([T0]), u=np.zeros((1, 5)), v=np.zeros((1, 5)),
+                lon=np.zeros(5),
+                lat=np.zeros(4),
+                time=np.array([T0]),
+                u=np.zeros((1, 5)),
+                v=np.zeros((1, 5)),
             )
 
     def test_uv_shape_mismatch(self):
         with pytest.raises(ValueError, match="u/v 形状"):
             uio.UnstructuredVelocity(
-                lon=np.zeros(5), lat=np.zeros(5),
-                time=np.array([T0]), u=np.zeros((1, 4)), v=np.zeros((1, 5)),
+                lon=np.zeros(5),
+                lat=np.zeros(5),
+                time=np.array([T0]),
+                u=np.zeros((1, 4)),
+                v=np.zeros((1, 5)),
             )
 
 
@@ -97,11 +105,9 @@ class TestBarycentricInterpolation:
         u_exp, v_exp = _linear_uv(GLON, GLAT)
         # 凸包内点 (留边距避免凸包边界)
         mask = np.isfinite(ds.U.values[0])
-        assert mask.sum() > 0.5 * GLON.size      # 大部分格点在凸包内
-        np.testing.assert_allclose(
-            ds.U.values[0][mask], u_exp[mask], atol=1e-9)
-        np.testing.assert_allclose(
-            ds.V.values[0][mask], v_exp[mask], atol=1e-9)
+        assert mask.sum() > 0.5 * GLON.size  # 大部分格点在凸包内
+        np.testing.assert_allclose(ds.U.values[0][mask], u_exp[mask], atol=1e-9)
+        np.testing.assert_allclose(ds.V.values[0][mask], v_exp[mask], atol=1e-9)
 
     def test_outside_hull_is_nan(self):
         """凸包外查询点 → NaN (不外推)."""
@@ -116,7 +122,8 @@ class TestBarycentricInterpolation:
     def test_time_dim_preserved(self):
         uv = _unstructured_linear(nt=4)
         ds = uio.unstructured_to_regular_grid(
-            uv, np.linspace(121, 123, 5), np.linspace(30.5, 31.5, 5))
+            uv, np.linspace(121, 123, 5), np.linspace(30.5, 31.5, 5)
+        )
         assert ds.U.shape[0] == 4
         assert len(ds.time) == 4
 
@@ -139,14 +146,16 @@ class TestParseSchism:
         nt, nsig = 3, 2
         u0, v0 = _linear_uv(lon, lat)
         hvel = np.zeros((nt, nsig, n, 2))
-        hvel[:, 0, :, 0] = u0[None, :]          # 表层
+        hvel[:, 0, :, 0] = u0[None, :]  # 表层
         hvel[:, 0, :, 1] = v0[None, :]
-        hvel[:, 1, :, :] = 0.0                   # 深层 (不用)
+        hvel[:, 1, :, :] = 0.0  # 深层 (不用)
         times = pd.date_range("2024-06-01", periods=nt, freq="h").values
         return xr.Dataset(
-            {"hvel": (("time", "sigma", "node", "two"), hvel),
-             "SCHISM_hgrid_node_x": ("node", lon),
-             "SCHISM_hgrid_node_y": ("node", lat)},
+            {
+                "hvel": (("time", "sigma", "node", "two"), hvel),
+                "SCHISM_hgrid_node_x": ("node", lon),
+                "SCHISM_hgrid_node_y": ("node", lat),
+            },
             coords={"time": times},
         )
 
@@ -164,9 +173,12 @@ class TestParseSchism:
         u0, v0 = _linear_uv(lon, lat)
         times = pd.date_range("2024-06-01", periods=2, freq="h").values
         ds = xr.Dataset(
-            {"u": (("time", "node"), np.repeat(u0[None, :], 2, axis=0)),
-             "v": (("time", "node"), np.repeat(v0[None, :], 2, axis=0)),
-             "lon": ("node", lon), "lat": ("node", lat)},
+            {
+                "u": (("time", "node"), np.repeat(u0[None, :], 2, axis=0)),
+                "v": (("time", "node"), np.repeat(v0[None, :], 2, axis=0)),
+                "lon": ("node", lon),
+                "lat": ("node", lat),
+            },
             coords={"time": times},
         )
         uv = uio.parse_schism_velocity(ds)
@@ -174,15 +186,17 @@ class TestParseSchism:
         assert uv.u.shape == (2, len(lon))
 
     def test_missing_coords_raises(self):
-        ds = xr.Dataset({"hvel": (("time", "sigma", "node", "two"),
-                                  np.zeros((1, 1, 3, 2)))})
+        ds = xr.Dataset(
+            {"hvel": (("time", "sigma", "node", "two"), np.zeros((1, 1, 3, 2)))}
+        )
         with pytest.raises(ValueError, match="节点坐标"):
             uio.parse_schism_velocity(ds)
 
     def test_missing_velocity_raises(self):
         lon, lat = _tri_nodes()
-        ds = xr.Dataset({"SCHISM_hgrid_node_x": ("node", lon),
-                         "SCHISM_hgrid_node_y": ("node", lat)})
+        ds = xr.Dataset(
+            {"SCHISM_hgrid_node_x": ("node", lon), "SCHISM_hgrid_node_y": ("node", lat)}
+        )
         with pytest.raises(ValueError, match="速度变量"):
             uio.parse_schism_velocity(ds)
 
@@ -198,7 +212,7 @@ class TestParseFvcom:
         times = pd.date_range("2024-06-01", periods=2, freq="h").values
         if with_siglay:
             u = np.repeat(u0[None, None, :], 2, axis=0)
-            u = np.repeat(u, 2, axis=1)          # (time, siglay, nele)
+            u = np.repeat(u, 2, axis=1)  # (time, siglay, nele)
             v = np.repeat(v0[None, None, :], 2, axis=0)
             v = np.repeat(v, 2, axis=1)
             dims = ("time", "siglay", "nele")
@@ -207,8 +221,12 @@ class TestParseFvcom:
             v = np.repeat(v0[None, :], 2, axis=0)
             dims = ("time", "nele")
         return xr.Dataset(
-            {"u": (dims, u), "v": (dims, v),
-             "lonc": ("nele", lon), "latc": ("nele", lat)},
+            {
+                "u": (dims, u),
+                "v": (dims, v),
+                "lonc": ("nele", lon),
+                "latc": ("nele", lat),
+            },
             coords={"time": times},
         )
 
@@ -225,8 +243,12 @@ class TestParseFvcom:
         assert uv.u.shape == (2, len(uv.lon))
 
     def test_missing_lonc_raises(self):
-        ds = xr.Dataset({"u": (("time", "nele"), np.zeros((1, 3))),
-                         "v": (("time", "nele"), np.zeros((1, 3)))})
+        ds = xr.Dataset(
+            {
+                "u": (("time", "nele"), np.zeros((1, 3))),
+                "v": (("time", "nele"), np.zeros((1, 3))),
+            }
+        )
         with pytest.raises(ValueError, match="lonc"):
             uio.parse_fvcom_velocity(ds)
 
@@ -240,15 +262,17 @@ class TestLoadAndOneStop:
         u0, v0 = _linear_uv(lon, lat)
         times = pd.date_range("2024-06-01", periods=2, freq="h").values
         ds = xr.Dataset(
-            {"u": (("time", "node"), np.repeat(u0[None, :], 2, axis=0)),
-             "v": (("time", "node"), np.repeat(v0[None, :], 2, axis=0)),
-             "SCHISM_hgrid_node_x": ("node", lon),
-             "SCHISM_hgrid_node_y": ("node", lat)},
+            {
+                "u": (("time", "node"), np.repeat(u0[None, :], 2, axis=0)),
+                "v": (("time", "node"), np.repeat(v0[None, :], 2, axis=0)),
+                "SCHISM_hgrid_node_x": ("node", lon),
+                "SCHISM_hgrid_node_y": ("node", lat),
+            },
             coords={"time": times},
         )
         p = tmp_path / "schism.nc"
         ds.to_netcdf(p)
-        uv = uio.load_unstructured_nc(p)          # auto → schism
+        uv = uio.load_unstructured_nc(p)  # auto → schism
         assert uv.meta["source"] == "schism"
 
     def test_auto_detect_fvcom(self, tmp_path):
@@ -256,14 +280,17 @@ class TestLoadAndOneStop:
         u0, v0 = _linear_uv(lon, lat)
         times = pd.date_range("2024-06-01", periods=2, freq="h").values
         ds = xr.Dataset(
-            {"u": (("time", "nele"), np.repeat(u0[None, :], 2, axis=0)),
-             "v": (("time", "nele"), np.repeat(v0[None, :], 2, axis=0)),
-             "lonc": ("nele", lon), "latc": ("nele", lat)},
+            {
+                "u": (("time", "nele"), np.repeat(u0[None, :], 2, axis=0)),
+                "v": (("time", "nele"), np.repeat(v0[None, :], 2, axis=0)),
+                "lonc": ("nele", lon),
+                "latc": ("nele", lat),
+            },
             coords={"time": times},
         )
         p = tmp_path / "fvcom.nc"
         ds.to_netcdf(p)
-        uv = uio.load_unstructured_nc(p)          # auto → fvcom
+        uv = uio.load_unstructured_nc(p)  # auto → fvcom
         assert uv.meta["source"] == "fvcom"
 
     def test_auto_unknown_raises(self, tmp_path):
@@ -285,14 +312,25 @@ class TestLoadAndOneStop:
         assert isinstance(field, PipelineField)
         # 在凸包内释放粒子平流
         p0 = xr.Dataset(
-            {"lon": ("p_id", np.full(10, 122.0)),
-             "lat": ("p_id", np.linspace(30.5, 31.5, 10)),
-             "release_date": ("p_id", np.full(
-                 10, pd.Timestamp(T0, unit="s").to_datetime64()))},
+            {
+                "lon": ("p_id", np.full(10, 122.0)),
+                "lat": ("p_id", np.linspace(30.5, 31.5, 10)),
+                "release_date": (
+                    "p_id",
+                    np.full(10, pd.Timestamp(T0, unit="s").to_datetime64()),
+                ),
+            },
             coords={"p_id": np.arange(10, dtype=np.int64)},
         )
-        out = advect_2d(field=field, p0=p0, start_time=T0, dt=1800.0,
-                        num_timesteps=12, save_every=12, seed=42)
+        out = advect_2d(
+            field=field,
+            p0=p0,
+            start_time=T0,
+            dt=1800.0,
+            num_timesteps=12,
+            save_every=12,
+            seed=42,
+        )
         assert np.isfinite(out.lon.values).all()
         # 东向流 u≈0.05 → 终点经度应东移
         assert (out.lon.values[:, -1] > 122.0).all()
@@ -314,10 +352,16 @@ class TestNestingIntegration:
         times = pd.date_range("2024-06-01", periods=25, freq="h").values
         LON, LAT = np.meshgrid(lon, lat)
         ds = xr.Dataset(
-            {"U": (("lat", "lon", "time"),
-                   np.repeat(np.full_like(LON, 0.03)[:, :, None], 25, axis=2)),
-             "V": (("lat", "lon", "time"),
-                   np.repeat(np.zeros_like(LON)[:, :, None], 25, axis=2))},
+            {
+                "U": (
+                    ("lat", "lon", "time"),
+                    np.repeat(np.full_like(LON, 0.03)[:, :, None], 25, axis=2),
+                ),
+                "V": (
+                    ("lat", "lon", "time"),
+                    np.repeat(np.zeros_like(LON)[:, :, None], 25, axis=2),
+                ),
+            },
             coords={"lon": lon, "lat": lat, "time": times},
         )
         return CurrentField2D(ds)
@@ -326,7 +370,7 @@ class TestNestingIntegration:
         """非结构细场规则化后能进 build_nested_field, 内部≈细场."""
         from flotsam_pipeline.nesting import build_nested_field
 
-        uv = _unstructured_linear(nt=25)          # 细场: 线性剪切
+        uv = _unstructured_linear(nt=25)  # 细场: 线性剪切
         fine = uio.unstructured_to_current_field(uv, resolution_deg=0.05)
         coarse = self._coarse_field()
         nested_ds = build_nested_field(coarse, fine)
@@ -334,7 +378,7 @@ class TestNestingIntegration:
         # 细域内部 (远离边界) 应接近细场线性值, 而非粗场 0.03
         mid_lon, mid_lat = 122.0, 31.0
         u_mid, v_mid = nested.sample_uv(
-            np.array([mid_lon]), np.array([mid_lat]),
-            np.array([float(nested.time[0])]))
+            np.array([mid_lon]), np.array([mid_lat]), np.array([float(nested.time[0])])
+        )
         u_exp, _ = _linear_uv(mid_lon, mid_lat)
-        assert abs(u_mid[0] - u_exp) < 0.01       # 内部贴近细场
+        assert abs(u_mid[0] - u_exp) < 0.01  # 内部贴近细场

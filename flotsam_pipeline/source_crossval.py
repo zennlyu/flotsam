@@ -44,16 +44,15 @@ def load_pair(bbox, start_unix: float, duration_h: float):
     fa = fb = None
     err_a = err_b = None
     try:
-        fa, _ = load_current_field(source="hycom", bbox=bbox,
-                                   start_unix=start_unix,
-                                   duration_h=duration_h)
+        fa, _ = load_current_field(
+            source="hycom", bbox=bbox, start_unix=start_unix, duration_h=duration_h
+        )
     except Exception as e:  # noqa: BLE001
         err_a = f"{type(e).__name__}: {e}"
     try:
         from .cmems_currents import load_glorys_field
 
-        fb, _ = load_glorys_field(bbox, start_unix=start_unix,
-                                  duration_h=duration_h)
+        fb, _ = load_glorys_field(bbox, start_unix=start_unix, duration_h=duration_h)
     except Exception as e:  # noqa: BLE001
         err_b = f"{type(e).__name__}: {e}"
     return fa, fb, err_a, err_b
@@ -79,11 +78,15 @@ def compare_fields_stats(fa, fb, n_samples: int = 500, seed: int = 1) -> dict:
         uq_a, vq_a = fa.sample_uv(lat_q, lon_q, t_q)
         uq_b, vq_b = fb.sample_uv(lat_q, lon_q, t_q)
         ok = (
-            np.isfinite(uq_a) & np.isfinite(vq_a)
-            & np.isfinite(uq_b) & np.isfinite(vq_b)
+            np.isfinite(uq_a)
+            & np.isfinite(vq_a)
+            & np.isfinite(uq_b)
+            & np.isfinite(vq_b)
         )
-        us_a.append(uq_a[ok]); vs_a.append(vq_a[ok])
-        us_b.append(uq_b[ok]); vs_b.append(vq_b[ok])
+        us_a.append(uq_a[ok])
+        vs_a.append(vq_a[ok])
+        us_b.append(uq_b[ok])
+        vs_b.append(vq_b[ok])
 
     ua, va = np.concatenate(us_a), np.concatenate(vs_a)
     ub, vb = np.concatenate(us_b), np.concatenate(vs_b)
@@ -122,16 +125,28 @@ def compare_trajectories(
     from .oracle_crossval import integrate_endpoints, separation_km
 
     lon_a, lat_a = integrate_endpoints(
-        field_a, release, t0, duration_h, dt_s,
-        n_particles=n_particles, seed=seed,
+        field_a,
+        release,
+        t0,
+        duration_h,
+        dt_s,
+        n_particles=n_particles,
+        seed=seed,
     )
     lon_b, lat_b = integrate_endpoints(
-        field_b, release, t0, duration_h, dt_s,
-        n_particles=n_particles, seed=seed,
+        field_b,
+        release,
+        t0,
+        duration_h,
+        dt_s,
+        n_particles=n_particles,
+        seed=seed,
     )
     ok = (
-        np.isfinite(lon_a) & np.isfinite(lat_a)
-        & np.isfinite(lon_b) & np.isfinite(lat_b)
+        np.isfinite(lon_a)
+        & np.isfinite(lat_a)
+        & np.isfinite(lon_b)
+        & np.isfinite(lat_b)
     )
     sep = separation_km(lon_a[ok], lat_a[ok], lon_b[ok], lat_b[ok])
     finite = sep[np.isfinite(sep)]
@@ -141,16 +156,12 @@ def compare_trajectories(
         "separation_km_median": (
             float(np.median(finite)) if len(finite) else float("nan")
         ),
-        "separation_km_max": (
-            float(np.max(finite)) if len(finite) else float("nan")
-        ),
+        "separation_km_max": (float(np.max(finite)) if len(finite) else float("nan")),
         "endpoint_mean_a": (
-            (float(np.nanmean(lon_a)), float(np.nanmean(lat_a)))
-            if len(lon_a) else None
+            (float(np.nanmean(lon_a)), float(np.nanmean(lat_a))) if len(lon_a) else None
         ),
         "endpoint_mean_b": (
-            (float(np.nanmean(lon_b)), float(np.nanmean(lat_b)))
-            if len(lon_b) else None
+            (float(np.nanmean(lon_b)), float(np.nanmean(lat_b))) if len(lon_b) else None
         ),
     }
 
@@ -181,15 +192,20 @@ def render_source_crossval_report(res: dict) -> str:
         ]
     t = res.get("trajectories")
     if t is not None and t["n_compared"] > 0:
-        ea = t.get("endpoint_mean_a"); eb = t.get("endpoint_mean_b")
+        ea = t.get("endpoint_mean_a")
+        eb = t.get("endpoint_mean_b")
         lines += [
             "## 轨迹级 (同内核积分两场, 同抖动起点)",
             "",
             f"- 配对 {t['n_compared']}/{t['n_total']} 粒子",
             f"- 终点分离: 中位 **{t['separation_km_median']:.2f} km**, "
             f"最大 {t['separation_km_max']:.2f} km",
-            f"- 平均终点: A ({ea[0]:.3f}, {ea[1]:.3f}) → "
-            f"B ({eb[0]:.3f}, {eb[1]:.3f})" if ea and eb else "",
+            (
+                f"- 平均终点: A ({ea[0]:.3f}, {ea[1]:.3f}) → "
+                f"B ({eb[0]:.3f}, {eb[1]:.3f})"
+                if ea and eb
+                else ""
+            ),
             "",
         ]
     lines += [
@@ -219,28 +235,31 @@ def main(argv: list[str] | None = None) -> int:
         prog="python -m flotsam_pipeline.source_crossval",
         description="HYCOM × GLORYS12 双源流场交叉对照",
     )
-    ap.add_argument("--bbox", default="121,123,30,32",
-                    help="lon_min,lon_max,lat_min,lat_max (度)")
-    ap.add_argument("--start", type=float, default=None,
-                    help="起始 unix 秒 (默认 = 现在 − 48h)")
+    ap.add_argument(
+        "--bbox", default="121,123,30,32", help="lon_min,lon_max,lat_min,lat_max (度)"
+    )
+    ap.add_argument(
+        "--start", type=float, default=None, help="起始 unix 秒 (默认 = 现在 − 48h)"
+    )
     ap.add_argument("--duration-h", type=float, default=48.0)
     ap.add_argument("--particles", type=int, default=50)
     ap.add_argument("--out", default=None, help="markdown 报告输出路径")
     args = ap.parse_args(argv)
 
     bbox = tuple(float(x) for x in args.bbox.split(","))
-    start_unix = args.start or (
-        pd.Timestamp.now(tz="UTC").timestamp() - 48 * 3600
-    )
+    start_unix = args.start or (pd.Timestamp.now(tz="UTC").timestamp() - 48 * 3600)
 
     fa, fb, err_a, err_b = load_pair(bbox, start_unix, args.duration_h)
     if fa is None or fb is None:
         print(
-            _json.dumps({
-                "status": "partial",
-                "hycom_error": err_a,
-                "glorys_error": err_b,
-            }, ensure_ascii=False)
+            _json.dumps(
+                {
+                    "status": "partial",
+                    "hycom_error": err_a,
+                    "glorys_error": err_b,
+                },
+                ensure_ascii=False,
+            )
         )
         if fa is None and fb is None:
             return 1
@@ -252,10 +271,15 @@ def main(argv: list[str] | None = None) -> int:
         "fields": compare_fields_stats(fa, fb) if (fa and fb) else None,
         "trajectories": (
             compare_trajectories(
-                fa, fb, release=(bbox[0] + 0.5, bbox[2] + 0.5),
-                t0=float(fa.time[0]), duration_h=min(args.duration_h, 24.0),
+                fa,
+                fb,
+                release=(bbox[0] + 0.5, bbox[2] + 0.5),
+                t0=float(fa.time[0]),
+                duration_h=min(args.duration_h, 24.0),
                 n_particles=args.particles,
-            ) if (fa and fb) else None
+            )
+            if (fa and fb)
+            else None
         ),
     }
     report = render_source_crossval_report(res)

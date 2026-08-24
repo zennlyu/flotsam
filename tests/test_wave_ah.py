@@ -23,7 +23,6 @@ sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 
 from numpy_advector import CurrentField2D  # noqa: E402
 
-
 # ============================================================
 # AH2 — Stokes 风查表降级
 # ============================================================
@@ -123,9 +122,13 @@ class TestResolveStokesWiring:
         from flotsam_pipeline.run_pipeline import resolve_stokes
 
         fn, src = resolve_stokes(
-            enabled=False, fallback_enabled=True,
-            region_lat=31.0, region_lon=122.5,
-            start_unix=0.0, stokes_end=3600.0, wind_uv_fn=self._wind_fn,
+            enabled=False,
+            fallback_enabled=True,
+            region_lat=31.0,
+            region_lon=122.5,
+            start_unix=0.0,
+            stokes_end=3600.0,
+            wind_uv_fn=self._wind_fn,
         )
         assert fn is None and src == "off"
 
@@ -138,9 +141,13 @@ class TestResolveStokesWiring:
 
         monkeypatch.setattr(sd, "make_stokes_uv_fn", boom)
         fn, src = resolve_stokes(
-            enabled=True, fallback_enabled=True,
-            region_lat=31.0, region_lon=122.5,
-            start_unix=0.0, stokes_end=3600.0, wind_uv_fn=self._wind_fn,
+            enabled=True,
+            fallback_enabled=True,
+            region_lat=31.0,
+            region_lon=122.5,
+            start_unix=0.0,
+            stokes_end=3600.0,
+            wind_uv_fn=self._wind_fn,
         )
         assert src == "wind-table"
         su, sv = fn(np.array([31.0]), np.array([122.5]), 0.0)
@@ -153,13 +160,18 @@ class TestResolveStokesWiring:
         from flotsam_pipeline.run_pipeline import resolve_stokes
 
         monkeypatch.setattr(
-            sd, "make_stokes_uv_fn",
+            sd,
+            "make_stokes_uv_fn",
             lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down")),
         )
         fn, src = resolve_stokes(
-            enabled=True, fallback_enabled=False,
-            region_lat=31.0, region_lon=122.5,
-            start_unix=0.0, stokes_end=3600.0, wind_uv_fn=self._wind_fn,
+            enabled=True,
+            fallback_enabled=False,
+            region_lat=31.0,
+            region_lon=122.5,
+            start_unix=0.0,
+            stokes_end=3600.0,
+            wind_uv_fn=self._wind_fn,
         )
         assert fn is None and src == "off"
         out = capsys.readouterr().out
@@ -170,13 +182,18 @@ class TestResolveStokesWiring:
         from flotsam_pipeline.run_pipeline import resolve_stokes
 
         monkeypatch.setattr(
-            sd, "make_stokes_uv_fn",
+            sd,
+            "make_stokes_uv_fn",
             lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down")),
         )
         fn, src = resolve_stokes(
-            enabled=True, fallback_enabled=True,
-            region_lat=31.0, region_lon=122.5,
-            start_unix=0.0, stokes_end=3600.0, wind_uv_fn=None,
+            enabled=True,
+            fallback_enabled=True,
+            region_lat=31.0,
+            region_lon=122.5,
+            start_unix=0.0,
+            stokes_end=3600.0,
+            wind_uv_fn=None,
         )
         assert fn is None and src == "off"
 
@@ -215,8 +232,13 @@ class TestParticleClassProvenance:
 
         bad = {
             "x": ParticleClass(
-                "x", "X", windage=0.049, eddy_diffusivity=10.0, fraction=1.0,
-                windage_range=(0.005, 0.02), provenance="test",
+                "x",
+                "X",
+                windage=0.049,
+                eddy_diffusivity=10.0,
+                fraction=1.0,
+                windage_range=(0.005, 0.02),
+                provenance="test",
             ),
         }
         with pytest.raises(ValueError, match="声明区间"):
@@ -305,8 +327,13 @@ class TestOracleCrossvalOffline:
 
         field = _make_field(nonlinear=True)
         res = run_oracle_check(
-            field, release=self.RELEASE, t0=self.T0, duration_h=12.0,
-            dt_s=3600.0, refinement=3, n_particles=20,
+            field,
+            release=self.RELEASE,
+            t0=self.T0,
+            duration_h=12.0,
+            dt_s=3600.0,
+            refinement=3,
+            n_particles=20,
             backend="dt-convergence",
         )
         assert res["mode"] == "dt-convergence"
@@ -369,8 +396,13 @@ class TestOracleCrossvalOffline:
             pytest.skip("parcels 已安装, 无法测试缺失路径")
         with pytest.raises(ImportError):
             run_oracle_check(
-                _make_field(False), self.RELEASE, self.T0, backend="parcels",
-                duration_h=0.1, dt_s=1800.0, n_particles=2,
+                _make_field(False),
+                self.RELEASE,
+                self.T0,
+                backend="parcels",
+                duration_h=0.1,
+                dt_s=1800.0,
+                n_particles=2,
             )
 
 
@@ -394,8 +426,12 @@ class TestOracleCrossvalParcels:
         from flotsam_pipeline.oracle_crossval import run_oracle_check
 
         res = run_oracle_check(
-            _make_field(nonlinear=False), self.RELEASE, t0=self.T0,
-            duration_h=12.0, dt_s=600.0, n_particles=50,
+            _make_field(nonlinear=False),
+            self.RELEASE,
+            t0=self.T0,
+            duration_h=12.0,
+            dt_s=600.0,
+            n_particles=50,
         )
         assert res["mode"] == "parcels-crossmodel"
         # 探针: linear-shear dt=600 median 0.0246 km
@@ -406,8 +442,12 @@ class TestOracleCrossvalParcels:
         from flotsam_pipeline.oracle_crossval import run_oracle_check
 
         res = run_oracle_check(
-            _make_field(nonlinear=True), self.RELEASE, t0=self.T0,
-            duration_h=12.0, dt_s=600.0, n_particles=50,
+            _make_field(nonlinear=True),
+            self.RELEASE,
+            t0=self.T0,
+            duration_h=12.0,
+            dt_s=600.0,
+            n_particles=50,
         )
         # 探针: nonlinear dt=600 median 0.0398 km
         assert res["separation_km_median"] < 0.15
@@ -424,7 +464,9 @@ class TestOracleSelfcheckCLI:
         )
 
         results = run_selfcheck_benchmark(
-            duration_h=1.0, n_particles=4, seed=7,
+            duration_h=1.0,
+            n_particles=4,
+            seed=7,
         )
         assert len(results["cases"]) == 4
         report = render_oracle_report(results)

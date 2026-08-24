@@ -87,9 +87,7 @@ def main():
             cmd.append("--json")  # 子进程末行输出机器可读摘要, 供聚合
         entry: dict = {"region": key, "ok": False, "duration_s": 0.0}
         try:
-            proc = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=600
-            )
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
             ok = proc.returncode == 0
             dt = time.time() - t0
             entry["ok"] = ok
@@ -118,18 +116,25 @@ def main():
     print("批量运行汇总:")
     n_ok = sum(1 for r in results if r["ok"])
     for r in results:
-        print(f"  {'✅' if r['ok'] else '❌'} {r['region']:<14} {r['duration_s']:6.1f}s")
+        print(
+            f"  {'✅' if r['ok'] else '❌'} {r['region']:<14} {r['duration_s']:6.1f}s"
+        )
     print(f"\n成功 {n_ok}/{len(results)}")
 
     if args.json:
-        print(json.dumps({
-            "schema": BATCH_SUMMARY_SCHEMA,
-            "status": "ok" if n_ok == len(results) else "partial",
-            "n_ok": n_ok,
-            "n_total": len(results),
-            "duration_s": round(time.time() - t_batch, 1),
-            "runs": results,
-        }, ensure_ascii=False))
+        print(
+            json.dumps(
+                {
+                    "schema": BATCH_SUMMARY_SCHEMA,
+                    "status": "ok" if n_ok == len(results) else "partial",
+                    "n_ok": n_ok,
+                    "n_total": len(results),
+                    "duration_s": round(time.time() - t_batch, 1),
+                    "runs": results,
+                },
+                ensure_ascii=False,
+            )
+        )
 
     sys.exit(0 if n_ok == len(results) else 1)
 

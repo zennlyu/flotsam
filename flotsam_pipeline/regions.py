@@ -59,9 +59,15 @@ REGIONS: dict[str, RegionSpec] = {
         name="长江口—杭州湾海域",
         bbox=(121.0, 125.0, 29.5, 33.0),
         sources=[
-            ReleaseSource(lon=121.9, lat=32.0, strength=1.0, n_particles=1200, label="苏北口"),
-            ReleaseSource(lon=122.3, lat=31.2, strength=1.0, n_particles=1200, label="长江口"),
-            ReleaseSource(lon=121.8, lat=30.2, strength=1.0, n_particles=1200, label="杭州湾"),
+            ReleaseSource(
+                lon=121.9, lat=32.0, strength=1.0, n_particles=1200, label="苏北口"
+            ),
+            ReleaseSource(
+                lon=122.3, lat=31.2, strength=1.0, n_particles=1200, label="长江口"
+            ),
+            ReleaseSource(
+                lon=121.8, lat=30.2, strength=1.0, n_particles=1200, label="杭州湾"
+            ),
         ],
         base_lon=121.9,  # 崇明岛
         base_lat=31.6,
@@ -71,9 +77,15 @@ REGIONS: dict[str, RegionSpec] = {
         name="珠江口海域",
         bbox=(112.5, 116.0, 20.5, 23.5),
         sources=[
-            ReleaseSource(lon=113.6, lat=22.3, strength=1.0, n_particles=1200, label="珠江口"),
-            ReleaseSource(lon=114.1, lat=22.5, strength=0.6, n_particles=800, label="深圳湾"),
-            ReleaseSource(lon=113.2, lat=21.9, strength=0.5, n_particles=700, label="磨刀门"),
+            ReleaseSource(
+                lon=113.6, lat=22.3, strength=1.0, n_particles=1200, label="珠江口"
+            ),
+            ReleaseSource(
+                lon=114.1, lat=22.5, strength=0.6, n_particles=800, label="深圳湾"
+            ),
+            ReleaseSource(
+                lon=113.2, lat=21.9, strength=0.5, n_particles=700, label="磨刀门"
+            ),
         ],
         base_lon=114.0,  # 深圳沿岸
         base_lat=22.5,
@@ -83,8 +95,12 @@ REGIONS: dict[str, RegionSpec] = {
         name="黄河口—莱州湾海域",
         bbox=(118.0, 121.5, 36.5, 38.5),
         sources=[
-            ReleaseSource(lon=119.2, lat=37.7, strength=1.0, n_particles=1200, label="黄河口"),
-            ReleaseSource(lon=118.9, lat=37.0, strength=0.5, n_particles=700, label="小清河口"),
+            ReleaseSource(
+                lon=119.2, lat=37.7, strength=1.0, n_particles=1200, label="黄河口"
+            ),
+            ReleaseSource(
+                lon=118.9, lat=37.0, strength=0.5, n_particles=700, label="小清河口"
+            ),
         ],
         base_lon=118.7,  # 东营
         base_lat=37.5,
@@ -94,8 +110,12 @@ REGIONS: dict[str, RegionSpec] = {
         name="湄公河口海域",
         bbox=(105.5, 109.5, 8.5, 11.5),
         sources=[
-            ReleaseSource(lon=106.7, lat=10.0, strength=1.0, n_particles=1200, label="湄公河口"),
-            ReleaseSource(lon=107.2, lat=10.5, strength=0.5, n_particles=700, label="同奈河口"),
+            ReleaseSource(
+                lon=106.7, lat=10.0, strength=1.0, n_particles=1200, label="湄公河口"
+            ),
+            ReleaseSource(
+                lon=107.2, lat=10.5, strength=0.5, n_particles=700, label="同奈河口"
+            ),
         ],
         base_lon=106.7,  # 胡志明市沿岸
         base_lat=10.6,
@@ -105,8 +125,12 @@ REGIONS: dict[str, RegionSpec] = {
         name="恒河—布拉马普特拉河三角洲海域",
         bbox=(89.0, 93.0, 20.5, 23.5),
         sources=[
-            ReleaseSource(lon=90.5, lat=22.0, strength=1.0, n_particles=1200, label="梅克纳河口"),
-            ReleaseSource(lon=89.5, lat=21.7, strength=0.7, n_particles=900, label="胡格利河口"),
+            ReleaseSource(
+                lon=90.5, lat=22.0, strength=1.0, n_particles=1200, label="梅克纳河口"
+            ),
+            ReleaseSource(
+                lon=89.5, lat=21.7, strength=0.7, n_particles=900, label="胡格利河口"
+            ),
         ],
         base_lon=90.8,
         base_lat=22.4,
@@ -116,8 +140,16 @@ REGIONS: dict[str, RegionSpec] = {
         name="密西西比河口—墨西哥湾",
         bbox=(-91.0, -87.5, 27.5, 30.5),
         sources=[
-            ReleaseSource(lon=-89.2, lat=29.1, strength=1.0, n_particles=1200, label="密西西比河口"),
-            ReleaseSource(lon=-90.1, lat=29.7, strength=0.4, n_particles=600, label="阿查法拉亚湾"),
+            ReleaseSource(
+                lon=-89.2,
+                lat=29.1,
+                strength=1.0,
+                n_particles=1200,
+                label="密西西比河口",
+            ),
+            ReleaseSource(
+                lon=-90.1, lat=29.7, strength=0.4, n_particles=600, label="阿查法拉亚湾"
+            ),
         ],
         base_lon=-89.9,  # 新奥尔良沿岸
         base_lat=29.9,
@@ -127,7 +159,9 @@ REGIONS: dict[str, RegionSpec] = {
         name="尼罗河口—地中海东南部",
         bbox=(29.5, 33.5, 30.0, 33.0),
         sources=[
-            ReleaseSource(lon=31.1, lat=31.4, strength=1.0, n_particles=1200, label="尼罗河口"),
+            ReleaseSource(
+                lon=31.1, lat=31.4, strength=1.0, n_particles=1200, label="尼罗河口"
+            ),
         ],
         base_lon=30.0,  # 亚历山大港
         base_lat=31.2,
@@ -137,7 +171,9 @@ REGIONS: dict[str, RegionSpec] = {
         name="亚马逊河口海域",
         bbox=(-52.0, -47.0, -2.0, 2.0),
         sources=[
-            ReleaseSource(lon=-50.0, lat=0.2, strength=1.0, n_particles=1200, label="亚马逊河口"),
+            ReleaseSource(
+                lon=-50.0, lat=0.2, strength=1.0, n_particles=1200, label="亚马逊河口"
+            ),
         ],
         base_lon=-50.7,  # 马卡帕
         base_lat=0.0,
@@ -147,8 +183,12 @@ REGIONS: dict[str, RegionSpec] = {
         name="莱茵河—马斯河口—北海南部",
         bbox=(2.5, 6.5, 50.5, 53.5),
         sources=[
-            ReleaseSource(lon=4.0, lat=51.9, strength=1.0, n_particles=1200, label="莱茵河口"),
-            ReleaseSource(lon=4.7, lat=52.9, strength=0.5, n_particles=700, label="艾默伊登"),
+            ReleaseSource(
+                lon=4.0, lat=51.9, strength=1.0, n_particles=1200, label="莱茵河口"
+            ),
+            ReleaseSource(
+                lon=4.7, lat=52.9, strength=0.5, n_particles=700, label="艾默伊登"
+            ),
         ],
         base_lon=4.0,  # 鹿特丹
         base_lat=51.9,
@@ -168,7 +208,5 @@ def get_region(key: str) -> RegionSpec:
         KeyError: 未注册的区域 (错误信息列出所有可用键)
     """
     if key not in REGIONS:
-        raise KeyError(
-            f"未知区域 {key!r}. 可用区域: {', '.join(list_regions())}"
-        )
+        raise KeyError(f"未知区域 {key!r}. 可用区域: {', '.join(list_regions())}")
     return REGIONS[key]

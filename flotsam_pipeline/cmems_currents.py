@@ -143,8 +143,12 @@ def load_glorys_field(
 
     lon_min, lon_max, lat_min, lat_max = bbox
     ds = fetch_glorys_currents(
-        lon_min, lon_max, lat_min, lat_max,
-        start_unix=start_unix, duration_h=duration_h,
+        lon_min,
+        lon_max,
+        lat_min,
+        lat_max,
+        start_unix=start_unix,
+        duration_h=duration_h,
         cache_dir=cache_dir,
     )
     time_unix = (

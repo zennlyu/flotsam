@@ -75,7 +75,13 @@ def generate_report(
 
     # ---- Markdown 报告 ----
     md = _render_markdown(
-        dist, plan, observations, hotspots, coverage, total_estimated, region_name,
+        dist,
+        plan,
+        observations,
+        hotspots,
+        coverage,
+        total_estimated,
+        region_name,
         region_key=region_key,
     )
     md_path = out_dir / "pollution_report.md"
@@ -251,7 +257,9 @@ def _write_manifest(
             "flux": flux_block,
         },
         "forcing": {
-            "current_source": meta.get("current_source", plan_meta.get("current_source", "")),
+            "current_source": meta.get(
+                "current_source", plan_meta.get("current_source", "")
+            ),
             "wind_source": meta.get("wind_source", plan_meta.get("wind_source", "")),
             "stokes_source": meta.get("stokes_source", ""),
             "river_source": meta.get("river_source", ""),
@@ -295,7 +303,9 @@ def _write_manifest(
                 "duration_h": float(s.duration_h),
                 "distance_km": float(s.distance_km),
                 "n_waypoints": len(s.waypoints),
-                "n_observations": sum(1 for o in observations if o.drone_id == s.drone_id),
+                "n_observations": sum(
+                    1 for o in observations if o.drone_id == s.drone_id
+                ),
             }
             for s in plan.sorties
         ],
@@ -426,9 +436,7 @@ def _render_map(
             textcoords="offset points",
         )
 
-    ax.set_title(
-        f"塑料分布场（后验）— {region_name}", color="#e6edf3", fontsize=11
-    )
+    ax.set_title(f"塑料分布场（后验）— {region_name}", color="#e6edf3", fontsize=11)
 
     # ---- 右图: 置信度 ----
     ax = axes[1]
@@ -458,7 +466,13 @@ def _render_map(
 
 
 def _render_markdown(
-    dist, plan, observations, hotspots, coverage, total_estimated, region_name,
+    dist,
+    plan,
+    observations,
+    hotspots,
+    coverage,
+    total_estimated,
+    region_name,
     region_key: str | None = None,
 ) -> str:
     from .river_flux import REFERENCES, get_flux, primary_flux_t_yr
@@ -492,8 +506,7 @@ def _render_markdown(
         lines += ["## 河流塑料输入上下文", ""]
         if flux_t is not None:
             lines.append(
-                f"- **{flux.river}** 塑料入海通量文献估计："
-                f"**{flux_t:,.0f} 吨/年**"
+                f"- **{flux.river}** 塑料入海通量文献估计：" f"**{flux_t:,.0f} 吨/年**"
             )
             if flux.lebreton_2017_t_yr is not None:
                 lines.append(

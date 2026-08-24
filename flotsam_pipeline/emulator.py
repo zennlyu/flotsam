@@ -56,6 +56,7 @@ def local_flow_features(
     Returns:
         (6,) float64 特征向量
     """
+
     def uv(lo, la):
         u, v = field.sample_uv(np.array([lo]), np.array([la]), t)
         return float(u[0]), float(v[0])
@@ -154,7 +155,11 @@ class EndpointEmulator:
         return np.asarray(self.model.predict(X), dtype=np.float64)
 
     def predict_endpoint(
-        self, field, lon: float, lat: float, t: float | None = None,
+        self,
+        field,
+        lon: float,
+        lat: float,
+        t: float | None = None,
         grad_h_deg: float = 0.1,
     ) -> tuple[float, float]:
         """单点终点 (lon, lat): 特征 → 位移 → 起点 + 位移."""
@@ -175,7 +180,9 @@ def _displacement_from_local_velocity(X: np.ndarray) -> np.ndarray:
     return np.stack([dlon, dlat], axis=1)
 
 
-def _error_km(disp_pred: np.ndarray, disp_true: np.ndarray, lat_ref: float) -> np.ndarray:
+def _error_km(
+    disp_pred: np.ndarray, disp_true: np.ndarray, lat_ref: float
+) -> np.ndarray:
     """位移误差 → 大圆近似距离 (km)."""
     dlon = (disp_pred[:, 0] - disp_true[:, 0]) * M_PER_DEG * np.cos(np.deg2rad(lat_ref))
     dlat = (disp_pred[:, 1] - disp_true[:, 1]) * M_PER_DEG

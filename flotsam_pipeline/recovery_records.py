@@ -150,9 +150,7 @@ def recovery_rate_by_class(records: list[RecoveryRecord]) -> dict:
     return out
 
 
-def predicted_zone_mask(
-    prob: np.ndarray, top_pct: float
-) -> np.ndarray:
+def predicted_zone_mask(prob: np.ndarray, top_pct: float) -> np.ndarray:
     """概率场 → top-Y% 高概率区布尔掩码.
 
     Args:
@@ -173,7 +171,10 @@ def predicted_zone_mask(
 
 
 def _point_in_mask(
-    lon: float, lat: float, mask: np.ndarray, lon_grid: np.ndarray,
+    lon: float,
+    lat: float,
+    mask: np.ndarray,
+    lon_grid: np.ndarray,
     lat_grid: np.ndarray,
 ) -> bool:
     """点是否落在掩码内 (最近邻格点分配, 与 beaching_validation 同口径)."""
@@ -190,14 +191,21 @@ def _binom_sf_two_tailed_min(k: int, n: int, p: float) -> float:
     """
     if n <= 0:
         return 1.0
-    log_terms = (
-        np.array([
-            math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1)
-            + i * math.log(p) + (n - i) * math.log(1 - p)
-            if 0.0 < p < 1.0
-            else (0.0 if (i == n and p == 1.0) or (i == 0 and p == 0.0) else -np.inf)
+    log_terms = np.array(
+        [
+            (
+                math.lgamma(n + 1)
+                - math.lgamma(i + 1)
+                - math.lgamma(n - i + 1)
+                + i * math.log(p)
+                + (n - i) * math.log(1 - p)
+                if 0.0 < p < 1.0
+                else (
+                    0.0 if (i == n and p == 1.0) or (i == 0 and p == 0.0) else -np.inf
+                )
+            )
             for i in range(n + 1)
-        ])
+        ]
     )
     terms = np.exp(log_terms - log_terms.max())
     terms /= terms.sum()
@@ -228,12 +236,12 @@ def prediction_hit_rate(
     """
     mask = predicted_zone_mask(prob, top_pct)
     rec = [
-        r for r in records
-        if r.recovery_type in ("intercepted", "beached_collected")
+        r for r in records if r.recovery_type in ("intercepted", "beached_collected")
     ]
     n = len(rec)
     hits = sum(
-        1 for r in rec
+        1
+        for r in rec
         if _point_in_mask(r.recovery_lon, r.recovery_lat, mask, lon_grid, lat_grid)
     )
     baseline = top_pct / 100.0
@@ -277,8 +285,8 @@ def windage_prior_comparison(
             "q25": fit.get("q25"),
             "q75": fit.get("q75"),
             "n_objects": fit.get("n_objects", 0),
-            "deviation": (med - priors[cls])
-            if (med is not None and cls in priors)
-            else None,
+            "deviation": (
+                (med - priors[cls]) if (med is not None and cls in priors) else None
+            ),
         }
     return out

@@ -111,7 +111,9 @@ def _build_grid_coords(lat: float, lon: float, radius_deg: float, step_deg: floa
     """以 (lat, lon) 为中心生成规则网格坐标 (升序)."""
     n = int(np.floor(radius_deg / step_deg))
     lats = np.clip([lat + i * step_deg for i in range(-n, n + 1)], -89.9, 89.9)
-    lons = np.sort(((np.array([lon + i * step_deg for i in range(-n, n + 1)]) + 180) % 360) - 180)
+    lons = np.sort(
+        ((np.array([lon + i * step_deg for i in range(-n, n + 1)]) + 180) % 360) - 180
+    )
     return np.asarray(lats), lons
 
 
@@ -189,7 +191,9 @@ def fetch_stokes_drift(
         dr = hourly.get("wave_direction")
         if hs is None or tp is None or dr is None:
             continue
-        speed = stokes_speed_ms(np.asarray(hs, dtype=np.float64), np.asarray(tp, dtype=np.float64))
+        speed = stokes_speed_ms(
+            np.asarray(hs, dtype=np.float64), np.asarray(tp, dtype=np.float64)
+        )
         uu, vv = _compass_to_uv(speed, dr)
         u[i, j, : len(uu)] = np.nan_to_num(uu)
         v[i, j, : len(vv)] = np.nan_to_num(vv)

@@ -45,8 +45,11 @@ from .models import DistributionField, MissionPlan, Observation, ProbabilityFiel
 def _cell_km(prior: ProbabilityField) -> tuple[float, float]:
     nlon, nlat = prior.nlon, prior.nlat
     dlon_km = (
-        np.abs(np.diff(prior.lon)).mean() * 111.32 * np.cos(np.deg2rad(prior.lat.mean()))
-        if nlon > 1 else 1.0
+        np.abs(np.diff(prior.lon)).mean()
+        * 111.32
+        * np.cos(np.deg2rad(prior.lat.mean()))
+        if nlon > 1
+        else 1.0
     )
     dlat_km = np.abs(np.diff(prior.lat)).mean() * 111.32 if nlat > 1 else 1.0
     return float(dlon_km), float(dlat_km)
@@ -142,7 +145,7 @@ def assimilate_bayesian(
     lo = _to_log_odds(p0)
 
     # log-likelihood ratios
-    llr_detect = np.log(p_detect / p_false_alarm)      # > 0
+    llr_detect = np.log(p_detect / p_false_alarm)  # > 0
     llr_nondetect = np.log((1 - p_detect) / (1 - p_false_alarm))  # < 0
 
     update_count = np.zeros((nlat, nlon))

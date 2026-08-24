@@ -451,7 +451,11 @@ class TestBilinearSampling:
                 "U": (["lat", "lon", "time"], U[:, :, None]),
                 "V": (["lat", "lon", "time"], np.zeros((3, 3, 1))),
             },
-            coords={"lon": lon, "lat": lat, "time": np.array([START], dtype="datetime64[s]")},
+            coords={
+                "lon": lon,
+                "lat": lat,
+                "time": np.array([START], dtype="datetime64[s]"),
+            },
         )
         field = CurrentField2D(ds)
         # Sample at the center of the cell whose (lon=0, lat=1) corner is NaN:
@@ -473,10 +477,16 @@ class TestBilinearSampling:
                 "U": (["lat", "lon", "time"], U[:, :, None]),
                 "V": (["lat", "lon", "time"], np.zeros((3, 3, 1))),
             },
-            coords={"lon": lon, "lat": lat, "time": np.array([START], dtype="datetime64[s]")},
+            coords={
+                "lon": lon,
+                "lat": lat,
+                "time": np.array([START], dtype="datetime64[s]"),
+            },
         )
         field = CurrentField2D(ds)
-        Uout, Vout = field.sample_uv(np.array([1.0]), np.array([1.0]), np.array([START_S]))
+        Uout, Vout = field.sample_uv(
+            np.array([1.0]), np.array([1.0]), np.array([START_S])
+        )
         np.testing.assert_allclose(Uout, [0.0])
         np.testing.assert_allclose(Vout, [0.0])
 
@@ -492,7 +502,11 @@ class TestBilinearSampling:
                 "U": (["lat", "lon", "time"], U[:, :, None]),
                 "V": (["lat", "lon", "time"], np.zeros((3, 4, 1))),
             },
-            coords={"lon": lon, "lat": lat, "time": np.array([START], dtype="datetime64[s]")},
+            coords={
+                "lon": lon,
+                "lat": lat,
+                "time": np.array([START], dtype="datetime64[s]"),
+            },
         )
         field = CurrentField2D(ds)
         assert field.x_is_circular
@@ -518,7 +532,11 @@ class TestBilinearSampling:
                 "U": (["lat", "lon", "time"], U[:, :, None]),
                 "V": (["lat", "lon", "time"], V[:, :, None]),
             },
-            coords={"lon": lon, "lat": lat, "time": np.array([START], dtype="datetime64[s]")},
+            coords={
+                "lon": lon,
+                "lat": lat,
+                "time": np.array([START], dtype="datetime64[s]"),
+            },
         )
         bil = CurrentField2D(ds, interpolation="bilinear")
         near = CurrentField2D(ds, interpolation="nearest")
@@ -563,7 +581,11 @@ class TestBilinearSampling:
                 "U": (["lat", "lon", "time"], np.full((11, 11, 1), 0.7)),
                 "V": (["lat", "lon", "time"], np.zeros((11, 11, 1))),
             },
-            coords={"lon": lon, "lat": lat, "time": np.array([START], dtype="datetime64[s]")},
+            coords={
+                "lon": lon,
+                "lat": lat,
+                "time": np.array([START], dtype="datetime64[s]"),
+            },
         )
         field = CurrentField2D(ds)
         U, _ = field.sample_uv(np.array([3.3]), np.array([1.1]), np.array([START_S]))

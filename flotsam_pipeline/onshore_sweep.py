@@ -95,10 +95,16 @@ def run_onshore_sweep(
     for s in speeds:
         for b in bands:
             res = run_beaching_validation(
-                field, beaches=beaches, observed_items=observed_items,
-                release_bbox=release_bbox, duration_h=duration_h,
-                n_particles=n_particles, p_beach=p_beach, seed=seed,
-                onshore_speed_ms=s, onshore_band_km=b,
+                field,
+                beaches=beaches,
+                observed_items=observed_items,
+                release_bbox=release_bbox,
+                duration_h=duration_h,
+                n_particles=n_particles,
+                p_beach=p_beach,
+                seed=seed,
+                onshore_speed_ms=s,
+                onshore_band_km=b,
             )
             score = res["score"]
             cell = {
@@ -148,10 +154,7 @@ def _pick_best(cells: list[dict]) -> dict | None:
     rho=None (样本不足) 或 NaN 的格不参与。全负网格同样返回最大者 —
     调用方须结合 baseline 与 p 值解读, 不能把"最不差"当"有效".
     """
-    valid = [
-        c for c in cells
-        if c.get("rho") is not None and np.isfinite(c["rho"])
-    ]
+    valid = [c for c in cells if c.get("rho") is not None and np.isfinite(c["rho"])]
     if not valid:
         return None
     return min(valid, key=lambda c: (-c["rho"], c["speed_ms"], c["band_km"]))
@@ -209,13 +212,19 @@ def run_ospar_onshore_sweep(
     all_lat = [a["lat"] for a in agg.values()] + [lat_min, lat_max]
     if field_bbox is None:
         m = 0.5
-        field_bbox = (min(all_lon) - m, max(all_lon) + m,
-                      min(all_lat) - m, max(all_lat) + m)
+        field_bbox = (
+            min(all_lon) - m,
+            max(all_lon) + m,
+            min(all_lat) - m,
+            max(all_lat) + m,
+        )
     beaches: list[dict] = []
     observed: dict[str, float] = {}
     for bid, a in agg.items():
-        if (field_bbox[0] <= a["lon"] <= field_bbox[1]
-                and field_bbox[2] <= a["lat"] <= field_bbox[3]):
+        if (
+            field_bbox[0] <= a["lon"] <= field_bbox[1]
+            and field_bbox[2] <= a["lat"] <= field_bbox[3]
+        ):
             beaches.append({"id": bid, "lon": a["lon"], "lat": a["lat"]})
             observed[bid] = a["mean_items_per_100m"]
     if len(beaches) < 3:
@@ -231,10 +240,14 @@ def run_ospar_onshore_sweep(
     t0 = pd.Timestamp(start, tz="UTC").timestamp()
     try:
         field = _load_field(
-            lon_min=field_bbox[0], lon_max=field_bbox[1],
-            lat_min=field_bbox[2], lat_max=field_bbox[3],
-            start_unix=t0, duration_h=duration_h,
-            cache_dir=cache_dir, verbose=verbose,
+            lon_min=field_bbox[0],
+            lon_max=field_bbox[1],
+            lat_min=field_bbox[2],
+            lat_max=field_bbox[3],
+            start_unix=t0,
+            duration_h=duration_h,
+            cache_dir=cache_dir,
+            verbose=verbose,
         )
     except RuntimeError as e:
         out["error"] = f"HYCOM 流场拉取失败: {e}"
@@ -242,26 +255,35 @@ def run_ospar_onshore_sweep(
 
     # ---- 4. 扫描 ----
     sweep = run_onshore_sweep(
-        field, beaches=beaches, observed_items=observed,
-        release_bbox=release_bbox, duration_h=duration_h,
-        n_particles=n_particles, p_beach=p_beach, seed=seed,
-        speeds=speeds, bands=bands, verbose=verbose,
+        field,
+        beaches=beaches,
+        observed_items=observed,
+        release_bbox=release_bbox,
+        duration_h=duration_h,
+        n_particles=n_particles,
+        p_beach=p_beach,
+        seed=seed,
+        speeds=speeds,
+        bands=bands,
+        verbose=verbose,
     )
-    out.update({
-        "beaches": beaches,
-        "observed": observed,
-        "cells": sweep["cells"],
-        "baseline": sweep["baseline"],
-        "best": sweep["best"],
-        "n_released": sweep["meta"]["n_particles"],
-        "meta": {
-            **sweep["meta"],
-            "start": start,
-            "field_bbox": field_bbox,
-            "region": region,
-        },
-        "honest_boundary": sweep["honest_boundary"],
-    })
+    out.update(
+        {
+            "beaches": beaches,
+            "observed": observed,
+            "cells": sweep["cells"],
+            "baseline": sweep["baseline"],
+            "best": sweep["best"],
+            "n_released": sweep["meta"]["n_particles"],
+            "meta": {
+                **sweep["meta"],
+                "start": start,
+                "field_bbox": field_bbox,
+                "region": region,
+            },
+            "honest_boundary": sweep["honest_boundary"],
+        }
+    )
     return out
 
 
@@ -325,10 +347,10 @@ def render_onshore_sweep_report(res: dict) -> str:
         "## 多重比较警告（预先注册口径）",
         "",
         "- 对同一份观测扫 K 个配置后取最大 ρ，即使模型无效也会系统性"
-        "高报\"最佳\"表现 — best 格的 ρ **只是假设生成**，须在独立窗口/"
+        '高报"最佳"表现 — best 格的 ρ **只是假设生成**，须在独立窗口/'
         "独立海域复验后方可作为确认结论；",
-        "- 若全格 ρ 均不显著为正，结论 = \"常数速度向岸参数化不足以"
-        "解释该海域海滩垃圾空间排序\"（可辩护负结果，与 AB/AC 口径一致）；",
+        '- 若全格 ρ 均不显著为正，结论 = "常数速度向岸参数化不足以'
+        '解释该海域海滩垃圾空间排序"（可辩护负结果，与 AB/AC 口径一致）；',
         "- speed=0 各 band 对照格结果应逐位一致（band 无速度即无效），"
         "作为扫描管线自检。",
         "",
@@ -365,18 +387,31 @@ def render_onshore_sweep_figure(res: dict, path):
     colors = ["#58a6ff", "#ffb454", "#5eead4", "#c792ea", "#ff5c6c"]
     for i, band in enumerate(sorted(by_band)):
         pts = sorted(by_band[band])
-        ax.plot([p[0] * 100 for p in pts], [p[1] for p in pts],
-                marker="o", color=colors[i % len(colors)], linewidth=1.4,
-                markersize=5, label=f"band {band:g} km")
+        ax.plot(
+            [p[0] * 100 for p in pts],
+            [p[1] for p in pts],
+            marker="o",
+            color=colors[i % len(colors)],
+            linewidth=1.4,
+            markersize=5,
+            label=f"band {band:g} km",
+        )
 
     base = res.get("baseline")
     if base and base["rho"] is not None and np.isfinite(base["rho"]):
-        ax.axhline(base["rho"], color="#8b949e", linewidth=1.0,
-                   linestyle="--", alpha=0.7)
-        ax.annotate(f"基线 ρ={base['rho']:+.3f}", xy=(0.99, base["rho"]),
-                    xycoords=("axes fraction", "data"),
-                    textcoords="offset points", xytext=(0, 4),
-                    ha="right", color="#8b949e", fontsize=8)
+        ax.axhline(
+            base["rho"], color="#8b949e", linewidth=1.0, linestyle="--", alpha=0.7
+        )
+        ax.annotate(
+            f"基线 ρ={base['rho']:+.3f}",
+            xy=(0.99, base["rho"]),
+            xycoords=("axes fraction", "data"),
+            textcoords="offset points",
+            xytext=(0, 4),
+            ha="right",
+            color="#8b949e",
+            fontsize=8,
+        )
     ax.axhline(0.0, color="#30363d", linewidth=0.8, alpha=0.8)
 
     best = res.get("best")
@@ -385,14 +420,21 @@ def render_onshore_sweep_figure(res: dict, path):
     ax.set_ylabel("Spearman ρ", color="#8b949e", fontsize=10)
     ax.set_title(
         f"向岸输运参数化扫描 — {res.get('region', '')} {sub}",
-        color="#e6edf3", fontsize=11,
+        color="#e6edf3",
+        fontsize=11,
     )
     leg = ax.legend(frameon=False, fontsize=8)
     for t in leg.get_texts():
         t.set_color("#8b949e")
     ax.grid(True, color="#21262d", linewidth=0.5, alpha=0.5)
-    fig.text(0.99, 0.01, "多重比较: best 格不作确认结论",
-             ha="right", color="#8b949e", fontsize=7)
+    fig.text(
+        0.99,
+        0.01,
+        "多重比较: best 格不作确认结论",
+        ha="right",
+        color="#8b949e",
+        fontsize=7,
+    )
     fig.tight_layout()
     fig.savefig(path, dpi=130, facecolor=fig.get_facecolor())
     plt.close(fig)
@@ -414,39 +456,49 @@ def main(argv: list[str] | None = None) -> int:
             "(需网络: OSPAR + HYCOM; HYCOM 有缓存时秒级)"
         ),
     )
-    ap.add_argument("--region",
-                    default="3. Southern North Sea")
-    ap.add_argument("--release-bbox", default="3.5,8.5,51.2,55.3",
-                    help="lon_min,lon_max,lat_min,lat_max")
-    ap.add_argument("--field-bbox", default=None,
-                    help="流场拉取域 (默认自动 = 释放区∪海滩外扩0.5°; "
-                         "跨 0° 经线的区域须显式给定以过滤远岸海滩)")
-    ap.add_argument("--start", default="2024-06-01",
-                    help="流场窗口起始日 (YYYY-MM-DD)")
+    ap.add_argument("--region", default="3. Southern North Sea")
+    ap.add_argument(
+        "--release-bbox",
+        default="3.5,8.5,51.2,55.3",
+        help="lon_min,lon_max,lat_min,lat_max",
+    )
+    ap.add_argument(
+        "--field-bbox",
+        default=None,
+        help="流场拉取域 (默认自动 = 释放区∪海滩外扩0.5°; "
+        "跨 0° 经线的区域须显式给定以过滤远岸海滩)",
+    )
+    ap.add_argument("--start", default="2024-06-01", help="流场窗口起始日 (YYYY-MM-DD)")
     ap.add_argument("--duration-h", type=float, default=336.0)
     ap.add_argument("--n-particles", type=int, default=1200)
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--speeds", default="0,0.01,0.02,0.03,0.05",
-                    help="逗号分隔向岸速度档 (m/s), 须含 0")
-    ap.add_argument("--bands", default="10,25,50",
-                    help="逗号分隔海岸带宽档 (km)")
+    ap.add_argument(
+        "--speeds",
+        default="0,0.01,0.02,0.03,0.05",
+        help="逗号分隔向岸速度档 (m/s), 须含 0",
+    )
+    ap.add_argument("--bands", default="10,25,50", help="逗号分隔海岸带宽档 (km)")
     ap.add_argument("--out", default=None, help="markdown 报告输出路径")
     ap.add_argument("--figure", default=None, help="ρ-scan 图输出路径")
     args = ap.parse_args(argv)
 
     bbox = tuple(float(x) for x in args.release_bbox.split(","))
     f_bbox = (
-        tuple(float(x) for x in args.field_bbox.split(","))
-        if args.field_bbox else None
+        tuple(float(x) for x in args.field_bbox.split(",")) if args.field_bbox else None
     )
     speeds = tuple(float(x) for x in args.speeds.split(","))
     bands = tuple(float(x) for x in args.bands.split(","))
 
     res = run_ospar_onshore_sweep(
-        region=args.region, release_bbox=bbox, field_bbox=f_bbox,
+        region=args.region,
+        release_bbox=bbox,
+        field_bbox=f_bbox,
         start=args.start,
-        duration_h=args.duration_h, n_particles=args.n_particles,
-        seed=args.seed, speeds=speeds, bands=bands,
+        duration_h=args.duration_h,
+        n_particles=args.n_particles,
+        seed=args.seed,
+        speeds=speeds,
+        bands=bands,
     )
     if res.get("error"):
         print(f"战役失败: {res['error']}")
@@ -470,10 +522,16 @@ def main(argv: list[str] | None = None) -> int:
         "region": res.get("region", "—"),
         "n_cells": len(res["cells"]),
         "baseline_rho": base["rho"],
-        "best": None if best is None else {
-            "speed_ms": best["speed_ms"], "band_km": best["band_km"],
-            "rho": best["rho"], "p_value": best["p_value"],
-        },
+        "best": (
+            None
+            if best is None
+            else {
+                "speed_ms": best["speed_ms"],
+                "band_km": best["band_km"],
+                "rho": best["rho"],
+                "p_value": best["p_value"],
+            }
+        ),
     }
     print(f"[summary] {summary}")
     return 0

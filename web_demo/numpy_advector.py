@@ -108,7 +108,9 @@ class CurrentField2D:
         # 期望 ds 含变量 U, V; 维度 time, lat, lon (已排序)
         self.lon = ds.lon.values.astype(np.float64)  # (nlon,)
         self.lat = ds.lat.values.astype(np.float64)  # (nlat,)
-        self.time = ds.time.values.astype("datetime64[s]").astype(np.float64)  # unix seconds
+        self.time = ds.time.values.astype("datetime64[s]").astype(
+            np.float64
+        )  # unix seconds
         # U, V: 统一转置到 (time, lat, lon) 顺序, 用维度名而非位置
         self.U = ds.U.transpose("time", "lat", "lon").values.astype(np.float64)
         self.V = ds.V.transpose("time", "lat", "lon").values.astype(np.float64)
@@ -234,11 +236,7 @@ class CurrentField2D:
             ty = np.zeros(n)
 
         # --- 时间方向: 线性插值, 越界 clamp ---
-        if (
-            ntime > 1
-            and not np.isnan(self.time_spacing)
-            and self.time_spacing != 0
-        ):
+        if ntime > 1 and not np.isnan(self.time_spacing) and self.time_spacing != 0:
             ft = np.clip((t - self.time[0]) / self.time_spacing, 0.0, ntime - 1)
             k0 = np.clip(np.floor(ft).astype(np.int64), 0, ntime - 2)
             k1 = k0 + 1

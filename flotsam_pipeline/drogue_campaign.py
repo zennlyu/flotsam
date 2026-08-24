@@ -109,10 +109,15 @@ def min_detectable_shift(
     a, b = a[np.isfinite(a)], b[np.isfinite(b)]
     n_a, n_b = len(a), len(b)
     out = {
-        "mde": float("nan"), "observed_delta": float("nan"),
-        "delta_max": float("nan"), "power_curve": {},
-        "n_a": n_a, "n_b": n_b,
-        "alpha": alpha, "power": power, "n_boot": n_boot,
+        "mde": float("nan"),
+        "observed_delta": float("nan"),
+        "delta_max": float("nan"),
+        "power_curve": {},
+        "n_a": n_a,
+        "n_b": n_b,
+        "alpha": alpha,
+        "power": power,
+        "n_boot": n_boot,
     }
     if n_a < 3 or n_b < 3:
         return out
@@ -193,7 +198,8 @@ def robustness_analysis(
     outlier["observed_delta"] = (
         outlier["median_undrogued"] - outlier["median_drogued"]
         if np.isfinite(outlier["median_drogued"])
-        and np.isfinite(outlier["median_undrogued"]) else float("nan")
+        and np.isfinite(outlier["median_undrogued"])
+        else float("nan")
     )
 
     # ---- 2. 区域异质性 (按窗口前缀分组) ----
@@ -222,8 +228,11 @@ def robustness_analysis(
         if np.isfinite(delta) and np.isfinite(pool_delta) and delta * pool_delta > 0:
             n_consistent += 1
         region_out[wk] = {
-            "n_drogued": len(d), "n_undrogued": len(u),
-            "median_drogued": md, "median_undrogued": mu, "delta": delta,
+            "n_drogued": len(d),
+            "n_undrogued": len(u),
+            "median_drogued": md,
+            "median_undrogued": mu,
+            "delta": delta,
         }
 
     return {
@@ -250,58 +259,97 @@ class DrogueWindow:
 # 黑潮 3 窗 (AL1 同区域扩样) + 4 个跨区域窗口 (泛化性).
 DROGUE_WINDOWS: dict[str, DrogueWindow] = {
     "kuroshio_jun": DrogueWindow(
-        key="kuroshio_jun", name="黑潮延续体 2024-06 上",
-        bbox=(140.0, 165.0, 30.0, 42.0), start="2024-06-01", days=14,
+        key="kuroshio_jun",
+        name="黑潮延续体 2024-06 上",
+        bbox=(140.0, 165.0, 30.0, 42.0),
+        start="2024-06-01",
+        days=14,
     ),
     "kuroshio_jul": DrogueWindow(
-        key="kuroshio_jul", name="黑潮延续体 2024-06 下",
-        bbox=(140.0, 165.0, 30.0, 42.0), start="2024-06-15", days=14,
+        key="kuroshio_jul",
+        name="黑潮延续体 2024-06 下",
+        bbox=(140.0, 165.0, 30.0, 42.0),
+        start="2024-06-15",
+        days=14,
     ),
     "kuroshio_aug": DrogueWindow(
-        key="kuroshio_aug", name="黑潮延续体 2024-07",
-        bbox=(140.0, 165.0, 30.0, 42.0), start="2024-07-01", days=14,
+        key="kuroshio_aug",
+        name="黑潮延续体 2024-07",
+        bbox=(140.0, 165.0, 30.0, 42.0),
+        start="2024-07-01",
+        days=14,
     ),
     "gulf_stream": DrogueWindow(
-        key="gulf_stream", name="湾流 (西北大西洋)",
-        bbox=(-75.0, -55.0, 32.0, 42.0), start="2024-06-01", days=14,
+        key="gulf_stream",
+        name="湾流 (西北大西洋)",
+        bbox=(-75.0, -55.0, 32.0, 42.0),
+        start="2024-06-01",
+        days=14,
     ),
     "agulhas": DrogueWindow(
-        key="agulhas", name="阿古拉斯流 (西南印度洋)",
-        bbox=(15.0, 35.0, -40.0, -28.0), start="2024-06-01", days=14,
+        key="agulhas",
+        name="阿古拉斯流 (西南印度洋)",
+        bbox=(15.0, 35.0, -40.0, -28.0),
+        start="2024-06-01",
+        days=14,
     ),
     "north_atlantic": DrogueWindow(
-        key="north_atlantic", name="北大西洋漂流",
-        bbox=(-40.0, -15.0, 45.0, 55.0), start="2024-07-01", days=14,
+        key="north_atlantic",
+        name="北大西洋漂流",
+        bbox=(-40.0, -15.0, 45.0, 55.0),
+        start="2024-07-01",
+        days=14,
     ),
     "us_east_shelf": DrogueWindow(
-        key="us_east_shelf", name="美国东岸陆架 (近岸)",
-        bbox=(-76.0, -68.0, 35.0, 42.0), start="2024-05-01", days=14,
+        key="us_east_shelf",
+        name="美国东岸陆架 (近岸)",
+        bbox=(-76.0, -68.0, 35.0, 42.0),
+        start="2024-05-01",
+        days=14,
     ),
     # ---- AS 扩样窗口 (2024-07~09, 探针确认浮标产出高; 全部落在 GLBy0.08
     # 存档 2018-12~2024-09 内) ----
     "kuroshio_aug2": DrogueWindow(
-        key="kuroshio_aug2", name="黑潮延续体 2024-08",
-        bbox=(140.0, 165.0, 30.0, 42.0), start="2024-08-01", days=14,
+        key="kuroshio_aug2",
+        name="黑潮延续体 2024-08",
+        bbox=(140.0, 165.0, 30.0, 42.0),
+        start="2024-08-01",
+        days=14,
     ),
     "kuroshio_sep": DrogueWindow(
-        key="kuroshio_sep", name="黑潮延续体 2024-09",
-        bbox=(140.0, 165.0, 30.0, 42.0), start="2024-09-01", days=14,
+        key="kuroshio_sep",
+        name="黑潮延续体 2024-09",
+        bbox=(140.0, 165.0, 30.0, 42.0),
+        start="2024-09-01",
+        days=14,
     ),
     "gulf_stream_jul": DrogueWindow(
-        key="gulf_stream_jul", name="湾流 2024-07",
-        bbox=(-75.0, -55.0, 32.0, 42.0), start="2024-07-01", days=14,
+        key="gulf_stream_jul",
+        name="湾流 2024-07",
+        bbox=(-75.0, -55.0, 32.0, 42.0),
+        start="2024-07-01",
+        days=14,
     ),
     "gulf_stream_aug": DrogueWindow(
-        key="gulf_stream_aug", name="湾流 2024-08",
-        bbox=(-75.0, -55.0, 32.0, 42.0), start="2024-08-01", days=14,
+        key="gulf_stream_aug",
+        name="湾流 2024-08",
+        bbox=(-75.0, -55.0, 32.0, 42.0),
+        start="2024-08-01",
+        days=14,
     ),
     "gulf_stream_sep": DrogueWindow(
-        key="gulf_stream_sep", name="湾流 2024-09",
-        bbox=(-75.0, -55.0, 32.0, 42.0), start="2024-09-01", days=14,
+        key="gulf_stream_sep",
+        name="湾流 2024-09",
+        bbox=(-75.0, -55.0, 32.0, 42.0),
+        start="2024-09-01",
+        days=14,
     ),
     "north_atlantic_aug": DrogueWindow(
-        key="north_atlantic_aug", name="北大西洋漂流 2024-08",
-        bbox=(-40.0, -15.0, 45.0, 55.0), start="2024-08-01", days=14,
+        key="north_atlantic_aug",
+        name="北大西洋漂流 2024-08",
+        bbox=(-40.0, -15.0, 45.0, 55.0),
+        start="2024-08-01",
+        days=14,
     ),
 }
 
@@ -312,8 +360,8 @@ class WindowResult:
 
     window: DrogueWindow
     n_tracks: int = 0
-    wind_source: str = ""          # "era5" | "climate" | ""
-    result: dict = field(default_factory=dict)   # run_drogue_windage_experiment 输出
+    wind_source: str = ""  # "era5" | "climate" | ""
+    result: dict = field(default_factory=dict)  # run_drogue_windage_experiment 输出
     error: str | None = None
 
 
@@ -349,7 +397,12 @@ def run_drogue_window(
         )
     try:
         tracks = fetch_tracks_fn(
-            lon_min, lon_max, lat_min, lat_max, t_start, t_end,
+            lon_min,
+            lon_max,
+            lat_min,
+            lat_max,
+            t_start,
+            t_end,
         )
     except RuntimeError as e:
         wr.error = f"浮标拉取失败: {e}"
@@ -391,8 +444,11 @@ def run_drogue_window(
 
     # ---- 4. AL1 实验 ----
     wr.result = run_drogue_windage_experiment(
-        field_obj, tracks, wind_uv_fn=wind_uv_fn,
-        windage_levels=windage_levels, forecast_h=forecast_h,
+        field_obj,
+        tracks,
+        wind_uv_fn=wind_uv_fn,
+        windage_levels=windage_levels,
+        forecast_h=forecast_h,
         min_points=min_points,
     )
     return wr
@@ -410,9 +466,13 @@ def _default_fetch_field(tracks, forecast_h: float):
     f_t1 = max(t.t_start for t in tracks) + (forecast_h + 6) * 3600
     cache_dir = Path(__file__).parent.parent / "simulation_output" / "hycom_cache"
     ds = fetch_hycom_historical(
-        float(all_lon.min()) - margin, float(all_lon.max()) + margin,
-        float(all_lat.min()) - margin, float(all_lat.max()) + margin,
-        f_t0, (f_t1 - f_t0) / 3600.0, cache_dir=cache_dir,
+        float(all_lon.min()) - margin,
+        float(all_lon.max()) + margin,
+        float(all_lat.min()) - margin,
+        float(all_lat.max()) + margin,
+        f_t0,
+        (f_t1 - f_t0) / 3600.0,
+        cache_dir=cache_dir,
     )
     return CurrentField2D(ds)
 
@@ -441,15 +501,19 @@ def pool_campaign_results(
     """
     levels: list[float] = []
     pooled: dict[str, dict[float, list[ValidationResult]]] = {
-        "drogued": {}, "undrogued": {},
+        "drogued": {},
+        "undrogued": {},
     }
     windows_meta = []
     for wr in window_results:
         wmeta = {
-            "key": wr.window.key, "name": wr.window.name,
-            "error": wr.error, "n_tracks": wr.n_tracks,
+            "key": wr.window.key,
+            "name": wr.window.name,
+            "error": wr.error,
+            "n_tracks": wr.n_tracks,
             "wind_source": wr.wind_source,
-            "n_drogued": 0, "n_undrogued": 0,
+            "n_drogued": 0,
+            "n_undrogued": 0,
         }
         if wr.error is None and wr.result:
             for g in ("drogued", "undrogued"):
@@ -461,11 +525,14 @@ def pool_campaign_results(
                     for r in res_list:
                         if not r.drifter_id.startswith(pfx):
                             r.drifter_id = pfx + r.drifter_id
-            wmeta["n_drogued"] = len(wr.result["drogued"].get(0.0, []) or
-                                     next(iter(wr.result["drogued"].values()), []))
+            wmeta["n_drogued"] = len(
+                wr.result["drogued"].get(0.0, [])
+                or next(iter(wr.result["drogued"].values()), [])
+            )
             wmeta["n_undrogued"] = len(
-                wr.result["undrogued"].get(0.0, []) or
-                next(iter(wr.result["undrogued"].values()), []))
+                wr.result["undrogued"].get(0.0, [])
+                or next(iter(wr.result["undrogued"].values()), [])
+            )
         windows_meta.append(wmeta)
 
     levels = sorted(set(levels))
@@ -475,7 +542,8 @@ def pool_campaign_results(
                 "n": len(_skills(pooled[g].get(w, []))),
                 "median_skill": (
                     float(np.median(_skills(pooled[g][w])))
-                    if pooled[g].get(w) else float("nan")
+                    if pooled[g].get(w)
+                    else float("nan")
                 ),
             }
             for w in levels
@@ -508,8 +576,11 @@ def pool_campaign_results(
     if 0.0 in levels or any(abs(w) < 1e-12 for w in levels):
         base_w = 0.0 if 0.0 in levels else min(levels, key=abs)
         base = {
-            g: {r.drifter_id: r.skill
-                for r in pooled[g].get(base_w, []) if np.isfinite(r.skill)}
+            g: {
+                r.drifter_id: r.skill
+                for r in pooled[g].get(base_w, [])
+                if np.isfinite(r.skill)
+            }
             for g in ("drogued", "undrogued")
         }
         for w in levels:
@@ -525,9 +596,7 @@ def pool_campaign_results(
                 deltas[g] = arr
                 delta_skill.setdefault(float(w), {})[g] = {
                     "n": len(arr),
-                    "median_delta": (
-                        float(np.median(arr)) if arr else float("nan")
-                    ),
+                    "median_delta": (float(np.median(arr)) if arr else float("nan")),
                 }
             delta_comparison[float(w)] = {
                 "median_delta": {
@@ -543,7 +612,7 @@ def pool_campaign_results(
 
     return {
         "pooled": pooled_summary,
-        "pooled_results": pooled,   # 原始逐段结果 (AT 稳健性诊断输入)
+        "pooled_results": pooled,  # 原始逐段结果 (AT 稳健性诊断输入)
         "comparison": comparison,
         "delta_skill": delta_skill,
         "delta_comparison": delta_comparison,
@@ -573,14 +642,16 @@ def _paired_diagnostic(window_results: list[WindowResult]) -> dict:
                     continue
                 base_id = r.drifter_id.rsplit("_u", 1)[0]
                 if base_id in d_by_base:
-                    pairs.append({
-                        "window": wr.window.key,
-                        "drifter": base_id,
-                        "windage": float(w),
-                        "skill_drogued": d_by_base[base_id].skill,
-                        "skill_undrogued": r.skill,
-                        "delta": r.skill - d_by_base[base_id].skill,
-                    })
+                    pairs.append(
+                        {
+                            "window": wr.window.key,
+                            "drifter": base_id,
+                            "windage": float(w),
+                            "skill_drogued": d_by_base[base_id].skill,
+                            "skill_undrogued": r.skill,
+                            "delta": r.skill - d_by_base[base_id].skill,
+                        }
+                    )
     return {"n_pairs": len(pairs), "pairs": pairs}
 
 
@@ -595,28 +666,38 @@ def assess_citability(pooled_result: dict, min_n: int = CITABLE_MIN_N) -> dict:
     base_w = 0.0 if 0.0 in levels else (min(levels, key=abs) if levels else None)
     if base_w is None or base_w not in comp:
         return {
-            "citable": False, "verdict": "inconclusive",
-            "n_drogued": 0, "n_undrogued": 0, "min_n_required": min_n,
+            "citable": False,
+            "verdict": "inconclusive",
+            "n_drogued": 0,
+            "n_undrogued": 0,
+            "min_n_required": min_n,
             "reason": "无有效窗口 (池化样本为空)",
         }
     n_d = comp[base_w]["n_drogued"]
     n_u = comp[base_w]["n_undrogued"]
     mde = comp[base_w].get("mde", {})
     mde_val = mde.get("mde", float("nan")) if isinstance(mde, dict) else float("nan")
-    obs_delta = mde.get("observed_delta", float("nan")) if isinstance(mde, dict) \
+    obs_delta = (
+        mde.get("observed_delta", float("nan"))
+        if isinstance(mde, dict)
         else float("nan")
+    )
     citable = n_d >= min_n and n_u >= min_n
     if citable:
         p = comp[base_w]["p"]
         if p is not None and p < 0.05:
             verdict = "citable_directional_evidence"
-            reason = (f"两组池化 n={n_d}/{n_u} ≥ {min_n}, MW-U p={p:.3f} "
-                      f"< 0.05 → 方向性证据可引用 (带多重比较前提)")
+            reason = (
+                f"两组池化 n={n_d}/{n_u} ≥ {min_n}, MW-U p={p:.3f} "
+                f"< 0.05 → 方向性证据可引用 (带多重比较前提)"
+            )
         else:
             p_str = f"{p:.3f}" if p is not None else "n/a"
             verdict = "citable_null_result"
-            reason = (f"两组池化 n={n_d}/{n_u} ≥ {min_n}, MW-U p={p_str} "
-                      f"≥ 0.05 → 有统计力的负结果 (null result), 可引用")
+            reason = (
+                f"两组池化 n={n_d}/{n_u} ≥ {min_n}, MW-U p={p_str} "
+                f"≥ 0.05 → 有统计力的负结果 (null result), 可引用"
+            )
             # AR: 效应量口径 — 该样本能排除的最小效应
             if np.isfinite(mde_val):
                 reason += (
@@ -626,13 +707,19 @@ def assess_citability(pooled_result: dict, min_n: int = CITABLE_MIN_N) -> dict:
                 )
     else:
         verdict = "hypothesis_generating"
-        reason = (f"池化 n={n_d}/{n_u}, 未达两组各 ≥ {min_n} 的预注册判据 "
-                  f"→ 仅可生成假设, 不可引用 (与 AL1 口径一致)")
+        reason = (
+            f"池化 n={n_d}/{n_u}, 未达两组各 ≥ {min_n} 的预注册判据 "
+            f"→ 仅可生成假设, 不可引用 (与 AL1 口径一致)"
+        )
     return {
-        "citable": citable, "verdict": verdict,
-        "n_drogued": n_d, "n_undrogued": n_u,
-        "min_n_required": min_n, "reason": reason,
-        "mde": mde_val, "observed_delta": obs_delta,
+        "citable": citable,
+        "verdict": verdict,
+        "n_drogued": n_d,
+        "n_undrogued": n_u,
+        "min_n_required": min_n,
+        "reason": reason,
+        "mde": mde_val,
+        "observed_delta": obs_delta,
     }
 
 
@@ -661,8 +748,11 @@ def run_drogue_campaign(
         if verbose:
             print(f"[drogue-campaign] 窗口 {w.key} ({w.name}) ...")
         wr = run_window_fn(
-            w, windage_levels=windage_levels, forecast_h=forecast_h,
-            min_points=min_points, verbose=verbose,
+            w,
+            windage_levels=windage_levels,
+            forecast_h=forecast_h,
+            min_points=min_points,
+            verbose=verbose,
         )
         if verbose and wr.error:
             print(f"  [{w.key}] 跳过: {wr.error}")
@@ -709,9 +799,13 @@ def render_drogue_campaign_report(campaign: dict) -> str:
             f"| {wm['n_undrogued']} | {wm['wind_source'] or '—'} | {status} |"
         )
 
-    lines += ["", "## 池化组间判别 (跨窗口)", "",
-              "| windage | 在位 n | 在位中位技巧 | 脱落 n | 脱落中位技巧 | MW-U p |",
-              "|---|---|---|---|---|---|"]
+    lines += [
+        "",
+        "## 池化组间判别 (跨窗口)",
+        "",
+        "| windage | 在位 n | 在位中位技巧 | 脱落 n | 脱落中位技巧 | MW-U p |",
+        "|---|---|---|---|---|---|",
+    ]
     for w, m in campaign["comparison"].items():
         p_str = f"{m['p']:.3f}" if m["p"] is not None else "n/a"
         lines.append(
@@ -720,11 +814,15 @@ def render_drogue_campaign_report(campaign: dict) -> str:
         )
 
     if campaign["delta_comparison"]:
-        lines += ["", "## 逐段 Δskill = skill(w) − skill(0)", "",
-                  "每段自己做对照, 剥离流场本身技巧的混杂, 只留 windage 边际效应.",
-                  "",
-                  "| windage | 在位 Δ中位 (n) | 脱落 Δ中位 (n) | MW-U p |",
-                  "|---|---|---|---|"]
+        lines += [
+            "",
+            "## 逐段 Δskill = skill(w) − skill(0)",
+            "",
+            "每段自己做对照, 剥离流场本身技巧的混杂, 只留 windage 边际效应.",
+            "",
+            "| windage | 在位 Δ中位 (n) | 脱落 Δ中位 (n) | MW-U p |",
+            "|---|---|---|---|",
+        ]
         for w, m in campaign["delta_comparison"].items():
             p_str = f"{m['p']:.3f}" if m["p"] is not None else "n/a"
             nd = campaign["delta_skill"][w]["drogued"]
@@ -737,10 +835,14 @@ def render_drogue_campaign_report(campaign: dict) -> str:
     paired = campaign["paired"]
     lines += ["", "## 同浮标配对诊断", ""]
     if paired["n_pairs"]:
-        lines.append(f"同一浮标丢失拖伞前后各有一段 (最强对照): "
-                     f"**{paired['n_pairs']}** 对")
-        lines += ["", "| 窗口 | 浮标 | windage | 在位技巧 | 脱落技巧 | Δ |",
-                  "|---|---|---|---|---|---|"]
+        lines.append(
+            f"同一浮标丢失拖伞前后各有一段 (最强对照): " f"**{paired['n_pairs']}** 对"
+        )
+        lines += [
+            "",
+            "| 窗口 | 浮标 | windage | 在位技巧 | 脱落技巧 | Δ |",
+            "|---|---|---|---|---|---|",
+        ]
         for p in paired["pairs"]:
             lines.append(
                 f"| {p['window']} | {p['drifter']} | {p['windage']*100:.1f}% "
@@ -748,8 +850,10 @@ def render_drogue_campaign_report(campaign: dict) -> str:
                 f"| {p['delta']:+.3f} |"
             )
     else:
-        lines.append("无同浮标配对段 (窗口内没有浮标恰好在本窗口丢失拖伞且"
-                     "两段都够长) — 如实记录, 不构造配对.")
+        lines.append(
+            "无同浮标配对段 (窗口内没有浮标恰好在本窗口丢失拖伞且"
+            "两段都够长) — 如实记录, 不构造配对."
+        )
 
     cit = campaign["citability"]
     mde_val = cit.get("mde", float("nan"))
@@ -757,11 +861,13 @@ def render_drogue_campaign_report(campaign: dict) -> str:
     mde_line = (
         f"- 可检测效应量 (AR): 最小可检测 Δskill={mde_val:.3f} (80% 统计力), "
         f"观测 Δ={obs_delta:+.3f}"
-        if np.isfinite(mde_val) else
-        "- 可检测效应量 (AR): 样本对该尺度效应欠力 (MDE 未达 80% 统计力)"
+        if np.isfinite(mde_val)
+        else "- 可检测效应量 (AR): 样本对该尺度效应欠力 (MDE 未达 80% 统计力)"
     )
     lines += [
-        "", "## 可引用性判定 (预注册判据)", "",
+        "",
+        "## 可引用性判定 (预注册判据)",
+        "",
         f"- 判据: windage=0 档池化后两组各 n ≥ {cit['min_n_required']}",
         f"- 实际: 在位 n={cit['n_drogued']}, 脱落 n={cit['n_undrogued']}",
         mde_line,
@@ -775,11 +881,14 @@ def render_drogue_campaign_report(campaign: dict) -> str:
         o = rb["outlier"]
         p_str = f"{o['p']:.3f}" if o["p"] is not None else "n/a"
         flip = (
-            np.isfinite(o["observed_delta"]) and np.isfinite(rb["pool_delta"])
+            np.isfinite(o["observed_delta"])
+            and np.isfinite(rb["pool_delta"])
             and o["observed_delta"] * rb["pool_delta"] < 0
         )
         lines += [
-            "", "## 稳健性 / 异质性诊断 (AT)", "",
+            "",
+            "## 稳健性 / 异质性诊断 (AT)",
+            "",
             f"- 离群稳健 (剔除 |skill|>{o['thresh']:g}): "
             f"剔 在位 {o['n_excluded_drogued']} / 脱落 {o['n_excluded_undrogued']} 段 → "
             f"在位中位 {o['median_drogued']:+.3f} vs 脱落中位 "
@@ -789,13 +898,19 @@ def render_drogue_campaign_report(campaign: dict) -> str:
                       if flip else '剔除离群后方向不变 — 差异非单点驱动'}",
             f"- 区域一致性: {rb['n_regions_consistent']}/{rb['n_regions_total']} "
             f"窗口与全池化方向同号"
-            + (" — 一致性尚可" if rb["n_regions_total"] and
-               rb["n_regions_consistent"] >= max(2, rb["n_regions_total"] // 2)
-               else " — 异质/疑似单区域驱动, 谨慎解读"),
+            + (
+                " — 一致性尚可"
+                if rb["n_regions_total"]
+                and rb["n_regions_consistent"] >= max(2, rb["n_regions_total"] // 2)
+                else " — 异质/疑似单区域驱动, 谨慎解读"
+            ),
         ]
         if rb["by_region"]:
-            lines += ["", "| 窗口 | n在位 | n脱落 | 中位在位 | 中位脱落 | Δ |",
-                      "|---|---|---|---|---|---|"]
+            lines += [
+                "",
+                "| 窗口 | n在位 | n脱落 | 中位在位 | 中位脱落 | Δ |",
+                "|---|---|---|---|---|---|",
+            ]
             for wk, r in rb["by_region"].items():
                 lines.append(
                     f"| {wk} | {r['n_drogued']} | {r['n_undrogued']} "
@@ -804,7 +919,9 @@ def render_drogue_campaign_report(campaign: dict) -> str:
                 )
 
     lines += [
-        "", "## 诚实边界", "",
+        "",
+        "## 诚实边界",
+        "",
         "- " + campaign["honest_boundary"],
         "",
     ]
@@ -819,8 +936,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="python -m flotsam_pipeline.drogue_campaign",
         description="拖伞天然风滑实验多窗口战役 (公开数据, 零成本)",
     )
-    ap.add_argument("--only", default=None,
-                    help="只跑指定窗口 key (逗号分隔)")
+    ap.add_argument("--only", default=None, help="只跑指定窗口 key (逗号分隔)")
     ap.add_argument("--levels", default="0,0.005,0.01,0.02")
     ap.add_argument("--forecast-h", type=float, default=24.0)
     ap.add_argument("--min-points", type=int, default=12)
@@ -839,8 +955,10 @@ def main(argv: list[str] | None = None) -> int:
     levels = tuple(float(x) for x in args.levels.split(","))
 
     campaign = run_drogue_campaign(
-        windows=windows, windage_levels=levels,
-        forecast_h=args.forecast_h, min_points=args.min_points,
+        windows=windows,
+        windage_levels=levels,
+        forecast_h=args.forecast_h,
+        min_points=args.min_points,
     )
     report = render_drogue_campaign_report(campaign)
     if args.out:
@@ -849,8 +967,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(report)
     cit = campaign["citability"]
-    print(f"[meta] 可引用性: {cit['verdict']} "
-          f"(在位 n={cit['n_drogued']}, 脱落 n={cit['n_undrogued']})")
+    print(
+        f"[meta] 可引用性: {cit['verdict']} "
+        f"(在位 n={cit['n_drogued']}, 脱落 n={cit['n_undrogued']})"
+    )
     return 0
 
 

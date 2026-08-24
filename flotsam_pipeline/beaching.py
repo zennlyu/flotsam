@@ -244,12 +244,10 @@ def advect_with_beaching(
                 in_band = dist_m[ii, jj] <= thr_m
                 if np.any(in_band):
                     dx_m[in_band] += (
-                        toward_east[ii[in_band], jj[in_band]]
-                        * onshore_speed_ms * dt
+                        toward_east[ii[in_band], jj[in_band]] * onshore_speed_ms * dt
                     )
                     dy_m[in_band] += (
-                        toward_north[ii[in_band], jj[in_band]]
-                        * onshore_speed_ms * dt
+                        toward_north[ii[in_band], jj[in_band]] * onshore_speed_ms * dt
                     )
 
             # 完整位移的落点 (用内核精确的米→度转换, 与 no-beaching 一致)
@@ -270,8 +268,11 @@ def advect_with_beaching(
                 slide_idx = idx_land[~beach_mask]
                 if len(slide_idx) > 0:
                     sx, sy = update_position_no_beaching_2d(
-                        field, x[slide_idx], y[slide_idx],
-                        dx_m[lands][~beach_mask], dy_m[lands][~beach_mask],
+                        field,
+                        x[slide_idx],
+                        y[slide_idx],
+                        dx_m[lands][~beach_mask],
+                        dy_m[lands][~beach_mask],
                     )
                     x[slide_idx] = sx
                     y[slide_idx] = sy

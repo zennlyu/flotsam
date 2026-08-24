@@ -150,13 +150,17 @@ def run_adaptive_loop(
     plans: list[MissionPlan] = []
     rounds: list[RoundStats] = []
     if assimilate_fn is None:
+
         def assimilate_fn(prior, obs, all_plans, drone_spec):
             return assimilate(
                 prior, obs, alpha=alpha, swath_width_m=drone_spec.swath_width_m
             )
+
     if target_fn is None:
+
         def target_fn(d, k):
             return high_value_cells(d, top_k=k)
+
     dist = assimilate_fn(pf, [], [], spec)
     prev_mc = 0.0
     stagnant = 0  # 连续无实质进展的轮数

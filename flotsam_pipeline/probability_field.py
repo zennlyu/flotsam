@@ -97,7 +97,9 @@ def build_probability_field(
                 )
             # 释放时刻不能晚于模拟结束, 也不能早于起始
             rel = np.clip(rel, start_unix, start_unix + duration_h * 3600)
-            release_dt = pd.to_datetime(rel, unit="s").to_numpy().astype("datetime64[s]")
+            release_dt = (
+                pd.to_datetime(rel, unit="s").to_numpy().astype("datetime64[s]")
+            )
         else:
             release_dt = np.full(
                 src.n_particles,

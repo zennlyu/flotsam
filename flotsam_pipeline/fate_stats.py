@@ -67,9 +67,11 @@ class FateStatistics:
 
     @property
     def beached_fraction_final(self) -> float:
-        return float(self.beached_fraction_curve[-1]) if len(
-            self.beached_fraction_curve
-        ) else 0.0
+        return (
+            float(self.beached_fraction_curve[-1])
+            if len(self.beached_fraction_curve)
+            else 0.0
+        )
 
 
 def run_long_term_fate(
@@ -167,8 +169,12 @@ def monthly_beaching_accumulation(fate: FateStatistics) -> dict:
     time_h = fate.time_h
     frac = fate.beached_fraction_curve
     if len(time_h) == 0:
-        return {"month_index": [], "beached_fraction": [], "time_h": [],
-                "n_full_months": 0}
+        return {
+            "month_index": [],
+            "beached_fraction": [],
+            "time_h": [],
+            "n_full_months": 0,
+        }
 
     hours_per_month = 24.0 * 30.0  # 气候月近似 30 天
     month_of_step = (time_h / hours_per_month).astype(int)  # 0-based 月
@@ -204,9 +210,12 @@ def _assign_basin(
     for name in reversed(list(basins)):
         lon_min, lon_max, lat_min, lat_max = basins[name]
         mask = (
-            (lon >= lon_min) & (lon <= lon_max)
-            & (lat >= lat_min) & (lat <= lat_max)
-            & ~np.isnan(lon) & ~np.isnan(lat)
+            (lon >= lon_min)
+            & (lon <= lon_max)
+            & (lat >= lat_min)
+            & (lat <= lat_max)
+            & ~np.isnan(lon)
+            & ~np.isnan(lat)
         )
         names[mask] = name
     return names

@@ -64,7 +64,7 @@ REPO_ROOT = Path(__file__).parent.parent
 
 # OpenDrift runner 脚本模板 — 在独立 venv 进程内执行 (GPL 隔离).
 # 读 field.nc + release.json → OceanDrift 积分 → 写 endpoints.json.
-_RUNNER_TEMPLATE = '''\
+_RUNNER_TEMPLATE = """\
 import json, sys
 import numpy as np
 import pandas as pd
@@ -100,7 +100,7 @@ json.dump({"lon": np.asarray(lon).tolist(),
            "lat": np.asarray(lat).tolist(),
            "opendrift_version": __import__("opendrift").__version__},
           open(cfg["out_json"], "w"))
-'''
+"""
 
 
 def _candidate_pythons() -> list[str]:
@@ -124,7 +124,8 @@ def find_opendrift_python() -> str | None:
         try:
             r = subprocess.run(
                 [py, "-c", "import opendrift"],
-                capture_output=True, timeout=60,
+                capture_output=True,
+                timeout=60,
             )
             if r.returncode == 0:
                 return py
@@ -162,10 +163,16 @@ def export_field_for_opendrift(
         V = np.nan_to_num(V, nan=float(fill_nan))
     ds = xr.Dataset(
         {
-            "u": (("time", "lat", "lon"), U,
-                  {"standard_name": "x_sea_water_velocity", "units": "m s-1"}),
-            "v": (("time", "lat", "lon"), V,
-                  {"standard_name": "y_sea_water_velocity", "units": "m s-1"}),
+            "u": (
+                ("time", "lat", "lon"),
+                U,
+                {"standard_name": "x_sea_water_velocity", "units": "m s-1"},
+            ),
+            "v": (
+                ("time", "lat", "lon"),
+                V,
+                {"standard_name": "y_sea_water_velocity", "units": "m s-1"},
+            ),
         },
         coords={
             "time": pd.to_datetime(field.time, unit="s").values,
@@ -237,7 +244,9 @@ def opendrift_endpoints(
 
     r = subprocess.run(
         [py, str(runner), str(cfg_path)],
-        capture_output=True, text=True, timeout=600,
+        capture_output=True,
+        text=True,
+        timeout=600,
     )
     if r.returncode != 0:
         raise RuntimeError(
@@ -271,14 +280,25 @@ def run_opendrift_crossval(
         t0 = float(pd.Timestamp("2024-06-01").timestamp())
 
     lon_c, lat_c = integrate_endpoints(
-        field, release, t0, duration_h, dt_s,
-        n_particles=n_particles, seed=seed,
+        field,
+        release,
+        t0,
+        duration_h,
+        dt_s,
+        n_particles=n_particles,
+        seed=seed,
     )
 
     try:
         od = opendrift_endpoints(
-            field, release, t0, duration_h, dt_s,
-            n_particles=n_particles, seed=seed, python=python,
+            field,
+            release,
+            t0,
+            duration_h,
+            dt_s,
+            n_particles=n_particles,
+            seed=seed,
+            python=python,
         )
     except RuntimeError as e:
         return {
@@ -304,9 +324,7 @@ def run_opendrift_crossval(
         "separation_km_median": (
             float(np.median(finite)) if len(finite) else float("nan")
         ),
-        "separation_km_max": (
-            float(np.max(finite)) if len(finite) else float("nan")
-        ),
+        "separation_km_max": (float(np.max(finite)) if len(finite) else float("nan")),
         "meta": {
             "backend_note": (
                 "reference = OpenDrift OceanDrift (independent GPL-2.0 "
@@ -364,14 +382,25 @@ def run_opendrift_crossval_masked(
         t0 = float(pd.Timestamp("2024-06-01").timestamp())
 
     lon_c, lat_c = integrate_endpoints(
-        field, release, t0, duration_h, dt_s,
-        n_particles=n_particles, seed=seed,
+        field,
+        release,
+        t0,
+        duration_h,
+        dt_s,
+        n_particles=n_particles,
+        seed=seed,
     )
 
     try:
         od = opendrift_endpoints(
-            field, release, t0, duration_h, dt_s,
-            n_particles=n_particles, seed=seed, python=python,
+            field,
+            release,
+            t0,
+            duration_h,
+            dt_s,
+            n_particles=n_particles,
+            seed=seed,
+            python=python,
             fill_nan=nan_fill,
         )
     except RuntimeError as e:
@@ -405,9 +434,7 @@ def run_opendrift_crossval_masked(
         "separation_km_median": (
             float(np.median(finite)) if len(finite) else float("nan")
         ),
-        "separation_km_max": (
-            float(np.max(finite)) if len(finite) else float("nan")
-        ),
+        "separation_km_max": (float(np.max(finite)) if len(finite) else float("nan")),
         "meta": {
             "backend_note": (
                 f"reference = OpenDrift OceanDrift with land NaN->{nan_fill} "
@@ -465,20 +492,28 @@ def run_opendrift_selfcheck_benchmark(
     for name, nl in (("linear-shear", False), ("nonlinear-sinusoidal", True)):
         field = _selfcheck_field(nl)
         res = run_opendrift_crossval(
-            field, release=(122.0, 30.0),
+            field,
+            release=(122.0, 30.0),
             t0=float(pd.Timestamp("2024-06-01").timestamp()),
-            duration_h=duration_h, dt_s=1800.0,
-            n_particles=n_particles, seed=seed, python=python,
+            duration_h=duration_h,
+            dt_s=1800.0,
+            n_particles=n_particles,
+            seed=seed,
+            python=python,
         )
         res["case"] = name
         cases.append(res)
 
     if with_masked:
         mres = run_opendrift_crossval_masked(
-            _coast_field(), release=(122.92, 31.0),
+            _coast_field(),
+            release=(122.92, 31.0),
             t0=float(pd.Timestamp("2024-06-01").timestamp()),
-            duration_h=40.0, dt_s=3600.0,
-            n_particles=n_particles, seed=seed, python=python,
+            duration_h=40.0,
+            dt_s=3600.0,
+            n_particles=n_particles,
+            seed=seed,
+            python=python,
         )
         mres["case"] = "coastal-masked"
         cases.append(mres)
@@ -530,9 +565,11 @@ def render_opendrift_report(results: dict) -> str:
                 )
             else:
                 lines.append(f"| {c['case']} | 未对照 | — | — |")
-        masked = [c for c in cases
-                  if c.get("mode") == "opendrift-crossmodel-masked"
-                  and c.get("available")]
+        masked = [
+            c
+            for c in cases
+            if c.get("mode") == "opendrift-crossmodel-masked" and c.get("available")
+        ]
         if masked:
             m = masked[0]
             lines += [
@@ -588,12 +625,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default=None, help="markdown 报告输出路径")
     ap.add_argument("--particles", type=int, default=50)
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--python", default=None,
-                    help="OpenDrift 解释器路径 (默认自动定位)")
+    ap.add_argument(
+        "--python", default=None, help="OpenDrift 解释器路径 (默认自动定位)"
+    )
     args = ap.parse_args(argv)
 
     results = run_opendrift_selfcheck_benchmark(
-        n_particles=args.particles, seed=args.seed, python=args.python,
+        n_particles=args.particles,
+        seed=args.seed,
+        python=args.python,
     )
     report = render_opendrift_report(results)
     if args.out:

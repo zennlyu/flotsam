@@ -199,10 +199,7 @@ def attribute_sources(
 
     blon_ok, blat_ok = blon[ok], blat[ok]
     dists = np.stack(
-        [
-            _haversine_km(blon_ok, blat_ok, s.lon, s.lat)
-            for s in sources
-        ],
+        [_haversine_km(blon_ok, blat_ok, s.lon, s.lat) for s in sources],
         axis=1,
     )  # (n, n_sources)
     nearest = dists.argmin(axis=1)
@@ -234,9 +231,7 @@ def backtrack_and_attribute(
     **kwargs,
 ) -> SourceAttribution:
     """一站式: 反向积分 + 源归因. kwargs 透传 backtrack_2d."""
-    blon, blat = backtrack_2d(
-        field, obs_lons, obs_lats, t_end, duration_h, **kwargs
-    )
+    blon, blat = backtrack_2d(field, obs_lons, obs_lats, t_end, duration_h, **kwargs)
     return attribute_sources(blon, blat, sources, radius_km=radius_km)
 
 
@@ -278,7 +273,12 @@ def _demo() -> int:
         {
             "lon": ("p_id", np.array([src.lon])),
             "lat": ("p_id", np.array([src.lat])),
-            "release_date": ("p_id", np.array([pd.Timestamp(t0, unit="s").to_datetime64()], dtype="datetime64[s]")),
+            "release_date": (
+                "p_id",
+                np.array(
+                    [pd.Timestamp(t0, unit="s").to_datetime64()], dtype="datetime64[s]"
+                ),
+            ),
         },
         coords={"p_id": np.arange(1)},
     )
@@ -286,8 +286,9 @@ def _demo() -> int:
     end_lon = float(fwd.lon.values[0, -1])
     end_lat = float(fwd.lat.values[0, -1])
     # 反向: 从终点回溯 48h
-    blon, blat = backtrack_2d(field, np.array([end_lon]), np.array([end_lat]),
-                              t0 + 48 * 3600, duration_h=48.0)
+    blon, blat = backtrack_2d(
+        field, np.array([end_lon]), np.array([end_lat]), t0 + 48 * 3600, duration_h=48.0
+    )
     sep = float(_haversine_km(blon[0], blat[0], src.lon, src.lat))
     print(f"[往返自洽] 均匀流场 正向48h → 反向48h: 回收误差 {sep * 1000:.1f} m")
 
@@ -297,11 +298,18 @@ def _demo() -> int:
     obs_lon = end_lon + rng.uniform(-0.05, 0.05, 20)
     obs_lat = end_lat + rng.uniform(-0.05, 0.05, 20)
     attr = backtrack_and_attribute(
-        field, obs_lon, obs_lat, t0 + 48 * 3600, [src],
-        duration_h=48.0, radius_km=50.0,
+        field,
+        obs_lon,
+        obs_lat,
+        t0 + 48 * 3600,
+        [src],
+        duration_h=48.0,
+        radius_km=50.0,
     )
-    print(f"[源归因] 20 个观测点回溯: {attr.source_labels[0]} "
-          f"归因 {attr.fractions[0]:.0%}, 未归因 {attr.unattributed:.0%}")
+    print(
+        f"[源归因] 20 个观测点回溯: {attr.source_labels[0]} "
+        f"归因 {attr.fractions[0]:.0%}, 未归因 {attr.unattributed:.0%}"
+    )
     print("=" * 60)
     print("诚实边界: 反向积分无扩散项 (不可逆); 溯源可靠窗口同正向 24-48h")
     return 0

@@ -62,12 +62,12 @@ def _to_float64(a) -> np.ndarray:
 class UnstructuredVelocity:
     """非结构网格速度场 (节点或单元中心散点)."""
 
-    lon: np.ndarray          # (n_pts,) 度
-    lat: np.ndarray          # (n_pts,) 度
-    time: np.ndarray         # (nt,) unix seconds, 升序
-    u: np.ndarray            # (nt, n_pts) m/s
-    v: np.ndarray            # (nt, n_pts) m/s
-    meta: dict = field(default_factory=dict)   # 来源/层位/布局等
+    lon: np.ndarray  # (n_pts,) 度
+    lat: np.ndarray  # (n_pts,) 度
+    time: np.ndarray  # (nt,) unix seconds, 升序
+    u: np.ndarray  # (nt, n_pts) m/s
+    v: np.ndarray  # (nt, n_pts) m/s
+    meta: dict = field(default_factory=dict)  # 来源/层位/布局等
 
     def __post_init__(self):
         # 归一 masked array / dtype (真实 netCDF4 输出常见)
@@ -79,8 +79,7 @@ class UnstructuredVelocity:
         n = len(self.lon)
         if len(self.lat) != n:
             raise ValueError("lon/lat 长度不一致")
-        if self.u.shape != (len(self.time), n) or \
-                self.v.shape != (len(self.time), n):
+        if self.u.shape != (len(self.time), n) or self.v.shape != (len(self.time), n):
             raise ValueError(
                 f"u/v 形状须为 (nt, n_pts)={(len(self.time), n)}, "
                 f"得到 {self.u.shape}/{self.v.shape}"
@@ -113,18 +112,14 @@ def parse_schism_velocity(ds: xr.Dataset) -> UnstructuredVelocity:
         lon = np.asarray(ds["lon"].values, dtype=np.float64)
         lat = np.asarray(ds["lat"].values, dtype=np.float64)
     else:
-        raise ValueError(
-            "SCHISM 布局缺节点坐标 (需 SCHISM_hgrid_node_x/y 或 lon/lat)"
-        )
+        raise ValueError("SCHISM 布局缺节点坐标 (需 SCHISM_hgrid_node_x/y 或 lon/lat)")
 
     if "hvel" in ds:
-        hvel = ds["hvel"]                      # (time, sigma, node, 2)
+        hvel = ds["hvel"]  # (time, sigma, node, 2)
         if hvel.ndim != 4 or hvel.shape[-1] != 2:
-            raise ValueError(
-                f"hvel 须为 (time, sigma, node, 2), 得到 {hvel.shape}"
-            )
-        surf = hvel.isel(sigma=0)              # 表层
-        u = np.asarray(surf[..., 0].values, dtype=np.float64)   # (time, node)
+            raise ValueError(f"hvel 须为 (time, sigma, node, 2), 得到 {hvel.shape}")
+        surf = hvel.isel(sigma=0)  # 表层
+        u = np.asarray(surf[..., 0].values, dtype=np.float64)  # (time, node)
         v = np.asarray(surf[..., 1].values, dtype=np.float64)
         time = _decode_time_unix(ds[hvel.dims[0]])
         layout = "hvel (node, surface sigma=0)"
@@ -139,7 +134,11 @@ def parse_schism_velocity(ds: xr.Dataset) -> UnstructuredVelocity:
         raise ValueError("SCHISM 布局缺速度变量 (需 hvel 或 u/v)")
 
     return UnstructuredVelocity(
-        lon=lon, lat=lat, time=time, u=u, v=v,
+        lon=lon,
+        lat=lat,
+        time=time,
+        u=u,
+        v=v,
         meta={"source": "schism", "layout": layout, "layer": "surface"},
     )
 
@@ -158,11 +157,11 @@ def parse_fvcom_velocity(ds: xr.Dataset) -> UnstructuredVelocity:
     lon = np.asarray(ds["lonc"].values, dtype=np.float64)
     lat = np.asarray(ds["latc"].values, dtype=np.float64)
     u_da, v_da = ds["u"], ds["v"]
-    if u_da.ndim == 3:                         # (time, siglay, nele)
+    if u_da.ndim == 3:  # (time, siglay, nele)
         u = np.asarray(u_da.isel(siglay=0).values, dtype=np.float64)
         v = np.asarray(v_da.isel(siglay=0).values, dtype=np.float64)
         layer = "surface siglay=0"
-    elif u_da.ndim == 2:                       # (time, nele)
+    elif u_da.ndim == 2:  # (time, nele)
         u = np.asarray(u_da.values, dtype=np.float64)
         v = np.asarray(v_da.values, dtype=np.float64)
         layer = "depth-integrated/2d"
@@ -172,9 +171,12 @@ def parse_fvcom_velocity(ds: xr.Dataset) -> UnstructuredVelocity:
         )
     time = _decode_time_unix(ds[u_da.dims[0]])
     return UnstructuredVelocity(
-        lon=lon, lat=lat, time=time, u=u, v=v,
-        meta={"source": "fvcom", "layout": "u/v (element center)",
-              "layer": layer},
+        lon=lon,
+        lat=lat,
+        time=time,
+        u=u,
+        v=v,
+        meta={"source": "fvcom", "layout": "u/v (element center)", "layer": layer},
     )
 
 
@@ -205,8 +207,12 @@ def unstructured_to_regular_grid(
     finite = np.isfinite(uv.lon) & np.isfinite(uv.lat)
     if not finite.all():
         uv = UnstructuredVelocity(
-            lon=uv.lon[finite], lat=uv.lat[finite], time=uv.time,
-            u=uv.u[:, finite], v=uv.v[:, finite], meta=dict(uv.meta),
+            lon=uv.lon[finite],
+            lat=uv.lat[finite],
+            time=uv.time,
+            u=uv.u[:, finite],
+            v=uv.v[:, finite],
+            meta=dict(uv.meta),
         )
 
     pts = np.column_stack([uv.lon, uv.lat])
@@ -215,9 +221,9 @@ def unstructured_to_regular_grid(
     glon, glat = np.meshgrid(np.asarray(lon_grid), np.asarray(lat_grid))
     qpts = np.column_stack([glon.ravel(), glat.ravel()])
 
-    simplex = tri.find_simplex(qpts)           # -1 = 凸包外
+    simplex = tri.find_simplex(qpts)  # -1 = 凸包外
     inside = simplex >= 0
-    s = simplex[inside]                        # 凸包内查询点所在三角形
+    s = simplex[inside]  # 凸包内查询点所在三角形
 
     # 重心权重 (scipy 约定): transform[i, :, 2] 是偏移 r_i (顶点0位置),
     # transform[i, :2, :2] 是逆雅可比 T_i; b = T_i @ (x - r_i) 给前两个
@@ -231,9 +237,9 @@ def unstructured_to_regular_grid(
         # 顶点 2 权重 = 1 - b0 - b1。对齐 tri.simplices[s] 的三列。
         delta = qpts[inside] - tri.transform[s, 2, :]
         b = np.einsum("ijk,ik->ij", tri.transform[s, :2, :2], delta)
-        weights[:, 0] = b[:, 0]                    # 顶点 0
-        weights[:, 1] = b[:, 1]                    # 顶点 1
-        weights[:, 2] = 1.0 - b[:, 0] - b[:, 1]    # 顶点 2
+        weights[:, 0] = b[:, 0]  # 顶点 0
+        weights[:, 1] = b[:, 1]  # 顶点 1
+        weights[:, 2] = 1.0 - b[:, 0] - b[:, 1]  # 顶点 2
 
     nlat, nlon = len(lat_grid), len(lon_grid)
     nt = len(uv.time)
@@ -256,8 +262,11 @@ def unstructured_to_regular_grid(
             "U": (["time", "lat", "lon"], U),
             "V": (["time", "lat", "lon"], V),
         },
-        coords={"lon": np.asarray(lon_grid), "lat": np.asarray(lat_grid),
-                "time": time_dt},
+        coords={
+            "lon": np.asarray(lon_grid),
+            "lat": np.asarray(lat_grid),
+            "time": time_dt,
+        },
     )
 
 

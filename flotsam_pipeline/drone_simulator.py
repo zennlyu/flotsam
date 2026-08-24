@@ -214,7 +214,9 @@ class ReplayExecutor:
         self.observations = sorted(observations, key=lambda o: o.t)
         self._replayed = False
 
-    def execute(self, sortie: Sortie, spec: DroneSpec | None = None) -> list[Observation]:
+    def execute(
+        self, sortie: Sortie, spec: DroneSpec | None = None
+    ) -> list[Observation]:
         """返回全部上传观测 (不按架次切分; 见类 docstring)."""
         return list(self.observations)
 

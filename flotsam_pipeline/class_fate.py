@@ -63,9 +63,11 @@ class ClassFateResult:
 
     @property
     def overall_beached_fraction_final(self) -> float:
-        return float(self.overall_beached_fraction_curve[-1]) if len(
-            self.overall_beached_fraction_curve
-        ) else 0.0
+        return (
+            float(self.overall_beached_fraction_curve[-1])
+            if len(self.overall_beached_fraction_curve)
+            else 0.0
+        )
 
     def class_beached_fraction_final(self, key: str) -> float:
         """某类别的终态搁浅比例."""
@@ -154,8 +156,11 @@ def run_class_fate(
             "p_beach_by_class": dict(p_beach_by_class),
             "p_resuspend": p_resuspend,
             "classes": {
-                k: {"windage": c.windage, "eddy_diffusivity": c.eddy_diffusivity,
-                    "fraction": c.fraction}
+                k: {
+                    "windage": c.windage,
+                    "eddy_diffusivity": c.eddy_diffusivity,
+                    "fraction": c.fraction,
+                }
                 for k, c in cls.items()
             },
             "honest_boundary": (

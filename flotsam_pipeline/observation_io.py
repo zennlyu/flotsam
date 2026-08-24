@@ -303,14 +303,19 @@ def main(argv: list[str] | None = None) -> int:
             "--dedupe 剔除完全重复记录 (默认保留全部, 不静默丢数据)"
         ),
     )
-    ap.add_argument("--out", type=str, default=None,
-                    help="--template/--merge 的输出路径 (缺省打印到 stdout)")
+    ap.add_argument(
+        "--out",
+        type=str,
+        default=None,
+        help="--template/--merge 的输出路径 (缺省打印到 stdout)",
+    )
     ap.add_argument("--region", type=str, default="", help="模板区域名 (展示用)")
     ap.add_argument(
         "--plan-ref", type=str, default="", help="模板关联的 mission_plan 标识 (展示用)"
     )
     ap.add_argument(
-        "--dedupe", action="store_true",
+        "--dedupe",
+        action="store_true",
         help="--merge 时剔除完全重复的观测记录 (t/lon/lat/count/conf/drone_id 全同)",
     )
     args = ap.parse_args(argv)
@@ -359,12 +364,14 @@ def main(argv: list[str] | None = None) -> int:
         # 人类摘要一律 stderr, 保证 stdout 的 JSON 干净可解析
         summary = f"{info['n_total']} 条观测" + (
             f" (剔除重复 {info['n_duplicates_removed']} 条)"
-            if info["n_duplicates_removed"] else ""
+            if info["n_duplicates_removed"]
+            else ""
         )
         print(f"  {summary}", file=sys.stderr)
         if info["region_conflict"]:
-            print("  ⚠ 各输入文件的 region 不一致, 合并结果 region 留空",
-                  file=sys.stderr)
+            print(
+                "  ⚠ 各输入文件的 region 不一致, 合并结果 region 留空", file=sys.stderr
+            )
         if args.out:
             print(
                 "  校验: python -m flotsam_pipeline.observation_io "

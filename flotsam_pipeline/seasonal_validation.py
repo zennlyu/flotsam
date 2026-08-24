@@ -126,10 +126,8 @@ def seasonal_mean_velocity(
     out: dict[str, dict] = {}
     if len(t) == 0:
         return out
-    months = np.array(
-        [pd.Timestamp(float(x), unit="s").month for x in t], dtype=int
-    )
-    for season in (season_def or SEASON_DEF):
+    months = np.array([pd.Timestamp(float(x), unit="s").month for x in t], dtype=int)
+    for season in season_def or SEASON_DEF:
         mask = np.array([m2s.get(m) == season for m in months], dtype=bool)
         n = int(mask.sum())
         if n == 0:
@@ -192,9 +190,7 @@ def seasonal_reversal_skill(
     """
     seasons = [s for s in observed_seasonal if s in model_anomaly]
     if len(seasons) < 3:
-        raise ValueError(
-            f"季节数不足 (需 ≥3, 实得 {len(seasons)}): {seasons}"
-        )
+        raise ValueError(f"季节数不足 (需 ≥3, 实得 {len(seasons)}): {seasons}")
     obs_u = np.array([observed_seasonal[s]["u_ms"] for s in seasons])
     mod = np.array([model_anomaly[s] for s in seasons])
     obs_anom = obs_u - obs_u.mean()
@@ -246,7 +242,10 @@ def validate_seasonal_against_drifters(
     )
     obs = seasonal_mean_velocity(inc, season_def)
     model = model_seasonal_u_anomaly(
-        lat, lon, year, season_def,
+        lat,
+        lon,
+        year,
+        season_def,
         monsoon_u=monsoon_u,
         monsoon_center_lat=monsoon_center_lat,
         monsoon_width_lat=monsoon_width_lat,

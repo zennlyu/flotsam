@@ -157,9 +157,7 @@ def boustrophedon_lines(
         keep = set(
             sorted(rows.keys(), key=lambda yi: row_value[yi], reverse=True)[:max_lines]
         )
-        lines = [
-            ln for yi, ln in zip(sorted(rows.keys()), lines) if yi in keep
-        ]
+        lines = [ln for yi, ln in zip(sorted(rows.keys()), lines) if yi in keep]
     return lines
 
 
@@ -178,7 +176,7 @@ def _cells_under_lines(
     covered = []
     for yi, xi, _ in cluster:
         la, lo = float(pf.lat[yi]), float(pf.lon[xi])
-        for (w, e) in lines:
+        for w, e in lines:
             if w[1] - tol <= la <= e[1] + tol and w[0] - tol <= lo <= e[0] + tol:
                 covered.append((yi, xi))
                 break
@@ -222,9 +220,7 @@ def plan_sortie(
         segs = []
         cur = (spec.base_lon, spec.base_lat)
         while unvisited:
-            nxt = min(
-                unvisited, key=lambda p: haversine_km(cur[1], cur[0], p[1], p[0])
-            )
+            nxt = min(unvisited, key=lambda p: haversine_km(cur[1], cur[0], p[1], p[0]))
             segs.append([nxt])
             unvisited.remove(nxt)
             cur = nxt
@@ -251,9 +247,7 @@ def plan_sortie(
         included.append(seg)
         dist = tentative
     # 加上返航段
-    back_leg = haversine_km(
-        route[-1][1], route[-1][0], spec.base_lat, spec.base_lon
-    )
+    back_leg = haversine_km(route[-1][1], route[-1][0], spec.base_lat, spec.base_lon)
     route.append((spec.base_lon, spec.base_lat))
     dist += back_leg
 

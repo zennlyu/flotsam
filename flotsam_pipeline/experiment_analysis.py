@@ -89,8 +89,9 @@ def _load_prob_field(pkg: dict) -> tuple | None:
     return prob, lon, lat
 
 
-def analyze_experiment(pkg: dict, field_nc: str | Path | None = None,
-                       top_pct: float = 20.0) -> dict:
+def analyze_experiment(
+    pkg: dict, field_nc: str | Path | None = None, top_pct: float = 20.0
+) -> dict:
     """实验包 → 全部分析结果 (缺失输入的部分诚实跳过).
 
     Args:
@@ -130,13 +131,13 @@ def analyze_experiment(pkg: dict, field_nc: str | Path | None = None,
     pf = _load_prob_field(pkg)
     if pf is not None and records:
         prob, lon, lat = pf
-        out["hit_rate"] = prediction_hit_rate(
-            records, prob, lon, lat, top_pct=top_pct)
+        out["hit_rate"] = prediction_hit_rate(records, prob, lon, lat, top_pct=top_pct)
     else:
         out["hit_rate"] = None
         if pf is None:
             out["skipped"].append(
-                "hit_rate: 实验包未提供释放时刻概率场 (不用其他场冒充)")
+                "hit_rate: 实验包未提供释放时刻概率场 (不用其他场冒充)"
+            )
         elif not records:
             out["skipped"].append("hit_rate: 无回收记录")
 
@@ -144,7 +145,8 @@ def analyze_experiment(pkg: dict, field_nc: str | Path | None = None,
     beach_obs = pkg.get("beaching_observations") or []
     if beach_obs and field_nc is not None:
         from .beaching_trajectory_validation import (
-            beaching_footprint, score_observed_beaching,
+            beaching_footprint,
+            score_observed_beaching,
         )
         from .hycom_currents import load_current_field_nc
 
@@ -152,7 +154,9 @@ def analyze_experiment(pkg: dict, field_nc: str | Path | None = None,
         scores = []
         for obs in beach_obs:
             fp = beaching_footprint(
-                field, float(obs["release_lon"]), float(obs["release_lat"]),
+                field,
+                float(obs["release_lon"]),
+                float(obs["release_lat"]),
                 float(obs["release_t"]),
                 duration_h=float(obs.get("duration_h", 96.0)),
                 n_particles=int(obs.get("n_particles", 500)),
@@ -160,8 +164,8 @@ def analyze_experiment(pkg: dict, field_nc: str | Path | None = None,
                 seed=int(obs.get("seed", 42)),
             )
             s = score_observed_beaching(
-                fp, float(obs["obs_lon"]), float(obs["obs_lat"]),
-                obs_t=obs.get("obs_t"))
+                fp, float(obs["obs_lon"]), float(obs["obs_lat"]), obs_t=obs.get("obs_t")
+            )
             scores.append({"object_id": obs.get("object_id", ""), **s})
         out["beaching"] = scores
     else:
@@ -189,71 +193,96 @@ def render_experiment_report(res: dict) -> str:
     # ---- windage ----
     w = res.get("windage")
     if w:
-        lines += ["## windage 实测 vs 文献先验", "",
-                  "| 类别 | 先验 | 实测中位 | q25–q75 | 件数 | 偏差 |",
-                  "|---|---|---|---|---|---|"]
+        lines += [
+            "## windage 实测 vs 文献先验",
+            "",
+            "| 类别 | 先验 | 实测中位 | q25–q75 | 件数 | 偏差 |",
+            "|---|---|---|---|---|---|",
+        ]
         for cls, c in w["comparison"].items():
             prior = f"{c['prior'] * 100:g}%" if c["prior"] is not None else "—"
-            med = (f"{c['measured_median'] * 100:.2f}%"
-                   if c["measured_median"] is not None else "—")
-            iqr = (f"{c['q25'] * 100:.2f}–{c['q75'] * 100:.2f}%"
-                   if c["q25"] is not None else "—")
-            dev = (f"{c['deviation'] * 100:+.2f}%"
-                   if c["deviation"] is not None else "—")
+            med = (
+                f"{c['measured_median'] * 100:.2f}%"
+                if c["measured_median"] is not None
+                else "—"
+            )
+            iqr = (
+                f"{c['q25'] * 100:.2f}–{c['q75'] * 100:.2f}%"
+                if c["q25"] is not None
+                else "—"
+            )
+            dev = f"{c['deviation'] * 100:+.2f}%" if c["deviation"] is not None else "—"
             lines.append(
-                f"| {cls} | {prior} | {med} | {iqr} | {c['n_objects']} | {dev} |")
+                f"| {cls} | {prior} | {med} | {iqr} | {c['n_objects']} | {dev} |"
+            )
         camp = w["campaign"]
         gm = camp.get("global_median")
-        lines += ["", f"全局中位 windage: "
-                  f"{gm * 100:.2f}%" if gm is not None else "",
-                  "", f"*{camp['honest_boundary']}*", ""]
+        lines += [
+            "",
+            f"全局中位 windage: " f"{gm * 100:.2f}%" if gm is not None else "",
+            "",
+            f"*{camp['honest_boundary']}*",
+            "",
+        ]
 
     # ---- 回收率 ----
     rec = res.get("recovery")
     if rec and rec.get("rates"):
-        lines += ["## 回收率（分类别）", "",
-                  "| 类别 | 投放 | 回收 | 丢失 | 回收率 |",
-                  "|---|---|---|---|---|"]
+        lines += [
+            "## 回收率（分类别）",
+            "",
+            "| 类别 | 投放 | 回收 | 丢失 | 回收率 |",
+            "|---|---|---|---|---|",
+        ]
         for cls, v in rec["rates"].items():
             if cls == "_overall":
                 continue
             lines.append(
                 f"| {cls} | {v['n_deployed']} | {v['n_recovered']} | "
-                f"{v['n_lost']} | {v['rate'] * 100:.0f}% |")
+                f"{v['n_lost']} | {v['rate'] * 100:.0f}% |"
+            )
         ov = rec["rates"]["_overall"]
-        lines += [f"| **总计** | {ov['n_deployed']} | {ov['n_recovered']} | "
-                  f"{ov['n_lost']} | {ov['rate'] * 100:.0f}% |", ""]
+        lines += [
+            f"| **总计** | {ov['n_deployed']} | {ov['n_recovered']} | "
+            f"{ov['n_lost']} | {ov['rate'] * 100:.0f}% |",
+            "",
+        ]
 
     # ---- 命中率 ----
     hr = res.get("hit_rate")
     if hr:
         sig = "显著" if (hr["binom_p_value"] or 1.0) < 0.05 else "不显著"
         lines += [
-            "## 预测命中率（回收件 vs 模型 top-"
-            f"{hr['top_pct']:g}% 概率区）",
+            "## 预测命中率（回收件 vs 模型 top-" f"{hr['top_pct']:g}% 概率区）",
             "",
             f"- 命中 {hr['n_hits']}/{hr['n_recovered']} 件"
             f"（命中率 {hr['hit_rate'] * 100:.0f}%，随机基线 "
             f"{hr['random_baseline'] * 100:.0f}%）",
             f"- 二项精确双尾 p = {hr['binom_p_value']:.4f}（{sig}）",
-            "", f"*{hr['honest_boundary']}*", "",
+            "",
+            f"*{hr['honest_boundary']}*",
+            "",
         ]
 
     # ---- 搁浅对照 ----
     b = res.get("beaching")
     if b:
-        lines += ["## 搁浅对照（观测落点 vs 模型搁浅足迹）", "",
-                  "| 物体 | 足迹内 | 落点概率 | 分位 | 最近足迹距离 |",
-                  "|---|---|---|---|---|"]
+        lines += [
+            "## 搁浅对照（观测落点 vs 模型搁浅足迹）",
+            "",
+            "| 物体 | 足迹内 | 落点概率 | 分位 | 最近足迹距离 |",
+            "|---|---|---|---|---|",
+        ]
         for s in b:
             in_fp = "是" if s["in_footprint"] else "否"
             p = f"{s['prob_at_obs']:.3f}"
-            pct = (f"{s['percentile']:.0f}"
-                   if s["percentile"] is not None else "—")
-            sep = (f"{s['separation_km']:.1f} km"
-                   if s["separation_km"] is not None else "—")
-            lines.append(
-                f"| {s['object_id']} | {in_fp} | {p} | {pct} | {sep} |")
+            pct = f"{s['percentile']:.0f}" if s["percentile"] is not None else "—"
+            sep = (
+                f"{s['separation_km']:.1f} km"
+                if s["separation_km"] is not None
+                else "—"
+            )
+            lines.append(f"| {s['object_id']} | {in_fp} | {p} | {pct} | {sep} |")
         lines += ["", f"*{b[0]['honest_boundary']}*", ""]
 
     # ---- 跳过项 + 诚实边界 ----
@@ -277,16 +306,19 @@ def main(argv: list[str] | None = None) -> int:
         prog="flotsam_pipeline.experiment_analysis",
         description="真实投放实验一键分析 (windage/回收/命中率/搁浅对照)",
     )
-    ap.add_argument("--package", default=None,
-                    help="实验包 JSON (flotsam.experiment-package/v1); "
-                         "--template 模式可省略")
-    ap.add_argument("--field-nc", default=None,
-                    help="流场 NetCDF (搁浅对照用; 缺省跳过搁浅评分)")
-    ap.add_argument("--top-pct", type=float, default=20.0,
-                    help="命中率高概率区定义 (默认 top-20%%)")
+    ap.add_argument(
+        "--package",
+        default=None,
+        help="实验包 JSON (flotsam.experiment-package/v1); " "--template 模式可省略",
+    )
+    ap.add_argument(
+        "--field-nc", default=None, help="流场 NetCDF (搁浅对照用; 缺省跳过搁浅评分)"
+    )
+    ap.add_argument(
+        "--top-pct", type=float, default=20.0, help="命中率高概率区定义 (默认 top-20%%)"
+    )
     ap.add_argument("--out", default=None, help="报告输出路径 (默认打印)")
-    ap.add_argument("--template", action="store_true",
-                    help="打印空实验包模板后退出")
+    ap.add_argument("--template", action="store_true", help="打印空实验包模板后退出")
     args = ap.parse_args(argv)
 
     if args.template:
@@ -302,8 +334,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"实验包读取失败: {e}", file=sys.stderr)
         return 1
 
-    res = analyze_experiment(pkg, field_nc=args.field_nc,
-                             top_pct=args.top_pct)
+    res = analyze_experiment(pkg, field_nc=args.field_nc, top_pct=args.top_pct)
     report = render_experiment_report(res)
     if args.out:
         Path(args.out).write_text(report, encoding="utf-8")

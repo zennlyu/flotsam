@@ -64,14 +64,20 @@ class TestMaskedOracleOffline:
         from flotsam_pipeline.oracle_crossval import run_oracle_check_masked
 
         res = run_oracle_check_masked(
-            _masked_grounding_field(), release=(122.02, 30.5), t0=T0,
-            duration_h=12.0, dt_s=1800.0, n_particles=12,
+            _masked_grounding_field(),
+            release=(122.02, 30.5),
+            t0=T0,
+            duration_h=12.0,
+            dt_s=1800.0,
+            n_particles=12,
             backend="dt-convergence",
         )
         assert res["mode"] == "dt-convergence-masked"
         assert res["n_compared"] == 12
         assert res["separation_km_median"] >= 0.0
-        assert "NaN" in res["meta"]["backend_note"] or "nan" in res["meta"]["backend_note"]
+        assert (
+            "NaN" in res["meta"]["backend_note"] or "nan" in res["meta"]["backend_note"]
+        )
 
     def test_pair_filter_counts_honestly(self):
         """配对过滤器: NaN/越界端点被排除且计数准确."""
@@ -98,8 +104,12 @@ class TestMaskedOracleCrossmodel:
         from flotsam_pipeline.oracle_crossval import run_oracle_check_masked
 
         res = run_oracle_check_masked(
-            _masked_grounding_field(), release=(122.02, 30.5), t0=T0,
-            duration_h=12.0, dt_s=600.0, n_particles=50,
+            _masked_grounding_field(),
+            release=(122.02, 30.5),
+            t0=T0,
+            duration_h=12.0,
+            dt_s=600.0,
+            n_particles=50,
         )
         assert res["mode"] == "parcels-crossmodel-masked"
         # 全部粒子有效配对 (该几何下无排除)
@@ -109,15 +119,21 @@ class TestMaskedOracleCrossmodel:
         # 探针实测: 冻结 vs 爬行语义差 ≈ 半格 (中位 0.264 km, max 0.273)
         assert res["separation_km_median"] < 0.5
         assert res["separation_km_max"] < 1.0
-        assert "freeze" in res["meta"]["honest_boundary"].lower() or \
-            "crawl" in res["meta"]["honest_boundary"].lower()
+        assert (
+            "freeze" in res["meta"]["honest_boundary"].lower()
+            or "crawl" in res["meta"]["honest_boundary"].lower()
+        )
 
     def test_nan_fill_zero_is_explicit_in_meta(self):
         from flotsam_pipeline.oracle_crossval import run_oracle_check_masked
 
         res = run_oracle_check_masked(
-            _masked_grounding_field(), release=(122.02, 30.5), t0=T0,
-            duration_h=6.0, dt_s=600.0, n_particles=8,
+            _masked_grounding_field(),
+            release=(122.02, 30.5),
+            t0=T0,
+            duration_h=6.0,
+            dt_s=600.0,
+            n_particles=8,
         )
         assert res["meta"].get("nan_fill") == 0.0
 
@@ -149,8 +165,12 @@ class TestRealHycomOracle:
         # 释放锚定到数据集实际起点 (ESPC-BEST 是滚动窗口, 不能钉历史时刻)
         t0 = float(field.time[0])
         res = run_oracle_check_masked(
-            field, release=(122.3, 31.0), t0=t0,
-            duration_h=12.0, dt_s=600.0, n_particles=30,
+            field,
+            release=(122.3, 31.0),
+            t0=t0,
+            duration_h=12.0,
+            dt_s=600.0,
+            n_particles=30,
         )
         # 诚实口径: 模式/配对统计存在即可, 数值不锁定 (真实场随时间变化)
         assert res["mode"] == "parcels-crossmodel-masked"
@@ -181,7 +201,10 @@ def _time_varying_field():
                     axis=2,
                 ),
             ),
-            "V": (("lat", "lon", "time"), np.zeros_like(np.repeat(LON[:, :, None], 25, axis=2))),
+            "V": (
+                ("lat", "lon", "time"),
+                np.zeros_like(np.repeat(LON[:, :, None], 25, axis=2)),
+            ),
         },
         coords={"lon": lon, "lat": lat, "time": times},
     )
@@ -197,8 +220,14 @@ def _uniform_field():
     LON, LAT = np.meshgrid(lon, lat)
     ds = xr.Dataset(
         {
-            "U": (("lat", "lon", "time"), np.full_like(np.repeat(LON[:, :, None], 25, axis=2), 0.10)),
-            "V": (("lat", "lon", "time"), np.zeros_like(np.repeat(LON[:, :, None], 25, axis=2))),
+            "U": (
+                ("lat", "lon", "time"),
+                np.full_like(np.repeat(LON[:, :, None], 25, axis=2), 0.10),
+            ),
+            "V": (
+                ("lat", "lon", "time"),
+                np.zeros_like(np.repeat(LON[:, :, None], 25, axis=2)),
+            ),
         },
         coords={"lon": lon, "lat": lat, "time": times},
     )
@@ -206,8 +235,12 @@ def _uniform_field():
 
 
 class TestEnsembleJitterDims:
-    KW = dict(duration_h=12.0, grid_res_deg=0.2,
-              bbox=(121.0, 125.0, 30.0, 32.0), eddy_diffusivity=10.0)
+    KW = dict(
+        duration_h=12.0,
+        grid_res_deg=0.2,
+        bbox=(121.0, 125.0, 30.0, 32.0),
+        eddy_diffusivity=10.0,
+    )
 
     @staticmethod
     def _source():
@@ -222,10 +255,15 @@ class TestEnsembleJitterDims:
 
         field = _uniform_field()
         kw = {**self.KW, "windage": 0.01}
-        ens_old = build_ensemble(field, self._source(), EnsembleConfig(n_members=2), **kw)
+        ens_old = build_ensemble(
+            field, self._source(), EnsembleConfig(n_members=2), **kw
+        )
         ens_new = build_ensemble(
-            field, self._source(),
-            EnsembleConfig(n_members=2, position_jitter_km=0.0, release_time_jitter_h=0.0),
+            field,
+            self._source(),
+            EnsembleConfig(
+                n_members=2, position_jitter_km=0.0, release_time_jitter_h=0.0
+            ),
             **kw,
         )
         for a, b in zip(ens_old.members, ens_new.members):
@@ -237,7 +275,9 @@ class TestEnsembleJitterDims:
 
         field = _uniform_field()
         cfg = EnsembleConfig(
-            n_members=4, windage_rel_spread=0.0, diffusivity_rel_spread=0.0,
+            n_members=4,
+            windage_rel_spread=0.0,
+            diffusivity_rel_spread=0.0,
             position_jitter_km=1.5,
         )
         ens = build_ensemble(field, self._source(), cfg, **self.KW)
@@ -253,7 +293,9 @@ class TestEnsembleJitterDims:
 
         field = _time_varying_field()
         cfg = EnsembleConfig(
-            n_members=4, windage_rel_spread=0.0, diffusivity_rel_spread=0.0,
+            n_members=4,
+            windage_rel_spread=0.0,
+            diffusivity_rel_spread=0.0,
             release_time_jitter_h=3.0,
         )
         ens = build_ensemble(field, self._source(), cfg, **self.KW)
@@ -271,7 +313,9 @@ class TestEnsembleJitterDims:
 
         field = _uniform_field()
         cfg = EnsembleConfig(
-            n_members=2, windage_rel_spread=0.0, diffusivity_rel_spread=0.0,
+            n_members=2,
+            windage_rel_spread=0.0,
+            diffusivity_rel_spread=0.0,
             release_time_jitter_h=5.0,
         )
         ens = build_ensemble(field, self._source(), cfg, **self.KW)
@@ -284,8 +328,9 @@ class TestEnsembleJitterDims:
         from flotsam_pipeline.ensemble import EnsembleConfig, build_ensemble
 
         field = _uniform_field()
-        cfg = EnsembleConfig(n_members=2, position_jitter_km=1.0,
-                             release_time_jitter_h=2.0)
+        cfg = EnsembleConfig(
+            n_members=2, position_jitter_km=1.0, release_time_jitter_h=2.0
+        )
         e1 = build_ensemble(field, self._source(), cfg, **self.KW)
         e2 = build_ensemble(field, self._source(), cfg, **self.KW)
         for a, b in zip(e1.members, e2.members):

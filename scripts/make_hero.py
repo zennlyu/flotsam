@@ -10,10 +10,12 @@
 诚实边界: 这是演示运行 (ECCO 样例场 + 气候态风) 的概率场, 非实时预报;
 数字标注取自 run_manifest/recovery_plan 真实字段.
 """
+
 import json
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -55,23 +57,47 @@ ax.set_facecolor(BG)
 # 最终时刻概率场 (对数拉伸)
 p_final = prob[-1]
 levels = np.geomspace(max(p_final.max() * 1e-4, 1e-9), p_final.max(), 12)
-cs = ax.contourf(lon, lat, np.clip(p_final, 1e-9, None), levels=levels,
-                 cmap="viridis", alpha=0.85)
+cs = ax.contourf(
+    lon, lat, np.clip(p_final, 1e-9, None), levels=levels, cmap="viridis", alpha=0.85
+)
 ax.contour(lon, lat, p_final, levels=levels, colors=LINE, linewidths=0.4, alpha=0.5)
 
 # 回收区
 for z in rec["zones"]:
-    ax.plot(z["lon"], z["lat"], marker="X", markersize=16,
-            markeredgecolor=ACCENT, markerfacecolor="none", markeredgewidth=2.5)
-    ax.annotate(f"回收区 {z['zone_id']}  {z['mass_fraction']*100:.0f}% 质量",
-                xy=(z["lon"], z["lat"]), xytext=(12, -14),
-                textcoords="offset points", color=ACCENT, fontsize=11,
-                fontweight="bold")
+    ax.plot(
+        z["lon"],
+        z["lat"],
+        marker="X",
+        markersize=16,
+        markeredgecolor=ACCENT,
+        markerfacecolor="none",
+        markeredgewidth=2.5,
+    )
+    ax.annotate(
+        f"回收区 {z['zone_id']}  {z['mass_fraction']*100:.0f}% 质量",
+        xy=(z["lon"], z["lat"]),
+        xytext=(12, -14),
+        textcoords="offset points",
+        color=ACCENT,
+        fontsize=11,
+        fontweight="bold",
+    )
     if z.get("intercept_lon") is not None:
-        ax.plot([z["lon"], z["intercept_lon"]], [z["lat"], z["intercept_lat"]],
-                color=ACCENT, linestyle="--", linewidth=1.2, alpha=0.8)
-        ax.plot(z["intercept_lon"], z["intercept_lat"], marker="o",
-                markersize=6, color=ACCENT)
+        ax.plot(
+            [z["lon"], z["intercept_lon"]],
+            [z["lat"], z["intercept_lat"]],
+            color=ACCENT,
+            linestyle="--",
+            linewidth=1.2,
+            alpha=0.8,
+        )
+        ax.plot(
+            z["intercept_lon"],
+            z["intercept_lat"],
+            marker="o",
+            markersize=6,
+            color=ACCENT,
+        )
 
 # 勘察架次航迹 (取有 waypoint 的架次)
 n_drawn = 0
@@ -85,11 +111,23 @@ for s in plan["sorties"]:
 
 # 源
 for src in manifest.get("sources", []):
-    ax.plot(src["lon"], src["lat"], marker="^", markersize=9,
-            markerfacecolor="#ef5350", markeredgecolor="white", markeredgewidth=0.6)
-    ax.annotate(src["label"], xy=(src["lon"], src["lat"]),
-                xytext=(6, 6), textcoords="offset points",
-                color="#ef9a9a", fontsize=9)
+    ax.plot(
+        src["lon"],
+        src["lat"],
+        marker="^",
+        markersize=9,
+        markerfacecolor="#ef5350",
+        markeredgecolor="white",
+        markeredgewidth=0.6,
+    )
+    ax.annotate(
+        src["label"],
+        xy=(src["lon"], src["lat"]),
+        xytext=(6, 6),
+        textcoords="offset points",
+        color="#ef9a9a",
+        fontsize=9,
+    )
 
 ax.set_xlim(lon.min(), lon.max())
 ax.set_ylim(lat.min(), lat.max())
@@ -99,8 +137,13 @@ ax.tick_params(colors=DIM)
 for spine in ax.spines.values():
     spine.set_color(GRID)
 ax.grid(True, color=GRID, linewidth=0.5, alpha=0.6)
-ax.set_title(f"{manifest['region']['name']}  ·  48 h 漂移概率场 + 回收选址",
-             color=TEXT, fontsize=15, loc="left", pad=12)
+ax.set_title(
+    f"{manifest['region']['name']}  ·  48 h 漂移概率场 + 回收选址",
+    color=TEXT,
+    fontsize=15,
+    loc="left",
+    pad=12,
+)
 
 # ---- 右侧信息面板 ----
 panel = fig.add_axes([0.70, 0.08, 0.27, 0.82])
@@ -128,8 +171,16 @@ lines = [
 ]
 y = 0.97
 for text, color, size, weight in lines:
-    panel.text(0.02, y, text, color=color, fontsize=size, fontweight=weight,
-               transform=panel.transAxes, va="top")
+    panel.text(
+        0.02,
+        y,
+        text,
+        color=color,
+        fontsize=size,
+        fontweight=weight,
+        transform=panel.transAxes,
+        va="top",
+    )
     y -= 0.055 if text else 0.02
 
 fig.savefig(OUT, facecolor=BG, dpi=100)

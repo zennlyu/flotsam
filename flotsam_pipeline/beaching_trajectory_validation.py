@@ -78,17 +78,28 @@ def beaching_footprint(
         {
             "lon": ("p_id", lon0),
             "lat": ("p_id", lat0),
-            "release_date": ("p_id", np.full(
-                n_particles, pd.Timestamp(start_time, unit="s").to_datetime64())),
+            "release_date": (
+                "p_id",
+                np.full(
+                    n_particles, pd.Timestamp(start_time, unit="s").to_datetime64()
+                ),
+            ),
         },
         coords={"p_id": np.arange(n_particles, dtype=np.int64)},
     )
 
     num_timesteps = int(duration_h * 3600 / dt)
     res = advect_with_beaching(
-        field, p0, start_time=start_time, dt=dt,
-        num_timesteps=num_timesteps, save_every=max(1, num_timesteps // 4),
-        p_beach=p_beach, seed=seed, windage=windage, wind_uv_fn=wind_uv_fn,
+        field,
+        p0,
+        start_time=start_time,
+        dt=dt,
+        num_timesteps=num_timesteps,
+        save_every=max(1, num_timesteps // 4),
+        p_beach=p_beach,
+        seed=seed,
+        windage=windage,
+        wind_uv_fn=wind_uv_fn,
     )
 
     final_state = res.state[:, -1]
@@ -105,8 +116,7 @@ def beaching_footprint(
     lon_grid = np.arange(lon_min, lon_max + grid_res_deg / 2, grid_res_deg)
     lat_grid = np.arange(lat_min, lat_max + grid_res_deg / 2, grid_res_deg)
     if len(b_lon):
-        H, _, _ = np.histogram2d(
-            b_lat, b_lon, bins=[lat_grid, lon_grid])
+        H, _, _ = np.histogram2d(b_lat, b_lon, bins=[lat_grid, lon_grid])
         total = H.sum()
         prob = H / total if total > 0 else H
     else:
@@ -124,10 +134,14 @@ def beaching_footprint(
         "n_beached": int(beached_mask.sum()),
         "n_released": n_particles,
         "meta": {
-            "release_lon": release_lon, "release_lat": release_lat,
-            "start_time": start_time, "duration_h": duration_h,
-            "p_beach": p_beach, "grid_res_deg": grid_res_deg,
-            "windage": windage, "seed": seed,
+            "release_lon": release_lon,
+            "release_lat": release_lat,
+            "start_time": start_time,
+            "duration_h": duration_h,
+            "p_beach": p_beach,
+            "grid_res_deg": grid_res_deg,
+            "windage": windage,
+            "seed": seed,
         },
     }
 
@@ -172,8 +186,12 @@ def score_observed_beaching(
 
     if n_beached == 0:
         return {
-            "prob_at_obs": 0.0, "percentile": None, "separation_km": None,
-            "in_footprint": False, "n_beached": 0, "obs_t": obs_t,
+            "prob_at_obs": 0.0,
+            "percentile": None,
+            "separation_km": None,
+            "in_footprint": False,
+            "n_beached": 0,
+            "obs_t": obs_t,
             "honest_boundary": (
                 "足迹无搁浅粒子 (投放点在该流场窗口内不产生搁浅), "
                 "观测搁浅无法对照 — 可能投放点/时长/搁浅参数与真实不符"

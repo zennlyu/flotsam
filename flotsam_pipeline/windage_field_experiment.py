@@ -66,8 +66,12 @@ def _track_velocities_ms(
 
     lat_rad = np.deg2rad(lat)
     # 相邻位移 (m)
-    dx = np.diff(lon) * (np.pi / 180.0) * _R_EARTH * 1e3 * np.cos(
-        np.deg2rad((lat[:-1] + lat[1:]) / 2.0)
+    dx = (
+        np.diff(lon)
+        * (np.pi / 180.0)
+        * _R_EARTH
+        * 1e3
+        * np.cos(np.deg2rad((lat[:-1] + lat[1:]) / 2.0))
     )
     dy = np.diff(lat) * (np.pi / 180.0) * _R_EARTH * 1e3
     dt = np.diff(t)
@@ -149,9 +153,7 @@ def fit_windage_differential(
     if wind_uv_segments is not None:
         ws = np.asarray(wind_uv_segments, dtype=np.float64)
         if ws.shape != (n_seg, 2):
-            raise ValueError(
-                f"wind_uv_segments 形状须为 ({n_seg}, 2), 得到 {ws.shape}"
-            )
+            raise ValueError(f"wind_uv_segments 形状须为 ({n_seg}, 2), 得到 {ws.shape}")
         wu = ws[:, 0].copy()
         wv = ws[:, 1].copy()
     else:
@@ -164,20 +166,14 @@ def fit_windage_differential(
             wu[i], wv[i] = wind_uv_fn(lm, om, tm)
 
     # 逐段差分速度 (物体速度取段两端均值, 与风同口径)
-    du = 0.5 * (u_obj[:-1] + u_obj[1:]) - (
-        0.5 * (u_dr_i[:-1] + u_dr_i[1:])
-    )
-    dv = 0.5 * (v_obj[:-1] + v_obj[1:]) - (
-        0.5 * (v_dr_i[:-1] + v_dr_i[1:])
-    )
+    du = 0.5 * (u_obj[:-1] + u_obj[1:]) - (0.5 * (u_dr_i[:-1] + u_dr_i[1:]))
+    dv = 0.5 * (v_obj[:-1] + v_obj[1:]) - (0.5 * (v_dr_i[:-1] + v_dr_i[1:]))
 
     wspd = np.hypot(wu, wv)
     valid = wspd >= 0.5  # 风弱段信噪比过低, 剔除
     w = np.full(n_seg, np.nan)
     if valid.any():
-        w[valid] = (du[valid] * wu[valid] + dv[valid] * wv[valid]) / (
-            wspd[valid] ** 2
-        )
+        w[valid] = (du[valid] * wu[valid] + dv[valid] * wv[valid]) / (wspd[valid] ** 2)
 
     # 平均分离距离 (km) — 流场剪切污染指标
     lon_dr_i = np.interp(t_obj, t_dr, np.asarray(lon_drifter, dtype=np.float64))
@@ -236,8 +232,12 @@ def fit_windage_campaign(
     per_object: dict[str, dict] = {}
     for tr in tracks:
         res = fit_windage_differential(
-            tr["t"], tr["lon"], tr["lat"],
-            tr["drifter_t"], tr["drifter_lon"], tr["drifter_lat"],
+            tr["t"],
+            tr["lon"],
+            tr["lat"],
+            tr["drifter_t"],
+            tr["drifter_lon"],
+            tr["drifter_lat"],
             wind_uv_fn=wind_uv_fn if "wind_uv_segments" not in tr else None,
             wind_uv_segments=tr.get("wind_uv_segments"),
         )
@@ -267,8 +267,11 @@ def fit_windage_campaign(
             }
         else:
             by_class[cls] = {
-                "median": None, "q25": None, "q75": None,
-                "n_objects": 0, "fits": [],
+                "median": None,
+                "q25": None,
+                "q75": None,
+                "n_objects": 0,
+                "fits": [],
             }
 
     return {

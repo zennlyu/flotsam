@@ -58,7 +58,7 @@ class TestExportFillNan:
         f = _coast_field()
         out = odc.export_field_for_opendrift(f, tmp_path / "f.nc", fill_nan=0.0)
         ds = xr.open_dataset(out)
-        assert np.isfinite(ds.u.values).all()       # 陆地 NaN 已填充
+        assert np.isfinite(ds.u.values).all()  # 陆地 NaN 已填充
         # 海洋格数值不变
         ocean = np.asarray(f.U)[np.isfinite(np.asarray(f.U))]
         exported_ocean = ds.u.values[np.isfinite(np.asarray(f.U))]
@@ -68,7 +68,7 @@ class TestExportFillNan:
         f = _coast_field()
         out = odc.export_field_for_opendrift(f, tmp_path / "f.nc")
         ds = xr.open_dataset(out)
-        assert np.isnan(ds.u.values).any()          # 默认不填充
+        assert np.isnan(ds.u.values).any()  # 默认不填充
 
 
 # ============================================================
@@ -78,8 +78,12 @@ class TestMaskedCrossval:
     def test_unavailable_returns_flag(self, monkeypatch):
         monkeypatch.setattr(odc, "find_opendrift_python", lambda: None)
         res = odc.run_opendrift_crossval_masked(
-            _coast_field(), release=(122.92, 31.0), t0=T0,
-            duration_h=40.0, dt_s=3600.0, n_particles=5,
+            _coast_field(),
+            release=(122.92, 31.0),
+            t0=T0,
+            duration_h=40.0,
+            dt_s=3600.0,
+            n_particles=5,
         )
         assert res["available"] is False
         assert res["mode"] == "opendrift-unavailable-masked"
@@ -91,22 +95,41 @@ class TestMaskedCrossval:
 
         field = _coast_field()
 
-        def fake_od(field_, release, t0, duration_h, dt_s,
-                    n_particles=50, seed=42, jitter_km=0.1,
-                    python=None, workdir=None, fill_nan=None):
-            assert fill_nan == 0.0                  # 掩码对照必须填充
+        def fake_od(
+            field_,
+            release,
+            t0,
+            duration_h,
+            dt_s,
+            n_particles=50,
+            seed=42,
+            jitter_km=0.1,
+            python=None,
+            workdir=None,
+            fill_nan=None,
+        ):
+            assert fill_nan == 0.0  # 掩码对照必须填充
             lon, lat = integrate_endpoints(
-                field_, release, t0, duration_h, dt_s,
-                n_particles=n_particles, seed=seed, jitter_km=jitter_km,
+                field_,
+                release,
+                t0,
+                duration_h,
+                dt_s,
+                n_particles=n_particles,
+                seed=seed,
+                jitter_km=jitter_km,
             )
             # mock: OpenDrift 比 numpy 多爬 0.02° (穿到冻结线以东)
-            return {"lon": lon + 0.02, "lat": lat,
-                    "opendrift_version": "mock"}
+            return {"lon": lon + 0.02, "lat": lat, "opendrift_version": "mock"}
 
         monkeypatch.setattr(odc, "opendrift_endpoints", fake_od)
         res = odc.run_opendrift_crossval_masked(
-            field, release=(122.92, 31.0), t0=T0,
-            duration_h=40.0, dt_s=3600.0, n_particles=10,
+            field,
+            release=(122.92, 31.0),
+            t0=T0,
+            duration_h=40.0,
+            dt_s=3600.0,
+            n_particles=10,
         )
         assert res["available"] is True
         assert res["mode"] == "opendrift-crossmodel-masked"
@@ -126,24 +149,44 @@ class TestMaskedCrossval:
 
         field = _coast_field()
 
-        def fake_od(field_, release, t0, duration_h, dt_s,
-                    n_particles=50, seed=42, jitter_km=0.1,
-                    python=None, workdir=None, fill_nan=None):
+        def fake_od(
+            field_,
+            release,
+            t0,
+            duration_h,
+            dt_s,
+            n_particles=50,
+            seed=42,
+            jitter_km=0.1,
+            python=None,
+            workdir=None,
+            fill_nan=None,
+        ):
             lon, lat = integrate_endpoints(
-                field_, release, t0, duration_h, dt_s,
-                n_particles=n_particles, seed=seed, jitter_km=jitter_km,
+                field_,
+                release,
+                t0,
+                duration_h,
+                dt_s,
+                n_particles=n_particles,
+                seed=seed,
+                jitter_km=jitter_km,
             )
             lon = lon.copy()
-            lon[:3] = np.nan                          # 3 个粒子终点无效
+            lon[:3] = np.nan  # 3 个粒子终点无效
             return {"lon": lon, "lat": lat, "opendrift_version": "mock"}
 
         monkeypatch.setattr(odc, "opendrift_endpoints", fake_od)
         res = odc.run_opendrift_crossval_masked(
-            field, release=(122.92, 31.0), t0=T0,
-            duration_h=40.0, dt_s=3600.0, n_particles=10,
+            field,
+            release=(122.92, 31.0),
+            t0=T0,
+            duration_h=40.0,
+            dt_s=3600.0,
+            n_particles=10,
         )
         assert res["available"] is True
-        assert res["n_compared"] == 7                 # 10 - 3 NaN
+        assert res["n_compared"] == 7  # 10 - 3 NaN
         assert res["n_excluded_opendrift"] == 3
 
 
@@ -152,65 +195,121 @@ class TestMaskedCrossval:
 # ============================================================
 class TestBenchmarkMasked:
     def test_benchmark_includes_masked_case(self, monkeypatch):
-        def fake_plain(field, release, t0=None, duration_h=12.0, dt_s=1800.0,
-                       n_particles=50, seed=42, python=None):
-            return {"available": True, "mode": "opendrift-crossmodel",
-                    "opendrift_version": "mock", "n_particles": n_particles,
-                    "duration_h": duration_h, "dt_s": dt_s,
-                    "n_compared": n_particles,
-                    "separation_km_median": 0.0003,
-                    "separation_km_max": 0.0005,
-                    "meta": {"backend_note": "x",
-                             "honest_boundary": odc._HONEST_BOUNDARY}}
+        def fake_plain(
+            field,
+            release,
+            t0=None,
+            duration_h=12.0,
+            dt_s=1800.0,
+            n_particles=50,
+            seed=42,
+            python=None,
+        ):
+            return {
+                "available": True,
+                "mode": "opendrift-crossmodel",
+                "opendrift_version": "mock",
+                "n_particles": n_particles,
+                "duration_h": duration_h,
+                "dt_s": dt_s,
+                "n_compared": n_particles,
+                "separation_km_median": 0.0003,
+                "separation_km_max": 0.0005,
+                "meta": {"backend_note": "x", "honest_boundary": odc._HONEST_BOUNDARY},
+            }
 
-        def fake_masked(field, release, t0=None, duration_h=40.0, dt_s=3600.0,
-                        n_particles=50, seed=42, nan_fill=0.0, python=None):
-            return {"available": True, "mode": "opendrift-crossmodel-masked",
-                    "opendrift_version": "mock", "n_particles": n_particles,
-                    "duration_h": duration_h, "dt_s": dt_s, "nan_fill": 0.0,
-                    "n_total": n_particles, "n_compared": n_particles,
-                    "n_excluded_numpy": 0, "n_excluded_opendrift": 0,
-                    "separation_km_median": 2.2, "separation_km_max": 2.3,
-                    "meta": {"backend_note": "x",
-                             "honest_boundary": odc._MASKED_HONEST_BOUNDARY}}
+        def fake_masked(
+            field,
+            release,
+            t0=None,
+            duration_h=40.0,
+            dt_s=3600.0,
+            n_particles=50,
+            seed=42,
+            nan_fill=0.0,
+            python=None,
+        ):
+            return {
+                "available": True,
+                "mode": "opendrift-crossmodel-masked",
+                "opendrift_version": "mock",
+                "n_particles": n_particles,
+                "duration_h": duration_h,
+                "dt_s": dt_s,
+                "nan_fill": 0.0,
+                "n_total": n_particles,
+                "n_compared": n_particles,
+                "n_excluded_numpy": 0,
+                "n_excluded_opendrift": 0,
+                "separation_km_median": 2.2,
+                "separation_km_max": 2.3,
+                "meta": {
+                    "backend_note": "x",
+                    "honest_boundary": odc._MASKED_HONEST_BOUNDARY,
+                },
+            }
 
         monkeypatch.setattr(odc, "run_opendrift_crossval", fake_plain)
         monkeypatch.setattr(odc, "run_opendrift_crossval_masked", fake_masked)
         res = odc.run_opendrift_selfcheck_benchmark(n_particles=10)
         names = {c["case"] for c in res["cases"]}
-        assert names == {"linear-shear", "nonlinear-sinusoidal",
-                         "coastal-masked"}
+        assert names == {"linear-shear", "nonlinear-sinusoidal", "coastal-masked"}
 
     def test_benchmark_without_masked(self, monkeypatch):
-        def fake_plain(field, release, t0=None, duration_h=12.0, dt_s=1800.0,
-                       n_particles=50, seed=42, python=None):
-            return {"available": True, "mode": "opendrift-crossmodel",
-                    "opendrift_version": "mock", "n_particles": n_particles,
-                    "duration_h": duration_h, "dt_s": dt_s,
-                    "n_compared": n_particles,
-                    "separation_km_median": 0.0003,
-                    "separation_km_max": 0.0005,
-                    "meta": {"backend_note": "x",
-                             "honest_boundary": odc._HONEST_BOUNDARY}}
+        def fake_plain(
+            field,
+            release,
+            t0=None,
+            duration_h=12.0,
+            dt_s=1800.0,
+            n_particles=50,
+            seed=42,
+            python=None,
+        ):
+            return {
+                "available": True,
+                "mode": "opendrift-crossmodel",
+                "opendrift_version": "mock",
+                "n_particles": n_particles,
+                "duration_h": duration_h,
+                "dt_s": dt_s,
+                "n_compared": n_particles,
+                "separation_km_median": 0.0003,
+                "separation_km_max": 0.0005,
+                "meta": {"backend_note": "x", "honest_boundary": odc._HONEST_BOUNDARY},
+            }
 
         monkeypatch.setattr(odc, "run_opendrift_crossval", fake_plain)
-        res = odc.run_opendrift_selfcheck_benchmark(
-            n_particles=10, with_masked=False)
+        res = odc.run_opendrift_selfcheck_benchmark(n_particles=10, with_masked=False)
         assert len(res["cases"]) == 2
 
     def test_report_shows_masked_pairing(self):
         results = {
             "cases": [
-                {"available": True, "mode": "opendrift-crossmodel-masked",
-                 "case": "coastal-masked", "opendrift_version": "mock",
-                 "n_particles": 50, "duration_h": 40.0, "dt_s": 3600.0,
-                 "nan_fill": 0.0, "n_total": 50, "n_compared": 48,
-                 "n_excluded_numpy": 1, "n_excluded_opendrift": 1,
-                 "separation_km_median": 2.2, "separation_km_max": 2.3,
-                 "meta": {"backend_note": "x",
-                          "honest_boundary": odc._MASKED_HONEST_BOUNDARY}},
+                {
+                    "available": True,
+                    "mode": "opendrift-crossmodel-masked",
+                    "case": "coastal-masked",
+                    "opendrift_version": "mock",
+                    "n_particles": 50,
+                    "duration_h": 40.0,
+                    "dt_s": 3600.0,
+                    "nan_fill": 0.0,
+                    "n_total": 50,
+                    "n_compared": 48,
+                    "n_excluded_numpy": 1,
+                    "n_excluded_opendrift": 1,
+                    "separation_km_median": 2.2,
+                    "separation_km_max": 2.3,
+                    "meta": {
+                        "backend_note": "x",
+                        "honest_boundary": odc._MASKED_HONEST_BOUNDARY,
+                    },
+                },
             ],
-            "duration_h": 12.0, "n_particles": 50, "seed": 42,
+            "duration_h": 12.0,
+            "n_particles": 50,
+            "seed": 42,
             "opendrift_version": "mock",
         }
         md = odc.render_opendrift_report(results)
@@ -231,8 +330,12 @@ class TestRealMaskedEndToEnd:
     def test_real_masked_separation_is_one_grid_cell(self):
         """numpy 冻结 vs OpenDrift 爬行: 分离 O(1 格), 探针实测 ~2.2 km."""
         res = odc.run_opendrift_crossval_masked(
-            odc._coast_field(), release=(122.92, 31.0),
-            duration_h=40.0, dt_s=3600.0, n_particles=20, seed=42,
+            odc._coast_field(),
+            release=(122.92, 31.0),
+            duration_h=40.0,
+            dt_s=3600.0,
+            n_particles=20,
+            seed=42,
         )
         assert res["available"] is True
         assert res["mode"] == "opendrift-crossmodel-masked"

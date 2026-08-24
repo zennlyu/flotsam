@@ -44,10 +44,10 @@ def validate_region(region: RegionSpec) -> list[str]:
             errors.append(f"源 {s.label!r}: n_particles 必须 > 0")
         if s.strength <= 0:
             errors.append(f"源 {s.label!r}: strength 必须 > 0")
-    if not (lon_min <= region.base_lon <= lon_max and lat_min <= region.base_lat <= lat_max):
-        errors.append(
-            f"基地 ({region.base_lon}, {region.base_lat}) 不在 bbox 内"
-        )
+    if not (
+        lon_min <= region.base_lon <= lon_max and lat_min <= region.base_lat <= lat_max
+    ):
+        errors.append(f"基地 ({region.base_lon}, {region.base_lat}) 不在 bbox 内")
     return errors
 
 
@@ -122,7 +122,9 @@ def preflight_region(region: RegionSpec) -> bool:
     from .stokes_drift import fetch_stokes_drift
 
     def probe_stokes():
-        fetch_stokes_drift(clat, clon, now, now + 6 * 3600, radius_deg=0.5, step_deg=0.5)
+        fetch_stokes_drift(
+            clat, clon, now, now + 6 * 3600, radius_deg=0.5, step_deg=0.5
+        )
         return "Marine 波浪可达"
 
     results["Stokes 波浪"] = _probe(probe_stokes)
