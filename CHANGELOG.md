@@ -9,6 +9,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Real FVCOM end-to-end validation via NOAA CO-OPS** (`fvcom_coops.py`,
+  Wave AQ): closes Wave AP's stated honest boundary ("parsers not yet
+  end-to-end validated against real model output files") and the ROADMAP
+  Phase 4 item "Coastal high-resolution hydrodynamics — real SCHISM /
+  FVCOM output". New module ingests **real, registration-free,
+  near-real-time NOAA CO-OPS operational forecast system (OFS) FVCOM
+  output** (validated on NGOFS2, northern Gulf of Mexico) over
+  THREDDS/OpenDAP: day-catalog discovery (`list_coops_field_urls`,
+  forecast/nowcast + cycle filtering, hour-sorted), surface-layer
+  (siglay=0) bbox subset fetched with netCDF4 whole-layer reads +
+  in-memory masking (strided OpenDAP index reads are prohibitively slow),
+  longitude normalized [0,360)→[-180,180), multi-file time stacking,
+  local NetCDF cache, and one-stop `fetch_fvcom_coops_field` →
+  `CurrentField2D`. Real-data probe exposed and fixed a robustness bug in
+  the AP adapter: netCDF4 returns **masked arrays**, which scipy Delaunay
+  rejects — `UnstructuredVelocity.__post_init__` now normalizes masked
+  input to NaN-filled float64 (check `isMaskedArray` *before* `asarray`,
+  which strips the mask), and `unstructured_to_regular_grid` drops
+  non-finite scatter points before triangulation. Live validation
+  (NGOFS2 2026-08-03 t21z, Mississippi delta sub-domain 1.5°×1°, 0.02°
+  grid, 3 forecast steps): ~38.7k elements subset in ~11 s (1.4 s cached),
+  83% grid coverage inside the convex hull, surface speeds mean 0.18 m/s
+  (max 0.65), 20 particles advected 6 h → mean drift 4.3 km, all exit
+  codes 0. Honest boundaries: surface layer only; OFS files have limited
+  retention (near-real-time validation, not historical reanalysis);
+  element-center scatter interpolation remains first-order (inherited
+  from AP). 19 new tests (offline mocks + live end-to-end with
+  network-unreachable auto-skip), 854 passed.
+
 - **SCHISM/FVCOM unstructured-grid current ingestion**
   (`unstructured_io.py`, Wave AP): the locally-completable part of the
   ROADMAP Phase 4 item "Coastal high-resolution hydrodynamics (SCHISM /
@@ -29,8 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   advection but not a conservative remap; FVCOM element-center velocities
   are treated as scatter points (first-order); queries outside the convex
   hull → NaN (no extrapolation — nesting falls back to the coarse field);
-  parsers are implemented against documented layouts and not yet
-  end-to-end validated against real model output files (a data task).
+  parsers are implemented against documented layouts (end-to-end
+  validation against real model output landed in Wave AQ).
   Analytic validation: barycentric interpolation reproduces linear
   velocity fields to <1e-9 inside the hull. 20 new tests (offline,
   synthetic unstructured fields), 835 passed.

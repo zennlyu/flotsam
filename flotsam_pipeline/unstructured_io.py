@@ -29,8 +29,8 @@ SCHISM/FVCOM 标准输出布局 (薄解析器, 只做变量名/维度归一):
     - 重心插值是一阶 (线性) 重构, 非守恒重映射 — 对平流驱动足够
       (粒子追踪消费的是点速度, 不是通量), 但不用于通量诊断;
     - FVCOM 单元中心速度用中心点做散点插值, 忽略单元形状 (一阶近似);
-    - 解析器按文档化标准变量布局实现, 未经真实模型输出文件端到端验证
-      (需真实 SCHISM/FVCOM 输出, 是数据工作); 布局不符时抛清晰错误;
+    - 解析器按文档化标准变量布局实现; 已用真实 NOAA NGOFS2 (墨西哥湾
+      FVCOM, OpenDAP) 端到端验证 (Wave AQ), 布局不符时抛清晰错误;
     - 凸包外 NaN 由调用方决定回退 (nesting 自动退回粗场)。
 """
 
@@ -42,6 +42,20 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import xarray as xr
+
+
+def _to_float64(a) -> np.ndarray:
+    """任意数组 → float64 ndarray; netCDF4 masked array → NaN 填充.
+
+    真实模型输出 (netCDF4-python 读 FVCOM/SCHISM) 常返回 masked array
+    (缺测/陆地单元), 而 scipy Delaunay 拒绝 masked array 输入。统一在
+    入口归一: mask 位置填 NaN, 下游重心插值对 NaN 顶点自然传播。
+
+    注意: 须先判 isMaskedArray 再 asarray — np.asarray 会剥掉 mask。
+    """
+    if np.ma.isMaskedArray(a):
+        a = np.ma.filled(a, np.nan)
+    return np.asarray(a).astype(np.float64)
 
 
 @dataclass
@@ -56,6 +70,12 @@ class UnstructuredVelocity:
     meta: dict = field(default_factory=dict)   # 来源/层位/布局等
 
     def __post_init__(self):
+        # 归一 masked array / dtype (真实 netCDF4 输出常见)
+        self.lon = _to_float64(self.lon)
+        self.lat = _to_float64(self.lat)
+        self.time = _to_float64(self.time)
+        self.u = _to_float64(self.u)
+        self.v = _to_float64(self.v)
         n = len(self.lon)
         if len(self.lat) != n:
             raise ValueError("lon/lat 长度不一致")
@@ -179,6 +199,15 @@ def unstructured_to_regular_grid(
         xr.Dataset: U, V (time, lat, lon), 坐标 lon/lat/time。
     """
     from scipy.spatial import Delaunay
+
+    # 剔除坐标非有限的散点 (真实输出偶有缺测坐标); qhull 拒绝 NaN。
+    # 速度 NaN 不剔除 — 由重心插值自然传播为规则网格 NaN。
+    finite = np.isfinite(uv.lon) & np.isfinite(uv.lat)
+    if not finite.all():
+        uv = UnstructuredVelocity(
+            lon=uv.lon[finite], lat=uv.lat[finite], time=uv.time,
+            u=uv.u[:, finite], v=uv.v[:, finite], meta=dict(uv.meta),
+        )
 
     pts = np.column_stack([uv.lon, uv.lat])
     tri = Delaunay(pts)

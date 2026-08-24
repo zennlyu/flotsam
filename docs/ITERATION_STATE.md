@@ -67,6 +67,7 @@
 | AN | OpenDrift 独立进程交叉验证 — 第四个生态整合（ecosystem §8，用户方向 2026-08-24） | AN1 | done ✅ |
 | AO | OpenDrift 掩码场交叉验证 — 闭合 AN 诚实边界（对称 AI1 Parcels masked，2026-08-24） | AO1 | done ✅ |
 | AP | SCHISM/FVCOM 非结构网格流场接入 — 重心插值规则化打通嵌套管线（2026-08-24） | AP1 | done ✅ |
+| AQ | 真实 NOAA CO-OPS FVCOM (NGOFS2) 端到端验证 — 闭合 AP 诚实边界 + 修 masked-array bug（2026-08-24） | AQ1 | done ✅ |
 
 ---
 
@@ -2323,3 +2324,58 @@ CLI 如实输出 opendrift-unavailable 不伪造）。
 ### Evidence
 
 全量回归 **835 passed + 3 skipped**（815 + AP 20）。
+
+---
+
+## Wave AQ — 真实 NOAA CO-OPS FVCOM 端到端验证（2026-08-24）
+
+> AP 的诚实边界明确写着"解析器按文档化布局实现，未经真实模型输出文件
+> 端到端验证"。Wave AQ 用**真实 NOAA CO-OPS 业务化河口预报系统 (OFS)
+> 的 FVCOM 输出**闭合该边界 — 这是全球少数公开、免注册、近实时的非结构
+> 网格水动力产品，同时落地 ROADMAP Phase 4 "Coastal high-resolution
+> hydrodynamics" 的 FVCOM 侧。
+
+### AQ1 · 真实 NGOFS2 端到端 + masked-array 鲁棒性修复 — `done` ✅
+
+- **数据源勘察**（决定可行性）：NOAA CO-OPS THREDDS
+  (`opendap.co-ops.nos.noaa.gov/thredds`) 免注册可达；NGOFS2（北墨西哥湾）
+  为 FVCOM，布局 `lon/lat`(node) + `lonc/latc`(单元中心) +
+  `u/v(time,siglay,nele)` — 正是 AP 解析器认的布局；全域单文件 ~600 MB，
+  但 OpenDAP 只拉表层 + bbox 子集后极小。CBOFS 等是 ROMS 曲线网格（非
+  非结构），不在本波范围。
+- **产物**：`flotsam_pipeline/fvcom_coops.py`（新模块）+
+  `tests/test_wave_aq.py`（19 项，离线 mock + 真实端到端自动 skip）：
+  - `list_coops_field_urls(model, ymd, cycle, kind)`：解析 THREDDS 日目录
+    XML，按 forecast/nowcast + 循环过滤，预报时次升序返回 OpenDAP URL；
+  - `fetch_fvcom_coops(urls, bbox, cache_dir)`：netCDF4 **整层读 + 内存
+    裁剪**（OpenDAP 对非连续 strided 索引读取极慢，整层 ~4 s 而 isel 子集
+    挂死 — 已实测规避），经度 [0,360)→[-180,180)，多文件时间堆叠升序，
+    本地 NetCDF 缓存（键含 URL 哈希 + bbox）；
+  - `fetch_fvcom_coops_field(...)`：一站式 → `unstructured_to_current_field`
+    → `CurrentField2D`（可直接喂 nesting / advect_2d）。
+- **真实数据暴露并修复 AP 鲁棒性 bug**（诚实记录）：netCDF4-python 读
+  FVCOM 返回 **masked array**（陆地/缺测单元），scipy Delaunay 直接拒绝
+  （`Input points cannot be a masked array`）。修复：
+  `UnstructuredVelocity.__post_init__` 统一归一 masked → NaN 填充 float64
+  （**须先判 `isMaskedArray` 再 `asarray`** — `np.asarray` 会剥掉 mask，
+  首版修复踩坑后改正）；`unstructured_to_regular_grid` 在三角剖分前剔除
+  坐标非有限散点（qhull 守卫）。
+- **实测**（NGOFS2 2026-08-03 t21z，密西西比三角洲小域 1.5°×1°，0.02°
+  网格，3 个预报时刻 f000/f003/f006）：
+  - 目录解析 0.8 s（该循环 17 个预报文件）；bbox 内 38658 单元；
+  - 场构建 11.5 s（缓存命中 1.4 s）；网格覆盖 **83%** 在凸包内（17% NaN
+    = 凸包外，诚实边界）；表层流速均值 0.18 m/s（最大 0.65）；
+  - 20 粒子平流 6 h：平均漂移 **4.3 km**（最大 10.3），exit code 全 0。
+- **诚实结论**：AP 适配器在**真实 FVCOM 业务输出**上端到端跑通（目录→
+  bbox 子集→规则化→CurrentField2D→advect_2d），数值物理合理。这是
+  **实现可用性证据**（真实布局 + 真实数据下管线闭环），不是物理技巧
+  验证；物理技巧仍以 GDP 浮标验证战役为准。
+- **诚实边界**（模块 docstring + ROADMAP 记录）：只取表层 siglay=0；
+  OFS 文件保留期有限（近实时验证，非历史再分析）；FVCOM 单元中心散点
+  插值仍一阶（继承 AP）；**SCHISM 侧未验证**（未找到公开 SCHISM 输出
+  文件，ROADMAP 单列为后续 `[ ]`）。
+
+### Evidence
+
+全量回归 **854 passed + 3 skipped**（835 + AQ 19）。真实端到端测试
+`tests/test_wave_aq.py::TestLiveEndToEnd`（网络不可达自动 skip）。

@@ -357,9 +357,17 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       reserved local high-res fine field. Linear fields reproduced to
       <1e-9; outside the convex hull → NaN (nesting falls back to coarse).
       `python -c "from flotsam_pipeline.unstructured_io import load_unstructured_nc"`
-- [ ] Coastal high-resolution hydrodynamics — real SCHISM / FVCOM output
-      end-to-end validation (needs real model output files; the ingestion
-      adapter above is ready and tested against documented layouts)
+- [x] Coastal high-resolution hydrodynamics — real **FVCOM** output
+      end-to-end validation (Wave AQ): NOAA CO-OPS NGOFS2 (northern Gulf
+      of Mexico) surface currents over THREDDS/OpenDAP → `fvcom_coops.py`
+      bbox subset → AP adapter → `CurrentField2D` → `advect_2d`. Live:
+      83% grid coverage, mean surface speed 0.18 m/s, 6 h drift 4.3 km,
+      exit codes all 0. Also fixed a real-data robustness bug (netCDF4
+      masked arrays → NaN before Delaunay).
+- [ ] Coastal high-resolution hydrodynamics — real **SCHISM** output
+      end-to-end validation (no public SCHISM output file located yet;
+      the ingestion adapter parses the documented SCHISM `hvel` layout and
+      is tested on synthetic fields — needs a real file to close)
 - [ ] Open Core split enforced in practice: science core stays open;
       operational/deployment systems (customer console, airspace approval,
       SLA services) remain proprietary
