@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **SCHISM/FVCOM unstructured-grid current ingestion**
+  (`unstructured_io.py`, Wave AP): the locally-completable part of the
+  ROADMAP Phase 4 item "Coastal high-resolution hydrodynamics (SCHISM /
+  FVCOM integration)". Estuary/coastal high-res models output on
+  **unstructured triangular grids**, while Flotsam's `advect_2d` /
+  `build_nested_field` consume regular lon-lat grids — this module fills
+  that seam and lands the "local high-resolution model interface" that
+  `nesting.py` (W15) reserved. Pipeline: SCHISM/FVCOM NetCDF → thin
+  parser → `UnstructuredVelocity` (node/element-center scatter) →
+  barycentric interpolation (scipy Delaunay) → regular-grid
+  `xr.Dataset` → `CurrentField2D` → `build_nested_field` → `advect_2d`.
+  Parsers cover the documented standard layouts (SCHISM
+  `SCHISM_hgrid_node_x/y` + `hvel(time,sigma,node,2)` surface, or simple
+  `u/v(time,node)`; FVCOM `lonc/latc` element centers +
+  `u/v(time,siglay,nele)` surface), with auto-detection by variable name
+  and clear errors on layout mismatch. Honest boundaries: barycentric is
+  a first-order (linear) reconstruction, fine for point-velocity
+  advection but not a conservative remap; FVCOM element-center velocities
+  are treated as scatter points (first-order); queries outside the convex
+  hull → NaN (no extrapolation — nesting falls back to the coarse field);
+  parsers are implemented against documented layouts and not yet
+  end-to-end validated against real model output files (a data task).
+  Analytic validation: barycentric interpolation reproduces linear
+  velocity fields to <1e-9 inside the hull. 20 new tests (offline,
+  synthetic unstructured fields), 835 passed.
+
 - **OpenDrift masked-field cross-validation** (`opendrift_crossval.py`,
   Wave AO): closes AN's stated honest boundary ("real masked-field
   comparison is future work") and mirrors the Parcels masked oracle

@@ -66,6 +66,7 @@
 | AM | 拖伞天然风滑实验多窗口战役 — 扩大 AL1 样本至可引用（用户方向 2026-08-24） | AM1 | done ✅ |
 | AN | OpenDrift 独立进程交叉验证 — 第四个生态整合（ecosystem §8，用户方向 2026-08-24） | AN1 | done ✅ |
 | AO | OpenDrift 掩码场交叉验证 — 闭合 AN 诚实边界（对称 AI1 Parcels masked，2026-08-24） | AO1 | done ✅ |
+| AP | SCHISM/FVCOM 非结构网格流场接入 — 重心插值规则化打通嵌套管线（2026-08-24） | AP1 | done ✅ |
 
 ---
 
@@ -2283,3 +2284,42 @@ CLI 如实输出 opendrift-unavailable 不伪造）。
 `pipeline_output/opendrift_crossval_report.md`（含 coastal-masked 案例 +
 配对统计）。运行方式同 AN：
 `python -m flotsam_pipeline.opendrift_crossval --out pipeline_output/opendrift_crossval_report.md`
+
+---
+
+## Wave AP — SCHISM/FVCOM 非结构网格流场接入（2026-08-24）
+
+> ROADMAP "Coastal high-resolution hydrodynamics (SCHISM / FVCOM
+> integration)" 的第一步：非结构三角网格（节点/单元中心）流速 → 规则
+> lon-lat 网格 → `CurrentField2D` → W15 嵌套管线。本波只做**接入适配器**
+> （离线、合成非结构场），真实模型输出端到端验证列为后续（需要真实
+> SCHISM/FVCOM 输出文件，本地暂无）。
+
+### AP1 · 非结构→规则网格适配器 — `done` ✅
+
+- **产物**：`flotsam_pipeline/unstructured_io.py`（新模块）+
+  `tests/test_wave_ap.py`（20 项，全离线合成场）：
+  - `UnstructuredVelocity` dataclass（lon/lat/time/u/v + meta，
+    `__post_init__` 形状校验）；
+  - `parse_schism_velocity`：`hvel(time, sigma, node, 2)` 取表层
+    sigma=0，或简化 `u/v(time, node)`；坐标认 `SCHISM_hgrid_node_x/y`
+    或 `lon/lat`；
+  - `parse_fvcom_velocity`：`lonc/latc` 单元中心 + `u/v(time, siglay,
+    nele)` 取表层 siglay=0，或 `(time, nele)`；
+  - `unstructured_to_regular_grid`：scipy Delaunay **重心插值**，凸包
+    外 → NaN（不外推，诚实边界）；
+  - `regular_grid_from_bbox`（linspace 保证覆盖端点）、
+    `load_unstructured_nc(path, model="auto")`（按 hvel/SCHISM_hgrid
+    vs lonc/latc 自动判别）、`unstructured_to_current_field`
+    （→ `CurrentField2D`，可直接进 W15 `build_nested_field`）。
+- **数值验证**：线性场 `u=a+b·lon+c·lat` 在重心插值下**精确复现**
+  （误差 <1e-9，重心坐标对线性函数是精确的）；凸包外 NaN 语义锁定；
+  规则化细场进 `build_nested_field` 与粗场融合后 `sample_uv` 可采样。
+- **诚实边界**（模块 docstring 记录）：合成非结构场验证，未用真实
+  SCHISM/FVCOM 输出端到端跑通（本地无真实文件，列为后续）；Delaunay
+  对病态网格（极狭长三角形）插值误差未测；只取表层（sigma=0/siglay=0），
+  深层/三维输出不在本波范围；凸包外 NaN 不做外推填充。
+
+### Evidence
+
+全量回归 **835 passed + 3 skipped**（815 + AP 20）。

@@ -348,8 +348,18 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       `recovery_plan.json` (interceptor/boom deployment) and reporting back
       via `flotsam.recovery-accounting/v1` — implement the reserved
       `RecoveryExecutor` protocol
-- [ ] Coastal high-resolution hydrodynamics (SCHISM / FVCOM integration for
-      estuary-scale prediction)
+- [x] **SCHISM/FVCOM unstructured-grid ingestion** (`unstructured_io.py`):
+      the locally-completable half of the coastal high-res item — thin
+      parsers for the documented SCHISM (`hvel`/node coords) and FVCOM
+      (`lonc/latc` element centers) layouts → `UnstructuredVelocity` →
+      barycentric (scipy Delaunay) interpolation onto a regular lon-lat
+      grid → `CurrentField2D`, feeding `build_nested_field` (W15) as the
+      reserved local high-res fine field. Linear fields reproduced to
+      <1e-9; outside the convex hull → NaN (nesting falls back to coarse).
+      `python -c "from flotsam_pipeline.unstructured_io import load_unstructured_nc"`
+- [ ] Coastal high-resolution hydrodynamics — real SCHISM / FVCOM output
+      end-to-end validation (needs real model output files; the ingestion
+      adapter above is ready and tested against documented layouts)
 - [ ] Open Core split enforced in practice: science core stays open;
       operational/deployment systems (customer console, airspace approval,
       SLA services) remain proprietary
