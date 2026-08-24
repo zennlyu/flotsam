@@ -885,6 +885,18 @@ def render_drogue_campaign_report(campaign: dict) -> str:
             and np.isfinite(rb["pool_delta"])
             and o["observed_delta"] * rb["pool_delta"] < 0
         )
+        dir_note = (
+            "**剔除后翻转** — 近阈差异由离群段驱动, 不可信"
+            if flip
+            else "剔除离群后方向不变 — 差异非单点驱动"
+        )
+        consistent = bool(
+            rb["n_regions_total"]
+            and rb["n_regions_consistent"] >= max(2, rb["n_regions_total"] // 2)
+        )
+        region_note = (
+            " — 一致性尚可" if consistent else " — 异质/疑似单区域驱动, 谨慎解读"
+        )
         lines += [
             "",
             "## 稳健性 / 异质性诊断 (AT)",
@@ -894,16 +906,9 @@ def render_drogue_campaign_report(campaign: dict) -> str:
             f"在位中位 {o['median_drogued']:+.3f} vs 脱落中位 "
             f"{o['median_undrogued']:+.3f}, Δ={o['observed_delta']:+.3f} "
             f"(MW-U p={p_str})",
-            f"- 方向: {'**剔除后翻转** — 近阈差异由离群段驱动, 不可信'
-                      if flip else '剔除离群后方向不变 — 差异非单点驱动'}",
+            f"- 方向: {dir_note}",
             f"- 区域一致性: {rb['n_regions_consistent']}/{rb['n_regions_total']} "
-            f"窗口与全池化方向同号"
-            + (
-                " — 一致性尚可"
-                if rb["n_regions_total"]
-                and rb["n_regions_consistent"] >= max(2, rb["n_regions_total"] // 2)
-                else " — 异质/疑似单区域驱动, 谨慎解读"
-            ),
+            f"窗口与全池化方向同号{region_note}",
         ]
         if rb["by_region"]:
             lines += [
