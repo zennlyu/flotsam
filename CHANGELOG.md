@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Drogue-campaign detectable effect size (MDE)** (`drogue_campaign.py`,
+  Wave AR): turns the pre-registered citability criterion's
+  "sufficiently powered" from a sample-size claim (n≥20) into an
+  **effect-size claim**. New `min_detectable_shift(skills_a, skills_b)`
+  uses bootstrap Mann-Whitney-U (seeded, deterministic) to estimate the
+  minimum constant shift δ on group B detectable at 80% power / α=0.05,
+  given the observed sample sizes and empirical distributions; wired into
+  `pool_campaign_results` (attached to the windage=0 primary level),
+  `assess_citability` (returned as `mde`/`observed_delta` and appended to
+  the null-result reason), and the campaign report (new "可检测效应量"
+  line). Re-run on the real AM campaign (n=24/54, reproducible
+  p=0.824, observed Δ=+0.118): **minimum detectable Δskill=0.533 at 80%
+  power**, so the citable null now reads as "rules out only |Δ|≥0.533,
+  cannot assert no effect" — a materially more honest statement than
+  "sufficiently powered null". Honest boundaries: MDE is a post-hoc
+  estimate from the observed distribution, used for interpretation, not a
+  change to the pre-registered criterion; bootstrap-MW-U detects location
+  shifts, so it is conservative against pure shape differences. 13 new
+  offline tests (synthetic skills, no network), 867 passed.
+
 - **Real FVCOM end-to-end validation via NOAA CO-OPS** (`fvcom_coops.py`,
   Wave AQ): closes Wave AP's stated honest boundary ("parsers not yet
   end-to-end validated against real model output files") and the ROADMAP

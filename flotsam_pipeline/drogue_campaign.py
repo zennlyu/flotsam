@@ -37,6 +37,12 @@ AL1 (`drogue_windage.py`) 证明了实验设计可行, 但单窗口 (黑潮 2024
 - 各窗口风源 (era5/climate) 记录在 meta, 气候态降级窗口的 windage
   档位解读需谨慎.
 
+AR 补充 (可检测效应量): 预注册判据的"有统计力"只是 n≥20 的样本量口径;
+`min_detectable_shift` 用 bootstrap-MW-U 把它落成**效应量口径** — 给定
+样本量与经验分布, 给出 80% 统计力下可检测的最小 Δskill (MDE)。负结果
+因此可表述为"排除 |Δ|≥MDE 的效应", 而非笼统的"无效应"。MDE 是事后
+(基于观测分布) 估计, 用于解读而非改变预注册判据本身。
+
 用法:
     python -m flotsam_pipeline.drogue_campaign                 # 全部窗口
     python -m flotsam_pipeline.drogue_campaign --only kuroshio_jun
@@ -56,6 +62,87 @@ from .external_validation import ValidationResult
 
 # 池化后两组各自的最小段数 — 预注册可引用性判据 (见模块 docstring).
 CITABLE_MIN_N = 20
+
+
+# ============================================================
+# 可检测效应量 (最小可检测 Δskill, MDE) — AR
+# ============================================================
+def min_detectable_shift(
+    skills_a: list[float],
+    skills_b: list[float],
+    alpha: float = 0.05,
+    power: float = 0.80,
+    n_boot: int = 400,
+    n_grid: int = 41,
+    seed: int = 42,
+) -> dict:
+    """两组技巧样本的最小可检测位移 (minimum detectable shift, MDE).
+
+    预注册可引用性判据只看 n≥20, "有统计力"只是样本量口径; 本函数把它
+    落成**效应量口径**: 给定两组观测样本 (n_a, n_b) 与其经验分布, 估计
+    在目标统计力 (power) 与显著性水平 (alpha) 下, Mann-Whitney U 检验能
+    检测到的**最小平移 δ** (加在 b 组上)。
+
+    方法 (bootstrap-MW-U, 离线确定性):
+        1. 池化两组经验分布;
+        2. 对候选 δ 网格 (0 ~ δ_max): 重复 n_boot 次 — 各按 n_a/n_b 有放回
+           重抽两组, 给 b 组加 δ, MW-U 检验, 记 p<alpha 的比例 = 经验统计力;
+        3. MDE = 经验统计力首次 ≥ power 的 δ。
+
+    解读 (诚实): |观测 Δ| < MDE 时, 负结果只能排除 "≥ MDE 的效应",
+    不能断言"无效应"; |观测 Δ| ≥ MDE 而 p 仍不显著则提示分布形态
+    (非平移) 差异。δ_max 内未达 power → MDE=NaN (样本对该尺度效应欠力)。
+
+    Args:
+        skills_a, skills_b: 两组技巧值 (可含 NaN/inf, 自动剔除)
+        alpha, power: 显著性水平与目标统计力
+        n_boot: 每个 δ 的 bootstrap 重复数
+        n_grid: δ 网格点数 (0 ~ δ_max 等距)
+        seed: RNG 种子 (确定性)
+
+    Returns:
+        dict: {"mde", "observed_delta", "delta_max", "power_curve"
+               (δ→经验统计力), "n_a", "n_b", "alpha", "power", "n_boot"}
+    """
+    a = np.asarray(skills_a, dtype=np.float64)
+    b = np.asarray(skills_b, dtype=np.float64)
+    a, b = a[np.isfinite(a)], b[np.isfinite(b)]
+    n_a, n_b = len(a), len(b)
+    out = {
+        "mde": float("nan"), "observed_delta": float("nan"),
+        "delta_max": float("nan"), "power_curve": {},
+        "n_a": n_a, "n_b": n_b,
+        "alpha": alpha, "power": power, "n_boot": n_boot,
+    }
+    if n_a < 3 or n_b < 3:
+        return out
+
+    observed_delta = float(np.median(b) - np.median(a))
+    out["observed_delta"] = observed_delta
+
+    pooled = np.concatenate([a, b])
+    pooled_std = float(np.std(pooled))
+    # δ 上界: 覆盖 ~3 个池化标准差, 且不小于 0.5 (技巧量纲) 与观测差 2 倍
+    delta_max = max(3.0 * pooled_std, 0.5, 2.0 * abs(observed_delta))
+    out["delta_max"] = delta_max
+    grid = np.linspace(0.0, delta_max, n_grid)
+
+    rng = np.random.default_rng(seed)
+    mde = float("nan")
+    for delta in grid:
+        detected = 0
+        for _ in range(n_boot):
+            ra = pooled[rng.integers(0, len(pooled), n_a)]
+            rb = pooled[rng.integers(0, len(pooled), n_b)] + delta
+            p = mannwhitney_p(ra.tolist(), rb.tolist())
+            if p is not None and p < alpha:
+                detected += 1
+        emp_power = detected / n_boot
+        out["power_curve"][float(delta)] = emp_power
+        if emp_power >= power and np.isnan(mde):
+            mde = float(delta)
+    out["mde"] = mde
+    return out
 
 
 @dataclass
@@ -292,6 +379,13 @@ def pool_campaign_results(
             "p": mannwhitney_p(ds, us),
         }
 
+    # ---- 主判别档 (windage=0) 的可检测效应量 (AR): 把"有统计力"落成效应量口径 ----
+    base_w = 0.0 if 0.0 in levels else (min(levels, key=abs) if levels else None)
+    if base_w is not None and float(base_w) in comparison:
+        ds0 = _skills(pooled["drogued"].get(base_w, []))
+        us0 = _skills(pooled["undrogued"].get(base_w, []))
+        comparison[float(base_w)]["mde"] = min_detectable_shift(ds0, us0)
+
     # ---- 逐段 Δskill = skill(w) − skill(0): 每段自己做自己的对照 ----
     delta_skill: dict[float, dict[str, dict]] = {}
     delta_comparison: dict[float, dict] = {}
@@ -390,6 +484,10 @@ def assess_citability(pooled_result: dict, min_n: int = CITABLE_MIN_N) -> dict:
         }
     n_d = comp[base_w]["n_drogued"]
     n_u = comp[base_w]["n_undrogued"]
+    mde = comp[base_w].get("mde", {})
+    mde_val = mde.get("mde", float("nan")) if isinstance(mde, dict) else float("nan")
+    obs_delta = mde.get("observed_delta", float("nan")) if isinstance(mde, dict) \
+        else float("nan")
     citable = n_d >= min_n and n_u >= min_n
     if citable:
         p = comp[base_w]["p"]
@@ -402,6 +500,13 @@ def assess_citability(pooled_result: dict, min_n: int = CITABLE_MIN_N) -> dict:
             verdict = "citable_null_result"
             reason = (f"两组池化 n={n_d}/{n_u} ≥ {min_n}, MW-U p={p_str} "
                       f"≥ 0.05 → 有统计力的负结果 (null result), 可引用")
+            # AR: 效应量口径 — 该样本能排除的最小效应
+            if np.isfinite(mde_val):
+                reason += (
+                    f"; 最小可检测 Δskill={mde_val:.3f} (80% 统计力), "
+                    f"观测 Δ={obs_delta:+.3f} — 本负结果仅能排除 "
+                    f"|Δ|≥{mde_val:.3f} 的效应, 不能断言无效应"
+                )
     else:
         verdict = "hypothesis_generating"
         reason = (f"池化 n={n_d}/{n_u}, 未达两组各 ≥ {min_n} 的预注册判据 "
@@ -410,6 +515,7 @@ def assess_citability(pooled_result: dict, min_n: int = CITABLE_MIN_N) -> dict:
         "citable": citable, "verdict": verdict,
         "n_drogued": n_d, "n_undrogued": n_u,
         "min_n_required": min_n, "reason": reason,
+        "mde": mde_val, "observed_delta": obs_delta,
     }
 
 
@@ -527,10 +633,19 @@ def render_drogue_campaign_report(campaign: dict) -> str:
                      "两段都够长) — 如实记录, 不构造配对.")
 
     cit = campaign["citability"]
+    mde_val = cit.get("mde", float("nan"))
+    obs_delta = cit.get("observed_delta", float("nan"))
+    mde_line = (
+        f"- 可检测效应量 (AR): 最小可检测 Δskill={mde_val:.3f} (80% 统计力), "
+        f"观测 Δ={obs_delta:+.3f}"
+        if np.isfinite(mde_val) else
+        "- 可检测效应量 (AR): 样本对该尺度效应欠力 (MDE 未达 80% 统计力)"
+    )
     lines += [
         "", "## 可引用性判定 (预注册判据)", "",
         f"- 判据: windage=0 档池化后两组各 n ≥ {cit['min_n_required']}",
         f"- 实际: 在位 n={cit['n_drogued']}, 脱落 n={cit['n_undrogued']}",
+        mde_line,
         f"- **判定: {cit['verdict']}**",
         f"- {cit['reason']}",
         "", "## 诚实边界", "",

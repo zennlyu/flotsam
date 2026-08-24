@@ -115,7 +115,11 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       with pooled cross-window discrimination, per-segment Δskill
       self-controls, a same-drifter paired diagnostic, and a pre-registered
       citability criterion (both groups pooled n ≥ 20 → citable, including
-      sufficiently-powered null results).
+      sufficiently-powered null results). Wave AR adds a detectable-effect-size
+      analysis (`min_detectable_shift`, bootstrap-MW-U): the n=24/54 null
+      (p=0.824, observed Δ=+0.118) has minimum detectable Δskill=0.533 at 80%
+      power, so it rules out only |Δ|≥0.533 — "sufficiently powered" is now an
+      effect-size claim, not just an n≥20 count.
       `python -m flotsam_pipeline.drogue_campaign`
 - [x] **OpenDrift independent-process cross-validation**
       (`opendrift_crossval.py`): the fourth ecosystem integration

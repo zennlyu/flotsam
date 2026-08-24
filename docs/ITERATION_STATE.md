@@ -68,6 +68,7 @@
 | AO | OpenDrift 掩码场交叉验证 — 闭合 AN 诚实边界（对称 AI1 Parcels masked，2026-08-24） | AO1 | done ✅ |
 | AP | SCHISM/FVCOM 非结构网格流场接入 — 重心插值规则化打通嵌套管线（2026-08-24） | AP1 | done ✅ |
 | AQ | 真实 NOAA CO-OPS FVCOM (NGOFS2) 端到端验证 — 闭合 AP 诚实边界 + 修 masked-array bug（2026-08-24） | AQ1 | done ✅ |
+| AR | 拖伞战役可检测效应量 (MDE) — 把"有统计力"从 n≥20 落成 80% 统计力效应量口径（2026-08-24） | AR1 | done ✅ |
 
 ---
 
@@ -2379,3 +2380,42 @@ CLI 如实输出 opendrift-unavailable 不伪造）。
 
 全量回归 **854 passed + 3 skipped**（835 + AQ 19）。真实端到端测试
 `tests/test_wave_aq.py::TestLiveEndToEnd`（网络不可达自动 skip）。
+
+---
+
+## Wave AR — 拖伞战役可检测效应量 MDE（2026-08-24）
+
+> AM 把拖伞天然风滑实验扩到 n=24/54，预注册判据判为 citable_null_result
+> （"有统计力的负结果"）。但"有统计力"只是 **n≥20 的样本量口径**。AR 把
+> 它落成**效应量口径**：给定样本量与经验分布，80% 统计力到底能检测多大
+> 的 Δskill？这让负结果的表述从笼统的"无效应"变成严谨的"排除 |Δ|≥MDE
+> 的效应"。
+
+### AR1 · min_detectable_shift + 接入战役/判据/报告 — `done` ✅
+
+- **产物**：`drogue_campaign.py` 新增 `min_detectable_shift(skills_a,
+  skills_b, alpha=0.05, power=0.80, n_boot=400, n_grid=41, seed=42)`
+  （bootstrap-MW-U，离线确定性）+ 接入 `pool_campaign_results`（挂在
+  windage=0 主判别档的 `comparison[0.0]["mde"]`）+ `assess_citability`
+  （返回 `mde`/`observed_delta`，负结果 reason 追加 MDE 表述）+ 报告新增
+  "可检测效应量 (AR)" 行。`tests/test_wave_ar.py`（13 项，全离线合成）。
+- **方法**：池化两组经验分布 → 对候选 δ 网格 (0~δ_max) 重复 n_boot 次
+  有放回重抽两组、给 b 组加 δ、MW-U 检验、记 p<α 比例 = 经验统计力 →
+  MDE = 经验统计力首次 ≥ power 的 δ。δ_max = max(3×池化标准差, 0.5,
+  2×|观测Δ|)。
+- **实测**（重跑真实 AM 战役，n=24/54，p=0.824 复现一致）：
+  - **最小可检测 Δskill = 0.533（80% 统计力）**；观测 Δ = +0.118；
+  - |观测 Δ|=0.118 ≪ MDE=0.533 → 该负结果**仅能排除 |Δ|≥0.533 的效应，
+    不能断言无效应**。这是对 AM "sufficiently-powered null" 的诚实收紧。
+- **诚实结论**：预注册判据（n≥20）不变，MDE 只用于**解读**而非改判据。
+  AM 的负结果在效应量口径下是"对 ≥0.533 的 windage 效应有足够统计力排除"，
+  对更小的效应仍欠力 — 如实记录，不夸大"无 windage 效应"。
+- **诚实边界**（模块 docstring + CHANGELOG 记录）：MDE 是事后（基于观测
+  分布）估计；bootstrap-MW-U 检测分布位移，对纯形态差异（非平移）偏保守；
+  同浮标多段不独立仍使有效样本量略低于池化 n（继承 AM 边界）。
+
+### Evidence
+
+全量回归 **867 passed + 3 skipped**（854 + AR 13）。真实战役重跑产物：
+`pipeline_output/drogue_windage_report.md`（含"可检测效应量 (AR)"行，
+MDE=0.533 / 观测 Δ=+0.118 / p=0.824）。
