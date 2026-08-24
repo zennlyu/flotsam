@@ -64,6 +64,7 @@
 | AK | CMEMS 波浪 Stokes 三级降级链补齐 + HYCOM×GLORYS 双源交叉对照工具（2026-08-23） | AK1 AK2 | done ✅ |
 | AL | 拖伞天然对照 + 向岸输运参数化 + OSPAR 扫描（2026-08-24） | AL1 AL2 AL3 | done ✅ |
 | AM | 拖伞天然风滑实验多窗口战役 — 扩大 AL1 样本至可引用（用户方向 2026-08-24） | AM1 | done ✅ |
+| AN | OpenDrift 独立进程交叉验证 — 第四个生态整合（ecosystem §8，用户方向 2026-08-24） | AN1 | done ✅ |
 
 ---
 
@@ -2192,3 +2193,51 @@ trend 3 项恢复; skip = parcels-missing 无法测 + GLORYS 无凭据）。
 Δskill + 配对诊断 + 可引用性判定）。运行方式：
 `python -m flotsam_pipeline.drogue_campaign --out pipeline_output/drogue_windage_report.md`
 （HYCOM 缓存 ~800MB 已落盘 simulation_output/hycom_cache/，重跑秒级）。
+
+---
+
+## Wave AN — OpenDrift 独立进程交叉验证（用户方向 2026-08-24）
+
+> 用户目标点名的四个开源方案（Parcels / plasticparcels / CMEMS /
+> OpenDrift）中前三个已整合（AH/AJ/AK），唯独 OpenDrift 未动。
+> `docs/ecosystem_evaluation.md` P2 第 8 项"OpenDrift 交叉验证（独立
+> 进程，GPL 隔离）"是明确未完成缺口。Wave AN 落地该项。
+
+### AN1 · OpenDrift subprocess 桥接 + 真实端到端对照 — `done` ✅
+
+- **产物**：`flotsam_pipeline/opendrift_crossval.py`（CF NetCDF 导出 +
+  runner 脚本模板 + subprocess 调用 + 终点 JSON 回收 + 分离统计 +
+  双自检场基准 + 报告渲染 + CLI）+ `tests/test_wave_an.py`（16 项，
+  离线 mock + 真实端到端自动 skip）。
+- **GPL-2.0 隔离红线（by construction）**：OpenDrift 绝不 import 进
+  Flotsam 进程。装在**仓库外**独立 venv（`../.opendrift_venv`，
+  OpenDrift 1.14.10），只经 subprocess + 文件交换：
+  `export_field_for_opendrift`（CF NetCDF, u/v standard_name）→ runner.py
+  + release.json → 独立进程积分 → endpoints.json 回收。解释器定位：
+  `FLOTSAM_OPENDRIFT_PYTHON` 环境变量 > `../.opendrift_venv/bin/python`
+  > PATH。找不到 → `available: False` 如实降级，不伪造对照。
+- **纯洋流对照口径**：`seed:wind_drift_factor=0`（OpenDrift 默认 0.02）、
+  `environment:fallback:horizontal_diffusivity=0`、关自动陆掩码
+  （无陆合成场）— 须在 seed 前 set_config（1.14 版 Ready 模式后禁改）。
+- **实测**（OpenDrift v1.14.10, 12 h / 50 粒子 / dt=1800 s / seed=42
+  同抖动起点, `pipeline_output/opendrift_crossval_report.md`）：
+  - linear-shear: 中位分离 **0.0003 km**（最大 0.0005）
+  - nonlinear-sinusoidal: 中位分离 **0.0005 km**（最大 0.0007）
+  - 两独立实现（numpy Taylor-2 vs OpenDrift RK 类积分）在光滑场上
+    **亚米级一致** — 实现一致性极强，与 oracle_crossval 的 Parcels
+    对照（0.09-0.12 km @dt=1800）互为补充。
+- **诚实结论**：numpy 内核与 OpenDrift 的积分器/插值实现差异在光滑场
+  上可忽略（亚米级）。这是实现一致性证据，不是物理技巧；物理技巧仍以
+  GDP 浮标验证战役为准。OpenDrift 分离比 Parcels 对照更小，因两者
+  均为高阶格式 + 双线性类插值，在光滑场上趋同。
+- **诚实边界**（模块 docstring + 报告均记录）：度量实现一致性非物理
+  正确性；GPL 隔离只走独立进程；合成光滑场数值不外推真实涡旋/急流；
+  风滑/扩散强制为 0 做纯洋流对照；含陆掩码真实场对照是后续工作。
+
+### Evidence
+
+全量回归 **806 passed + 3 skipped**（790 + AN 16）。真实战役产物：
+`pipeline_output/opendrift_crossval_report.md`。运行方式：
+`python -m flotsam_pipeline.opendrift_crossval --out pipeline_output/opendrift_crossval_report.md`
+（OpenDrift 装在仓库外 `../.opendrift_venv`，GPL 物理隔离；未装时
+CLI 如实输出 opendrift-unavailable 不伪造）。

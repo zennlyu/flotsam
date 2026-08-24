@@ -119,6 +119,11 @@
 6. **deck.gl TripsLayer** 替换轨迹绘制，为时间拖动/概率热图打基础。
 7. **HYCOM**（免注册 OPeNDAP）作为 GLORYS12 独立对照源。
 8. **OpenDrift 交叉验证**（独立进程，GPL 隔离）+ 搁浅功能设计参考。
+   ✅ 交叉验证已落地（Wave AN，2026-08-24）：`opendrift_crossval.py` —
+   OpenDrift 装在仓库外独立 venv（`../.opendrift_venv`），只经 subprocess
+   + CF NetCDF/JSON 文件交换调用，绝不 import 进 Flotsam 进程。实测
+   中位分离 0.0003–0.0005 km（标准自检场，12 h / 50 粒子）。搁浅功能
+   设计参考仍为待办（Flotsam 已有自研概率搁浅 W10，参考优先级低）。
 
 ### 暂缓
 

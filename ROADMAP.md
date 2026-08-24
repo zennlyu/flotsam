@@ -117,6 +117,16 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       citability criterion (both groups pooled n ≥ 20 → citable, including
       sufficiently-powered null results).
       `python -m flotsam_pipeline.drogue_campaign`
+- [x] **OpenDrift independent-process cross-validation**
+      (`opendrift_crossval.py`): the fourth ecosystem integration
+      (ecosystem_evaluation P2 item 8). OpenDrift (GPL-2.0) runs as a
+      **separate subprocess** (isolated venv, never imported in-process)
+      over a CF-NetCDF/JSON file bridge; same field + same jittered release
+      points → endpoint separation measures implementation consistency.
+      Real result: sub-meter median separation (0.0003–0.0005 km) on the
+      standard self-check fields. Interpreter absent → honest
+      `available: False`, no fabricated comparison.
+      `python -m flotsam_pipeline.opendrift_crossval`
 - [x] **Mission Console** (`web_console/`): blueprint-style (SpaceX
       tech-blueprint line-art) web viewer for the pipeline output —
       interactive regional pollution distribution field. FastAPI REST over

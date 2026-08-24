@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **OpenDrift independent-process cross-validation**
+  (`opendrift_crossval.py`, Wave AN): the fourth open-source ecosystem
+  integration (after Parcels/plasticparcels/CMEMS) and the landing of
+  `docs/ecosystem_evaluation.md` P2 item 8. OpenDrift (Norwegian Met
+  Institute, **GPL-2.0**) is used as a second independent particle-tracker
+  implementation: same flow field, same jittered release points, endpoint
+  separation = implementation consistency (scheme + interpolation),
+  complementing the Parcels oracle (`oracle_crossval.py`). **GPL isolation
+  red line enforced by construction**: OpenDrift is never imported into the
+  Flotsam process — the bridge exports the flow field as CF NetCDF, writes a
+  runner script + release JSON, and invokes OpenDrift in a **separate
+  subprocess** (isolated venv outside the repo,
+  `../.opendrift_venv/bin/python`, auto-discovered or via
+  `FLOTSAM_OPENDRIFT_PYTHON`); endpoints come back as JSON. Pure-current
+  comparison: `seed:wind_drift_factor=0`, horizontal diffusivity 0, auto
+  landmask off (synthetic land-free fields). Interpreter not found →
+  `available: False` reported honestly (no fabricated comparison). Real
+  end-to-end result (OpenDrift v1.14.10, 12 h, 50 particles, dt=1800 s):
+  median separation **0.0003 km** (linear shear) / **0.0005 km**
+  (nonlinear sinusoidal) — sub-meter agreement between the two independent
+  implementations on smooth fields. CLI:
+  `python -m flotsam_pipeline.opendrift_crossval --out
+  pipeline_output/opendrift_crossval_report.md`. 16 new tests (offline
+  mock-runner + real end-to-end auto-skipped when OpenDrift absent),
+  806 passed.
+
 - **Drogue-state windage multi-window campaign** (`drogue_campaign.py`,
   Wave AM): the AL1 natural windage experiment (drogued vs undrogued GDP
   drifter segments) is upgraded from a single window (Kuroshio 2024-06,
