@@ -145,6 +145,96 @@ def min_detectable_shift(
     return out
 
 
+# ============================================================
+# 稳健性 / 异质性分析 (AT) — 近阈效应是真实还是离群/单区域驱动?
+# ============================================================
+def robustness_analysis(
+    pooled: dict,
+    base_w: float = 0.0,
+    outlier_thresh: float = 3.0,
+) -> dict:
+    """主判别档 (windage=base_w) 组间差异的稳健性 + 区域异质性诊断.
+
+    AS 把观测 Δ 推到接近检测阈 (p=0.146)。近阈效应必须回答: 它是稳健的
+    组间差异, 还是被少数极端段或单一区域驱动? 本函数给两个诊断:
+
+    1. **离群稳健**: 剔除 |skill| > outlier_thresh 的极端段后重算中位 +
+       MW-U。若结论 (方向/显著性) 不变 → 稳健; 翻转 → 受离群段驱动。
+    2. **区域异质性**: 按窗口 (段 id 前缀) 分组, 逐窗口给在位/脱落中位 +
+       Δ。若多数区域同方向 → 一致; 仅 1-2 个区域贡献 → 异质/单区域驱动。
+
+    Args:
+        pooled: pool_campaign_results 内部的 {group: {w: [ValidationResult]}}
+        base_w: 主判别档 windage
+        outlier_thresh: 离群阈值 (|skill| 绝对值)
+
+    Returns:
+        {"outlier": {...}, "by_region": {window_key: {...}},
+         "n_regions_consistent": int, "n_regions_total": int}
+    """
+    base_w = float(base_w)
+    d_all = pooled.get("drogued", {}).get(base_w, [])
+    u_all = pooled.get("undrogued", {}).get(base_w, [])
+
+    def _win_key(r) -> str:
+        return r.drifter_id.split(":", 1)[0]
+
+    # ---- 1. 离群稳健 ----
+    d_keep = _skills([r for r in d_all if abs(r.skill) <= outlier_thresh])
+    u_keep = _skills([r for r in u_all if abs(r.skill) <= outlier_thresh])
+    outlier = {
+        "thresh": outlier_thresh,
+        "n_excluded_drogued": len(_skills(d_all)) - len(d_keep),
+        "n_excluded_undrogued": len(_skills(u_all)) - len(u_keep),
+        "median_drogued": float(np.median(d_keep)) if d_keep else float("nan"),
+        "median_undrogued": float(np.median(u_keep)) if u_keep else float("nan"),
+        "p": mannwhitney_p(d_keep, u_keep),
+    }
+    outlier["observed_delta"] = (
+        outlier["median_undrogued"] - outlier["median_drogued"]
+        if np.isfinite(outlier["median_drogued"])
+        and np.isfinite(outlier["median_undrogued"]) else float("nan")
+    )
+
+    # ---- 2. 区域异质性 (按窗口前缀分组) ----
+    by_region: dict[str, dict] = {}
+    for r in d_all:
+        by_region.setdefault(_win_key(r), {"d": [], "u": []})["d"].append(r.skill)
+    for r in u_all:
+        by_region.setdefault(_win_key(r), {"d": [], "u": []})["u"].append(r.skill)
+
+    region_out = {}
+    n_consistent = 0
+    n_total = 0
+    # 全池化方向 (脱落 − 在位) 作为"一致方向"参照
+    d_med_all = float(np.median(_skills(d_all))) if _skills(d_all) else float("nan")
+    u_med_all = float(np.median(_skills(u_all))) if _skills(u_all) else float("nan")
+    pool_delta = u_med_all - d_med_all
+    for wk, grp in sorted(by_region.items()):
+        d = [s for s in grp["d"] if np.isfinite(s)]
+        u = [s for s in grp["u"] if np.isfinite(s)]
+        if not d or not u:
+            continue
+        md, mu = float(np.median(d)), float(np.median(u))
+        delta = mu - md
+        n_total += 1
+        # 与全池化方向一致 (同号) 记为一致
+        if np.isfinite(delta) and np.isfinite(pool_delta) and delta * pool_delta > 0:
+            n_consistent += 1
+        region_out[wk] = {
+            "n_drogued": len(d), "n_undrogued": len(u),
+            "median_drogued": md, "median_undrogued": mu, "delta": delta,
+        }
+
+    return {
+        "outlier": outlier,
+        "by_region": region_out,
+        "pool_delta": pool_delta,
+        "n_regions_consistent": n_consistent,
+        "n_regions_total": n_total,
+    }
+
+
 @dataclass
 class DrogueWindow:
     """一个拖伞实验窗口: 区域 + 时间窗 (与 validation_campaign.Campaign 同构)."""
@@ -453,6 +543,7 @@ def pool_campaign_results(
 
     return {
         "pooled": pooled_summary,
+        "pooled_results": pooled,   # 原始逐段结果 (AT 稳健性诊断输入)
         "comparison": comparison,
         "delta_skill": delta_skill,
         "delta_comparison": delta_comparison,
@@ -579,10 +670,12 @@ def run_drogue_campaign(
 
     pooled = pool_campaign_results(window_results)
     citability = assess_citability(pooled)
+    robustness = robustness_analysis(pooled["pooled_results"])
     return {
         "window_results": window_results,
         **pooled,
         "citability": citability,
+        "robustness": robustness,
         "honest_boundary": (
             "undrogued segments carry the buoy hull's effective windage "
             "(~0.4 m sphere), NOT plastic — direction/lower-bound "
@@ -674,6 +767,43 @@ def render_drogue_campaign_report(campaign: dict) -> str:
         mde_line,
         f"- **判定: {cit['verdict']}**",
         f"- {cit['reason']}",
+    ]
+
+    # ---- AT 稳健性 / 异质性诊断 ----
+    rb = campaign.get("robustness")
+    if rb:
+        o = rb["outlier"]
+        p_str = f"{o['p']:.3f}" if o["p"] is not None else "n/a"
+        flip = (
+            np.isfinite(o["observed_delta"]) and np.isfinite(rb["pool_delta"])
+            and o["observed_delta"] * rb["pool_delta"] < 0
+        )
+        lines += [
+            "", "## 稳健性 / 异质性诊断 (AT)", "",
+            f"- 离群稳健 (剔除 |skill|>{o['thresh']:g}): "
+            f"剔 在位 {o['n_excluded_drogued']} / 脱落 {o['n_excluded_undrogued']} 段 → "
+            f"在位中位 {o['median_drogued']:+.3f} vs 脱落中位 "
+            f"{o['median_undrogued']:+.3f}, Δ={o['observed_delta']:+.3f} "
+            f"(MW-U p={p_str})",
+            f"- 方向: {'**剔除后翻转** — 近阈差异由离群段驱动, 不可信'
+                      if flip else '剔除离群后方向不变 — 差异非单点驱动'}",
+            f"- 区域一致性: {rb['n_regions_consistent']}/{rb['n_regions_total']} "
+            f"窗口与全池化方向同号"
+            + (" — 一致性尚可" if rb["n_regions_total"] and
+               rb["n_regions_consistent"] >= max(2, rb["n_regions_total"] // 2)
+               else " — 异质/疑似单区域驱动, 谨慎解读"),
+        ]
+        if rb["by_region"]:
+            lines += ["", "| 窗口 | n在位 | n脱落 | 中位在位 | 中位脱落 | Δ |",
+                      "|---|---|---|---|---|---|"]
+            for wk, r in rb["by_region"].items():
+                lines.append(
+                    f"| {wk} | {r['n_drogued']} | {r['n_undrogued']} "
+                    f"| {r['median_drogued']:+.3f} "
+                    f"| {r['median_undrogued']:+.3f} | {r['delta']:+.3f} |"
+                )
+
+    lines += [
         "", "## 诚实边界", "",
         "- " + campaign["honest_boundary"],
         "",

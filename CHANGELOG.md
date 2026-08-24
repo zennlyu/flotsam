@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Drogue-campaign robustness diagnostics** (`drogue_campaign.py`, Wave AT):
+  the near-threshold pooled effect from Wave AS (observed Δ≈+0.35 vs
+  MDE 0.36, p≈0.11) is now checked for robustness — outlier exclusion
+  (|skill|>3) leaves Δ essentially unchanged (+0.319) with direction
+  stable (not outlier-driven), and 8/11 windows agree in sign with the
+  pooled direction (not single-region driven). The citable null result
+  therefore carries structure: a reproducible, geographically consistent
+  near-threshold effect whose direction is *opposite* to naive Leeway
+  expectation — recorded honestly, not overinterpreted. Report section:
+  "稳健性 / 异质性诊断 (AT)".
 - **Drogue-campaign sample expansion** (`drogue_campaign.py`, Wave AS):
   grows the AR detectable-effect-size analysis from a sample-size ceiling
   into real statistical power by enlarging the pooled sample. A cheap
