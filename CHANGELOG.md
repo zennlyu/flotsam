@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **OpenDrift masked-field cross-validation** (`opendrift_crossval.py`,
+  Wave AO): closes AN's stated honest boundary ("real masked-field
+  comparison is future work") and mirrors the Parcels masked oracle
+  (AI1). On a coastal field with land NaN cells, the two implementations
+  have different coast semantics by design: the numpy kernel **freezes**
+  a particle when its nearest grid cell is land, while OpenDrift —
+  exported with land NaN→0 fill (probe finding: with raw NaN the
+  OpenDrift reader extrapolates and particles unrealistically cross the
+  coast; with the fill they crawl to the coast edge and stop, matching
+  the AI1 Parcels "crawl into zero-filled coast" semantics) — **crawls**
+  into the zero-filled coast. Only pairwise-finite endpoints are
+  compared; exclusions reported honestly. `export_field_for_opendrift`
+  and `opendrift_endpoints` gain `fill_nan`; new
+  `run_opendrift_crossval_masked` (paired stats: n_compared /
+  n_excluded_numpy / n_excluded_opendrift); the self-check benchmark
+  gains a `coastal-masked` case and the report a pairing-stats line.
+  Real result (OpenDrift v1.14.10, coast field 0.05° grid, 40 h,
+  50 particles): median separation **2.21 km ≈ half a grid cell**
+  (numpy freezes ~122.972 vs OpenDrift crawls to ~122.996) — the
+  expected O(1 grid cell) coastal-semantics difference, symmetric with
+  the AI1 Parcels masked conclusion. 9 new tests (offline mock + real
+  end-to-end auto-skipped), 815 passed.
+
 - **OpenDrift independent-process cross-validation**
   (`opendrift_crossval.py`, Wave AN): the fourth open-source ecosystem
   integration (after Parcels/plasticparcels/CMEMS) and the landing of

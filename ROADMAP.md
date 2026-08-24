@@ -127,6 +127,12 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       standard self-check fields. Interpreter absent → honest
       `available: False`, no fabricated comparison.
       `python -m flotsam_pipeline.opendrift_crossval`
+- [x] **OpenDrift masked-field cross-validation** (Wave AO): closes AN's
+      honest boundary — coastal field with land NaN; numpy freezes at the
+      coast vs OpenDrift (NaN→0 fill) crawls to the coast edge; paired
+      endpoint stats. Real result: median separation 2.21 km ≈ half a grid
+      cell, the expected O(1 cell) coastal-semantics difference, symmetric
+      with the Parcels masked oracle (AI1).
 - [x] **Mission Console** (`web_console/`): blueprint-style (SpaceX
       tech-blueprint line-art) web viewer for the pipeline output —
       interactive regional pollution distribution field. FastAPI REST over

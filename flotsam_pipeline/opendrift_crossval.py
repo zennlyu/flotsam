@@ -54,7 +54,11 @@ import pandas as pd
 import xarray as xr
 
 from .numpy_advector import CurrentField2D
-from .oracle_crossval import integrate_endpoints, separation_km
+from .oracle_crossval import (
+    _pairwise_valid_mask,
+    integrate_endpoints,
+    separation_km,
+)
 
 REPO_ROOT = Path(__file__).parent.parent
 
@@ -134,18 +138,33 @@ def opendrift_available() -> bool:
     return find_opendrift_python() is not None
 
 
-def export_field_for_opendrift(field: CurrentField2D, path: str | Path) -> Path:
+def export_field_for_opendrift(
+    field: CurrentField2D,
+    path: str | Path,
+    fill_nan: float | None = None,
+) -> Path:
     """CurrentField2D → CF NetCDF (u/v standard_name, time/lat/lon 维).
 
-    OpenDrift reader_netCDF_CF_generic 按 CF standard_name 识别变量;
-    陆地 NaN 原样写出 (对照用无陆合成场; 含陆场需先填充, 见诚实边界).
+    OpenDrift reader_netCDF_CF_generic 按 CF standard_name 识别变量。
+
+    Args:
+        fill_nan: 非 None 时陆地 NaN 格以该值填充 (通常 0.0) — 掩码场
+            对照的前提。原始 NaN 场下 OpenDrift reader 会做有效值外推,
+            粒子**穿过**海岸 (不物理); NaN→0 填充后粒子爬行到海岸边缘
+            停住, 与 AI1 Parcels masked 的 "crawl into zero-filled coast"
+            口径一致。
     """
     path = Path(path)
+    U = np.asarray(field.U)
+    V = np.asarray(field.V)
+    if fill_nan is not None:
+        U = np.nan_to_num(U, nan=float(fill_nan))
+        V = np.nan_to_num(V, nan=float(fill_nan))
     ds = xr.Dataset(
         {
-            "u": (("time", "lat", "lon"), np.asarray(field.U),
+            "u": (("time", "lat", "lon"), U,
                   {"standard_name": "x_sea_water_velocity", "units": "m s-1"}),
-            "v": (("time", "lat", "lon"), np.asarray(field.V),
+            "v": (("time", "lat", "lon"), V,
                   {"standard_name": "y_sea_water_velocity", "units": "m s-1"}),
         },
         coords={
@@ -169,11 +188,16 @@ def opendrift_endpoints(
     jitter_km: float = 0.1,
     python: str | None = None,
     workdir: str | Path | None = None,
+    fill_nan: float | None = None,
 ) -> dict:
     """独立进程跑 OpenDrift, 返回同源粒子终点.
 
     与 oracle_crossval.integrate_endpoints 共享同一抖动起点序列
     (同 seed 同公式), 分离为纯实现差异。
+
+    Args:
+        fill_nan: 非 None 时导出场前把陆地 NaN 填充为该值 (掩码场对照用,
+            见 export_field_for_opendrift)。
 
     Returns:
         {"lon": ndarray, "lat": ndarray, "opendrift_version": str}
@@ -195,7 +219,7 @@ def opendrift_endpoints(
     tmp = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix="od_xval_"))
     tmp.mkdir(parents=True, exist_ok=True)
     field_nc = tmp / "field.nc"
-    export_field_for_opendrift(field, field_nc)
+    export_field_for_opendrift(field, field_nc, fill_nan=fill_nan)
     runner = tmp / "runner.py"
     runner.write_text(_RUNNER_TEMPLATE, encoding="utf-8")
     cfg = {
@@ -303,18 +327,137 @@ _HONEST_BOUNDARY = (
     "pure-current comparison"
 )
 
+_MASKED_HONEST_BOUNDARY = (
+    "coastal semantics differ by design: numpy kernel FREEZES particles "
+    "when the nearest grid cell is land; OpenDrift (land NaN->fill) "
+    "CRAWLS into the zero-filled coast via interpolation. Expected "
+    "separation is O(1 grid cell). Mirrors the Parcels masked oracle "
+    "(oracle_crossval.run_oracle_check_masked, Wave AI1). Measures "
+    "implementation consistency under masking, not physics skill; "
+    "synthetic numbers do not transfer to real coasts"
+)
+
+
+def run_opendrift_crossval_masked(
+    field: CurrentField2D,
+    release: tuple[float, float],
+    t0: float | None = None,
+    duration_h: float = 12.0,
+    dt_s: float = 1800.0,
+    n_particles: int = 50,
+    seed: int = 42,
+    nan_fill: float = 0.0,
+    python: str | None = None,
+) -> dict:
+    """掩码场 (含陆地 NaN) 的 numpy vs OpenDrift 对照 — AO, 闭合 AN 边界.
+
+    numpy 侧: 原生语义 (最近格为陆地 → 粒子冻结)。
+    OpenDrift 侧: 导出前陆地 NaN→nan_fill 填充 (原始 NaN 场下 reader
+    会外推, 粒子穿岸, 不物理; 填充后爬行到海岸边缘停住, 与 AI1 Parcels
+    masked 口径一致)。只对两侧均有限的终点做配对统计; 排除数如实呈现。
+
+    Returns run_opendrift_crossval 全部键 + n_total / n_compared /
+    n_excluded_numpy / n_excluded_opendrift / mode 后缀 '-masked'。
+    OpenDrift 不可用时返回 available=False (不伪造)。
+    """
+    if t0 is None:
+        t0 = float(pd.Timestamp("2024-06-01").timestamp())
+
+    lon_c, lat_c = integrate_endpoints(
+        field, release, t0, duration_h, dt_s,
+        n_particles=n_particles, seed=seed,
+    )
+
+    try:
+        od = opendrift_endpoints(
+            field, release, t0, duration_h, dt_s,
+            n_particles=n_particles, seed=seed, python=python,
+            fill_nan=nan_fill,
+        )
+    except RuntimeError as e:
+        return {
+            "available": False,
+            "mode": "opendrift-unavailable-masked",
+            "reason": str(e),
+            "n_particles": n_particles,
+            "duration_h": duration_h,
+            "dt_s": dt_s,
+            "meta": {"honest_boundary": _MASKED_HONEST_BOUNDARY},
+        }
+
+    mask = _pairwise_valid_mask(lon_c, lat_c, od["lon"], od["lat"])
+    sep = separation_km(lon_c[mask], lat_c[mask], od["lon"][mask], od["lat"][mask])
+    finite = sep[np.isfinite(sep)]
+    return {
+        "available": True,
+        "mode": "opendrift-crossmodel-masked",
+        "opendrift_version": od["opendrift_version"],
+        "n_particles": n_particles,
+        "duration_h": duration_h,
+        "dt_s": dt_s,
+        "nan_fill": nan_fill,
+        "n_total": int(n_particles),
+        "n_compared": int(mask.sum()),
+        "n_excluded_numpy": int((~mask & ~np.isfinite(lon_c)).sum()),
+        "n_excluded_opendrift": int(
+            (~mask & np.isfinite(lon_c) & ~np.isfinite(od["lon"])).sum()
+        ),
+        "separation_km_median": (
+            float(np.median(finite)) if len(finite) else float("nan")
+        ),
+        "separation_km_max": (
+            float(np.max(finite)) if len(finite) else float("nan")
+        ),
+        "meta": {
+            "backend_note": (
+                f"reference = OpenDrift OceanDrift with land NaN->{nan_fill} "
+                f"fill; numpy freezes at coast vs OpenDrift crawls — "
+                f"separation is expected to be O(1 grid cell)"
+            ),
+            "nan_fill": nan_fill,
+            "honest_boundary": _MASKED_HONEST_BOUNDARY,
+        },
+    }
+
+
+def _coast_field():
+    """标准掩码自检场: 东向 u=0.10, lon>=123.0 陆地 (NaN), 0.05° 网格.
+
+    与 test_wave_al._coast_field 同构 (冻结线几何): 粒子从西侧释放向东
+    漂, numpy 在冻结线 (~122.975) 停住, OpenDrift (NaN→0) 爬行到海岸
+    边缘 (~122.996) — 分离 O(1 格)。
+    """
+    lon = np.linspace(121.5, 124.0, 51)
+    lat = np.linspace(30.0, 32.0, 41)
+    times = pd.date_range("2024-06-01", periods=60, freq="h").values
+    LON, LAT = np.meshgrid(lon, lat)
+    U = np.full_like(LON, 0.10)
+    V = np.zeros_like(LON)
+    U[LON >= 123.0] = np.nan
+    V[LON >= 123.0] = np.nan
+    ds = xr.Dataset(
+        {
+            "U": (("lat", "lon", "time"), np.repeat(U[:, :, None], 60, axis=2)),
+            "V": (("lat", "lon", "time"), np.repeat(V[:, :, None], 60, axis=2)),
+        },
+        coords={"lon": lon, "lat": lat, "time": times},
+    )
+    return CurrentField2D(ds)
+
 
 def run_opendrift_selfcheck_benchmark(
     duration_h: float = 12.0,
     n_particles: int = 50,
     seed: int = 42,
     python: str | None = None,
+    with_masked: bool = True,
 ) -> dict:
-    """标准自检基准: 线性 + 非线性两个自检场 × OpenDrift 对照.
+    """标准自检基准: 线性 + 非线性 + (可选) 掩码海岸场 × OpenDrift 对照.
 
     与 oracle_crossval.run_selfcheck_benchmark 同口径 (同 _selfcheck_field),
     便于 numpy-vs-Parcels 与 numpy-vs-OpenDrift 两组实现一致性数字并排。
-    OpenDrift 不可用时各 case 如实标 available=False。
+    with_masked=True 时追加一个含陆地 NaN 的海岸场案例 (AO, 对称 AI1
+    Parcels masked)。OpenDrift 不可用时各 case 如实标 available=False。
     """
     from .oracle_crossval import _selfcheck_field
 
@@ -329,6 +472,17 @@ def run_opendrift_selfcheck_benchmark(
         )
         res["case"] = name
         cases.append(res)
+
+    if with_masked:
+        mres = run_opendrift_crossval_masked(
+            _coast_field(), release=(122.92, 31.0),
+            t0=float(pd.Timestamp("2024-06-01").timestamp()),
+            duration_h=40.0, dt_s=3600.0,
+            n_particles=n_particles, seed=seed, python=python,
+        )
+        mres["case"] = "coastal-masked"
+        cases.append(mres)
+
     return {
         "cases": cases,
         "duration_h": duration_h,
@@ -376,6 +530,19 @@ def render_opendrift_report(results: dict) -> str:
                 )
             else:
                 lines.append(f"| {c['case']} | 未对照 | — | — |")
+        masked = [c for c in cases
+                  if c.get("mode") == "opendrift-crossmodel-masked"
+                  and c.get("available")]
+        if masked:
+            m = masked[0]
+            lines += [
+                "",
+                f"掩码场配对统计: 对照 {m['n_compared']}/{m['n_total']}, "
+                f"numpy 侧排除 {m['n_excluded_numpy']}, "
+                f"OpenDrift 侧排除 {m['n_excluded_opendrift']} "
+                f"(陆地 NaN→{m['nan_fill']} 填充; numpy 冻结 vs OpenDrift "
+                f"爬行, 分离预期 O(1 格))。",
+            ]
         lines += [
             "",
             "## 结论口径",
@@ -383,6 +550,8 @@ def render_opendrift_report(results: dict) -> str:
             "- Flotsam numpy Taylor-2 内核与 OpenDrift (独立实现) 在"
             "同一流场、同一组带抖动释放点上积分, 终点分离为**实现差异**"
             "(格式+插值), 与 oracle_crossval 的 Parcels 对照互为补充。",
+            "- 掩码场: 两侧海岸语义不同 (numpy 冻结 / OpenDrift 填充后"
+            "爬行), 分离 O(1 格) 是预期行为, 与 AI1 Parcels masked 结论对称。",
             "",
         ]
     hb = next(

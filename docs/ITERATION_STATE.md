@@ -65,6 +65,7 @@
 | AL | 拖伞天然对照 + 向岸输运参数化 + OSPAR 扫描（2026-08-24） | AL1 AL2 AL3 | done ✅ |
 | AM | 拖伞天然风滑实验多窗口战役 — 扩大 AL1 样本至可引用（用户方向 2026-08-24） | AM1 | done ✅ |
 | AN | OpenDrift 独立进程交叉验证 — 第四个生态整合（ecosystem §8，用户方向 2026-08-24） | AN1 | done ✅ |
+| AO | OpenDrift 掩码场交叉验证 — 闭合 AN 诚实边界（对称 AI1 Parcels masked，2026-08-24） | AO1 | done ✅ |
 
 ---
 
@@ -2241,3 +2242,44 @@ trend 3 项恢复; skip = parcels-missing 无法测 + GLORYS 无凭据）。
 `python -m flotsam_pipeline.opendrift_crossval --out pipeline_output/opendrift_crossval_report.md`
 （OpenDrift 装在仓库外 `../.opendrift_venv`，GPL 物理隔离；未装时
 CLI 如实输出 opendrift-unavailable 不伪造）。
+
+---
+
+## Wave AO — OpenDrift 掩码场交叉验证（2026-08-24）
+
+> AN 的诚实边界明确标注"含陆掩码真实场对照是后续工作"。Wave AO 闭合
+> 该边界：含陆地 NaN 的海岸场上 numpy（冻结语义）vs OpenDrift
+> （NaN→fill 后爬行）对照，与 AI1 的 Parcels masked oracle 对称。
+
+### AO1 · 掩码场对照 + 海岸语义诊断 — `done` ✅
+
+- **产物**：`opendrift_crossval.py` 扩展（`export_field_for_opendrift` /
+  `opendrift_endpoints` 增 `fill_nan`；新增 `run_opendrift_crossval_masked`
+  配对统计；`_coast_field` 标准掩码自检场；自检基准增 `coastal-masked`
+  案例；报告增配对统计行）+ `tests/test_wave_ao.py`（9 项，离线 mock +
+  真实端到端自动 skip）。
+- **探针实测（OpenDrift 1.14.10，决定对照设计）**：
+  - 原始 NaN 场：reader 做有效值外推，粒子**穿过**海岸到 123.07
+    （不物理，但行为确定）；
+  - NaN→0 填充场：粒子**爬行到海岸边缘停住**（122.996）— 与 AI1
+    Parcels masked 的 "crawl into zero-filled coast" 口径一致。
+  - 故掩码对照必须用 `fill_nan` 导出（原始 NaN 会穿岸，无对照意义）。
+- **实测**（海岸场 0.05° 网格, 40 h / 50 粒子 / dt=3600 s / seed=42,
+  `pipeline_output/opendrift_crossval_report.md`）：
+  - numpy 冻结在 ~122.972（最近格陆地冻结），OpenDrift 爬到 ~122.996；
+  - 中位分离 **2.21 km ≈ 半格**（网格 0.05° ≈ 4.7 km 经向 @31°N）；
+  - 配对 50/50，两侧排除均 0 — **O(1 格) 预期成立**。
+- **诚实结论**：掩码场上两实现海岸语义不同（numpy 冻结 / OpenDrift
+  填充后爬行），分离 O(1 格) 是**预期的海岸语义差异**，不是积分器误差
+  （光滑场分离仅亚米级，见 AN）。与 AI1 Parcels masked 结论完全对称。
+  这是实现一致性 + 海岸语义诊断证据，不是物理技巧。
+- **诚实边界**（模块 + 报告均记录）：度量掩码下实现一致性非物理正确性；
+  GPL 隔离只走独立进程；合成海岸数值不外推真实海岸；风滑/扩散强制 0；
+  原始 NaN 场外推穿岸行为已如实记录（不用于对照）。
+
+### Evidence
+
+全量回归 **815 passed + 3 skipped**（806 + AO 9）。真实战役产物：
+`pipeline_output/opendrift_crossval_report.md`（含 coastal-masked 案例 +
+配对统计）。运行方式同 AN：
+`python -m flotsam_pipeline.opendrift_crossval --out pipeline_output/opendrift_crossval_report.md`
