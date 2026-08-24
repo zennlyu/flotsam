@@ -210,7 +210,9 @@ class TestGlorysLiveFetch:
             pytest.skip("copernicusmarine 未安装")
         from flotsam_pipeline.cmems_currents import fetch_glorys_currents
 
-        start = pd.Timestamp.now(tz="UTC").normalize().timestamp() - 8 * 86400
+        # GLORYS my 是再分析存档 (止于 2024-12), 不是近实时产品 —
+        # 用与浮标验证战役同口径的历史窗口 (2024-06)
+        start = pd.Timestamp("2024-06-01", tz="UTC").timestamp()
         try:
             ds = fetch_glorys_currents(
                 121.0,

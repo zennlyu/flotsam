@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **CMEMS real-credential activation** (Wave AU): with a free Copernicus
+  account the two live tests now execute for real, and the first real run
+  caught four issues invisible to offline fixtures — outdated dataset IDs
+  (GLORYS12 → `cmems_mod_glo_phy_my_0.083deg_P1D-m` total currents; wave
+  Stokes → `cmems_mod_glo_wav_anfc_0.083deg_PT3H-i`; the new
+  `cmems_obs-mob_*` ugo/vgo variables are geostrophic-only and documented
+  as a trap), CF dimension names (latitude/longitude) in
+  `normalize_glorys`, a `load_pair` routing bug that fetched HYCOM's
+  near-real-time window for historical starts (time axes disjoint →
+  clamped-to-edge constant fields), and a lat/lon swap in
+  `compare_fields_stats` that silently sampled the northern boundary row.
+  First citable dual-source evidence (East China Sea, Jun 2024, 48 h):
+  U corr 0.367 / V corr 0.617, RMSE ≈0.075 m/s, trajectory separation
+  median 7.2 km — `pipeline_output/source_crossval_real.md`.
 - **Drogue-campaign robustness diagnostics** (`drogue_campaign.py`, Wave AT):
   the near-threshold pooled effect from Wave AS (observed Δ≈+0.35 vs
   MDE 0.36, p≈0.11) is now checked for robustness — outlier exclusion

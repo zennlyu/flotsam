@@ -33,9 +33,14 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-# GLORYS12 reanalysis daily (001_030), 表层 uo/vo; 近实时替代:
-# "cmems_obs_mob_glo_phy-cur_nrt_012deg_3Dindep" (按账号权限选择)
-GLORYS_DATASET_ID = "cmems_rean_glo_phy_my_012deg_3Ddaily"
+# GLORYS12 reanalysis daily, 表层 uo/vo (总流速).
+# 2024+ 新目录 ID — 注意两个陷阱:
+#   ① 旧 cmems_rean_glo_phy_my_012deg_3Ddaily 已下线;
+#   ② cmems_obs-mob_glo_phy_my_0.125deg_P1D-m 的 ugo/vgo 是纯地转流
+#      (thermal wind, 缺 Ekman/风生项), 不能用于漂移模拟 — 必须用本
+#      mod_glo_phy_my 数据集的 uo/vo (eastward/northward_sea_water_velocity).
+# 近实时替代: cmems_mod_glo_phy_anfc_0.083deg_P1D-m (滚动窗)
+GLORYS_DATASET_ID = "cmems_mod_glo_phy_my_0.083deg_P1D-m"
 
 DEFAULT_TIMEOUT_S = 120.0
 
@@ -45,10 +50,21 @@ def normalize_glorys(ds: xr.Dataset) -> xr.Dataset:
 
     步骤: uo/vo→U/V → depth 取表层 → 维度重排 (time,lat,lon) →
     经度 [0,360)→[-180,180) → 经纬度升序排序. 数值不改动.
+
+    维度名兼容: 真实工具箱返回 CF 名 latitude/longitude, 离线合成
+    fixture 常用 lat/lon — 两者都接受 (真实凭据测试抓出的缺口).
     """
     out = ds.rename({"uo": "U", "vo": "V"})
     if "depth" in out.U.dims:
         out = out.isel(depth=0)
+    cf_to_short = {"latitude": "lat", "longitude": "lon"}
+    rename = {
+        cf: short
+        for cf, short in cf_to_short.items()
+        if cf in out.dims or cf in out.coords
+    }
+    if rename:
+        out = out.rename(rename)
     # 统一维度顺序
     out = out.transpose("time", "lat", "lon")
     # [0,360) → [-180,180)

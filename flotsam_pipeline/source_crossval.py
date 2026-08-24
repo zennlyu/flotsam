@@ -38,15 +38,37 @@ def load_pair(bbox, start_unix: float, duration_h: float):
     """拉取 HYCOM + GLORYS12 同域同窗 → (field_a, field_b, err_a, err_b).
 
     任一源失败返回 None + 错误消息 (诚实部分结果, 不抛异常).
+
+    时间路由: start_unix 落在 GLBy0.08 存档期 (≤2024-09-30) 时 HYCOM 侧
+    走**历史存档**拉取器 — 近实时拉取器只有滚动数日窗, 对历史时刻会静默
+    返回当前窗, 与 GLORYS my 时间轴不相交 (真实凭据首跑抓出的 bug:
+    两场被钳到各自边界帧 → 场统计恒定、corr=nan).
     """
-    from .hycom_currents import load_current_field
+    from .hycom_currents import fetch_hycom_historical, load_current_field
+    from .numpy_advector import CurrentField2D
 
     fa = fb = None
     err_a = err_b = None
+    hycom_hist_end = pd.Timestamp("2024-09-30", tz="UTC").timestamp()
+    lon_min, lon_max, lat_min, lat_max = bbox
     try:
-        fa, _ = load_current_field(
-            source="hycom", bbox=bbox, start_unix=start_unix, duration_h=duration_h
-        )
+        if start_unix is not None and start_unix <= hycom_hist_end:
+            ds = fetch_hycom_historical(
+                lon_min,
+                lon_max,
+                lat_min,
+                lat_max,
+                start_unix=start_unix,
+                duration_h=duration_h,
+            )
+            fa = CurrentField2D(ds)
+        else:
+            fa, _ = load_current_field(
+                source="hycom",
+                bbox=bbox,
+                start_unix=start_unix,
+                duration_h=duration_h,
+            )
     except Exception as e:  # noqa: BLE001
         err_a = f"{type(e).__name__}: {e}"
     try:
@@ -75,8 +97,9 @@ def compare_fields_stats(fa, fb, n_samples: int = 500, seed: int = 1) -> dict:
         lat_q = fa.lat[ii[sel]]
         lon_q = fa.lon[jj[sel]]
         t_q = np.full(len(sel), float(fa.time[ti]))
-        uq_a, vq_a = fa.sample_uv(lat_q, lon_q, t_q)
-        uq_b, vq_b = fb.sample_uv(lat_q, lon_q, t_q)
+        # sample_uv(x=经度, y=纬度) — 与内核/回溯调用约定一致
+        uq_a, vq_a = fa.sample_uv(lon_q, lat_q, t_q)
+        uq_b, vq_b = fb.sample_uv(lon_q, lat_q, t_q)
         ok = (
             np.isfinite(uq_a)
             & np.isfinite(vq_a)

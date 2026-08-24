@@ -2513,3 +2513,56 @@ PROPOSAL §3.2）。继续扩样的边际收益已低（MDE 收敛放缓），�
 
 全量回归 **883 passed + 3 skipped**（874 + AT 9）。产物：
 `pipeline_output/drogue_windage_report.md`（含 AT 诊断节）。
+
+---
+
+## Wave AU — CMEMS 真实凭据激活 + 四个真实数据缺口修复（2026-08-24）
+
+> 性质：用户注册 CMEMS 后首跑真实凭据路径。AJ/AK 的"无凭据自动 skip"
+> 边界全部解除; 真实数据当场暴露 **4 个离线测试抓不到的问题**（含 2 个
+> 影响正确性的 bug）— 这正是真实凭据测试存在的意义。
+
+### AU1 · 数据集 ID 迁移（含地转流陷阱）— `done` ✅
+
+- GLORYS: `cmems_rean_glo_phy_my_012deg_3Ddaily`（已下线）→
+  **`cmems_mod_glo_phy_my_0.083deg_P1D-m`**（uo/vo 总流速）。
+  **陷阱记录**（cmems_currents.py 注释）：新目录的
+  `cmems_obs-mob_glo_phy_my_0.125deg_P1D-m` 的 ugo/vgo 是**纯地转流**
+  （thermal wind, standard_name=geostrophic_*_velocity, 缺 Ekman/风生项）
+  — 用它做漂移模拟在科学上是错的, 已用变量元数据实证后排除。
+- 波浪 Stokes: `cmems_obs-wav_glo_phy-wav_nrt_012deg_3h`（已下线）→
+  **`cmems_mod_glo_wav_anfc_0.083deg_PT3H-i`**（VSDX/VSDY 谱积分产品）。
+
+### AU2 · normalize_glorys CF 维度名兼容 — `done` ✅
+
+- 真实工具箱返回 latitude/longitude, 原实现只认合成 fixture 的 lat/lon
+  → 首跑即 SyntaxError 级失败。现两种命名都接受（AU2 测试更新）。
+- AJ live 测试窗口改为存档内 2024-06（再分析非近实时, 与验证战役同口径）。
+
+### AU3 · load_pair HYCOM 历史路由 bug — `done` ✅
+
+- 原实现对历史时刻走**近实时**拉取器 → 静默返回当前滚动窗,
+  时间轴与 GLORYS my 不相交 → 两场被钳到各自边界帧 → 场统计恒定、
+  corr=nan。修复: start ≤ 2024-09-30 自动路由 fetch_hycom_historical。
+
+### AU4 · compare_fields_stats 纬经度传反 bug — `done` ✅
+
+- `sample_uv(x=经度, y=纬度)`, 原代码把 lat 传到 x → 所有采样落在
+  "北边界钳位行", U corr 0.814 是巧合结构、V −0.968 是边界伪影。
+  修复后数字物理可信。此 bug 由"时间轴修好后数字仍可疑"的追问暴露 —
+  离线合成测试两侧对称传反无法发现。
+
+### 实测证据（长江口域 122–126°E / 29.5–33°N, 2024-06-01 起 48h）
+
+`pipeline_output/source_crossval_real.md`:
+- 场级 (n=1500): U bias −0.016 m/s / RMSE 0.075 / **corr 0.367**;
+  V bias +0.022 / RMSE 0.076 / **corr 0.617**
+- 轨迹级 (200 对): 终点分离中位 **7.20 km** / 48h（同一积分器,
+  度量流场输入差异的下游影响）
+- 解读: 两家独立分析系统（HYCOM/GLORYS）在陆架海的合理分歧量级;
+  支撑"业务化需双源监控"的立场, 数字可对外引用（单窗口单区域口径）。
+
+### Evidence
+
+全量回归 **885 passed + 1 skipped**（883 + AU 新增; 原 3 个 skip 中
+CMEMS 两个已转真执行, 仅剩 parcels 未安装 skip）。

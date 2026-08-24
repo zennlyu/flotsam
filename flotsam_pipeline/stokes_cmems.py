@@ -30,7 +30,9 @@ import xarray as xr
 from .stokes_drift import StokesDriftGrid
 
 # GLORYS 波浪 NRT (001_027 目录号); 新门户如改名可用参数覆盖
-WAVE_DATASET_ID = "cmems_obs-wav_glo_phy-wav_nrt_012deg_3h"
+# 2024+ 新目录 ID (旧 cmems_obs-wav_glo_phy-wav_nrt_012deg_3h 已下线);
+# VSDX/VSDY 谱积分 Stokes 产品, 近实时分析预报 1/12° 3h
+WAVE_DATASET_ID = "cmems_mod_glo_wav_anfc_0.083deg_PT3H-i"
 
 
 def _open_cmems(**kwargs):
