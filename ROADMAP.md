@@ -108,6 +108,15 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       zero by 72 h in the two largest samples (Gulf Stream n=29: +0.28 →
       −0.08; US East Shelf n=11: +0.31 → −0.02 across 24 → 72 h). Reliable
       planning window is 24-48 h, not the demo's 72 h.
+- [x] **Drogue-state windage multi-window campaign** (`drogue_campaign.py`):
+      the AL1 natural experiment (drogued vs undrogued GDP segments) scaled
+      from one window (n=5/n=12, "not citable") to 7 pre-registered windows
+      (3 Kuroshio + Gulf Stream + Agulhas + North Atlantic + US East Shelf)
+      with pooled cross-window discrimination, per-segment Δskill
+      self-controls, a same-drifter paired diagnostic, and a pre-registered
+      citability criterion (both groups pooled n ≥ 20 → citable, including
+      sufficiently-powered null results).
+      `python -m flotsam_pipeline.drogue_campaign`
 - [x] **Mission Console** (`web_console/`): blueprint-style (SpaceX
       tech-blueprint line-art) web viewer for the pipeline output —
       interactive regional pollution distribution field. FastAPI REST over

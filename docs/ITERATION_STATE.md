@@ -62,6 +62,8 @@
 | AI | 真实掩码场 oracle 对照 (闭合 AH4 边界) + HYCOM time 维自适应修复 + 集合扰动维度扩展（2026-08-23） | AI1 AI1b AI2 | done ✅ |
 | AJ | plasticparcels Leeway 风滑内核移植 (MIT) + CMEMS GLORYS12 接入 + polyfit 数值稳定性根因修复（2026-08-23） | AJ1 AJ2 AJ3 | done ✅ |
 | AK | CMEMS 波浪 Stokes 三级降级链补齐 + HYCOM×GLORYS 双源交叉对照工具（2026-08-23） | AK1 AK2 | done ✅ |
+| AL | 拖伞天然对照 + 向岸输运参数化 + OSPAR 扫描（2026-08-24） | AL1 AL2 AL3 | done ✅ |
+| AM | 拖伞天然风滑实验多窗口战役 — 扩大 AL1 样本至可引用（用户方向 2026-08-24） | AM1 | done ✅ |
 
 ---
 
@@ -2098,6 +2100,7 @@ trend 3 项恢复; skip = parcels-missing 无法测 + GLORYS 无凭据）。
   的方向异常可能与脱落浮标漂移更深/流场误差主导有关。**本报告不得对外
   引用为"验证了/否证了浮标≠塑料"** — 扩样本（多区域×全年窗口聚合）后
   才有结论价值。真实闭合仍以投放实验为准（FIELD_EXPERIMENT_PROPOSAL §3.2）。
+  **→ 后续：Wave AM 已把样本扩到 n=24/54 并给出可引用的负结果（见文末）。**
 
 ### AL2 · 向岸输运参数化 — `done` ✅
 
@@ -2138,3 +2141,54 @@ trend 3 项恢复; skip = parcels-missing 无法测 + GLORYS 无凭据）。
 `python -m flotsam_pipeline.onshore_sweep --field-bbox "3.0,9.0,50.7,55.8"
 --out pipeline_output/onshore_sweep_report.md --figure pipeline_output/onshore_sweep_figure.png`
 (field-bbox 显式给定以过滤 FR/UK 远岸海滩并避免跨 0° 经线 — 与 AB 口径一致)。
+
+---
+
+## Wave AM — 拖伞天然风滑实验多窗口战役（用户方向 2026-08-24）
+
+> 用户指令："扩大 AL 拖伞实验样本（目前 n=5/n=12，报告明确标注'不可引用'
+> 直到样本扩大）"。AM 把 AL1 单窗口实验升级为多窗口×多区域战役，样本
+> 扩大 ~5 倍，达到预注册可引用判据，产出**可引用的负结果**。
+
+### AM1 · 多窗口战役编排 + 真实战役 — `done` ✅（结果：citable null result）
+
+- **产物**：`flotsam_pipeline/drogue_campaign.py`（窗口注册表 7 窗 +
+  单窗口执行 + 池化组间判别 + 逐段 Δskill 自对照 + 同浮标配对诊断 +
+  预注册可引用性判据 + 报告渲染 + CLI）+ `tests/test_wave_am.py`（21 项，
+  全离线注入）。
+- **样本扩大三条路径**：① 同区域多窗口（黑潮 3 窗）② 跨区域（湾流/
+  阿古拉斯/北大西洋/美东陆架）③ 逐段 Δskill = skill(w) − skill(0)，
+  每段自己做对照，剥离流场本身技巧的混杂。
+- **预注册可引用性判据**（跑之前定死）：windage=0 档池化后两组各
+  n ≥ 20 → citable（显著 = 方向性证据；不显著 = 有统计力的负结果，
+  同样可引用）；未达 → hypothesis-generating（与 AL1 口径一致）。
+- **实测**（7 窗口, 2024-05~07, HYCOM GLBy0.08 + ERA5, 全部 era5 风源）：
+  - 6/7 窗口有数据（美东陆架窗口无浮标，如实记录）；95 条浮标轨迹 →
+    池化 **在位 n=24 / 脱落 n=54**（AL1 的 ~5 倍）；
+  - 组间判别全档位 MW-U p ≥ 0.51 不显著；windage=0 档在位 +0.187 vs
+    脱落 +0.305（脱落组反而略高，与 Leeway 预期方向相反）；
+  - Δskill 自对照：在位组 Δ 中位随 windage 单调下降（−0.026/−0.064/
+    −0.137），脱落组在 0.5%/1% 档微正（+0.019/+0.024）— 方向上与
+    "脱落段被风推"一致但量级极小且 p ≥ 0.44 不显著；
+  - 同浮标配对诊断：1 只浮标（黑潮 2024-07）丢失拖伞前后各一段，
+    脱落段技巧 −3.6~−4.4（远差于在位段 +0.2~+0.6）— 与 Leeway 预期
+    相反，但 n=1 不构成证据，如实记录；
+  - **判定：citable_null_result** — 两组 n=24/54 ≥ 20，p=0.824 ≥ 0.05。
+- **诚实结论**：在浮标体（~0.4 m 球）口径下，**拖伞丢失未带来可检出
+  的风滑技巧增益**。这是对"浮标≠塑料偏差"方向性约束的有统计力负结果：
+  要么浮标体有效 windage 远小于塑料（偏差方向成立但量级低于本实验
+  分辨力），要么 24h 预报窗口内流场误差主导掩盖了风滑信号。真实闭合
+  仍以投放实验为准（FIELD_EXPERIMENT_PROPOSAL §3.2）。AL1 报告的
+  "不可引用"标注由本战役解除（以 citable null result 形式）。
+- **诚实边界**（报告与模块 docstring 均记录）：脱落段是浮标体非塑料
+  （方向性下界约束）；拖伞丢失时刻 ±6h；同浮标多段不独立（池化 n 略
+  高估有效样本量，配对诊断给出同浮标内对照）；多窗口×多档位多重比较；
+  各窗口风源记录在 meta。
+
+### Evidence
+
+全量回归 **790 passed + 3 skipped**（769 + AM 21）。真实战役产物：
+`pipeline_output/drogue_windage_report.md`（7 窗口明细 + 池化判别 +
+Δskill + 配对诊断 + 可引用性判定）。运行方式：
+`python -m flotsam_pipeline.drogue_campaign --out pipeline_output/drogue_windage_report.md`
+（HYCOM 缓存 ~800MB 已落盘 simulation_output/hycom_cache/，重跑秒级）。

@@ -30,7 +30,7 @@ properties set it apart:
   human-in-the-loop observation upload path for real crews.
 - **Verifiable** — every physics/statistics module is validated against
   analytic solutions, and the prediction stack is scored against real NOAA
-  drifter trajectories (722 tests, honest skill numbers reported).
+  drifter trajectories (790 tests, honest skill numbers reported).
 - **Low barrier** — pure NumPy (no GPU), free zero-registration data sources
   that degrade gracefully offline, and a one-command Docker deploy with a
   bundled sample field.

@@ -9,6 +9,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Drogue-state windage multi-window campaign** (`drogue_campaign.py`,
+  Wave AM): the AL1 natural windage experiment (drogued vs undrogued GDP
+  drifter segments) is upgraded from a single window (Kuroshio 2024-06,
+  n=5/n=12, marked "not citable") to a **multi-window × multi-region
+  campaign**. Seven pre-registered windows (3 Kuroshio + Gulf Stream +
+  Agulhas + North Atlantic + US East Shelf, all inside the GLBy0.08
+  archive span) each run the AL1 experiment independently; segments are
+  then **pooled** into a cross-window group discrimination statistic with
+  three sample-expansion paths: (1) same-region multi-window, (2)
+  cross-region generalization, (3) per-segment Δskill = skill(w) − skill(0)
+  so each segment is its own control (strips the confound of the local
+  flow field's skill, isolating the windage marginal effect). A
+  **pre-registered citability criterion** (both groups pooled n ≥ 20 at
+  the windage=0 level, fixed before running) gates the verdict:
+  `citable_directional_evidence` / `citable_null_result` /
+  `hypothesis_generating` — a sufficiently-powered null result is citable
+  too. Same-drifter paired diagnostic (a drifter that lost its drogue
+  inside a window with both segments long enough) is reported honestly
+  (not fabricated when absent). Per-window wind source (era5/climate)
+  recorded in meta. CLI: `python -m flotsam_pipeline.drogue_campaign
+  [--only <key>] [--out report.md]`. Honest boundaries: undrogued
+  segments carry the buoy hull's windage (not plastic); segments from the
+  same drifter are not independent (pooled n slightly overstates the
+  effective sample size); multiple windows × levels = multiple
+  comparisons. 21 new tests (offline, injection-based), 790 passed.
+  **Real campaign result** (7 windows, 2024-05~07, HYCOM GLBy0.08 + ERA5,
+  all era5 wind): 95 drifter tracks → pooled **drogued n=24 / undrogued
+  n=54** (~5× the AL1 single window). All windage levels MW-U p ≥ 0.51
+  (non-significant); at windage=0 drogued +0.187 vs undrogued +0.305
+  (undrogued slightly *higher*, opposite to the Leeway expectation).
+  Per-segment Δskill: drogued Δ declines monotonically with windage
+  (−0.026/−0.064/−0.137) while undrogued is mildly positive at 0.5%/1%
+  (+0.019/+0.024) — directionally consistent with "undrogued buoys are
+  wind-pushed" but tiny and non-significant (p ≥ 0.44). One same-drifter
+  pair (Kuroshio 2024-07) shows the undrogued segment far *worse*
+  (−3.6~−4.4 vs +0.2~+0.6), opposite to expectation but n=1. **Verdict:
+  citable_null_result** — both groups n ≥ 20, p=0.824. At the buoy-hull
+  (~0.4 m sphere) scale, drogue loss produces no detectable windage skill
+  gain: a sufficiently-powered null result that lifts AL1's "not citable"
+  flag. Honest reading: either the buoy-hull effective windage is far
+  smaller than plastic's (bias direction holds but below this experiment's
+  resolution), or current-field error dominates within the 24 h window.
+  Real closure still requires the deployment experiment
+  (FIELD_EXPERIMENT_PROPOSAL §3.2).
+
 - **Onshore-transport parameterization sweep** (`onshore_sweep.py`, Wave AL3):
   the probabilistic beaching model gains a constant-speed onshore transport
   parameterization (`advect_with_beaching(onshore_speed_ms, onshore_band_km)`,

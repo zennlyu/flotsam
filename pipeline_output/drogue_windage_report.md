@@ -1,26 +1,56 @@
-# 拖伞状态天然风滑实验报告 (drogue_windage)
+# 拖伞状态天然风滑实验 — 多窗口战役报告 (AM)
 
-> 区域: 140,165,30,42
+> 生成时间: 2026-08-24 03:22 ｜ 窗口数: 7
 
-| 组 | windage | n | 中位技巧 |
+## 逐窗口明细
+
+| 窗口 | 浮标数 | 在位段 | 脱落段 | 风源 | 状态 |
+|---|---|---|---|---|---|
+| kuroshio_jun | 17 | 4 | 8 | era5 | ok |
+| kuroshio_jul | 20 | 5 | 11 | era5 | ok |
+| kuroshio_aug | 17 | 4 | 9 | era5 | ok |
+| gulf_stream | 26 | 7 | 17 | era5 | ok |
+| agulhas | 3 | 0 | 3 | era5 | ok |
+| north_atlantic | 12 | 4 | 6 | era5 | ok |
+| us_east_shelf | 0 | 0 | 0 | — | 该窗口/区域无浮标 |
+
+## 池化组间判别 (跨窗口)
+
+| windage | 在位 n | 在位中位技巧 | 脱落 n | 脱落中位技巧 | MW-U p |
+|---|---|---|---|---|---|
+| 0.0% | 24 | +0.187 | 54 | +0.305 | 0.824 |
+| 0.5% | 24 | +0.181 | 54 | +0.267 | 0.653 |
+| 1.0% | 24 | +0.150 | 54 | +0.217 | 0.541 |
+| 2.0% | 24 | +0.057 | 54 | +0.023 | 0.512 |
+
+## 逐段 Δskill = skill(w) − skill(0)
+
+每段自己做对照, 剥离流场本身技巧的混杂, 只留 windage 边际效应.
+
+| windage | 在位 Δ中位 (n) | 脱落 Δ中位 (n) | MW-U p |
 |---|---|---|---|
-| drogued | 0.0% | 5 | +0.498 |
-| drogued | 0.5% | 5 | +0.457 |
-| drogued | 1.0% | 5 | +0.416 |
-| drogued | 2.0% | 5 | +0.330 |
-| undrogued | 0.0% | 12 | -0.055 |
-| undrogued | 0.5% | 12 | -0.133 |
-| undrogued | 1.0% | 12 | -0.134 |
-| undrogued | 2.0% | 12 | -0.141 |
+| 0.5% | -0.026 (24) | +0.019 (54) | 0.439 |
+| 1.0% | -0.064 (24) | +0.024 (54) | 0.445 |
+| 2.0% | -0.137 (24) | -0.086 (54) | 0.585 |
 
-## 组间判别
+## 同浮标配对诊断
 
-- windage=0.0%: 在位 +0.498 vs 脱落 -0.055 (MW-U p=0.506)
-- windage=0.5%: 在位 +0.457 vs 脱落 -0.133 (MW-U p=0.574)
-- windage=1.0%: 在位 +0.416 vs 脱落 -0.134 (MW-U p=0.646)
-- windage=2.0%: 在位 +0.330 vs 脱落 -0.141 (MW-U p=0.721)
-- 最优 windage: {'drogued': 0.0, 'undrogued': 0.0}
+同一浮标丢失拖伞前后各有一段 (最强对照): **4** 对
+
+| 窗口 | 浮标 | windage | 在位技巧 | 脱落技巧 | Δ |
+|---|---|---|---|---|---|
+| kuroshio_aug | kuroshio_aug:300534064299340 | 0.0% | +0.561 | -3.582 | -4.143 |
+| kuroshio_aug | kuroshio_aug:300534064299340 | 0.5% | +0.482 | -3.793 | -4.275 |
+| kuroshio_aug | kuroshio_aug:300534064299340 | 1.0% | +0.396 | -4.003 | -4.399 |
+| kuroshio_aug | kuroshio_aug:300534064299340 | 2.0% | +0.217 | -4.422 | -4.639 |
+
+## 可引用性判定 (预注册判据)
+
+- 判据: windage=0 档池化后两组各 n ≥ 20
+- 实际: 在位 n=24, 脱落 n=54
+- **判定: citable_null_result**
+- 两组池化 n=24/54 ≥ 20, MW-U p=0.824 ≥ 0.05 → 有统计力的负结果 (null result), 可引用
 
 ## 诚实边界
 
-- undrogued segments carry the buoy hull's effective windage (~0.4 m sphere), NOT plastic — this experiment constrains the DIRECTION and lower bound of the drifter-vs-plastic bias, not plastic parameters; drogue-loss timing has ~6 h sensor uncertainty; report n alongside every median
+- undrogued segments carry the buoy hull's effective windage (~0.4 m sphere), NOT plastic — direction/lower-bound constraint only; drogue-loss timing ±6 h; segments from the same drifter are not independent (pooled n slightly overstates effective sample size — see paired diagnostic); multiple windows × levels = multiple comparisons; per-window wind source recorded (climate-fallback windows degrade the windage interpretation)
