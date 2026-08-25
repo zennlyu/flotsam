@@ -35,6 +35,7 @@ def generate_report(
     sources: list[ReleaseSource] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
     region_key: str | None = None,
+    loop_config: dict | None = None,
 ) -> SurveyReport:
     """生成区域污染分布场报告.
 
@@ -49,6 +50,8 @@ def generate_report(
         bbox: 区域 bbox (lon_min, lon_max, lat_min, lat_max), 写入 manifest
         region_key: 区域注册键 (如 "yangtze"), 用于查文献塑料通量
             (river_flux.py) 写入 manifest 与报告的物理上下文; None = 不查
+        loop_config: 闭环配置 (assimilator/targeter/sim_false_alarm 等),
+            写入 manifest 供归档运行自证配置 (AX); None = 不记录
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -101,6 +104,7 @@ def generate_report(
         bbox,
         manifest_path,
         region_key=region_key,
+        loop_config=loop_config,
     )
 
     return SurveyReport(
@@ -220,6 +224,7 @@ def _write_manifest(
     bbox: tuple[float, float, float, float] | None,
     path: Path,
     region_key: str | None = None,
+    loop_config: dict | None = None,
 ):
     """运行清单 run_manifest.json — web 任务控制台的数据契约.
 
@@ -321,6 +326,10 @@ def _write_manifest(
             for o in observations
         ],
     }
+    # 闭环配置 (AX): 同化器/目标选择器/仿真虚警率 — 归档运行必须能从
+    # 产物自证"这次跑的是什么配置", 否则事后审计只能靠指纹重建
+    if loop_config is not None:
+        manifest["loop_config"] = loop_config
     path.write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
     )

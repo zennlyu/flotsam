@@ -325,6 +325,18 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       evidence capped), `DroneSpec.p_false_alarm` / `--sim-false-alarm P`
       injects realistic false detections for closed-loop robustness, and
       `--assimilator/--targeter` keep the heuristic for A/B. 15 new tests.
+- [x] **Real-ocean false-alarm robustness** (Wave AX): closes AW's
+      remaining "validated only on offline synthetic fields" boundary.
+      Injects 15% false alarms into a REAL-data closed loop (HYCOM 1/12°
+      + ERA5, Yangtze Estuary) — the bayes+eig fix keeps false-alarm
+      share of confirmed mass at 0.13% with zero recovery zones on
+      no-truth cells, while the old heuristic (same prior, same
+      observation stream) confirms ~31× more false-alarm mass and
+      clusters a recovery zone onto a false alarm. Also makes run
+      artifacts self-attest their loop config (`loop_config` in manifest
+      + decision trace) after the interrupted campaign had to
+      fingerprint the injected rate. `pipeline_output/false_alarm_real.md`,
+      `scripts/score_false_alarm_real.py`, 6 new tests.
 - [ ] CMEMS GLORYS12 currents (1/12°) as an alternative high-res source
       (requires a Copernicus account)
 

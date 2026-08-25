@@ -2677,11 +2677,65 @@ HYCOM×GLORYS 两家业务系统间的量级时 (AU 波实测: 场相关 0.37–
 **诚实边界**: p_d/p_fa 仍是假设常数 (真实传感器随海况/光照变化); 同格
 虚警封顶按"二元存在模型下冗余证据"处理, 真实连续密度场语义下多检出仍
 携带信息 (此处保守封顶); 虚警注入是泊松独立近似, 真实虚警在格内/沿航迹
-相关 (封顶已部分吸收); 生产闭环验证在离线合成场, 真实海况仍需投放-追踪
-实验闭合 (衔接 AD 波提案)。
+相关 (封顶已部分吸收); 生产闭环验证在离线合成场, 真实海况闭环验证由
+Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检出的
+最终闭合仍需投放-追踪实验 (衔接 AD 波提案)。
 
 ### Evidence
 
 全量回归 **909 passed + 1 skipped** (894 + AW 15)。
 运行: `python -m pytest tests/test_wave_aw.py -q`;
 生产闭环: `FLOTSAM_ECCO_NC=simulation_output/sample_currents.nc python -m flotsam_pipeline.run_pipeline --region yangtze --currents ecco --wind climate --no-stokes --no-river-dynamic`。
+
+---
+
+## Wave AX — 真实海况虚警稳健性: AW 修复在真实 HYCOM/ERA5 下的验证（2026-08-25, 接手被打断的战役）
+
+> 性质：**闭合 AW 留下的"生产闭环验证只在离线合成场"边界**。在真实
+> HYCOM 1/12° 流场 + ERA5 再分析风驱动的闭环里注入 15% 虚警, 验证
+> 假阳性修复 (虚警可证伪 + 贝叶斯/EIG) 在真实海洋条件下依然稳健。
+> 战役首轮在真实数据上注入虚警后被中途打断, 本次接手补全评分/A-B/报告。
+
+### AX-接手 · 中断现场重建 — `done` ✅
+- 打断时已有两个真实数据 run: 基线 `yangtze_20260825T010429Z`
+  (bayes+eig, p_fa=0, 3 轮收敛 0.978) 与注入 `yangtze_20260825T010452Z`
+  (bayes+eig, 3 轮 0.808)。缺: 虚警率标注、评分、A/B、报告。
+- 归档产物不记录 `sim_false_alarm` → 用**指纹法**还原: 真值从 prior.nc
+  固定种子重建 (seed=7, n=8000, 与 run_pipeline 逐位一致), 枚举候选 p_fa
+  重放 round-1, **p_fa=0.15 时 173 条观测逐位命中** → 确认注入率。
+
+### AX1 · 真实海况评分 + 同先验同观测 A/B — `done` ✅
+- 评分口径 (沿用 AW): 虚警格 = 有观测但无任何真值粒子的 0.1° 格;
+  稳健性度量 = 已确认质量 (conf≥0.7) 中虚警格占比 + 回收区质心是否落虚警格。
+- **生产闭环 (bayes+eig, p_fa=0.15)**: 482 条观测含 180 条虚警 (25 个虚警格),
+  已确认质量中虚警仅 **0.13%**, 5 个回收区质心全部落真值格; 收敛变慢
+  (0.808@3轮 vs 基线 0.978) 属"稳健性换速度", 非崩坏。
+- **同先验同观测流 A/B** (482 条真实观测 + 同一真实 HYCOM 先验, 离线贝叶斯
+  逐位复现管线后验 max|Δ|=0): 贝叶斯虚警占比 **0.13%** vs 启发式 **4.02%**
+  (~31×), 启发式且把回收区#4 放在虚警格上 — AW 审查担心的"单条误检直通
+  回收区"在真实海况下定量复现。
+- 产物: `pipeline_output/false_alarm_real.md` + `scripts/score_false_alarm_real.py`。
+
+### AX2 · 归档产物自证配置 (可复现性修复) — `done` ✅
+- **现状**: manifest/trace 不记 assimilator/targeter/sim_false_alarm, 虚警率
+  只能靠指纹法事后还原; 且河流动态输入用实时降水 (未归档), 跨时刻重跑先验
+  漂移 (两次补跑先验相关仅 0.61) → 两条独立管线 run 无法同先验对比。
+- **方案**: `run_pipeline` 把 `{assimilator,targeter,sim_false_alarm}` 写入
+  `decision_trace.meta.loop_config` + `run_manifest.loop_config` (回放路径只记
+  assimilator); 未传配置的旧调用方不出现该键 (后向兼容)。A/B 改用"同先验同
+  观测流离线重放"规避先验漂移。
+- **测试**: `tests/test_wave_ax.py` 6 项 (全离线): 默认/启发式/虚警配置记录、
+  回放只记同化器、后向兼容、观测流指纹确定性。
+
+### Evidence
+
+全量回归 **915 passed + 1 skipped** (909 + AX 6)。
+运行: `python -m pytest tests/test_wave_ax.py -q`;
+评分: `python scripts/score_false_alarm_real.py`;
+真实闭环: `python -m flotsam_pipeline.run_pipeline --region yangtze --duration 24 --rounds 3 --sim-false-alarm 0.15`。
+
+**诚实边界**: 单窗口单区域不外推; p_fa=0.15 为注入假设 (真实传感器虚警率
+随海况变化); 虚警为泊松独立近似 (真实成片相关, 偏乐观); ground truth 仍是
+仿真采样 (回答"修复在真实流场/风场闭环里是否稳健", 非真实海面检出验证,
+最终闭合需投放-追踪实验); 先验含实时降水项, 跨时刻不可逐位复现 (降水/径流
+归档是后续可复现性改进项)。

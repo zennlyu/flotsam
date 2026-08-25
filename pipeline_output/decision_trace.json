@@ -1,58 +1,38 @@
 {
   "schema": "flotsam.decision-trace/v1",
-  "generated_at": "2026-08-25T00:51:54.972917+00:00",
+  "generated_at": "2026-08-25T01:04:51.601395+00:00",
   "region": "长江口—杭州湾海域",
   "mode": "simulation",
-  "n_rounds": 5,
+  "n_rounds": 3,
   "termination": "max_rounds",
   "rounds": [
     {
       "round": 1,
       "n_sorties": 2,
-      "distance_km": 222.2825459267591,
-      "n_observations": 80,
-      "n_detected": 171,
-      "mass_covered": 0.48440737181763005,
+      "distance_km": 476.3332132063224,
+      "n_observations": 173,
+      "n_detected": 196,
+      "mass_covered": 0.5090300902687903,
       "converged": false,
       "plateau": false
     },
     {
       "round": 2,
       "n_sorties": 2,
-      "distance_km": 291.3860373929706,
-      "n_observations": 102,
-      "n_detected": 229,
-      "mass_covered": 0.6691884791577222,
+      "distance_km": 456.5696011995955,
+      "n_observations": 150,
+      "n_detected": 173,
+      "mass_covered": 0.7873604351438191,
       "converged": false,
       "plateau": false
     },
     {
       "round": 3,
       "n_sorties": 2,
-      "distance_km": 299.1374575873674,
-      "n_observations": 69,
-      "n_detected": 168,
-      "mass_covered": 0.6790841992927302,
-      "converged": false,
-      "plateau": false
-    },
-    {
-      "round": 4,
-      "n_sorties": 2,
-      "distance_km": 299.1374575873674,
-      "n_observations": 76,
-      "n_detected": 180,
-      "mass_covered": 0.7174741375808157,
-      "converged": false,
-      "plateau": false
-    },
-    {
-      "round": 5,
-      "n_sorties": 2,
-      "distance_km": 292.2839277248603,
-      "n_observations": 71,
-      "n_detected": 164,
-      "mass_covered": 0.7174572850498295,
+      "distance_km": 478.44657612757373,
+      "n_observations": 159,
+      "n_detected": 192,
+      "mass_covered": 0.8075705680354638,
       "converged": false,
       "plateau": false
     }

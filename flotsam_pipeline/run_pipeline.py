@@ -229,6 +229,8 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
         sources=sources,
         bbox=bbox,
         region_key=region.key,
+        # 回放无规划/无仿真: 只有同化器配置在起作用 (AX)
+        loop_config={"assimilator": args.assimilator},
     )
     print(f"[5] 报告生成: {report.meta['report_path']}")
     print(f"    覆盖率: {report.coverage_percent:.1f}%")
@@ -1019,7 +1021,15 @@ def main():
     # 循环为何停止 (收敛/平台期/轮数上限) + 逐轮统计, 供编排器复盘.
     from .decision_trace import trace_from_result, trace_to_json
 
+    # 闭环配置随产物归档 (AX): 归档运行必须能自证"跑的是什么配置" —
+    # 虚警率/同化器不记录, 事后审计只能靠观测流指纹重建 (见 Wave AX)
+    loop_config = {
+        "assimilator": args.assimilator,
+        "targeter": args.targeter,
+        "sim_false_alarm": args.sim_false_alarm,
+    }
     trace = trace_from_result(result, mode="replay" if replay_mode else "simulation")
+    trace.meta["loop_config"] = loop_config
     trace_path = out_dir / "decision_trace.json"
     trace_to_json(trace, trace_path, region_name=region.name)
     print(
@@ -1055,6 +1065,7 @@ def main():
         sources=sources,
         bbox=bbox,
         region_key=region.key,
+        loop_config=loop_config,
     )
     print(f"[5] 报告生成: {report.meta['report_path']}")
     print(f"    NetCDF: {report.netcdf_path}")

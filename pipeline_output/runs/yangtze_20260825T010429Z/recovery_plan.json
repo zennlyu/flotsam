@@ -1,0 +1,76 @@
+{
+  "schema": "flotsam.recovery-plan/v1",
+  "generated_at": "2026-08-25T01:04:29.569661+00:00",
+  "region": "长江口—杭州湾海域",
+  "n_zones": 5,
+  "confirmed_mass_fraction": 0.9777807315963212,
+  "zones": [
+    {
+      "zone_id": 0,
+      "lon": 122.20070841779227,
+      "lat": 31.148004317528567,
+      "mass_fraction": 0.34809303472808406,
+      "confidence": 0.8814294744382242,
+      "n_cells": 9,
+      "intercept_lon": 122.17833055750879,
+      "intercept_lat": 31.168468031298083,
+      "drift_km": 3.1163820024272253,
+      "horizon_h": 24.0
+    },
+    {
+      "zone_id": 1,
+      "lon": 121.79962185966762,
+      "lat": 31.984331768743925,
+      "mass_fraction": 0.34752305903187,
+      "confidence": 0.8834144510576275,
+      "n_cells": 9,
+      "intercept_lon": 121.79962185966762,
+      "intercept_lat": 31.984331768743925,
+      "drift_km": 0.0,
+      "horizon_h": 24.0
+    },
+    {
+      "zone_id": 2,
+      "lon": 121.78076016277403,
+      "lat": 30.177207128769606,
+      "mass_fraction": 0.28836392241628767,
+      "confidence": 0.8665504603346472,
+      "n_cells": 8,
+      "intercept_lon": 121.73839826554348,
+      "intercept_lat": 30.16793032294685,
+      "drift_km": 4.200855350729602,
+      "horizon_h": 24.0
+    },
+    {
+      "zone_id": 3,
+      "lon": 122.39998469765223,
+      "lat": 31.166012790718323,
+      "mass_fraction": 0.009999238492826319,
+      "confidence": 0.7484806750475834,
+      "n_cells": 4,
+      "intercept_lon": 122.36581910407568,
+      "intercept_lat": 31.196743463468906,
+      "drift_km": 4.715968293552959,
+      "horizon_h": 24.0
+    },
+    {
+      "zone_id": 4,
+      "lon": 122.00007679373522,
+      "lat": 31.9898011125914,
+      "mass_fraction": 0.00597751197169352,
+      "confidence": 0.7659104742891033,
+      "n_cells": 6,
+      "intercept_lon": 121.98078077867143,
+      "intercept_lat": 32.04627296443019,
+      "drift_km": 6.537603047549062,
+      "horizon_h": 24.0
+    }
+  ],
+  "meta": {
+    "conf_threshold": 0.7,
+    "horizon_h": 24.0,
+    "cluster_radius_km": 15.0,
+    "windage": 0.0,
+    "advection": "forward"
+  }
+}

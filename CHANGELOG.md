@@ -9,6 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Real-ocean false-alarm robustness** (Wave AX): closes Wave AW's
+  remaining boundary — the false-positive fix (refutable false alarms +
+  Bayesian/EIG production wiring) had only been validated on offline
+  synthetic fields. AX injects 15% false alarms into a REAL-data closed
+  loop (HYCOM 1/12° currents + ERA5 wind, Yangtze Estuary, 24 h) and
+  verifies the fix holds under real ocean conditions:
+  - Production loop (bayes+eig, `--sim-false-alarm 0.15`): 482
+    observations incl. 180 false alarms across 25 no-truth cells, yet
+    false-alarm share of confirmed mass (conf≥0.7, the recovery input)
+    stays at **0.13%** and all 5 recovery zones sit on truth cells.
+    Convergence slows (0.808 vs 0.978 baseline at round 3) — robustness
+    traded for speed, not a localization collapse.
+  - Same-prior same-observation-stream A/B (offline bayes re-assimilation
+    reproduces the pipeline posterior bit-exactly): bayes confirms
+    **0.13%** false-alarm mass vs heuristic **4.02%** (~31×), and the
+    heuristic clusters a recovery zone onto a false-alarm cell — the
+    exact "single misidentification flows into a recovery zone" failure
+    mode AW audited, now reproduced quantitatively under real ocean
+    conditions. Report: `pipeline_output/false_alarm_real.md`; scoring:
+    `scripts/score_false_alarm_real.py`.
+  - **Run artifacts self-attest their loop config**: the campaign was
+    interrupted mid-flight and the injected false-alarm rate had to be
+    recovered by fingerprinting (fixed-seed truth rebuild + observation
+    stream replay → p_fa=0.15). `run_pipeline` now records
+    `{assimilator, targeter, sim_false_alarm}` in
+    `decision_trace.meta.loop_config` and `run_manifest.loop_config`
+    (offline replay records the active assimilator only); absent for
+    legacy callers (backward-compatible). New `tests/test_wave_ax.py`
+    (6 tests, all offline). Honest boundary: river-dynamic input uses a
+    live precipitation fetch (not archived), so the prior is not
+    bit-reproducible across time — the A/B therefore replays one
+    observation stream on one prior instead of comparing two independent
+    pipeline runs.
+
 - **False-alarm hardening + production Bayesian wiring** (Wave AW): a
   false-positive audit found the production agentic loop ran on the
   multiplicative heuristic assimilator — no false-alarm modeling, evidence
