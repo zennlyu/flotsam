@@ -315,6 +315,16 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
 - [x] End-to-end Yangtze Estuary scenario: 3 river sources, 2-drone swarm,
       3-round adaptive convergence on real HYCOM currents + real ERA5 wind
       + Stokes drift + precipitation-driven river input
+- [x] **False-alarm hardening + production Bayesian wiring** (Wave AW): the
+      agentic loop now defaults to Bayesian log-odds assimilation (W5) +
+      EIG next-best-view targeting (W6) — previously it ran on the
+      multiplicative heuristic with no false-alarm modeling, so a single
+      misidentified detection (crew upload / future satellite feed) flowed
+      straight into a recovery zone. False alarms are now falsifiable
+      (owning-sortie attribution replaces the 3σ evidence shield; detection
+      evidence capped), `DroneSpec.p_false_alarm` / `--sim-false-alarm P`
+      injects realistic false detections for closed-loop robustness, and
+      `--assimilator/--targeter` keep the heuristic for A/B. 15 new tests.
 - [ ] CMEMS GLORYS12 currents (1/12°) as an alternative high-res source
       (requires a Copernicus account)
 

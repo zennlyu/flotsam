@@ -87,6 +87,9 @@ class DroneSpec:
         endurance_h: 单次续航 (小时)
         swath_width_m: 观测幅宽 (相机视场地面投影, m)
         p_detect: 幅宽内单粒子检测概率 (0-1)
+        p_false_alarm: 单采样点虚警概率 p(误报|无塑料) (0-1, 默认 0 =
+            不注入). >0 时仿真器沿航迹生成与真检出不可区分的虚警观测 —
+            闭环假阳性稳健性试验的数据侧注入点 (AW)
         base_lon, base_lat: 基地位置 (度)
     """
 
@@ -97,6 +100,7 @@ class DroneSpec:
     endurance_h: float = 2.0
     swath_width_m: float = 200.0
     p_detect: float = 0.6
+    p_false_alarm: float = 0.0
     base_lon: float = 121.8
     base_lat: float = 31.3
 

@@ -254,6 +254,24 @@ def _plan_from_targets(
     if not targets:
         return MissionPlan(sorties=[], wind_windows=[], meta={"round": "adaptive"})
 
+    # 航程可行性过滤: 距基地直线距离 > range/2 的目标 (需预留返航) 无法被
+    # plan_sortie 的逐段航程约束纳入, 会退化为基地原地航点 → 整轮零观测
+    # 空转. 预先滤除; 全部滤除 → 空计划 → 循环以零观测停止 (AW).
+    def _dist_to_base_km(yi, xi):
+        dlat = (dist.lat[yi] - spec.base_lat) * 111.32
+        dlon = (dist.lon[xi] - spec.base_lon) * 111.32 * np.cos(
+            np.deg2rad(dist.lat[yi])
+        )
+        return float(np.hypot(dlat, dlon))
+
+    targets = [t for t in targets if _dist_to_base_km(t[0], t[1]) <= spec.range_km / 2]
+    if not targets:
+        return MissionPlan(
+            sorties=[],
+            wind_windows=[],
+            meta={"round": "adaptive", "all_targets_out_of_range": True},
+        )
+
     pseudo = ProbabilityField(
         lon=dist.lon,
         lat=dist.lat,

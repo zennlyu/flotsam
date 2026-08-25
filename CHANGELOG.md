@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **False-alarm hardening + production Bayesian wiring** (Wave AW): a
+  false-positive audit found the production agentic loop ran on the
+  multiplicative heuristic assimilator — no false-alarm modeling, evidence
+  cells hardcoded to confidence 0.8, so a single misidentified detection
+  (crew upload, future satellite feed) flowed straight into a recovery
+  zone. Fixes + wiring:
+  - `run_pipeline.py` now defaults to **Bayesian log-odds assimilation
+    (W5) + EIG next-best-view targeter (W6)** — the two components that
+    model the false-alarm rate explicitly were implemented and tested but
+    never wired into production. `--assimilator {bayes,heuristic}` /
+    `--targeter {eig,heuristic}` keep the heuristic for A/B; `--json`
+    summary and `--dry-run` report the active configuration. The offline
+    replay (crew-upload path) honors the switch too.
+  - **Simulator false-alarm injection**: `DroneSpec.p_false_alarm`
+    (default 0 = bit-identical old behavior); `run_pipeline
+    --sim-false-alarm P` generates false detections indistinguishable
+    from real ones along the survey track — the data-side injection point
+    for closed-loop false-positive robustness (new `tests/test_wave_aw.py`,
+    15 tests: falsifiability, A/B suppression under a 30% false-alarm
+    rate, pipeline wiring). Test baseline 894 → 909.
 - **Cross-source closed-loop experiment** (`crosssource_loop.py`, Wave AV):
   breaks the self-circular proof in the agentic loop demo — the simulated
   ground truth was previously sampled from the prediction's own probability
@@ -519,6 +539,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Suite now **184 passed**.
 
 ### Fixed
+
+- **False alarms are now falsifiable in Bayesian assimilation**
+  (`bayes_assimilation.py`, Wave AW): three structural false-positive
+  vulnerabilities. (1) The non-detection mask excluded the entire 3σ
+  detection kernel from negative evidence, so a strong false alarm
+  immunized a ~3 km neighborhood against refutation forever — now
+  observations are attributed to their owning sortie (drone_id + time
+  window) and only that sortie skips its own detection core
+  (kernel weight ≥ 0.5); later independent re-flights accumulate negative
+  evidence normally, so false alarms can be surveyed down. Unattributable
+  observations (replay/satellite) keep the conservative full shield.
+  (2) Detection evidence is now capped — per-observation effective count
+  and per-cell total log-odds both bounded to `max_count_evidence`
+  (default 5) equivalent detections; uncapped, a single count=100
+  satellite-proxy detection (or ~25 correlated same-cell false alarms at
+  30 s sampling) pinned a cell at p≈1. (3) Confidence no longer
+  normalizes update counts by the global max — that let one heavily
+  re-detected cell (e.g. a false-alarm cell hit 25×) suppress every
+  other cell below the conf≥0.7 recovery gate; it now uses absolute
+  update gating, so single-pass-confirmed cells reach proper confidence.
+- **Adaptive-loop range-feasible targeting** (`adaptive_loop.py`): targets
+  farther than range/2 from base are filtered before clustering — they
+  could never satisfy `plan_sortie`'s segment+return range check and
+  degenerated into at-base waypoints, burning a whole round on zero
+  observations.
+- **Persistent plastic is re-detectable** (`drone_simulator.py`): the
+  consumed-particle set now resets per `execute_plan` (per round). Drones
+  photograph plastic, they don't collect it — previously a revisit to a
+  confirmed cell found nothing by construction and the Bayesian
+  non-detection update eroded genuinely confirmed mass round over round.
 
 - **`_local_spread` shape bug** (`probability_field.py`): the uncertainty
   proxy returned `(H-1, W-1)` instead of `(H, W)` — one row/col short of the

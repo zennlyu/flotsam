@@ -180,7 +180,18 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
         base_lat=region.base_lat,
     )
     observations = executor.execute_plan(MissionPlan(sorties=[], wind_windows=[]))
-    dist = assimilate(pf, observations, alpha=2.0, swath_width_m=spec.swath_width_m)
+    if args.assimilator == "bayes":
+        from .bayes_assimilation import assimilate_bayesian
+
+        # 上传观测无归属航次 → 检出核心保守全屏蔽 (见 bayes_assimilation);
+        # 无 plan → 仅检出更新, 虚警由显式 p_fa 似然抑制
+        dist = assimilate_bayesian(
+            pf, observations, swath_width_m=spec.swath_width_m
+        )
+    else:
+        dist = assimilate(
+            pf, observations, alpha=2.0, swath_width_m=spec.swath_width_m
+        )
     total_detected = sum(o.count for o in observations)
     print(
         f"[2-4] 离线同化: {len(observations)} 次观测, 累计检出 {total_detected} 处聚集"
@@ -286,6 +297,7 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
                     "total_detected": int(total_detected),
                     "total_estimated": float(report.total_estimated),
                     "coverage_percent": float(report.coverage_percent),
+                    "assimilator": args.assimilator,
                 },
                 "recovery": {
                     "n_zones": recovery.n_zones,
@@ -339,6 +351,14 @@ def _dry_run_preview(args, region) -> None:
     else:
         mode = "仿真闭环 (DroneSimulator + ground truth)"
     print(f"\n[模式] {mode}")
+    fa_note = (
+        f", 仿真虚警注入 p_fa={args.sim_false_alarm}"
+        if args.sim_false_alarm > 0
+        else ""
+    )
+    print(
+        f"[同化] assimilator={args.assimilator}, targeter={args.targeter}{fa_note}"
+    )
 
     # ---- 输入文件本地校验 (不拉网络) ----
     if args.observations:
@@ -573,6 +593,38 @@ def main():
         help="无人机数量 (默认 2; 增大可单轮覆盖更多目标簇)",
     )
     parser.add_argument(
+        "--assimilator",
+        choices=["bayes", "heuristic"],
+        default="bayes",
+        help=(
+            "同化器: bayes=显式虚警率 log-odds 贝叶斯同化 (W5, 默认; "
+            "未检出负证据 + p_fa 抑制虚警, AW 起接入生产管线), "
+            "heuristic=乘性启发式 (无虚警建模, 仅 A/B 对照保留)"
+        ),
+    )
+    parser.add_argument(
+        "--targeter",
+        choices=["eig", "heuristic"],
+        default="eig",
+        help=(
+            "第 2 轮起的目标选择器: eig=期望信息增益 next-best-view "
+            "(W6, 默认; 瞄准证据前沿, 已定论格不重访), "
+            "heuristic=density×(1−confidence) (仅 A/B 对照保留)"
+        ),
+    )
+    parser.add_argument(
+        "--sim-false-alarm",
+        type=float,
+        default=0.0,
+        metavar="P",
+        help=(
+            "仿真虚警注入率 p(误报|无塑料) ∈[0,1) (默认 0 = 不注入). "
+            ">0 时 DroneSimulator 沿航迹生成与真检出不可区分的虚警观测, "
+            "用于闭环假阳性稳健性试验 (AW). 同化器虚警模型自动与之匹配; "
+            "未注入时贝叶斯同化采用默认传感器假设 p_fa=0.05"
+        ),
+    )
+    parser.add_argument(
         "--ensemble",
         type=int,
         default=4,
@@ -640,6 +692,11 @@ def main():
 
     region = get_region(args.region)
     bbox = region.bbox
+
+    if not (0.0 <= args.sim_false_alarm < 1.0):
+        parser.error(
+            f"--sim-false-alarm 须 ∈ [0,1), 得到 {args.sim_false_alarm}"
+        )
 
     if args.check:
         from .preflight import preflight_region
@@ -875,9 +932,41 @@ def main():
         endurance_h=3.0,
         swath_width_m=500.0,
         p_detect=0.75,
+        p_false_alarm=args.sim_false_alarm,
         base_lon=region.base_lon,
         base_lat=region.base_lat,
     )
+    # 同化器 / 目标选择器 (AW: 贝叶斯 + EIG 成为生产默认 — 启发式无虚警建模,
+    # 单条虚警即抬升后验并直通回收区; 贝叶斯用显式 p_fa 抑制 + 未检出负证据)
+    from .bayes_assimilation import assimilate_bayesian
+    from .eig_planner import select_eig_targets
+
+    # 同化侧虚警模型: 仿真注入率已知则匹配之, 否则取默认传感器假设 0.05
+    fa_model = spec.p_false_alarm if spec.p_false_alarm > 0 else 0.05
+    if args.assimilator == "bayes":
+
+        def assimilate_fn(prior, obs, all_plans, drone_spec):
+            fa = drone_spec.p_false_alarm or 0.05
+            return assimilate_bayesian(
+                prior,
+                obs,
+                plan=all_plans,
+                swath_width_m=drone_spec.swath_width_m,
+                p_detect=drone_spec.p_detect,
+                p_false_alarm=fa,
+            )
+
+    else:
+        assimilate_fn = None  # run_adaptive_loop 默认启发式 (A/B 对照)
+    if args.targeter == "eig":
+
+        def target_fn(d, k):
+            return select_eig_targets(
+                d, top_k=k, p_detect=spec.p_detect, p_false_alarm=fa_model
+            )
+
+    else:
+        target_fn = None
     # 巡航执行器: 默认仿真闭环; --observations 给定则回放真实观测 (RFC 0002 模式 3)
     replay_mode = bool(args.observations)
     if replay_mode:
@@ -898,6 +987,10 @@ def main():
         )
 
     # 回放模式只跑 1 轮: 上传观测是一次性批次, 无后续观测可重规划
+    print(
+        f"[2-4] 闭环配置: 同化器={args.assimilator} 目标选择={args.targeter}"
+        + (f" 仿真虚警注入 p_fa={args.sim_false_alarm}" if args.sim_false_alarm > 0 else "")
+    )
     result = run_adaptive_loop(
         pf,
         spec,
@@ -910,6 +1003,8 @@ def main():
         cluster_radius_km=15.0,
         round_interval_h=3.0,
         wind_uv_fn=wind_uv_fn,
+        assimilate_fn=assimilate_fn,
+        target_fn=target_fn,
     )
     dist = result.dist
     for r in result.rounds:
@@ -1048,6 +1143,8 @@ def main():
                     "total_estimated": float(report.total_estimated),
                     "coverage_percent": float(report.coverage_percent),
                     "termination": trace.termination,
+                    "assimilator": args.assimilator,
+                    "targeter": args.targeter,
                 },
                 "recovery": {
                     "n_zones": recovery.n_zones,

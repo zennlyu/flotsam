@@ -4,6 +4,8 @@
 
 沿航段以巡航速度推进, 每个采样间隔检测航迹两侧幅宽内的
 ground-truth 塑料粒子, 按检测概率抽样生成 Observation.
+`DroneSpec.p_false_alarm > 0` 时同时按虚警概率注入与真检出不可区分
+的误报观测 (闭环假阳性稳健性试验, AW; 默认 0 = 不注入).
 
 真实硬件接入点: 实现 SurveyExecutor 协议即可替换本层
 (MavLink / DJI Cloud API / 自研飞控), 上下游接口不变.
@@ -181,11 +183,38 @@ class DroneSimulator:
                                 drone_id=sortie.drone_id,
                             )
                         )
+                # 虚警注入 (AW): 与 ground truth 无关的误报 — 传感器把
+                # 白浪/阴影/藻类误判为塑料. 与真检出走同一 Observation 契约,
+                # 下游同化层无法区分 (这正是虚警的定义). 默认 p_fa=0 时
+                # 行为与旧版逐位一致.
+                if (
+                    spec.p_false_alarm > 0.0
+                    and self.rng.random() < spec.p_false_alarm * confidence
+                ):
+                    obs.append(
+                        Observation(
+                            t=t_now,
+                            lon=lon,
+                            lat=lat,
+                            count=1,
+                            confidence=confidence,
+                            drone_id=sortie.drone_id,
+                        )
+                    )
             t += leg_s
         return obs
 
     def execute_plan(self, plan: MissionPlan) -> list[Observation]:
-        """执行整个任务计划, 汇总所有观测."""
+        """执行整个任务计划, 汇总所有观测.
+
+        每次 execute_plan 是一个独立巡查批次: 清空上一轮的已检出消耗集 —
+        海面塑料是持久的 (无人机拍照不回收), 新一轮复飞应对先前检出的
+        粒子以 p_d 重新可见. 这与贝叶斯同化的独立航次模型一致; 否则复飞
+        必然零检出, 对已确认真值格系统性施加虚假"未检出"负证据,
+        侵蚀已确认质量 (AW). 同一计划内多架次共享消耗集 (同批次证据
+        不重复计数).
+        """
+        self._consumed.clear()
         all_obs = []
         for sortie in plan.sorties:
             all_obs.extend(self.execute(sortie, self.spec))

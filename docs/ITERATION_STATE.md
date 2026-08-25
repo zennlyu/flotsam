@@ -11,7 +11,7 @@
 >
 > **科学严谨性铁律**：每个工作项必须先定义验证方案（解析解基准 / 对照实验 / 与旧实现 A/B），先写测试再实现。禁止虚构能力。保持 honest-boundary 注释风格。
 >
-> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（当前基线 **698 passed**，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
+> **回归铁律**：`python3 -m pytest tests/ -q --ignore=tests/src` 必须全绿（当前基线 **909 passed**，只增不减）。不改 tests/src（上游 ADVECT 原始测试）。Python 用系统 python3（miniconda）。不 push，只本地提交。
 
 ---
 
@@ -70,6 +70,7 @@
 | AQ | 真实 NOAA CO-OPS FVCOM (NGOFS2) 端到端验证 — 闭合 AP 诚实边界 + 修 masked-array bug（2026-08-24） | AQ1 | done ✅ |
 | AR | 拖伞战役可检测效应量 (MDE) — 把"有统计力"从 n≥20 落成 80% 统计力效应量口径（2026-08-24） | AR1 | done ✅ |
 | AS | 拖伞战役扩样 — 探针定方向 + 6 个 2024 窗口, n=24/54→50/150, MDE 0.533→0.370（2026-08-24） | AS1 | done ✅ |
+| AW | 假阳性矫正 — 虚警可证伪 + 仿真虚警注入 + 贝叶斯/EIG 生产接线（用户方向 2026-08-25） | AW1 AW2 AW3 AW4 | done ✅ |
 
 ---
 
@@ -2616,3 +2617,71 @@ HYCOM×GLORYS 两家业务系统间的量级时 (AU 波实测: 场相关 0.37–
 
 全量回归 **894 passed + 1 skipped** (885 + AV 9)。
 运行: `python -m flotsam_pipeline.crosssource_loop --out pipeline_output/crosssource_loop_real.md`
+
+---
+
+## Wave AW — 假阳性矫正: 虚警可证伪 + 仿真注入 + 贝叶斯/EIG 生产接线（2026-08-25, 用户方向）
+
+> 性质：**修复假阳性审查发现的四个漏洞**。审查结论: 生产 agentic 闭环跑在
+> 乘性启发式同化上 (无虚警建模), 证据格 confidence 硬编码 0.8 → 单条误检
+> (机组上传/未来卫星源) 直通回收区; 贝叶斯同化 (W5) 与 EIG 规划器 (W6)
+> 虽实现并测试齐全却从未接入生产; 贝叶斯路径本身也有"强虚警不可证伪"的
+> 结构缺陷; 仿真器无虚警注入, 闭环从没见过假阳性。
+
+### AW1 · 贝叶斯同化虚警可证伪 — `done` ✅
+- **现状**: `detected_mask = update_count > 1e-6` 把检出高斯核整个 3σ 域
+  排除出未检出负证据 → 一条大 count 虚警把格子钉死 p≈1, 连带 ~3km 邻域
+  永久豁免, 复飞零检出永远压不回来; 且 count 直接乘 LLR 无上限。
+- **方案**: (a) 按 (drone_id, 时间窗) 把观测归属到产生它的航次, 只有该
+  航次回避自己的检出核心 (核权 ≥ `core_kernel_weight`=0.5), 其他航次复飞
+  零检出照常累积负证据 → 虚警可证伪; 无法归属 (回放/卫星) 保守全屏蔽。
+  (b) 检出证据双重封顶 `max_count_evidence`=5: 单条有效 count + 单格累计
+  log-odds, 防卫星面积代理件数/同格相关虚警堆积钉死格子。
+  (c) confidence 从"update_count 全局最大值归一"改为绝对更新门控 — 旧式
+  让一个被重复检出 25 次的格 (可能是虚警格) 把其他所有格压到 conf<0.7。
+
+### AW2 · 仿真虚警注入 — `done` ✅
+- **现状**: `DroneSimulator` 无虚警路径, 闭环仿真全是真阳性, p_fa 只在
+  同化数学里, 数据侧从未触发 → 上述漏洞仿真永远暴露不出来。
+- **方案**: `DroneSpec.p_false_alarm` (默认 0 = 逐位旧行为), >0 时沿航迹
+  按 `p_fa×confidence` 生成与真检出同契约、不可区分的虚警观测。
+  `run_pipeline --sim-false-alarm P` 暴露为 CLI。
+
+### AW3 · 生产管线接线贝叶斯 + EIG — `done` ✅
+- **现状**: `run_pipeline` 调 `run_adaptive_loop` 不传 assimilate_fn/
+  target_fn → 落回启发式; 离线回放路径同样硬编码启发式。
+- **方案**: 默认 `--assimilator bayes --targeter eig` (启发式保留为 A/B
+  开关); 离线回放同化也走同一开关; `--json`/`--dry-run` 如实报告配置。
+  同化侧虚警模型: 仿真注入率已知则匹配, 否则默认传感器假设 p_fa=0.05。
+- **接线暴露的两个交互缺陷 (一并修复)**: ① EIG 会瞄准超航程的远端低质量
+  格 → `plan_sortie` 退化为基地原地航点、整轮零观测空转 →
+  `_plan_from_targets` 加航程可行性过滤 (距基地 > range/2 的目标预滤除)。
+  ② `DroneSimulator._consumed` 跨轮持有 → 复飞真值格必然零检出, 贝叶斯
+  未检出负证据系统性侵蚀已确认真值质量 → `execute_plan` 每轮清空消耗集
+  (无人机拍照不回收塑料, 持久目标应可重检)。
+
+### AW4 · 回归测试 — `done` ✅
+- 新增 `tests/test_wave_aw.py` (15 项, 全离线): 虚警可证伪/同航次不双重
+  计数/未归属保守屏蔽/count 封顶/真值回归保护; 仿真注入默认关、无真值也
+  产虚警、随率单调; 30% 高虚警率闭环 A/B (贝叶斯已确认质量中虚警占比
+  <2% 且低于启发式); 生产 dry-run 默认 bayes+eig、启发式开关、越界拦截。
+
+### 实测（离线合成场, 长江口 demo 域）
+- **虚警可证伪**: count=5 虚警注入零先验格 p≈0.99; 10 个独立航次复飞零
+  检出后 p 跌破 0.5 (旧实现恒为 ~1)。
+- **30% 虚警率 A/B**: 同一含 63 条虚警的观测流, 贝叶斯已确认质量中虚警
+  占比 <2%, 启发式显著更高 (证据格硬编码 conf=0.8, 虚警质量全部计入)。
+- **生产闭环 (bayes+eig)**: 5 轮无退化空转, 已确认质量 48%→72% 单调收敛,
+  与启发式 A/B (72%) 持平且回收区不再被单条虚警直通。
+
+**诚实边界**: p_d/p_fa 仍是假设常数 (真实传感器随海况/光照变化); 同格
+虚警封顶按"二元存在模型下冗余证据"处理, 真实连续密度场语义下多检出仍
+携带信息 (此处保守封顶); 虚警注入是泊松独立近似, 真实虚警在格内/沿航迹
+相关 (封顶已部分吸收); 生产闭环验证在离线合成场, 真实海况仍需投放-追踪
+实验闭合 (衔接 AD 波提案)。
+
+### Evidence
+
+全量回归 **909 passed + 1 skipped** (894 + AW 15)。
+运行: `python -m pytest tests/test_wave_aw.py -q`;
+生产闭环: `FLOTSAM_ECCO_NC=simulation_output/sample_currents.nc python -m flotsam_pipeline.run_pipeline --region yangtze --currents ecco --wind climate --no-stokes --no-river-dynamic`。
