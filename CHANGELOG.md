@@ -9,6 +9,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Coverage-aware "re-concentration" (BE candidate c) investigated and
+  REJECTED — the late-round track overlap is concentrated plume
+  re-sampling, not wasted redundancy; offsetting revisit lines to cover
+  "new water" moves the sensor off the plume and hurts interception**
+  (Wave BI): BE had pre-registered candidate (c) — a coverage-aware
+  exploitation signal to recover the posterior concentration that BA lost
+  when whole-cell non-detections were honestly diluted — "without
+  re-introducing the fiction." BI ran the diagnosis and the pre-registered
+  cost-controlled counterfactual, and settled it the honest way:
+  - **Diagnosis 1 (where the mass went)**: after a Δ≈36 km, 4×3 twin, the
+    posterior mass decomposes as ~45% on detection cells (p≥0.5), only
+    ~7% on searched-empty cells (already pushed down, median p≈0.01), and
+    ~46% on never-searched cells. So the "lost concentration" is NOT
+    searched-empty cells retaining mass (the honest negative evidence is
+    working) — it is prior residual on cells the survey has not reached.
+    There is nothing to re-weight.
+  - **Diagnosis 2 (cell selection is not the lever)**: the EIG targeter
+    still scores under the whole-cell observation model, but a
+    coverage-aware EIG (expected new coverage discounted by accumulated
+    swath) ranks the targets almost identically — Spearman 0.994, top-20
+    overlap 20/20 across seeds — because accumulated coverage is only
+    ~5–15%. Coverage-aware target *selection* changes nothing.
+  - **Diagnosis 3 (the overlap is real but concentrated)**: rasterizing
+    the actual tracks at 250 m shows cross-round overlap of 6.6% in round
+    2 but 29.8–62.5% in round 3 — later rounds partly re-fly earlier
+    lines. The tempting reading: "wasted redundancy, offset the lines to
+    cover new water."
+  - **Pre-registered counterfactual (the decisive test)**: H_geometry —
+    offsetting already-flown latitude rows by one swath width (0.5 km)
+    increases new coverage ≥20% and improves R=10 km interception in ≥5/7
+    seeds with no seed regressing >2pp; H_null_geometry — no change.
+    Cost-controlled by construction (same 4×3=12 sorties, same line
+    lengths, same flight km). Measured (Δ≈36 km, seeds 1–7): **0/7 seeds
+    improved ≥3pp; 3/7 regressed >2pp** (R=10 km e.g. 0.486→0.340,
+    0.480→0.341, 0.511→0.376), and total new coverage actually fell
+    ~2.4%. H_geometry rejected.
+  - **Mechanism (why it backfired)**: 100% of the revisited EIG targets
+    (cov_cum>0) sit in "confirmation rows" — a ±1 latitude band containing
+    a p≥0.5 detection cell. Late-round revisits are not redundant search
+    of empty water; they are concentrated re-sampling of the known plume,
+    which is exactly what localizes it. Offsetting the lines moves the
+    swath off the high-posterior cells, detections collapse (observations
+    e.g. 110→59, 63→57, 58→48), and interception follows.
+  - **Verdict (anti-false-positive)**: do NOT ship coverage-aware line
+    offset, and do NOT attempt to "recover" BA's concentration by
+    amplifying negative evidence — that concentration was partly built on
+    the whole-cell overconfidence BE removed. The honest residual
+    diffuseness is prior mass on un-searched cells, addressable only by
+    more survey effort (BF's parallel swarms) or more intercepts (BH's
+    tradeoff curve), not by re-weighting. A secondary finding, documented
+    but not fixed: overlapping passes are accumulated as independent in
+    `cov_cum`/negative evidence (union would be exact), but the effect is
+    ≤0.036 nat per cell — 0.26% of the detection-evidence cap — negligible.
+    No code change to the planning or assimilation layer; this entry
+    exists so the "offset the lines to cover new water" improvement is
+    not re-discovered and shipped later.
+
 - **Posterior expected interception: a ground-truth-free, production-usable
   cost-vs-interception proxy — validated, not assumed** (Wave BH): BG
   rejected sub-cell localization and identified *intercept count* as the
@@ -265,7 +322,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     uncontrolled gain was an intercept-count confound**; (c) BA
     re-concentration under honest evidence (a coverage-aware exploitation
     signal to recover BA's lost concentration without re-introducing the
-    fiction).
+    fiction) — **tested in Wave BI and REJECTED: the posterior is already
+    concentrated on detection cells, the late-round track overlap is
+    concentrated plume re-sampling (100% of revisits are confirmation
+    rows), and a cost-controlled line-offset counterfactual improved 0/7
+    seeds and regressed 3/7**. All three BE candidates are now closed with
+    evidence.
 
 - **Anti-false-positive audit of the BC win, recovery truncation tried
   and rejected, and ε-contaminated robust priors** (Wave BD): a
