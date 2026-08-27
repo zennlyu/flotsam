@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 import numpy as np
 
@@ -125,13 +126,30 @@ def fetch_stokes_drift(
     radius_deg: float = 2.0,
     step_deg: float = 1.0,
     timeout_s: float = DEFAULT_TIMEOUT_S,
+    cache_dir: str | Path | None = None,
+    use_cache: bool = True,
 ) -> StokesDriftGrid:
     """拉取以 (lat, lon) 为中心的逐小时 Stokes 漂移网格.
 
+    cache_dir/use_cache: 本地 NetCDF 归档缓存 (AY, 真实数据可复现).
     Raises:
         RuntimeError: 网络/解析失败 (调用方应降级, Stokes 项置零)
     """
     import pandas as pd
+
+    # ---- 归档缓存 (AY): 同窗口命中 → 逐位复现, 不触网 ----
+    cache_path = None
+    if cache_dir is not None:
+        from .forcing_cache import grid_key, load_grid_nc
+
+        cache_path = Path(cache_dir) / grid_key(
+            "stokes", lat, lon, start_unix, end_unix, radius_deg, step_deg
+        )
+        if use_cache and cache_path.exists():
+            hit = load_grid_nc(cache_path)
+            if hit is not None:
+                print(f"[stokes] 使用缓存 {cache_path.name}")
+                return StokesDriftGrid(**hit)
 
     lats, lons = _build_grid_coords(lat, lon, radius_deg, step_deg)
     start_date = pd.Timestamp(start_unix, unit="s").strftime("%Y-%m-%d")
@@ -198,6 +216,10 @@ def fetch_stokes_drift(
         u[i, j, : len(uu)] = np.nan_to_num(uu)
         v[i, j, : len(vv)] = np.nan_to_num(vv)
 
+    if cache_path is not None:
+        from .forcing_cache import save_grid_nc
+
+        save_grid_nc(cache_path, lats, lons, time_unix, u, v)
     return StokesDriftGrid(lat=lats, lon=lons, time=time_unix, u=u, v=v)
 
 
@@ -208,13 +230,23 @@ def make_stokes_uv_fn(
     end_unix: float,
     radius_deg: float = 2.0,
     step_deg: float = 1.0,
+    cache_dir: str | Path | None = None,
+    use_cache: bool = True,
 ):
     """构造可传给 advect_2d 的 Stokes 函数 fn(lat, lon, t) -> (u_ms, v_ms).
 
     内部拉取一次波浪网格并缓存于闭包. 网络失败时抛 RuntimeError.
+    cache_dir/use_cache: 透传归档缓存 (AY, 真实数据可复现).
     """
     grid = fetch_stokes_drift(
-        lat, lon, start_unix, end_unix, radius_deg=radius_deg, step_deg=step_deg
+        lat,
+        lon,
+        start_unix,
+        end_unix,
+        radius_deg=radius_deg,
+        step_deg=step_deg,
+        cache_dir=cache_dir,
+        use_cache=use_cache,
     )
 
     def stokes_uv_fn(lat_q, lon_q, t_q):

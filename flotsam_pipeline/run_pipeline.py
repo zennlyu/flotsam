@@ -41,6 +41,7 @@ RUN_SUMMARY_SCHEMA = "flotsam.run-summary/v1"
 
 from .adaptive_loop import run_adaptive_loop  # noqa: E402
 from .drone_simulator import DroneSimulator, GroundTruthField  # noqa: E402
+from .forcing_cache import default_cache_dir as forcing_cache_dir  # noqa: E402
 from .hycom_currents import load_current_field  # noqa: E402
 from .models import DroneSpec, MissionPlan, ReleaseSource  # noqa: E402
 from .plan_io import plan_to_json  # noqa: E402
@@ -456,9 +457,11 @@ def resolve_stokes(
     stokes_end: float,
     wind_uv_fn=None,
     verbose: bool = True,
+    cache_dir=None,
 ):
     """解析 Stokes 漂移函数 (AH2): 真实波浪 → 风查表降级 → 关闭.
 
+    cache_dir: Open-Meteo Marine 拉取归档缓存 (AY, 真实数据可复现).
     Returns:
         (stokes_uv_fn, source): source ∈ {"marine", "wind-table", "off"}.
         "wind-table" 仅当 fallback_enabled 且 wind_uv_fn 可用.
@@ -468,7 +471,9 @@ def resolve_stokes(
     try:
         from .stokes_drift import make_stokes_uv_fn
 
-        fn = make_stokes_uv_fn(region_lat, region_lon, start_unix, stokes_end)
+        fn = make_stokes_uv_fn(
+            region_lat, region_lon, start_unix, stokes_end, cache_dir=cache_dir
+        )
         if verbose:
             print("[stokes] 使用 Open-Meteo Marine 波浪 Stokes 漂移")
         return fn, "marine"
@@ -773,6 +778,7 @@ def main():
         start_unix + 7 * 24 * 3600,
         source=args.wind,
         verbose=True,
+        cache_dir=forcing_cache_dir(),
     )
 
     # ---- 0c. Stokes 漂移: 波浪诱导表层输运 (Open-Meteo Marine) ----
@@ -787,6 +793,7 @@ def main():
         start_unix=start_unix,
         stokes_end=stokes_end,
         wind_uv_fn=wind_uv_fn,
+        cache_dir=forcing_cache_dir(),
     )
 
     # ---- 0d. 河流动态输入: 降水 → 径流 → 分批释放 + 时变源强 ----
@@ -804,6 +811,7 @@ def main():
                 src_lon,
                 start_unix - 3 * 24 * 3600,
                 start_unix + (args.duration / 24.0 + 1.0) * 24 * 3600,
+                cache_dir=forcing_cache_dir(),
             )
             river_runoff = (runoff_from_precipitation(precip), t_prec)
             river_source = "dynamic"
@@ -850,6 +858,7 @@ def main():
     pf.meta["wind_source"] = wind_source
     pf.meta["current_source"] = current_source
     pf.meta["stokes_source"] = stokes_source
+    pf.meta["river_source"] = river_source
     pf.meta["region"] = region.key
     print(
         f"[1] 概率场: {pf.nlat}x{pf.nlon} 网格, "
@@ -1044,6 +1053,8 @@ def main():
             "n_rounds": result.n_rounds,
             "wind_source": wind_source,
             "current_source": current_source,
+            "stokes_source": stokes_source,
+            "river_source": river_source,
             "region": region.key,
         },
     )

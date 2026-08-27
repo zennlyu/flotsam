@@ -454,12 +454,14 @@ class TestWind:
 
     def test_era5_fallback_to_climate_offline(self, monkeypatch):
         """ERA5 获取失败时自动降级气候态 (不抛异常)."""
-        import flotsam_pipeline.wind as wind_mod
+        import flotsam_pipeline.wind_era5 as era5_mod
 
         def _fail(*a, **k):
             raise RuntimeError("network down")
 
-        monkeypatch.setattr(wind_mod, "make_era5_wind_fn", _fail)
+        # AY 起 wind.py 经 _era5_fn_cached 懒加载 fetch_era5_wind — 缝位在
+        # wind_era5 模块属性上 (缓存未命中才触网, 此处不传 cache_dir)
+        monkeypatch.setattr(era5_mod, "fetch_era5_wind", _fail)
         fn, used = get_wind_uv_fn(31.0, 122.0, START_S, START_S + 3600, source="era5")
         assert used == "climate"  # 降级成功
         u, v = fn(np.array([31.0]), np.array([122.0]), np.array([START_S]))

@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Bit-reproducible real-data forcing + forcing-source self-attestation**
+  (Wave AY): closes AX's remaining reproducibility boundary — the prior
+  depended on three live-fetched Open-Meteo streams (ERA5 wind, wave
+  Stokes, precipitation) that were never archived, so the prior drifted
+  across time (two AX re-fetches correlated only 0.61) and real-data A/B
+  comparisons could not share one prior. AY:
+  - `forcing_cache.py`: per-fetch-window NetCDF archive cache for all
+    three streams (grid u/v for wind & Stokes, hourly mm/h series for
+    precipitation). Same window → cache hit → bit-identical result without
+    touching the network; missing/corrupt cache degrades to live fetch.
+    `FLOTSAM_OPENMETEO_CACHE` overrides the default directory
+    (`simulation_output/openmeteo_cache/`, gitignored like hycom_cache).
+  - `run_pipeline` wires the cache into wind / Stokes / precipitation
+    fetches, records `river_source` in `pf.meta` and `stokes_source` /
+    `river_source` in the aggregated plan meta; the manifest forcing block
+    falls back to plan meta — archived runs now self-attest all four
+    forcing sources (stokes/river were previously always empty).
+  - Cache logic lives in the in-package `wind.py`, not the vendored
+    `wind_era5.py` (which must stay byte-identical to the web_demo copy).
+  - Honest boundary: the cache freezes the FIRST fetch of each window —
+    a reproducibility tool, not an "always latest" mechanism;
+    `use_cache=False` or deleting the file forces a refresh.
+  - New `tests/test_wave_ay.py` (10 tests, all offline: round-trips,
+    cache-hit-no-network via urlopen poisoning, manifest self-attestation).
+
 - **Real-ocean false-alarm robustness** (Wave AX): closes Wave AW's
   remaining boundary — the false-positive fix (refutable false alarms +
   Bayesian/EIG production wiring) had only been validated on offline
@@ -573,6 +598,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Suite now **184 passed**.
 
 ### Fixed
+
+- The in-progress Wave AY `wind.py` rewrite (cached ERA5 fetch) removed the
+  module-level `make_era5_wind_fn` import, breaking the monkeypatch seam in
+  `test_era5_fallback_to_climate_offline` — the test now patches
+  `wind_era5.fetch_era5_wind` (the seam the lazy loader actually uses).
+  The ERA5→climate fallback behavior itself was intact.
 
 - **False alarms are now falsifiable in Bayesian assimilation**
   (`bayes_assimilation.py`, Wave AW): three structural false-positive

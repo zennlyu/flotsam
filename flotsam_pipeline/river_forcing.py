@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 import numpy as np
 
@@ -39,15 +40,32 @@ def fetch_precipitation(
     start_unix: float,
     end_unix: float,
     timeout_s: float = DEFAULT_TIMEOUT_S,
+    cache_dir: str | Path | None = None,
+    use_cache: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
     """拉取单点逐小时降水 (mm/h).
 
+    cache_dir/use_cache: 本地 NetCDF 归档缓存 (AY, 真实数据可复现).
     Returns:
         (time_unix, precip_mm): 时刻数组 + 逐小时降水量
     Raises:
         RuntimeError: 网络/解析失败 (调用方应降级为恒定源强)
     """
     import pandas as pd
+
+    # ---- 归档缓存 (AY): 同窗口命中 → 逐位复现, 不触网 ----
+    cache_path = None
+    if cache_dir is not None:
+        from .forcing_cache import load_series_nc, series_key
+
+        cache_path = Path(cache_dir) / series_key(
+            "precip", lat, lon, start_unix, end_unix
+        )
+        if use_cache and cache_path.exists():
+            hit = load_series_nc(cache_path)
+            if hit is not None:
+                print(f"[river] 使用缓存 {cache_path.name}")
+                return hit
 
     start_date = pd.Timestamp(start_unix, unit="s").strftime("%Y-%m-%d")
     end_date = pd.Timestamp(end_unix, unit="s").strftime("%Y-%m-%d")
@@ -88,7 +106,12 @@ def fetch_precipitation(
         .astype("datetime64[s]")
         .astype(np.float64)
     )
-    return time_unix, np.nan_to_num(np.asarray(precip, dtype=np.float64))
+    precip_mm = np.nan_to_num(np.asarray(precip, dtype=np.float64))
+    if cache_path is not None:
+        from .forcing_cache import save_series_nc
+
+        save_series_nc(cache_path, time_unix, precip_mm)
+    return time_unix, precip_mm
 
 
 def runoff_from_precipitation(

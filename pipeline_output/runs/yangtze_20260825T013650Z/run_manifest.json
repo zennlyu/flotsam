@@ -1,0 +1,270 @@
+{
+  "schema": "flotsam.run-manifest/v1",
+  "generated_at": "2026-08-25T01:36:50.059344+00:00",
+  "region": {
+    "key": "yangtze",
+    "name": "长江口—杭州湾海域",
+    "bbox": [
+      121.0,
+      125.0,
+      29.5,
+      33.0
+    ],
+    "flux": {
+      "river": "Yangtze (Chang Jiang)",
+      "lebreton_2017_t_yr": 333000.0,
+      "lebreton_2017_rank": 1,
+      "meijer_2021_t_yr": null,
+      "meijer_2021_rank": 64,
+      "note": "Lebreton 区间 310,000–480,000; Meijer 口径降至第 64 位",
+      "references": "Lebreton et al. 2017, Nat. Commun. 8:15611 (Table 1 median); Meijer et al. 2021, Sci. Adv. 7:eaaz5803 (Table S5 best calibration)"
+    }
+  },
+  "forcing": {
+    "current_source": "hycom",
+    "wind_source": "era5",
+    "stokes_source": "marine",
+    "river_source": "dynamic"
+  },
+  "sources": [
+    {
+      "label": "苏北口",
+      "lon": 121.9,
+      "lat": 32.0,
+      "strength": 0.5832101005640109,
+      "n_particles": 1200
+    },
+    {
+      "label": "长江口",
+      "lon": 122.3,
+      "lat": 31.2,
+      "strength": 0.5832101005640109,
+      "n_particles": 1200
+    },
+    {
+      "label": "杭州湾",
+      "lon": 121.8,
+      "lat": 30.2,
+      "strength": 0.5832101005640109,
+      "n_particles": 1200
+    }
+  ],
+  "summary": {
+    "total_estimated": 480.0,
+    "total_detected": 24,
+    "n_observations": 18,
+    "n_sorties": 1,
+    "n_drones": 1,
+    "total_distance_km": 353.9139231381698,
+    "coverage_percent": 1.2345679012345678,
+    "n_rounds": 1
+  },
+  "hotspots": [
+    {
+      "rank": 1,
+      "lon": 121.79999999999995,
+      "lat": 30.10000000000001,
+      "density": 0.09214242618229947,
+      "confidence": 0.8979227146852801
+    },
+    {
+      "rank": 2,
+      "lon": 121.69999999999996,
+      "lat": 30.20000000000001,
+      "density": 0.09204836934253201,
+      "confidence": 0.8962915924437341
+    },
+    {
+      "rank": 3,
+      "lon": 121.89999999999995,
+      "lat": 32.000000000000036,
+      "density": 0.0821358703380206,
+      "confidence": 0.1
+    },
+    {
+      "rank": 4,
+      "lon": 122.29999999999993,
+      "lat": 31.200000000000024,
+      "density": 0.08062844666869286,
+      "confidence": 0.1
+    },
+    {
+      "rank": 5,
+      "lon": 122.19999999999993,
+      "lat": 31.200000000000024,
+      "density": 0.0802930588820842,
+      "confidence": 0.1
+    }
+  ],
+  "wind_windows": [
+    {
+      "t_start": 1787616000.0,
+      "t_end": 1787702400.0,
+      "start_iso": "2026-08-25T00:00:00Z",
+      "end_iso": "2026-08-26T00:00:00Z",
+      "max_wind_ms": 7.717674520216319
+    }
+  ],
+  "sorties": [
+    {
+      "drone_id": 0,
+      "t_start": 1787616000.0,
+      "t_end": 1787626800.0,
+      "duration_h": 3.0,
+      "distance_km": 353.9139231381698,
+      "n_waypoints": 4,
+      "n_observations": 18
+    }
+  ],
+  "observations": [
+    {
+      "t": 1787623551.6564364,
+      "lon": 121.72007168458778,
+      "lat": 30.25053763440861,
+      "count": 1,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787623581.742717,
+      "lon": 121.71935483870965,
+      "lat": 30.24516129032259,
+      "count": 2,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787623641.9152784,
+      "lon": 121.71792114695337,
+      "lat": 30.234408602150545,
+      "count": 1,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787623672.001559,
+      "lon": 121.71720430107523,
+      "lat": 30.229032258064525,
+      "count": 1,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787623732.1741202,
+      "lon": 121.71577060931897,
+      "lat": 30.21827956989248,
+      "count": 1,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787623792.3466814,
+      "lon": 121.71433691756269,
+      "lat": 30.207526881720437,
+      "count": 1,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787623852.5192428,
+      "lon": 121.71290322580641,
+      "lat": 30.196774193548396,
+      "count": 2,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787623882.6055233,
+      "lon": 121.71218637992828,
+      "lat": 30.191397849462373,
+      "count": 2,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787623912.691804,
+      "lon": 121.71146953405014,
+      "lat": 30.186021505376353,
+      "count": 2,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787623942.7780845,
+      "lon": 121.71075268817201,
+      "lat": 30.18064516129033,
+      "count": 2,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787624002.950646,
+      "lon": 121.70931899641573,
+      "lat": 30.16989247311829,
+      "count": 1,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787624093.2094877,
+      "lon": 121.70716845878133,
+      "lat": 30.153763440860224,
+      "count": 1,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787624664.6360216,
+      "lon": 121.75624999999995,
+      "lat": 30.10000000000001,
+      "count": 1,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787624724.7612944,
+      "lon": 121.76874999999995,
+      "lat": 30.10000000000001,
+      "count": 1,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787624784.886567,
+      "lon": 121.78124999999996,
+      "lat": 30.10000000000001,
+      "count": 1,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787624875.0744762,
+      "lon": 121.79999999999995,
+      "lat": 30.10000000000001,
+      "count": 2,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787625055.4502947,
+      "lon": 121.83749999999995,
+      "lat": 30.10000000000001,
+      "count": 1,
+      "confidence": 1.0,
+      "drone_id": 0
+    },
+    {
+      "t": 1787625085.512931,
+      "lon": 121.84374999999996,
+      "lat": 30.10000000000001,
+      "count": 1,
+      "confidence": 1.0,
+      "drone_id": 0
+    }
+  ],
+  "loop_config": {
+    "assimilator": "bayes",
+    "targeter": "eig",
+    "sim_false_alarm": 0.0
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": "flotsam.decision-trace/v1",
+  "generated_at": "2026-08-25T01:36:49.570643+00:00",
+  "region": "长江口—杭州湾海域",
+  "mode": "simulation",
+  "n_rounds": 1,
+  "termination": "max_rounds",
+  "rounds": [
+    {
+      "round": 1,
+      "n_sorties": 1,
+      "distance_km": 353.9139231381698,
+      "n_observations": 18,
+      "n_detected": 24,
+      "mass_covered": 0.19446109718038304,
+      "converged": false,
+      "plateau": false
+    }
+  ],
+  "meta": {
+    "loop_config": {
+      "assimilator": "bayes",
+      "targeter": "eig",
+      "sim_false_alarm": 0.0
+    }
+  }
+}

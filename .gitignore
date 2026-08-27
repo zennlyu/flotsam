@@ -7,6 +7,8 @@ simulation_output/*.png
 simulation_output/*.log
 # HYCOM near-real-time current cache (regenerable, fetched on demand)
 simulation_output/hycom_cache/
+# Open-Meteo forcing archive cache (AY; regenerable, freezes first fetch per window)
+simulation_output/openmeteo_cache/
 
 # --- Python ---
 __pycache__/
