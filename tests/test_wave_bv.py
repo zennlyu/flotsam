@@ -106,3 +106,58 @@ class TestTwinDeterminismAndPin:
         n_zones, n_obs, overlap70, obs_hash = d1
         assert n_zones > 0 and n_obs > 0, "offset 口径应非退化 (有检出有回收区)"
         assert d1 == (2, 23, 0.209, "06f9281541fb44e0624c7ee80a7ca9a0")
+
+
+def _km(a, b):
+    import numpy as np
+
+    dlat = (a[1] - b[1]) * 111.32
+    dlon = (a[0] - b[0]) * 111.32 * np.cos(np.deg2rad(a[1]))
+    return float(np.hypot(dlat, dlon))
+
+
+class TestResidualFalseZoneFieldRobust:
+    """BV 一致性自查: 报告固定到合成样例场后, 诚实边界 item6 叙述的**残留假区**
+    现象须在该场下仍可复现 (否则报告叙述与其场口径脱节). BN 在真实 ECCO 场诊断
+    出"每种子恰 1 个 <50 真值粒子/25km 的回收区"; 本测试钉住该现象在合成样例场
+    (报告与测试同口径) 下同样出现 — 残留假区是**场鲁棒**的真实现象, 不是真实
+    ECCO 场的偶发. 若未来场/代码改动使假区消失, 此处失败, 强制复核 item6 叙述.
+    """
+
+    def test_false_zone_reproduces_on_synthetic_field(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        import numpy as np
+        from flotsam_pipeline.recovery_validation import run_twin_experiment
+
+        _synthetic_field(tmp_path, monkeypatch)
+        out = run_twin_experiment(
+            region_key="yangtze",
+            duration_h=24.0,
+            horizon_h=12.0,
+            rounds=3,
+            n_drones=4,
+            truth_source_offset_deg=(0.3, -0.2),
+            exploration=True,
+            sensor_false_alarm=0.05,
+            false_alarm_robust_explore=True,
+            seed=1,
+            return_artifacts=True,
+            verbose=False,
+        )
+        art = out["_artifacts"]
+        tl = np.asarray(art["truth_lon"])
+        ta = np.asarray(art["truth_lat"])
+        zones = art["zones_raw"]
+        assert zones, "虚警口径应产生回收区"
+        n_false = 0
+        for z in zones:
+            c = (z["lon"], z["lat"])
+            near = int(
+                sum(1 for i in range(len(tl)) if _km(c, (tl[i], ta[i])) <= 25.0)
+            )
+            n_false += near < 50  # BN 判据: <50 真值粒子/25km = 假区
+        assert n_false >= 1, (
+            "合成样例场下应复现残留假区 (item6 叙述的场口径一致性); "
+            f"实际 {len(zones)} 区中假区数 {n_false}"
+        )
