@@ -273,6 +273,25 @@ honest cost: prediction-window error is worse than recovery-only error at
 matched amplitude (68% vs 78% at 0.20 m/s) — it spends localization
 efficiency first, and that propagates into recovery.
 
+Wave BL then surfaced an **unsolved** false-positive boundary, and states it
+plainly rather than papering over it: every earlier recovery twin ran with the
+false-alarm injector off (`p_false_alarm=0.0`), and the prior false-alarm
+validations (AW/AX) all assumed a *correct* prior, while the wrong-prior
+robustness (BB/BC/BK) all assumed *no* false alarms. The intersection — false
+alarms **plus** source-localization error, the most common real scenario — had
+never been tested. BL turns the injector on with the rate matched across
+injection, assimilation, and EIG, and finds a cliff: at the calibrated
+false-alarm rate (p_fa=0.05) with a Δ≈36 km wrong prior, R=10 km interception
+collapses from 0.499 to 0.000 (3/3 seeds). Two mechanisms reinforce: false
+alarms mask the "zero detections" signal that triggers alternative-source
+exploration (so the swarm never leaves the wrong prior), and false alarms
+landing on the offset prior fabricate confirmations — the system emits a
+complete fake pollution map (5 recovery zones, none on the true plume). The
+fix direction is pre-registered (posterior-based exploration trigger +
+spatial-corroboration confirmation) and must pass the same dose-response
+before it ships; until then the report's honest-boundary section marks
+passive-recovery plans as not credible in this regime.
+
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,
 then replay the uploaded observations (`flotsam.observations/v1`) straight

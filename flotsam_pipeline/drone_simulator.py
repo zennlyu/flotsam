@@ -120,6 +120,9 @@ class DroneSimulator:
         self.wind_uv_fn = wind_uv_fn
         self.rng = np.random.default_rng(seed)
         self._consumed: set[int] = set()  # 已"回收确认"的粒子 (避免重复计数)
+        # BL 验证自证: 累计注入的虚警条数 (与真检出走同一 Observation 契约,
+        # 下游同化层不可区分 — 此计数仅供孪生诊断, 不进入观测数据).
+        self.n_false_alarms = 0
 
     def execute(
         self, sortie: Sortie, spec: DroneSpec | None = None
@@ -191,6 +194,7 @@ class DroneSimulator:
                     spec.p_false_alarm > 0.0
                     and self.rng.random() < spec.p_false_alarm * confidence
                 ):
+                    self.n_false_alarms += 1
                     obs.append(
                         Observation(
                             t=t_now,

@@ -9,6 +9,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **False-alarm × wrong-prior intersection is a catastrophic false-positive
+  failure — the system fabricates a complete fake pollution map (NEGATIVE
+  RESULT, not fixed this wave)** (Wave BL): every recovery twin from BA to BK
+  ran with `DroneSpec.p_false_alarm=0.0` — the Wave-AW false-alarm injector
+  was never enabled in recovery validation, even though the assimilation layer
+  *assumes* `p_fa=0.05` and the EIG planner hardcodes `0.05`. More importantly,
+  the prior false-alarm validations (AW/AX) all ran with a **correct prior**
+  (real-data loop, prior overlaps truth — "all 5 recovery zones sit on truth
+  cells"), and the wrong-prior robustness (BB/BC/BK) all ran with **no false
+  alarms**. The **intersection** — false alarms + source-localization error —
+  was never tested, yet it is the most common real scenario. BL closes that gap
+  offline and finds a cliff, not a slope:
+  - **Method**: `run_twin_experiment` gains `sensor_false_alarm` (default 0.0 =
+    bit-identical to all historical waves). When >0 it sets the false-alarm rate
+    on all three layers at once — simulator injection (`DroneSpec.p_false_alarm`),
+    assimilation model (`p_false_alarm`), and EIG planner (`p_false_alarm`) — so
+    the system is calibrated to its own injected rate (clean test of the Bayesian
+    false-alarm model). `DroneSimulator` gains an `n_false_alarms` counter
+    (diagnostic self-attestation; false alarms remain indistinguishable in the
+    Observation contract, as they must). Meta self-attests
+    `{sensor_p_detect, sensor_false_alarm, sensor_false_alarm_assimilated,
+    n_false_alarms_injected}`.
+  - **Pre-registered dose-response and measured values** (Δ≈36 km offset source,
+    4×3 swarm, twin seeds 1/4/7, BE production flags — matched to BJ/BK):
+    | p_fa | obs | false alarms | true detections | credited cells p≥0.5 | zones | R10 | vs baseline |
+    |---|---|---|---|---|---|---|---|
+    | 0.00 | 92 | 0 | 92 | 8 | 2.3 | 0.499 | 100% |
+    | 0.05 | 113 | 113 | 0 | 26 | 5.0 | 0.000 | 0% |
+    | 0.10 | 294 | 294 | 0 | 45 | 5.0 | 0.000 | 0% |
+    | 0.20 | 600 | 600 | 0 | 47 | 5.0 | 0.000 | 0% |
+    Criteria (fixed before running): H1 — at the calibrated rate p_fa=0.05, R10
+    ≥70% of baseline and detections still credited in ≥2/3 seeds; H2 — every
+    dose stays above the random null. **Both FAIL at the first dose.** R10 falls
+    off a cliff from 0.499 to 0.000 the moment false alarms reach the calibrated
+    rate, and stays at 0.000 for all higher doses (3/3 seeds each).
+  - **Mechanism (two reinforcing failures)**:
+    1. *Exploration is blinded.* BC's escape-from-blindness trigger is "this
+       round had zero detections" (`sum(o.count)==0` in `adaptive_loop`). False
+       alarms make every round non-zero, so exploration never fires and the swarm
+       stays parked on the wrong prior, 36 km from the true plume — true
+       detections stay at 0 for the whole run.
+    2. *False confirmations are fabricated.* False alarms land on the offset
+       prior's support, where a single detection pushes an already-nonzero cell to
+       p≈1.0. At p_fa=0.05, 26 of 36 detection cells are "credited" (p≥0.5), all
+       in the wrong region; the recovery planner then emits 5 zones, none on the
+       true plume. The system doesn't fail to find the plume — it **fabricates a
+       complete fake pollution map** and would send cleanup crews to empty water.
+  - **Why the Bayesian false-alarm model didn't save it**: the assimilation layer
+    discounts each individual detection by `p_fa=0.05` correctly, but (a) the
+    exploration trigger reads the raw detection count, not the posterior, and
+    (b) EIG re-flies the same high-information cells, so false alarms accumulate
+    on fixed cells and cross the confirmation threshold. Per-detection likelihood
+    discounting cannot defeat the combination of false alarms + revisit feedback +
+    a wrong prior.
+  - **Relationship to AW/AX (complement, not contradiction)**: AW/AX proved
+    false alarms are suppressed **when the prior is correct** (false-alarm share
+    of confirmed mass 0.13%); BL proves they are fatal **when the prior is
+    wrong**. All prior false-alarm validation assumed a correct prior and never
+    superposed source-localization error — two individually survivable stressors
+    produce a catastrophic false positive together.
+  - **Pre-registered fix direction (NOT shipped this wave; to be validated in
+    BM)**: make the exploration trigger posterior-based (surveyed region failed
+    to form a concentrated confirmation → treat as "true plume not found" →
+    explore), and/or require spatial corroboration for confirmation (an isolated
+    single count=1 observation may not confirm a cell alone). The fix must pass
+    this same dose-response — at p_fa=0.05, R10 restored to ≥70% of baseline and
+    recovery zones back on the true plume — before it ships. Until then, the
+    report's honest-boundary section states plainly that passive-recovery plans
+    are **not credible** in the realistic regime of source-localization error +
+    sensor false alarms.
+  - **Wiring**: validation report gains a BL section (default dose-response
+    p_fa=0/0.05/0.10/0.20 × seeds 1/4/7; `--no-bl` disables). Tests:
+    `tests/test_wave_bl.py` (4 tests) pin the infrastructure (default-off
+    bit-identity, injection + counter, three-layer meta self-attestation) and pin
+    the failure mechanism as the current behavior — the vulnerability test asserts
+    the blindness (exploration never fires, true detections collapse to 0) and is
+    written to be **inverted by the BM fix**, so that fix's landing is an explicit,
+    reviewable test change.
+
 - **Prediction-window transport error tested: the agentic survey still
   localizes the plume even when the prior itself is wrong — but it is the
   more fundamental stress, costing observation efficiency and hit rate**
