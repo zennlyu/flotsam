@@ -7,7 +7,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The validation report is now reproducible — the twin's current field is
+  pinned to the deterministic synthetic sample field; before, it silently
+  depended on whether a gitignored real-ECCO file happened to exist locally
+  (NEGATIVE-FINDING SELF-AUDIT; this caught a real report/code desync before it
+  was committed as if nothing changed)** (Wave BV): regenerating
+  `recovery_validation_report.md` produced numbers that did NOT match the
+  committed report (e.g. 结果二 Δ12 km: committed 2 zones / 40 obs / 20.6%
+  prior-truth overlap vs regenerated 1 zone / 36 obs / 0.0%). Investigation
+  established the code itself is fully deterministic — prior- and offset-mode
+  twins reproduce bit-for-bit across separate processes, and the sample-field
+  generator is analytic (no RNG) hence deterministic. The discrepancy was the
+  **current field**: the twin reads `load_current_field(source="ecco")`, which
+  prefers the gitignored real-ECCO climatology `aligned_currents_2d.nc` when it
+  exists locally and only otherwise uses the synthetic sample field. The
+  committed report was generated on the synthetic field (the same field the
+  `test_wave_*` suite uses); regenerating on a machine that happens to have the
+  real-ECCO file silently switches fields and drifts. Left unfixed, every future
+  regeneration would have quietly desynced the report from the committed
+  evidence.
+  - **The fix**: `recovery_validation._pin_validation_field()` pins the report
+    twin to the deterministic synthetic sample field by default (generating it if
+    absent), honoring an explicit `FLOTSAM_ECCO_NC` override. This realizes the
+    twin's documented promise ("离线合成场, 同输入逐位复现") and matches the test
+    suite's field. After the fix, regeneration reproduces the committed numbers
+    exactly — the only diff vs the prior report is the BU text.
+  - **Guard** (`tests/test_wave_bv.py`, 4 tests): pin behavior (unset→synthetic
+    generated & exported; explicit→respected) plus offset-twin
+    bit-reproducibility with pinned n_zones / n_obs / overlap /
+    observation-fingerprint, so any future code change that alters twin results
+    fails loudly and forces a conscious report regeneration + changelog note
+    instead of a silent desync. Full suite 1096 passed.
+  - **Secondary finding (pre-registered, not fixed here)**: on the real-ECCO
+    climatology, 2 of the 3 Yangtze sources sit on land-masked (NaN-current)
+    cells and regional currents are weak (~0.06 m/s, under one 0.1° cell per
+    day), so offline `--currents ecco` advection is degenerate — the prior
+    spreads to only 8 cells in 24 h and 16 in 168 h. Production defaults to
+    `--currents hycom` and is unaffected, but any offline-ecco mobility analysis
+    is. Pre-registered: relocate sources to wet cells / validate coastal
+    advection before citing offline-ecco mobility results.
+
 ### Added
+
+- **The residual false zone's self-reinforcement is transit-driven, not
+  re-survey-driven — breaking the loop via EIG retargeting is falsified; the BT
+  evidence annotation remains the honest mitigation (NEGATIVE RESULT, no code
+  shipped)** (Wave BU): BS closed the observation-level filter surface and BT
+  shipped the mitigation; BU pre-registered the next attack: the false zone
+  persists because it gets *re-confirmed* each round (Bayesian log-odds
+  accumulate), so if the reinforcement came from EIG-directed re-survey of
+  already-confirmed cells, making the EIG planner skip confirmed cells
+  (conf≥0.7) should starve it. The intervention experiment (twin p_fa=0.05 +
+  Δ36 km, seeds 1/4/7) shows **zero effect** — baseline and intervention both
+  yield 假区3/真区12 — and instrumentation reveals why: rounds 2–3 are
+  *exploration* rounds (`explore_fn`), so `select_eig_targets` is never called
+  and the EIG-skip is a no-op by construction. The real mechanism, traced on
+  seed 1: the false zone's 6 cells are overflown in round 1 (2 cells in
+  `target_cells`, 5 detection events), then in rounds 2–3 they receive 2 + 12
+  further detection events **with zero `target_cells` hits** — i.e. the drones
+  reinforce the false zone by *transiting* it en route to exploration targets,
+  dropping false alarms along the flight path. `target_cells` only records
+  survey legs, so the reinforcement is invisible to target accounting but
+  unambiguous in the per-round observation record. Breaking this would require
+  rerouting exploration flights around the false zone — which the system cannot
+  do safely, because (per BS) it cannot distinguish a false zone from a sparse
+  true zone, and exploration is what locates the plume in the first place. The
+  loop-breaking direction is closed; the residual false zone stays an open
+  boundary with BT's evidence-quality annotation as the current mitigation.
+  Honest-boundary item 6 updated with the mechanism; no production behavior
+  changes.
 
 - **Evidence-quality annotation on recovery zones — the residual false zone is now
   honestly *flagged* for operators instead of silently risked; the mitigation BS

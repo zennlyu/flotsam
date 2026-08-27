@@ -40,6 +40,7 @@ BB 补上 BA 预注册的公正性缺口: BA 孪生真值 = 先验采样, "先�
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -1849,13 +1850,45 @@ def render_report(
         "   证据质量标注已接入 (非过滤器) — 每回收区附 evidence_ratio = 该区检出率/虚警地板,",
         "   致密真区 4.8-10.3 ≫ 地板, 假区与稀疏真区同落 0.76-1.29 ≈ 地板; 供专业用户人工降权",
         "   贴在地板上的弱区、优先致密核心区. 这是**缓解** (如实标注不确定性) 而非**解决** (不",
-        "   自动删区, 稀疏真区与假区仍不可分). 破自强化循环预注册仍后续. 残留假区保持开放边界.",
+        "   自动删区, 稀疏真区与假区仍不可分). **BU 诊断 (新证)**: 破自强化循环也不可行 —",
+        "   'EIG 跳过已确认格'干预无效 (2-3 轮是探索轮, EIG 根本未被调用); 真机制是探索航班",
+        "   **过境虚警** — 假区格轮1被飞越确认 (5 事件), 轮2-3 探索过境再落 2+12 虚警",
+        "   (target_cells 只记 survey 线不含过境, 按目标格查为 0, 按观测轮次统计确凿). 破环",
+        "   须重排探索航路避开假区, 但系统无法分辨假区与真区 (BS) 且探索为定位所必需, 无安全",
+        "   破环手段 — 该方向关闭. 残留假区保持开放边界, BT 标注为当前缓解.",
         "   **仍未闭合**:",
         "   p_fa=0.20 (=4× 标定) 极端剂量仍失效. 在此之前, 高虚警率 + 大源误差情景的回收",
         "   方案仍须人工复核.",
         "",
     ]
     return "\n".join(L)
+
+
+def _pin_validation_field() -> str:
+    """BV: 报告孪生固定用**确定性合成样例场** (与测试同口径, 逐位可复现).
+
+    背景 (BV 查明的可复现性缺口): run_twin_experiment → load_current_field
+    (source="ecco") 在本地存在 aligned_currents_2d.nc (真实 ECCO 气候态,
+    gitignore, 非入库) 时会静默改读它 — 同一份代码在"有/无真实 ECCO 场"的
+    机器上生成出**数字不同**的报告 (本地真实场口径 vs 测试合成场口径), 报告
+    不可复现. 孪生的文档承诺本就是"离线合成场, 同输入逐位复现", 此函数把该
+    承诺落实为报告的默认行为.
+
+    规则: 显式 FLOTSAM_ECCO_NC 优先 (不覆盖, 需要真实 ECCO 口径者可手动指向
+    它); 否则生成(若缺)并指向确定性合成样例场 sample_data.generate_sample_data
+    (无随机, 逐位可复现, 与 test_wave_* 同口径).
+
+    Returns: 最终生效的流场 NetCDF 路径.
+    """
+    if os.environ.get("FLOTSAM_ECCO_NC") is not None:
+        return os.environ["FLOTSAM_ECCO_NC"]
+    from .sample_data import generate_sample_data
+
+    sample_nc = REPO_ROOT / "simulation_output" / "validation_sample_field.nc"
+    if not sample_nc.exists():
+        generate_sample_data(sample_nc, verbose=False)
+    os.environ["FLOTSAM_ECCO_NC"] = str(sample_nc)
+    return str(sample_nc)
 
 
 def main() -> None:
@@ -1937,6 +1970,9 @@ def main() -> None:
     parser.add_argument("--duration", type=float, default=24.0)
     parser.add_argument("--horizon", type=float, default=12.0)
     args = parser.parse_args()
+
+    # BV: 报告孪生固定用确定性合成样例场 (见 _pin_validation_field).
+    _pin_validation_field()
 
     twin = None
     twin_offsets = None

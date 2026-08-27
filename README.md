@@ -407,8 +407,40 @@ professional can deprioritize the weak ones instead of being silently
 misdirected. It is a mitigation, not a solution: it surfaces the uncertainty for
 human judgment and auto-deletes nothing (sparse true zones still sit at the
 floor, so no threshold is safe). It is attached only when false alarms are
-modeled (i.e. a false-alarm floor exists); breaking the self-reinforcement loop
-remains future work.
+modeled (i.e. a false-alarm floor exists). The second pre-registered mechanism
+— breaking the self-reinforcement loop — is taken up next.
+
+Wave BU then goes after that second pre-registered mechanism — breaking the
+self-reinforcement loop — and falsifies the available attack. The false zone
+persists because it is re-confirmed every round (Bayesian log-odds accumulate),
+so if the re-confirmation came from EIG-directed re-survey of already-confirmed
+cells, making the EIG planner skip confirmed cells should starve it. The
+intervention has **zero effect** (baseline and intervention both give 假区3/真区12),
+because rounds 2–3 are *exploration* rounds — the EIG planner is never called,
+so there is nothing to skip. Tracing the actual mechanism on seed 1: the false
+zone is overflown in round 1 (2 of its cells surveyed, 5 detections), then in
+rounds 2–3 it collects 2 + 12 more detections **with zero surveyed cells** —
+the drones reinforce it by *transiting* it en route to exploration targets,
+dropping false alarms along the flight path. Breaking this would mean rerouting
+exploration flights around the false zone, which the system cannot do safely:
+it cannot tell a false zone from a sparse true one (BS), and exploration is
+what finds the plume. The loop-breaking direction is therefore closed as a
+negative result, and the BT evidence annotation stands as the honest mitigation;
+the residual false zone remains an open boundary.
+
+Wave BV is a reproducibility self-audit rather than a new capability. Regenerating
+the validation report produced numbers that did not match the committed one, and
+tracing it showed the code is fully deterministic — the drift was the *current
+field*: the twin reads the `ecco` source, which silently prefers the gitignored
+real-ECCO climatology when it exists locally over the synthetic sample field the
+report and the test suite were built on. The fix pins the report twin to the
+deterministic synthetic sample field (`_pin_validation_field`, honoring an
+explicit `FLOTSAM_ECCO_NC`), and a guard test pins the offset twin's exact output
+so any future change that moves those numbers forces a conscious report
+regeneration instead of a silent desync. The audit also surfaced (and
+pre-registered, not fixed) that on the real-ECCO field two of the three Yangtze
+sources sit on land-masked cells with weak currents, so offline-`ecco` advection
+is degenerate — production uses `--currents hycom` and is unaffected.
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,
