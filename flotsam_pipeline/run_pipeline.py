@@ -140,6 +140,13 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
     隔数小时/数天才上传观测. 此时流场已更新, 重跑预测会得到不同先验;
     正确做法是对**产出该计划的那个先验**做同化 — 即归档的 prior.nc.
 
+    归档计划航迹 (AZ): prior.nc 同目录的 mission_plan.json 即机组实际飞行
+    的计划, 默认自动加载为未检出负证据 (已巡查无检出的格压低后验), 与
+    在线闭环语义对齐. 上传观测无归属航次, 其检出核心仍对所有计划保守
+    屏蔽 — 上传虚警本身不被直接证伪 (bayes_assimilation 诚实边界).
+    机组未按导出计划飞行时用 --no-replay-plan 关闭 (避免未实飞航迹被误
+    当作"已巡查无检出").
+
     与在线模式的差异 (诚实边界):
     - 无流场 → 回收拦截点退回回收区质心 (不前向平流)
     - 无风场 → 风窗口为空 (报告如实标注)
@@ -181,13 +188,38 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
         base_lat=region.base_lat,
     )
     observations = executor.execute_plan(MissionPlan(sorties=[], wind_windows=[]))
+
+    # 归档计划 → 未检出负证据 (AZ): prior.nc 同目录的 mission_plan.json 聚合了
+    # 产出该先验的运行的全部架次航迹; 模式 3 机组即按此计划飞行. 加载失败或
+    # 0 架次 (如上一次回放的归档) 时退回仅检出更新 (旧行为).
+    replay_plan = None
+    if getattr(args, "replay_plan", True):
+        archived_plan_path = prior_path.parent / "mission_plan.json"
+        if archived_plan_path.exists():
+            from .plan_io import plan_from_json
+
+            try:
+                candidate = plan_from_json(archived_plan_path)
+            except (ValueError, OSError) as e:
+                print(f"[2-4] 归档计划加载失败 ({e}), 退回仅检出更新")
+            else:
+                if candidate.n_sorties > 0:
+                    replay_plan = candidate
+                    print(
+                        f"[2-4] 加载归档计划: {candidate.n_sorties} 架次 "
+                        f"→ 未检出负证据启用"
+                    )
+
     if args.assimilator == "bayes":
         from .bayes_assimilation import assimilate_bayesian
 
         # 上传观测无归属航次 → 检出核心保守全屏蔽 (见 bayes_assimilation);
-        # 无 plan → 仅检出更新, 虚警由显式 p_fa 似然抑制
+        # 虚警由显式 p_fa 似然 + 证据封顶抑制, 归档航迹另供未检出负证据 (AZ)
         dist = assimilate_bayesian(
-            pf, observations, swath_width_m=spec.swath_width_m
+            pf,
+            observations,
+            plan=replay_plan,
+            swath_width_m=spec.swath_width_m,
         )
     else:
         dist = assimilate(
@@ -230,8 +262,11 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
         sources=sources,
         bbox=bbox,
         region_key=region.key,
-        # 回放无规划/无仿真: 只有同化器配置在起作用 (AX)
-        loop_config={"assimilator": args.assimilator},
+        # 回放无规划/无仿真: 记录起作用的同化器 + 是否用了归档计划航迹 (AX/AZ)
+        loop_config={
+            "assimilator": args.assimilator,
+            "replay_plan": replay_plan is not None,
+        },
     )
     print(f"[5] 报告生成: {report.meta['report_path']}")
     print(f"    覆盖率: {report.coverage_percent:.1f}%")
@@ -663,6 +698,26 @@ def main():
             "先验概率场 NetCDF 路径 (prior.nc, 由先前运行归档). 与 --observations "
             "联用 = 离线回放: 直接对同一先验同化上传观测, 跳过整个预测阶段 "
             "(不重拉流场/风场). 机组事后上传观测的标准路径."
+        ),
+    )
+    parser.add_argument(
+        "--replay-plan",
+        dest="replay_plan",
+        action="store_true",
+        default=True,
+        help=(
+            "离线回放: 自动加载 --prior 同目录的归档 mission_plan.json, 把其航迹"
+            "作为未检出负证据 — 已巡查无检出的格被压低后验, 与在线闭环语义对齐 "
+            "(AZ). 默认开; 模式 3 机组按导出计划飞行时成立."
+        ),
+    )
+    parser.add_argument(
+        "--no-replay-plan",
+        dest="replay_plan",
+        action="store_false",
+        help=(
+            "离线回放不加载归档计划 (机组未按导出计划飞行/计划未知时关闭 — "
+            "否则未实飞的规划航迹会被误当作'已巡查无检出', 误压真实聚集格)"
         ),
     )
     parser.add_argument(

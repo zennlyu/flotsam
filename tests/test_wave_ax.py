@@ -130,7 +130,7 @@ class TestLoopConfigRecorded:
     def test_offline_replay_records_assimilator_only(
         self, tmp_path, monkeypatch, capsys
     ):
-        """回放路径无规划/无仿真: 只记录起作用的同化器."""
+        """回放路径无规划/无仿真: 记录起作用的同化器 (+ AZ 起归档计划开关)."""
         import flotsam_pipeline.run_pipeline as rp
         from flotsam_pipeline.observation_io import observations_to_json
 
@@ -170,7 +170,11 @@ class TestLoopConfigRecorded:
         runs = list((tmp_path / "pipeline_output" / "runs").iterdir())
         assert len(runs) == 1
         manifest = json.loads((runs[0] / "run_manifest.json").read_text())
-        assert manifest["loop_config"] == {"assimilator": "bayes"}
+        # 无同目录归档计划 → replay_plan=False (AZ 契约: 键恒在, 值自证)
+        assert manifest["loop_config"] == {
+            "assimilator": "bayes",
+            "replay_plan": False,
+        }
 
     def test_manifest_omits_key_when_unset(self, tmp_path):
         """未传 loop_config (旧调用方) → manifest 不出现该键, 契约后向兼容."""

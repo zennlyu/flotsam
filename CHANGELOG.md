@@ -34,6 +34,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - New `tests/test_wave_ay.py` (10 tests, all offline: round-trips,
     cache-hit-no-network via urlopen poisoning, manifest self-attestation).
 
+- **Offline replay recovers non-detection evidence from the archived plan**
+  (Wave AZ): the post-AW false-positive audit found the offline replay path
+  (crew-upload, RFC 0002 mode 3) called Bayesian assimilation without a plan
+  — detection-only updates, so cells the crew surveyed and found empty were
+  never pushed down, diverging from the online closed loop's semantics. AZ
+  closes the gap:
+  - `_run_offline_replay` now auto-loads the archived `mission_plan.json`
+    sitting next to `--prior .../prior.nc` — that plan aggregates every
+    sortie flown by the run that produced the prior (exactly what a mode-3
+    crew exported and flew), and passes it to `assimilate_bayesian` so
+    surveyed-empty cells receive negative log-odds. New `--replay-plan` /
+    `--no-replay-plan` switch (default on); turn it off when the crew did
+    not fly the exported plan, else un-flown planned tracks would be
+    misread as "surveyed, found empty" and push down real accumulation.
+  - Replay artifacts self-attest: `loop_config` gains `replay_plan` (bool,
+    always present in replay manifests — AX's assimilator-only contract is
+    extended, legacy archived runs keep their old shape).
+  - Graceful degradation: missing / corrupt / zero-sortie sibling plans
+    fall back to detection-only (old behavior) with a printed warning;
+    heuristic replay ignores the plan (no non-detection channel — honest
+    boundary, tested).
+  - Honest boundary: uploaded observations own no attributable sortie, so
+    their detection cores stay conservatively masked against all plans —
+    an uploaded false alarm is not directly falsified by this change
+    (shared with the satellite/citizen surface); what AZ restores is the
+    negative evidence on the rest of the flown track.
+  - New `tests/test_wave_az.py` (8 tests, all offline); AX's replay
+    contract assertion updated for the extended `loop_config`.
+
 - **Real-ocean false-alarm robustness** (Wave AX): closes Wave AW's
   remaining boundary — the false-positive fix (refutable false alarms +
   Bayesian/EIG production wiring) had only been validated on offline

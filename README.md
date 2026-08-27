@@ -173,6 +173,10 @@ REPLAY OBS" button runs the offline replay as a background job
 auto-loads the new run on completion. The terminal commands remain available.
 Late uploads replay **offline** against the archived prior that generated the
 plan (`--prior runs/<run>/prior.nc`), skipping the prediction stage entirely.
+The archived `mission_plan.json` next to the prior is auto-loaded as
+non-detection evidence (surveyed-empty cells are pushed down, matching the
+online loop); `--no-replay-plan` disables this when the crew did not fly the
+exported plan.
 
 ```bash
 pip install xarray netCDF4 matplotlib pandas scipy requests
