@@ -377,6 +377,23 @@ off) on purpose: the production forcing regime (ERA5 wind, Stokes, dynamic river
 release) still differs from the twin's calibration regime, so it stays a flag
 until that bridge is validated rather than silently becoming the default.
 
+Wave BS asks whether the *observation record itself* can remove the residual
+false zones now that transport-based filters (BO forward, BQ backtracking) are
+ruled out — a false alarm is not real pollution, so its detection evidence is
+the last angle. The answer is no, quantified precisely. False alarms land at the
+false-alarm rate per sample along the flight path, so a false zone's
+effort-normalized detection rate sits exactly at the false-alarm floor
+(measured ≈ p_fa = 0.05). But so do 4–5 sparse *true* zones: a thin plume
+periphery only marginally exceeds that floor, and its particles are consumed on
+detection so it never yields a count≥2 event. An "all detections count=1 →
+drop" rule removes all 3 false zones yet wrongly deletes 5–6 of 7–8 true zones;
+a detection-rate threshold misdeletes 4–5. Only the 2–4 densest plume cores are
+observationally distinct (rate 0.12–0.52 ≫ p_fa). The residual false zone
+therefore stays an honest open boundary — flagged for human review rather than
+force-filtered — and two genuinely different mechanisms (a per-zone
+evidence-quality annotation, and breaking the revisit self-reinforcement loop)
+are pre-registered as future work rather than shipped unvalidated.
+
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,
 then replay the uploaded observations (`flotsam.observations/v1`) straight

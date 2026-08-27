@@ -9,6 +9,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Residual false zones are observationally inseparable from sparse true zones —
+  two more filter candidates falsified at the detection-evidence level; the
+  boundary stays open (NEGATIVE RESULT, no filter shipped)** (Wave BS): BQ
+  established that transport-based filters cannot remove the residual false zones
+  (forward overlap BO, backtracked-source consistency). BS tests whether the
+  *observation record* can — a false alarm is not real pollution and has no
+  transport history, so the detection evidence itself is the only remaining attack
+  surface. Two pre-registered discriminators are falsified:
+  - **Count magnitude (zone level)**: false alarms are injected with count=1, so
+    a zone whose supporting detections are *all* count=1 looks like a pure
+    false-alarm cluster. But the confusion matrix (p_fa=0.05, seeds 1/4/7,
+    confirmed cells clustered at 15 km) shows "all supporting detections count=1 →
+    drop" removes all 3 false zones yet **wrongly deletes 5–6 of 7–8 true zones** —
+    sparse plume cells also only ever produce count=1 (particles are consumed on
+    detection and the plume periphery is thin). A filter that deletes more true
+    zones than false ones is not viable.
+  - **Effort-normalized detection rate**: false alarms land at p_fa per sample
+    point along the flight path, so a false zone's detection rate per unit survey
+    effort should sit at the false-alarm floor. Measured exactly that: false zones
+    cluster at rate ≈ p_fa = 0.05 (0.04–0.10 across seeds). But 4–5 sparse true
+    zones occupy the same band (0.02–0.08) — sparse plastic yields a detection
+    rate only slightly above the false-alarm floor. Only the 2–4 densest
+    plume-core zones stand clearly above (0.12–0.52). A rate-threshold filter
+    still misdeletes 4–5 of 7–8 true zones.
+  - **The unifying root cause**: a sparse true cell's detection rate is only
+    marginally above the false-alarm rate, so at the observation level it is
+    indistinguishable from a false zone; only the dense plume core is
+    observationally distinct. Seven filter directions are now falsified (isolation,
+    recency, per-detection count, forward overlap, backtracked-source consistency,
+    zone count-magnitude, effort-normalized rate). The residual false zone stays an
+    open boundary, honestly flagged for human review.
+  - **What ships**: diagnosis only. `run_twin_experiment._artifacts` gains `plans`
+    (the per-round mission plans; the hook stays default-off — bit-identical when
+    `return_artifacts=False`) so survey effort can be computed; the report's
+    honest-boundary item 6 records both falsifications. No filter code is added.
+    A genuinely different mechanism is pre-registered but not shipped unvalidated:
+    (a) an evidence-quality annotation on recovery zones (surface each zone's
+    detection-rate-vs-floor so an operator can deprioritize weak zones rather than
+    auto-delete), and (b) breaking the revisit self-reinforcement loop.
+
 - **Source attribution (溯源) wired into the production pipeline — the BQ
   capability becomes a real artifact for operators, not just a twin diagnostic**
   (Wave BR): BQ validated and shipped `attribute_confirmed_plume`, but only into
