@@ -55,6 +55,7 @@ LATEST_ARTIFACTS = (
     "run_manifest.json",
     "mission_plan.json",
     "recovery_plan.json",
+    "source_attribution.json",
     "decision_trace.json",
     "distribution_field.nc",
     "evolution.nc",
@@ -469,10 +470,11 @@ def _dry_run_preview(args, region) -> None:
         f"航程 360km, 巡航 20m/s, 幅宽 500m, 抗风 12m/s, 续航 3h"
     )
     ens_artifact = "ensemble.nc, " if args.ensemble >= 2 else ""
+    sa_artifact = "source_attribution.json, " if args.attribute_source else ""
     print(
         "\n[预期产物] prior.nc, distribution_field.nc, evolution.nc, "
         f"{ens_artifact}"
-        "mission_plan.json, recovery_plan.json, pollution_report.md, "
+        f"mission_plan.json, recovery_plan.json, {sa_artifact}pollution_report.md, "
         "run_manifest.json → 归档 runs/ + 提升根 latest"
     )
     print("=" * 60)
@@ -760,6 +762,19 @@ def main():
         help=(
             "离线回放不加载归档计划 (机组未按导出计划飞行/计划未知时关闭 — "
             "否则未实飞的规划航迹会被误当作'已巡查无检出', 误压真实聚集格)"
+        ),
+    )
+    parser.add_argument(
+        "--attribute-source",
+        dest="attribute_source",
+        action="store_true",
+        help=(
+            "BQ 源溯源: 闭环定位后把已确认污染格沿流场反向平流逆推 duration "
+            "(与正向预测同物理: windage=0.02 + 本次风场 + Stokes), 对区域源清单做"
+            "质量加权归因, 落盘 source_attribution.json (schema "
+            "flotsam.source-attribution/v1). 默认关 — 生产口径 (ERA5 风/Stokes/"
+            "动态河流释放) 与孪生标定口径尚有差异, 先在需要溯源时显式开启; "
+            "清单无法解释的部分如实记为 unattributed (清单错误/缺源信号)."
         ),
     )
     parser.add_argument(
@@ -1259,6 +1274,53 @@ def main():
             f"({z.intercept_lon:.2f}E, {z.intercept_lat:.2f}N) 漂移 {z.drift_km:.1f}km"
         )
 
+    # ---- 6c. 源溯源 (BQ): 已确认污染反向平流逆推 → 质量加权源归因 ----
+    # 默认关 (--attribute-source): 生产口径 (ERA5 风 / Stokes / 动态河流释放) 与
+    # 孪生标定口径尚有差异, 未验证前不默认. 开启时用与正向预测同物理
+    # (windage=0.02 + 本次风场 + Stokes) 反向积分 duration, 回溯终点在 25km 半径内
+    # 对区域源清单做质量加权归因; 清单无法解释的部分如实记为 unattributed
+    # (清单错误/缺源信号, 不硬归因). 诚实边界同 backtrack 模块: 无扩散项 (不可逆),
+    # 可靠窗口 24-48h, 动态释放 (release_times 展布) 下 duration 回溯是近似.
+    source_attribution = None
+    if args.attribute_source:
+        from .backtrack import attribute_confirmed_plume, attribution_to_dict
+
+        t_decision = start_unix + args.duration * 3600
+        _attr = attribute_confirmed_plume(
+            dist,
+            field,
+            sources,
+            t_end=t_decision,
+            duration_h=args.duration,
+            conf_threshold=0.7,
+            radius_km=25.0,
+            windage=0.02,
+            wind_uv_fn=wind_uv_fn,
+            stokes_uv_fn=stokes_uv_fn,
+        )
+        source_attribution = attribution_to_dict(
+            _attr,
+            duration_h=args.duration,
+            t_end=t_decision,
+            transport=(
+                f"windage=0.02 + wind({wind_source}) + Stokes({stokes_source}), "
+                "与正向预测同物理"
+            ),
+        )
+        if source_attribution is not None:
+            sa_path = out_dir / "source_attribution.json"
+            sa_path.write_text(
+                json.dumps(source_attribution, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            print(
+                f"[6c] 源溯源: 主导 {source_attribution['dominant_source']}, "
+                f"未归因 {source_attribution['unattributed'] * 100:.0f}% "
+                f"({source_attribution['n_backtracked_cells']} 确认格反推) → {sa_path}"
+            )
+        else:
+            print("[6c] 源溯源: 无已确认格 (conf≥0.7), 不落盘 source_attribution.json")
+
     # ---- 7. 归档本次运行 → pipeline_output/runs/<region>_<ts>/ (任务控制台) ----
     run_key = archive_run(out_dir, region.key, runs_dir=root_dir / "runs")
     print(f"[7] 运行归档: pipeline_output/runs/{run_key}/ (任务控制台可回放)")
@@ -1287,32 +1349,36 @@ def main():
         }
         if args.ensemble >= 2:  # 集合产物仅在启用集合时存在 (N2)
             artifacts["ensemble"] = f"{run_dir}/ensemble.nc"
-        _emit_run_json(
-            {
-                "status": "ok",
-                "mode": "replay" if replay_mode else "simulation",
-                "region": region.key,
-                "run_key": run_key,
-                "duration_s": round(time.time() - t0, 1),
-                "artifacts": artifacts,
-                "summary": {
-                    "n_rounds": result.n_rounds,
-                    "n_sorties": plan.n_sorties,
-                    "n_observations": len(observations),
-                    "total_detected": int(total_detected),
-                    "total_distance_km": round(result.total_distance_km, 1),
-                    "total_estimated": float(report.total_estimated),
-                    "coverage_percent": float(report.coverage_percent),
-                    "termination": trace.termination,
-                    "assimilator": args.assimilator,
-                    "targeter": args.targeter,
-                },
-                "recovery": {
-                    "n_zones": recovery.n_zones,
-                    "confirmed_mass_fraction": float(recovery.confirmed_mass_fraction),
-                },
-            }
-        )
+        if args.attribute_source and source_attribution is not None:
+            artifacts["source_attribution"] = f"{run_dir}/source_attribution.json"
+        payload = {
+            "status": "ok",
+            "mode": "replay" if replay_mode else "simulation",
+            "region": region.key,
+            "run_key": run_key,
+            "duration_s": round(time.time() - t0, 1),
+            "artifacts": artifacts,
+            "summary": {
+                "n_rounds": result.n_rounds,
+                "n_sorties": plan.n_sorties,
+                "n_observations": len(observations),
+                "total_detected": int(total_detected),
+                "total_distance_km": round(result.total_distance_km, 1),
+                "total_estimated": float(report.total_estimated),
+                "coverage_percent": float(report.coverage_percent),
+                "termination": trace.termination,
+                "assimilator": args.assimilator,
+                "targeter": args.targeter,
+            },
+            "recovery": {
+                "n_zones": recovery.n_zones,
+                "confirmed_mass_fraction": float(recovery.confirmed_mass_fraction),
+            },
+        }
+        if args.attribute_source:
+            # BQ: 溯源结果进 --json 摘要 (无确认格时 None, 如实)
+            payload["source_attribution"] = source_attribution
+        _emit_run_json(payload)
 
 
 if __name__ == "__main__":

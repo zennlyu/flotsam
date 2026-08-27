@@ -330,6 +330,45 @@ def attribute_confirmed_plume(
     )
 
 
+SOURCE_ATTRIBUTION_SCHEMA = "flotsam.source-attribution/v1"
+
+
+def attribution_to_dict(
+    attr: SourceAttribution | None,
+    *,
+    duration_h: float | None = None,
+    t_end: float | None = None,
+    transport: str | None = None,
+) -> dict | None:
+    """SourceAttribution → 可 JSON 序列化 dict (schema flotsam.source-attribution/v1).
+
+    生产产物 (source_attribution.json) 与报告的统一序列化契约. attr 为 None
+    (无确认格) 时返回 None, 由调用方决定是否落盘/如实记录.
+
+    Args:
+        duration_h / t_end / transport: 可选上下文 (回溯时长/观测时刻/输运物理
+            口径), 给定则一并记录, 便于事后审计"按什么口径溯的源".
+    """
+    if attr is None:
+        return None
+    d = {
+        "schema": SOURCE_ATTRIBUTION_SCHEMA,
+        "source_labels": list(attr.source_labels),
+        "fractions": [float(f) for f in attr.fractions],
+        "unattributed": float(attr.unattributed),
+        "dominant_source": attr.dominant_source,
+        "radius_km": float(attr.radius_km),
+        "n_backtracked_cells": int(attr.n_points),
+    }
+    if duration_h is not None:
+        d["duration_h"] = float(duration_h)
+    if t_end is not None:
+        d["t_end"] = float(t_end)
+    if transport is not None:
+        d["transport"] = transport
+    return d
+
+
 # ============================================================
 # CLI demo — 往返自洽 + 长江口溯源演示
 # ============================================================

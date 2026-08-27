@@ -9,6 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Source attribution (溯源) wired into the production pipeline — the BQ
+  capability becomes a real artifact for operators, not just a twin diagnostic**
+  (Wave BR): BQ validated and shipped `attribute_confirmed_plume`, but only into
+  the validation twin (`run_twin_experiment.attribute_source`). BR wires it into
+  the production `run_pipeline` so a government/professional user actually gets a
+  source-attribution deliverable:
+  - **`--attribute-source` (default off)**: after the agentic loop locates the
+    plume, the confirmed posterior cells (confidence ≥ 0.7) are integrated
+    backwards along the current field for the prediction window using the *same
+    physics as the forward prior* (windage 0.02 + this run's wind field +
+    Stokes), and the endpoints are mass-weight-matched to the region's registered
+    source catalog within 25 km. The result is written to
+    `source_attribution.json` (new versioned contract
+    `flotsam.source-attribution/v1`, via `backtrack.attribution_to_dict`),
+    archived into `runs/<key>/`, promoted into the root latest layout, and
+    surfaced in the `--json` run summary (top-level `source_attribution` +
+    artifact path). The dry-run preview lists the artifact when the flag is set.
+  - **Why default off (honest boundary)**: the production regime — ERA5 wind,
+    Stokes drift, and dynamic river release (release times spread over the
+    window) — differs from the twin's calibration regime (climate wind, static
+    release). BQ validated the numerics and the twin regime; shipping the
+    production regime as the default before validating that bridge would be the
+    self-congratulation the project guards against. The capability is one flag
+    away; making it default is pre-registered pending production-regime
+    validation. When off, no artifact is produced and every existing artifact is
+    bit-identical (`source_attribution.json` was added to `LATEST_ARTIFACTS`,
+    which both archive and promote copy only `if src.exists()` and stale-delete,
+    so an off run correctly leaves it absent).
+  - **Validation** (`tests/test_wave_br.py`, 5 tests): `attribution_to_dict`
+    contract (None→None, full fields, optional context omitted); an end-to-end
+    offline production run with `--attribute-source` writes a schema-correct
+    artifact whose fractions + unattributed sum to 1 and appears in the `--json`
+    summary; a default run produces no artifact (bit-identity).
+
 - **Automatic source attribution (溯源) via reverse-advection backtracking — the
   located plume is traced back to its release sources; BO's forward-overlap
   direction stays dead, and backtracking is validated as a capability but

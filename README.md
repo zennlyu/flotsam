@@ -366,6 +366,17 @@ uncertainty, genuine zones also sit far from any single source, so a
 backtracked-source-consistency test would delete real pollution. It ships the
 attribution capability; the residual false zone stays open.
 
+Wave BR then lifts that capability out of the validation twin and into the
+production run: `python -m flotsam_pipeline.run_pipeline … --attribute-source`
+backtracks the confirmed plume with the *same physics the run used for its
+prior* (windage 2% + this run's wind + Stokes) and writes
+`source_attribution.json` (contract `flotsam.source-attribution/v1`) into the
+archived run and the root latest layout, plus the `--json` summary — so an
+operator gets the attribution as a concrete deliverable. It is opt-in (default
+off) on purpose: the production forcing regime (ERA5 wind, Stokes, dynamic river
+release) still differs from the twin's calibration regime, so it stays a flag
+until that bridge is validated rather than silently becoming the default.
+
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,
 then replay the uploaded observations (`flotsam.observations/v1`) straight
