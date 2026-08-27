@@ -1,5 +1,5 @@
 """
-recovery_validation — 回收拦截有效性科学验证 (Wave BA)
+recovery_validation — 回收拦截有效性科学验证 (Wave BA + BB)
 ========================================================
 
 回收层此前只有几何测试 (拦截点在质心下游、JSON 往返), 从未回答核心
@@ -15,17 +15,25 @@ BA 建立两条证据链:
    平流重算回收规划, 量化 BA 两个修复的幅度 (修复前 43 区中 14 个落
    陆地格; 拦截平流时间窗曾整体偏移 duration).
 
+BB 补上 BA 预注册的公正性缺口: BA 孪生真值 = 先验采样, "先验 top-k 不
+巡航"基线天然拥有真值起点的上帝视角, 对闭环不公平. BB 增加**扰动源真值
+模式**: 真值从"源清单整体位移 Δ"的先验采样 (模拟源定位误差 — 模型认为
+源在 A, 真实源在 A+Δ), 先验基线不再享有特权, 巡航闭环的增量价值可被
+公正检验. 先验-真值错位程度用质量盒重叠诊断自证.
+
 诚实边界:
-- 孪生真值 = 先验终点分布采样 + 与预测同一输运物理平流 — 验证的是
-  回收链条 (聚类 → 平流 → 拦截几何), 不是真实回收效能; 真值与预测
-  共享输运模型 (自循环未打破, AV 式跨源真值是后续工作).
+- 孪生真值与预测仍共享同一输运物理 (同流场 + 同 windage 平流) — BB 打破
+  的是**释放位置**一致性, 不是输运模型一致性; AV 式跨源输运真值
+  (GLORYS vs HYCOM) 需要在线数据, 仍是后续工作.
 - 命中率依赖捕获半径 R (拦截装置有效宽度) — 报告 R 扫描而非单点值.
 - 随机基线只在水域采样: 陆地上的随机点无物理意义 (拦截器不能上岸).
 
 用法:
-    python -m flotsam_pipeline.recovery_validation            # 孪生 + 重评分
+    python -m flotsam_pipeline.recovery_validation            # 双模式 + 重评分
     python -m flotsam_pipeline.recovery_validation --twin-only
     python -m flotsam_pipeline.recovery_validation --rescore-only
+    python -m flotsam_pipeline.recovery_validation --mode prior|offset|both
+    python -m flotsam_pipeline.recovery_validation --truth-offset 0.3 -0.2
     python -m flotsam_pipeline.recovery_validation --out report.md
 """
 
@@ -124,6 +132,76 @@ def advect_truth(
 
 
 # ============================================================
+# ①b BB 纯函数工具: 扰动源构造 + 先验-真值错位诊断
+# ============================================================
+def perturb_sources(
+    sources: list,
+    dlon: float,
+    dlat: float,
+    bbox: tuple[float, float, float, float] | None = None,
+) -> list:
+    """名义源清单整体位移 — BB 真值构造 (源定位误差情景).
+
+    模拟"源清单系统性错位": 模型以为释放源在 A, 真实源在 A+Δ.
+    各源的 strength / n_particles 保持不变, label 加 "*" 后缀区分.
+
+    Args:
+        sources: 名义 ReleaseSource 列表
+        dlon, dlat: 位移 (度)
+        bbox: (lon_min, lon_max, lat_min, lat_max); 给定时校验扰动源不越界,
+            越界 → ValueError (显式失败优于静默裁剪出域外真值).
+    """
+    from .models import ReleaseSource
+
+    out = []
+    for s in sources:
+        if bbox is not None:
+            lon_min, lon_max, lat_min, lat_max = bbox
+            if not (
+                lon_min <= s.lon + dlon <= lon_max
+                and lat_min <= s.lat + dlat <= lat_max
+            ):
+                raise ValueError(
+                    f"扰动源 {s.label!r} 移出区域 bbox: "
+                    f"({s.lon + dlon:.2f}, {s.lat + dlat:.2f}) "
+                    f"不在 [{lon_min}, {lon_max}]x[{lat_min}, {lat_max}]"
+                )
+        out.append(
+            ReleaseSource(
+                lon=s.lon + dlon,
+                lat=s.lat + dlat,
+                strength=s.strength,
+                n_particles=s.n_particles,
+                label=s.label + "*",
+            )
+        )
+    return out
+
+
+def prior_truth_overlap(
+    pf,
+    lons: np.ndarray,
+    lats: np.ndarray,
+    mass_qs: tuple[float, ...] = (0.70, 0.90),
+) -> dict:
+    """先验-真值错位诊断: 真值粒子落入先验质量盒的份额.
+
+    公正性自证: 份额高 → 先验基线仍部分享有上帝视角 (真值本就在先验
+    高概率区); 份额低 → 先验真的错了, 闭环与基线的比较是公正的.
+
+    Returns:
+        {"mass_box_70": float, "mass_box_90": float}
+    """
+    from .crosssource_loop import assign_cells, hit_rate_in_mass_box
+
+    tc = assign_cells(pf.lon, pf.lat, np.asarray(lons), np.asarray(lats))
+    return {
+        f"mass_box_{int(q * 100)}": hit_rate_in_mass_box(pf.prob, tc, q)
+        for q in mass_qs
+    }
+
+
+# ============================================================
 # ② 孪生实验 (离线合成场, 生产闭环 + 真值前向平流评分)
 # ============================================================
 def run_twin_experiment(
@@ -135,16 +213,24 @@ def run_twin_experiment(
     n_truth: int = 8000,
     seed: int = 7,
     n_random: int = 200,
+    truth_source_offset_deg: tuple[float, float] | None = None,
     verbose: bool = True,
 ) -> dict:
     """生产闭环 (bayes+eig) → 回收规划 → 真值平流 → 命中率 vs 基线.
 
     全确定性 (固定种子, 离线合成流场): 同输入逐位复现.
 
+    Args:
+        truth_source_offset_deg: None = BA 口径, 真值从名义先验采样
+            (验证回收链条; 先验基线享有上帝视角, 比较对闭环不公平).
+            (dlon, dlat) = BB 口径, 真值从"源清单整体位移"的扰动先验采样
+            (源定位误差情景; 先验基线不再享有特权, 公正检验闭环增量价值).
+
     Returns:
         dict: region / duration_h / horizon_h / n_zones / beached /
               convergence / hit_rates[R] = {plan, centroid, prior_top,
-              random_mean, random_p95} / meta
+              random_mean, random_p95} / meta (含 truth_mode 与
+              prior_truth_overlap 错位诊断)
     """
     from .bayes_assimilation import assimilate_bayesian
     from .drone_simulator import DroneSimulator, GroundTruthField
@@ -176,8 +262,53 @@ def run_twin_experiment(
     if verbose:
         print(f"[twin] 先验: {pf.nlat}x{pf.nlon}, 非零格 {(pf.prob > 0).sum()}")
 
-    # ---- 真值 (与管线仿真同机制: 先验采样, 固定种子) ----
-    gt = GroundTruthField.from_probability_field(pf, n_particles=n_truth, seed=seed)
+    # ---- 真值 ----
+    # BA 口径 (offset=None): 从名义先验采样 — 验证回收链条, 但先验 top-k
+    #   基线拥有真值起点的上帝视角, 对闭环不公平 (BA 报告已如实记录).
+    # BB 口径 (offset=(dlon, dlat)): 真值从"源清单整体位移 Δ"的扰动先验
+    #   采样 — 模拟源定位误差. 输运物理与名义先验完全相同 (同流场/同
+    #   windage), 只有释放位置不同; 先验基线不再享有特权.
+    if truth_source_offset_deg is None:
+        truth_mode = "prior_sample"
+        offset_km = None
+        gt = GroundTruthField.from_probability_field(
+            pf, n_particles=n_truth, seed=seed
+        )
+    else:
+        dlon, dlat = (float(truth_source_offset_deg[0]),
+                      float(truth_source_offset_deg[1]))
+        lat0 = float(np.mean(region.bbox[2:]))
+        offset_km = float(
+            np.hypot(dlon * 111.32 * np.cos(np.deg2rad(lat0)), dlat * 111.32)
+        )
+        perturbed = perturb_sources(region.sources, dlon, dlat, bbox=region.bbox)
+        pf_truth = build_probability_field(
+            field,
+            perturbed,
+            duration_h=duration_h,
+            grid_res_deg=0.1,
+            bbox=region.bbox,
+            windage=0.02,
+            wind_uv_fn=climate_wind_u_v,
+        )
+        truth_mode = "offset_source"
+        gt = GroundTruthField.from_probability_field(
+            pf_truth, n_particles=n_truth, seed=seed
+        )
+        if verbose:
+            print(
+                f"[twin] BB 扰动源 (Δ={dlon:+.2f}°, {dlat:+.2f}°): "
+                f"扰动先验非零格 {(pf_truth.prob > 0).sum()}"
+            )
+
+    # 先验-真值错位诊断 (公正性自证: 真值落在名义先验质量盒内的份额)
+    overlap = prior_truth_overlap(pf, gt.lons, gt.lats)
+    if verbose:
+        print(
+            f"[twin] 先验-真值错位: 70% 质量盒覆盖真值 "
+            f"{overlap['mass_box_70'] * 100:.1f}%, "
+            f"90% 盒 {overlap['mass_box_90'] * 100:.1f}%"
+        )
 
     # ---- 生产闭环 (bayes + eig, 与 run_pipeline 默认一致) ----
     spec = DroneSpec(
@@ -338,6 +469,14 @@ def run_twin_experiment(
             "n_random": n_random,
             "assimilator": "bayes",
             "targeter": "eig",
+            "truth_mode": truth_mode,
+            "truth_source_offset_deg": (
+                [float(truth_source_offset_deg[0]), float(truth_source_offset_deg[1])]
+                if truth_source_offset_deg is not None
+                else None
+            ),
+            "truth_source_offset_km": offset_km,
+            "prior_truth_overlap": overlap,
             "truth_transport": "windage=0.02 + climate wind, eddy=0 (确定性路径)",
         },
     }
@@ -455,27 +594,121 @@ def rescore_archived_runs(runs_dir: str | Path | None = None) -> list[dict]:
 # ============================================================
 # ④ 报告 + CLI
 # ============================================================
-def render_report(twin: dict | None, rescore: list[dict] | None) -> str:
-    """Markdown 报告 (诚实数字 + 边界, 对齐 false_alarm_real.md 体例)."""
-    L = ["# 回收拦截有效性验证报告 (BA)", ""]
+_CN_NUM = ["一", "二", "三", "四", "五"]
+
+
+def _hit_table(twin: dict) -> list[str]:
+    """命中率对照表 (两种孪生口径共用)."""
+    L = [
+        "| 捕获半径 | 生产拦截点 | 区质心(不平流) | 先验top-k(不巡航) | 随机点均值 | 随机点P95 |",
+        "|---|---|---|---|---|---|",
+    ]
+    for key, h in twin["hit_rates"].items():
+        L.append(
+            f"| {key} | {h['plan'] * 100:.1f}% | {h['centroid'] * 100:.1f}% "
+            f"| {h['prior_top'] * 100:.1f}% | {h['random_mean'] * 100:.1f}% "
+            f"| {h['random_p95'] * 100:.1f}% |"
+        )
+    return L
+
+
+def _interpret_offset(twin: dict) -> list[str]:
+    """BB 判读 — 预注册规则生成, 数字决定措辞, 不回避负结果.
+
+    规则 v2 (BB 首轮运行后修订): "plan > prior_top" 仅在 plan 同时高于
+    随机零分布 P95 时才算胜出 — 基线与闭环同处噪声水平时的"胜出"是
+    假阳性 (0.5% > 0.0% 不构成证据). 全部半径 plan ≤ 随机 P95 → 判
+    "盲区失效", 不进入胜出/部分胜出分支.
+    """
+    meta = twin["meta"]
+    overlap = meta.get("prior_truth_overlap", {})
+    o70 = overlap.get("mass_box_70", float("nan"))
+    hr = twin["hit_rates"]
+    keys = list(hr.keys())
+    above_null = [k for k in keys if hr[k]["plan"] > hr[k]["random_p95"]]
+    wins = [
+        k for k in keys
+        if hr[k]["plan"] > hr[k]["prior_top"] and hr[k]["plan"] > hr[k]["random_p95"]
+    ]
+
+    L = ["### 判读 (预注册规则, 不回避负结果)", ""]
+    L.append(
+        f"1. **公正性自证**: 真值落在名义先验 70% 质量盒内的份额为 "
+        f"{o70 * 100:.1f}%."
+        + (
+            " 先验对真值仍有相当覆盖, 基线特权未被完全剥夺 — 本检验偏保守,"
+            " 闭环若胜出则证据更强; 若打平, 不能排除'错位不够大'的解释."
+            if o70 >= 0.5
+            else " 先验对真值覆盖有限 — 先验基线不再享有上帝视角, 比较是公正的."
+        )
+    )
+    if not above_null:
+        L.append(
+            f"2. **盲区失效 (负结果)**: 全部半径下生产拦截点均不高于随机零分布"
+            f" P95 — 闭环 (本轮仅 {twin['n_observations']} 条观测) 与所有基线"
+            " 一样拦不到真值, 系统对先验支撑之外的真值**完全失明**. 机制: EIG"
+            " 目标器是开发型 (后验高密度 × 信息增益), 只探索先验/后验高密度区,"
+            " 且首轮零观测即终止循环 (零观测 break), 无系统性探索成分. 预注册"
+            " 的'plan > prior_top' 胜出判据在此退化为噪声比较 (如 0.5% vs 0.0%),"
+            " 不构成证据, 故不进入胜出分支. 后续波次: 混合探索策略"
+            " (先验低概率区侦察 / 长航程系统搜索).",
+        )
+    elif len(wins) == len(keys):
+        L.append(
+            "2. **闭环胜出**: 全部捕获半径下生产拦截点命中率均高于先验 top-k"
+            " 基线且高于随机 P95 — 在源定位误差下, 勘察证据成功把后验从错位"
+            " 的先验拉向真实漂移物, agentic 闭环的回收增量价值在本实验口径下"
+            " 成立."
+        )
+    elif wins:
+        L.append(
+            f"2. **部分胜出**: 生产拦截点在 {', '.join(wins)} 处同时高于先验基线"
+            " 与随机 P95, 其余半径不占优 — 闭环增量价值存在但随捕获半径变化,"
+            " 证据强度中等."
+        )
+    else:
+        L.append(
+            "2. **胜过零分布但不敌纯预测 (负结果)**: 生产拦截点高于随机 P95"
+            " (链条坐在真值附近), 但未能在任何半径超过先验 top-k 基线 — 本口径"
+            " 下不能声称巡航闭环带来回收增量价值."
+        )
+    L.append(
+        f"3. **链条基线**: 生产拦截点{'全部' if len(above_null) == len(keys) else '并非全部'}"
+        f"半径下高于随机零分布 P95 — 回收链条本身"
+        f"{'仍然' if len(above_null) == len(keys) else '未必'}坐在真实输运路径上."
+    )
+    adv = [k for k in keys if hr[k]["plan"] > hr[k]["centroid"]]
+    L.append(
+        f"4. **平流步骤价值**: {'在 ' + ', '.join(adv) + ' 处' if adv else '无'}"
+        " 拦截点高于区质心 (决策时刻前向平流的独立贡献)."
+    )
+    L.append("")
+    return L
+
+
+def render_report(
+    twin: dict | None,
+    rescore: list[dict] | None,
+    twin_offsets: list[dict] | None = None,
+) -> str:
+    """Markdown 报告 (诚实数字 + 边界, 对齐 false_alarm_real.md 体例).
+
+    twin_offsets: BB 口径孪生结果列表, 每个错位情景一节 (剂量-响应).
+    """
+    L = ["# 回收拦截有效性验证报告 (BA+BB)", ""]
+    sec = 0
     if twin:
+        sec += 1
         L += [
             f"> 孪生实验: 区域 `{twin['region']}` · 离线合成流场 · "
             f"预测 {twin['duration_h']:.0f}h · 闭环 {twin['n_rounds']} 轮 "
             f"(bayes+eig) · 回收 horizon {twin['horizon_h']:.0f}h · "
             f"真值 n={twin['meta']['n_truth']} (seed={twin['meta']['seed']})",
             "",
-            "## 结果一: 拦截命中率 vs 基线 (真值从决策时刻前向平流)",
+            f"## 结果{_CN_NUM[sec - 1]}: 拦截命中率 vs 基线 (真值=先验采样, BA 口径)",
             "",
-            "| 捕获半径 | 生产拦截点 | 区质心(不平流) | 先验top-k(不巡航) | 随机点均值 | 随机点P95 |",
-            "|---|---|---|---|---|---|",
         ]
-        for key, h in twin["hit_rates"].items():
-            L.append(
-                f"| {key} | {h['plan'] * 100:.1f}% | {h['centroid'] * 100:.1f}% "
-                f"| {h['prior_top'] * 100:.1f}% | {h['random_mean'] * 100:.1f}% "
-                f"| {h['random_p95'] * 100:.1f}% |"
-            )
+        L += _hit_table(twin)
         L += [
             "",
             f"回收区 {twin['n_zones']} 个 (收敛={twin['converged']}, "
@@ -503,13 +736,47 @@ def render_report(twin: dict | None, rescore: list[dict] | None) -> str:
             "3. **先验 top-k 基线高于闭环** — 本孪生设计中真值从先验采样, 该基线",
             "   天然拥有'真值起点'的上帝视角, 比较对闭环不公平; 但按预注册口径",
             "   如实记录: **本实验不能声称巡航闭环在回收命中率上优于纯预测**.",
-            "   闭环增量价值的公正检验需要真值≠先验 (跨源输运或扰动释放),",
-            "   列为后续波次.",
+            "   闭环增量价值的公正检验需要真值≠先验 — 见 BB 口径 (下节).",
             "",
         ]
-    if rescore:
+    for twin_offset in twin_offsets or []:
+        sec += 1
+        meta = twin_offset["meta"]
+        off = meta.get("truth_source_offset_deg") or [0.0, 0.0]
+        off_km = meta.get("truth_source_offset_km") or 0.0
+        overlap = meta.get("prior_truth_overlap", {})
         L += [
-            "## 结果二: 真实数据 run 重评分 (BA 修复幅度)",
+            f"## 结果{_CN_NUM[sec - 1]}: 真值≠先验 — 源错位 Δ≈{off_km:.0f} km "
+            f"的公正检验 (BB)",
+            "",
+            f"> 真值从**扰动源先验**采样: 名义源清单整体位移 "
+            f"(Δlon={off[0]:+.2f}°, Δlat={off[1]:+.2f}°) ≈ {off_km:.0f} km, "
+            f"输运物理与名义先验完全相同 (同流场 + 同 windage). "
+            f"闭环 {twin_offset['n_rounds']} 轮, 观测 "
+            f"{twin_offset['n_observations']} 条, 回收区 {twin_offset['n_zones']} 个 "
+            f"(收敛={twin_offset['converged']}).",
+            ">",
+            f"> 先验-真值错位: 真值落入名义先验 70% 质量盒 "
+            f"{overlap.get('mass_box_70', 0) * 100:.1f}%, 90% 质量盒 "
+            f"{overlap.get('mass_box_90', 0) * 100:.1f}%.",
+            "",
+        ]
+        L += _hit_table(twin_offset)
+        L += [""]
+        if twin_offset["zones"]:
+            L += ["| 区 | 质心 | 拦截点 | 漂移 | 质量份额 |", "|---|---|---|---|---|"]
+            for z in twin_offset["zones"]:
+                L.append(
+                    f" | #{z['zone_id']} | ({z['lon']:.2f}, {z['lat']:.2f}) "
+                    f"| ({z['intercept_lon']:.2f}, {z['intercept_lat']:.2f}) "
+                    f"| {z['drift_km']:.1f}km | {z['mass_fraction'] * 100:.1f}% |"
+                )
+            L.append("")
+        L += _interpret_offset(twin_offset)
+    if rescore:
+        sec += 1
+        L += [
+            f"## 结果{_CN_NUM[sec - 1]}: 真实数据 run 重评分 (BA 修复幅度)",
             "",
             "| run | duration | 旧区数 | 旧陆地格区 | 新区数 | 搁浅质量% | 拦截点位移(均值/最大) |",
             "|---|---|---|---|---|---|---|",
@@ -535,15 +802,18 @@ def render_report(twin: dict | None, rescore: list[dict] | None) -> str:
     L += [
         "## 诚实边界",
         "",
-        "1. 孪生真值与预测共享同一输运模型 (先验采样 + 同物理平流) — 验证回收链条",
-        "   (聚类 → 平流 → 拦截几何) 的内部有效性, 不是真实海洋回收效能; 跨源真值",
-        "   (AV 式 GLORYS 输运) 是后续工作.",
+        "1. 孪生真值与预测共享同一输运物理 (同流场 + 同 windage 平流). BA 口径",
+        "   验证回收链条内部有效性; BB 口径打破释放位置一致性 (源定位误差),",
+        "   但输运模型一致性未打破 — AV 式跨源输运真值 (GLORYS vs HYCOM)",
+        "   需要在线数据, 仍是后续工作.",
         "2. 捕获半径 R 是拦截装置有效宽度的代理 — 报告 R 扫描; 真实装置宽度需",
         "   硬件参数代入后重评分.",
         "3. 真实 run 重评分使用归档流场与归档后验, 不重新同化 — 量化的是规划层",
         "   修复幅度, 不改变 AW/AX 的同化层结论.",
         "4. 搁浅质量 (beached_mass_fraction) 如实报告但不产生水域拦截区 — 岸线",
         "   清理是另一套作业, 不在被动拦截契约内.",
+        "5. BB 的源位移是确定性整体位移 (系统性误差情景); 随机源误差、部分源",
+        "   错位、时变排放误差等情景未覆盖, 结论仅对'系统性源定位误差'成立.",
         "",
     ]
     return "\n".join(L)
@@ -553,10 +823,25 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(
-        description="回收拦截有效性验证 (BA): 孪生实验 + 真实 run 重评分"
+        description="回收拦截有效性验证 (BA+BB): 孪生实验 (双真值口径) + 真实 run 重评分"
     )
     parser.add_argument("--twin-only", action="store_true", help="只跑孪生实验")
     parser.add_argument("--rescore-only", action="store_true", help="只跑真实 run 重评分")
+    parser.add_argument(
+        "--mode",
+        choices=["prior", "offset", "both"],
+        default="both",
+        help="孪生真值口径: prior=先验采样(BA), offset=扰动源(BB), both=两者",
+    )
+    parser.add_argument(
+        "--truth-offset",
+        nargs=2,
+        type=float,
+        action="append",
+        metavar=("DLON", "DLAT"),
+        help="offset 口径的源清单位移 (度), 可重复指定多个情景; "
+        "默认两个情景: 0.1 -0.07 (中度错位, ~12km) 与 0.3 -0.2 (完全错位, ~36km)",
+    )
     parser.add_argument(
         "--out",
         default=str(REPO_ROOT / "pipeline_output" / "recovery_validation_report.md"),
@@ -568,17 +853,29 @@ def main() -> None:
     args = parser.parse_args()
 
     twin = None
+    twin_offsets = None
     rescore = None
     if not args.rescore_only:
-        twin = run_twin_experiment(
+        common = dict(
             region_key=args.region,
             duration_h=args.duration,
             horizon_h=args.horizon,
         )
+        if args.mode in ("prior", "both"):
+            twin = run_twin_experiment(**common)
+        if args.mode in ("offset", "both"):
+            offsets = args.truth_offset or [[0.1, -0.07], [0.3, -0.2]]
+            twin_offsets = [
+                run_twin_experiment(
+                    **common,
+                    truth_source_offset_deg=(o[0], o[1]),
+                )
+                for o in offsets
+            ]
     if not args.twin_only:
         rescore = rescore_archived_runs()
 
-    report = render_report(twin, rescore)
+    report = render_report(twin, rescore, twin_offsets=twin_offsets)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(report, encoding="utf-8")

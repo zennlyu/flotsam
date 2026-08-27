@@ -9,6 +9,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Fair test of survey-loop recovery value with truth ≠ prior** (Wave
+  BB): the BA twin experiment sampled truth from the prediction prior
+  itself, so the "prior top-k, no survey" baseline held a god's-eye
+  advantage and the loop's incremental value could not be fairly
+  claimed (pre-registered in BA as the next wave). BB builds the fair
+  test machinery and reports the honest outcome:
+  - **Perturbed-source truth mode**: `run_twin_experiment` gains
+    `truth_source_offset_deg` — truth is sampled from a prior built
+    with the whole source inventory shifted by Δ (simulated source
+    location error; transport physics identical to the nominal prior).
+    `perturb_sources` validates shifted sources stay in-region
+    (out-of-bbox → explicit ValueError). New
+    `prior_truth_overlap` diagnostic self-attests fairness: fraction
+    of truth inside the nominal prior's 70%/90% mass boxes.
+  - **Dose-response design**: a quick overlap scan showed the yangtze
+    prior support is compact (18 non-zero cells) and the overlap
+    collapses steeply — Δ≈12 km leaves 20.6% overlap, Δ≥18 km leaves
+    ~0%. The default CLI therefore runs two scenarios: moderate
+    (0.1°, −0.07°) and complete (0.3°, −0.2°) misplacement.
+  - **Honest results (deterministic, offline sample field)**:
+    - Δ≈12 km (overlap 20.6%): the loop *does* find evidence (44
+      observations, 3 rounds) and the plan beats the random null by an
+      order of magnitude at every radius — but **loses to pure
+      prediction at every radius** (R=5 km: 20.8% vs 28.8%; R=10 km:
+      47.2% vs 68.5%). Negative result: no claim of agentic
+      incremental value yet.
+    - Δ≈36 km (overlap 0.0%): **total blindness** — 0 observations,
+      loop stops after round 1, plan and all baselines at noise level.
+      The system cannot recover from a wholly wrong prior.
+  - **Mechanisms identified (pre-registered as next-wave targets)**:
+    (1) the EIG targeter is exploit-only (posterior density ×
+    information gain) and the loop breaks on a zero-observation round —
+    no systematic exploration component; (2) recovery `top_k` pads
+    with near-zero-mass zones when fewer meaningful clusters exist
+    (BA's recorded wart — 3 of 5 zones carrying ~0% mass — now shown
+    to cost hit rate directly: wasted intercept slots vs the prior
+    baseline's 5 mass-weighted peaks).
+  - **Interpretation rule v2 (anti-false-positive fix)**: the first BB
+    run exposed a flaw in the pre-registered rule itself — at Δ≈36 km
+    it would have declared "partial win" from 0.5% vs 0.0% (both at
+    noise level). Rule revised: beating the prior baseline only counts
+    when the plan also exceeds the random null P95; when the plan is
+    at noise level everywhere, the verdict is "blind-regime failure",
+    never a win. All branch logic is code-driven (numbers choose the
+    wording) and unit-tested, including the new failure branch.
+  - Report: `recovery_validation_report.md` now carries one section
+    per scenario with self-attested overlap + rule-driven verdicts.
+    CLI: `--mode prior|offset|both`, repeatable `--truth-offset`.
+  - Tests: 15 new (`tests/test_wave_bb.py`) — perturb_sources
+    construction/bbox guard, perturbed-prior centroid shift, overlap
+    diagnostic discriminability, offset-mode E2E structure + meta,
+    prior-mode meta backward compatibility, and all five report
+    verdict branches.
+
 - **Recovery interception effectiveness validation + land mask +
   decision-time advection** (Wave BA): an evidence-driven audit of the
   recovery layer (previously tested only for geometry: intercepts
