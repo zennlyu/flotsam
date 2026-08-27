@@ -481,8 +481,11 @@ mitigation to real crews: pass `--replay-false-alarm <p>` (the crew's sensor
 false-alarm rate) and, when the archived plan is loaded, each recovery zone in
 `recovery_plan.json` carries `meta.zone_evidence` (effort-normalized
 `evidence_ratio` vs the false-alarm floor) so a professional can deprioritize
-weak zones instead of being silently misdirected. Default `0` leaves the replay
-byte-identical.
+weak zones instead of being silently misdirected. Since BY the same rate also
+drives the replay **assimilation** (it models false alarms at `<p>` instead of
+the calibration default 0.05), so the uploaded observations are denoised and
+the zones evidence-flagged at one consistent caliber; `<p>` must be below the
+replay detection rate (0.75). Default `0` leaves the replay byte-identical.
 
 ```bash
 pip install xarray netCDF4 matplotlib pandas scipy requests

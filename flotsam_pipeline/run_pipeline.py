@@ -211,6 +211,11 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
                         f"→ 未检出负证据启用"
                     )
 
+    # BX/BY: 机组传感器虚警率 (--replay-false-alarm). 同化与证据标注共用同一口径:
+    # >0 → 同化按机组真实虚警率建模虚警, 且 (有归档计划时) 附 BT 证据标注;
+    # =0 (默认) → 同化退回标定默认 p_fa=0.05, 不标注 (逐位不变).
+    _rp_fa = float(getattr(args, "replay_false_alarm", 0.0) or 0.0)
+
     if args.assimilator == "bayes":
         from .bayes_assimilation import assimilate_bayesian
 
@@ -224,6 +229,8 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
             prior_robustness=args.prior_robustness,
             swath_scale_nondetect=args.swath_scale_nondetect,
             conserve_kernel_mass=args.conserve_kernel_mass,
+            # BY: 机组给定虚警率时同化与其对齐 (此前固定 0.05, 与 BX 证据标注口径脱节)
+            p_false_alarm=_rp_fa if _rp_fa > 0 else 0.05,
         )
     else:
         dist = assimilate(
@@ -292,7 +299,7 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
     # 且加载到归档计划时, 按归档航迹计算每区巡航努力, 附 evidence_ratio 供专业
     # 用户人工降权贴在虚警地板上的弱区 (残留假区缓解). 默认 0 = 不标注逐位不变;
     # --no-replay-plan (无航迹) 时无法算努力, 亦不标注 (与 BT 生产仿真路径同口径).
-    _rp_fa = float(getattr(args, "replay_false_alarm", 0.0) or 0.0)
+    # BY: _rp_fa 已在同化前统一解析 (同化与证据标注共用同一口径).
     _rp_evidence = _rp_fa > 0 and replay_plan is not None
     recovery = plan_recovery(
         dist,
@@ -781,12 +788,12 @@ def main():
         default=0.0,
         metavar="P",
         help=(
-            "离线回放: 机组传感器的单采样虚警率 p(误报|无塑料), 用于给回收区附"
-            "BT 证据质量标注 (evidence_ratio = 该区检出率/虚警地板), 供专业用户人工"
-            "降权贴在地板上的弱区 (残留假区缓解, BX). 默认 0 = 不标注 (逐位不变). "
-            ">0 且加载到归档计划 (--replay-plan) 时生效 — 努力按归档航迹计算. 应取"
-            "机组传感器真实虚警率; 注意离线同化当前固定按 p_fa=0.05 建模虚警, 两者"
-            "口径对齐预注册为后续."
+            "离线回放: 机组传感器的单采样虚警率 p(误报|无塑料). >0 时两处生效且"
+            "同口径 (BY): (1) 同化按该虚警率建模虚警似然 (替代标定默认 0.05); "
+            "(2) 加载到归档计划 (--replay-plan) 时给回收区附 BT 证据质量标注 "
+            "(evidence_ratio = 该区检出率/虚警地板), 供专业用户人工降权贴在地板上"
+            "的弱区 (残留假区缓解, BX). 默认 0 = 同化退回标定默认 p_fa=0.05 且不"
+            "标注 (逐位不变). 应取机组传感器真实虚警率."
         ),
     )
     parser.add_argument(
@@ -867,6 +874,14 @@ def main():
     if args.prior:
         if not args.observations:
             parser.error("--prior 需要与 --observations 联用 (离线回放上传观测)")
+        # BY: 机组虚警率 >0 时同时进入同化, 需满足同化的 0 < p_fa < p_d 约束
+        # (回放检出率 p_d=0.75 默认). 提前在 CLI 给出可读错误, 避免同化层 traceback.
+        _fa_chk = float(getattr(args, "replay_false_alarm", 0.0) or 0.0)
+        if _fa_chk > 0 and not (_fa_chk < 0.75):
+            parser.error(
+                f"--replay-false-alarm 需满足 0 < p_fa < p_d (回放检出率 p_d=0.75), "
+                f"得到 {_fa_chk}"
+            )
         _run_offline_replay(args, staging_root, root_dir, t0)
         return
 

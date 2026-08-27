@@ -8,14 +8,20 @@ BT 把 evidence_ratio (该区检出率/虚警地板) 接入了孪生与生产**�
 按归档航迹计算每区巡航努力, 给 recovery_plan.json 附 meta.zone_evidence.
 
 口径说明 (诚实边界): 努力按归档计划航迹 + 默认采样参数 (30s/巡航速度) 计算;
-机组传感器真实虚警率由 --replay-false-alarm 提供. 离线同化当前固定按
-p_fa=0.05 建模虚警, 与 --replay-false-alarm 的口径对齐预注册为后续.
+机组传感器真实虚警率由 --replay-false-alarm 提供. **BY 已把该虚警率同时接入
+离线同化** — 同化与证据标注共用同一口径 (此前同化固定 p_fa=0.05, 与标注脱节);
+默认 --replay-false-alarm=0 时同化退回标定默认 0.05 (逐位不变).
 
 本测试钉住:
 1. --replay-false-alarm>0 且有归档计划 → recovery_plan.json 带 zone_evidence
    (floor=给定值, 至少一区).
 2. 默认 (--replay-false-alarm=0) → 无 zone_evidence (逐位不变).
 3. --no-replay-plan (无航迹可算努力) → 即使给虚警率也无 zone_evidence.
+
+BY 追加钉住 (同化口径对齐):
+4. --replay-false-alarm=P>0 → 同化实际收到 p_false_alarm=P (不再固定 0.05).
+5. 默认 → 同化收到 p_false_alarm=0.05 (逐位不变).
+6. --replay-false-alarm≥p_d(=0.75) → CLI 干净报错 (同化 0<p_fa<p_d 约束).
 """
 
 import json
@@ -147,3 +153,47 @@ class TestReplayZoneEvidence:
         assert "zone_evidence" not in rec.get("meta", {}), (
             "--no-replay-plan 无航迹可算努力, 即使给虚警率也不得带 zone_evidence"
         )
+
+
+class TestReplayAssimilationAlignment:
+    """BY: 离线同化的 p_false_alarm 与 --replay-false-alarm 对齐 (口径统一).
+
+    用 spy 包住 assimilate_bayesian 直接捕获其 p_false_alarm 入参 — 这是对
+    '机组虚警率确实进入同化' 的精确验证, 不依赖下游回收区形态 (避免假阳性).
+    """
+
+    def _spy(self, monkeypatch):
+        import flotsam_pipeline.bayes_assimilation as ba
+
+        captured = {}
+        real = ba.assimilate_bayesian
+
+        def spy(prior, observations, **kw):
+            captured["p_false_alarm"] = kw.get("p_false_alarm")
+            return real(prior, observations, **kw)
+
+        monkeypatch.setattr(ba, "assimilate_bayesian", spy)
+        return captured
+
+    def test_assimilation_uses_operator_p_fa(self, tmp_path, monkeypatch, capsys):
+        captured = self._spy(monkeypatch)
+        _run(tmp_path, monkeypatch, capsys, ["--replay-false-alarm", "0.10"])
+        assert captured.get("p_false_alarm") is not None, "同化应被调用"
+        assert abs(captured["p_false_alarm"] - 0.10) < 1e-12, (
+            "BY: --replay-false-alarm=0.10 时同化应收到 p_false_alarm=0.10 "
+            "(此前固定 0.05, 与证据标注口径脱节)"
+        )
+
+    def test_assimilation_default_p_fa_bit_identity(self, tmp_path, monkeypatch, capsys):
+        captured = self._spy(monkeypatch)
+        _run(tmp_path, monkeypatch, capsys, [])
+        assert abs(captured["p_false_alarm"] - 0.05) < 1e-12, (
+            "BY: 默认 --replay-false-alarm=0 时同化应退回标定默认 p_false_alarm=0.05 "
+            "(逐位不变)"
+        )
+
+    def test_out_of_range_p_fa_rejected_cleanly(self, tmp_path, monkeypatch, capsys):
+        import pytest
+
+        with pytest.raises(SystemExit):
+            _run(tmp_path, monkeypatch, capsys, ["--replay-false-alarm", "0.8"])

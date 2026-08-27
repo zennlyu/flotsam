@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The offline-replay assimilation now models false alarms at the
+  operator-supplied `--replay-false-alarm` rate instead of a fixed 0.05 —
+  closing the caliber desync BX pre-registered (one sensor, one number)**
+  (Wave BY): BX wired the crew's false-alarm rate into the recovery-zone
+  evidence annotation, but the replay assimilation still modeled false alarms
+  at its calibration default 0.05 regardless — so the *same* uploaded
+  observations were denoised at one rate and evidence-flagged at another. BY
+  aligns them: `_run_offline_replay` now parses `--replay-false-alarm` once
+  (before assimilation) and passes it as `p_false_alarm` to
+  `assimilate_bayesian`, reusing the same value for the BT evidence annotation
+  (the duplicate computation near `plan_recovery` is removed). Default
+  `--replay-false-alarm=0` → assimilation falls back to the calibration default
+  0.05 and no annotation is emitted (bit-identical). Because BY now routes the
+  operator value into the assimilation's `0 < p_fa < p_d` constraint, a guard at
+  the CLI rejects `p_fa ≥ p_d` (replay detection rate p_d=0.75) with a readable
+  error instead of an assimilation traceback. Validation
+  (`tests/test_wave_bx.py`, +3 tests via a spy on `assimilate_bayesian`):
+  assimilation receives the operator rate when >0, receives 0.05 by default
+  (bit-identity), and an out-of-range rate exits cleanly. 1103 passed.
+
 - **The validation report is now reproducible — the twin's current field is
   pinned to the deterministic synthetic sample field; before, it silently
   depended on whether a gitignored real-ECCO file happened to exist locally
