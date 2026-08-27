@@ -241,6 +241,21 @@ boom count, and conservative at large radius (≈0.3–0.5× truth at
 R=15 km). It is therefore shipped as a *relative* cost-vs-interception
 tradeoff curve — an operator picks the boom count at the marginal
 expected gain — explicitly not as an absolute interception promise.
+Wave BJ then attacked the biggest remaining false-positive risk: every
+earlier twin advected truth and prediction with the *same* current field
+— validation against itself. BJ breaks that circularity offline: the
+truth's forward advection from decision time uses the nominal field plus
+divergence-free synthetic eddies (40–120 km mesoscale, frozen = a
+systematic forecast-error scenario), while prediction, assimilation, and
+intercepts stay on the nominal field. The pre-registered dose-response
+(Δ≈36 km, seeds 1–7, two perturbation realizations) degrades gracefully:
+R=10 km interception keeps 85% of baseline at 0.10 m/s transport error
+(≈4 km drift over 12 h) and 70% at 0.20 m/s, and still beats the random
+null >2× even at 0.40 m/s (~2× the regional RMS current). Robust, not
+unaffected — the honest reading is that the capture-radius tier of a
+recovery plan should match the error level of the current forecast
+feeding it; prediction-stage and time-varying transport errors remain
+open work.
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,

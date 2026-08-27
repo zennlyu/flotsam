@@ -9,6 +9,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Cross-transport robustness validated: the recovery mobility prediction
+  degrades gracefully under realistic current-forecast error — the
+  circular-twin critique is now broken for the recovery stage** (Wave BJ):
+  every twin from BA through BH advected truth and prediction with the
+  *same* current field — the system had never been tested under transport-
+  model error, the single largest false-positive risk (a system validated
+  only against itself). The report's own honest-boundary section flagged
+  this as open work requiring online data. BJ closes it offline:
+  - **Method**: `perturb_transport_field` builds "nominal field +
+    divergence-free synthetic eddies" (streamfunction construction —
+    ∇·(u,v)≡0, so no artificial convergence/divergence; 3 random modes,
+    40–120 km mesoscale wavelengths, frozen in time = systematic
+    forecast-error scenario; normalized to a target RMS amplitude; NaN
+    land mask preserved). `run_twin_experiment` gains
+    `truth_transport_error_ms` / `truth_transport_error_seed` (default 0 =
+    bit-identical to all historical waves): when >0, ONLY the truth's
+    forward advection from decision time uses the perturbed field —
+    prediction, assimilation, and intercept advection stay on the nominal
+    field. Survey observations are bit-identical across arms (truth is
+    frozen at decision time), so the experiment isolates the recovery
+    mobility-prediction stage.
+  - **Pre-registered dose-response and measured values** (Δ≈36 km offset
+    source, 4×3 swarm, twin seeds 1/4/7 × 2 perturbation realizations,
+    BE production flags; plume-band RMS current ≈0.22 m/s; 12 h drift
+    error = A × 43.2 km per m/s):
+    | A (m/s) | drift error | R10 mean | vs baseline |
+    |---|---|---|---|
+    | 0.00 | 0 km | 0.499 | 100% |
+    | 0.05 | ≈2 km | 0.464 | 93% |
+    | 0.10 | ≈4 km | 0.426 | 85% |
+    | 0.20 | ≈9 km | 0.347 | 70% |
+    | 0.40 | ≈17 km | 0.249 | 50% |
+    Criteria (fixed before running): at A=0.10, R10 ≥70% of baseline —
+    **passed (85%)**; at A=0.20, ≥50% of baseline and above the random
+    null — **passed (70%, ~4× null P95 0.082)**. Even at A=0.40 (~2× the
+    regional RMS current — an extreme error), R10 remains >2× the random
+    null: no collapse, the operational tolerance limit is not reached at
+    realistic error magnitudes.
+  - **Honest reading**: robust ≠ unaffected. Degradation is real,
+    monotone, and approximately linear in A (no cliff); R=15 km absorbs
+    more drift error than R=10 km (geometric). Operational implication,
+    stated in the report: the capture-radius tier of a recovery plan
+    should match the error level of the current forecast feeding it.
+  - **Boundaries**: only recovery-stage (mobility-prediction) transport
+    error is tested; prediction-stage transport error, time-varying error
+    (the perturbation is frozen), and true cross-source transport
+    (GLORYS vs HYCOM) remain open — the latter still needs online data.
+  - **Wiring**: validation report gains a BJ section (default compact
+    matrix A=0/0.10/0.20 × seeds 1/4/7; `--no-bj` disables); the full
+    5-amplitude curve above is the pre-registered record. Tests:
+    `tests/test_wave_bj.py` (6 tests) pin the perturbation-field
+    properties (amplitude normalization, divergence-free, NaN
+    preservation, determinism), the isolation self-attestation
+    (observations unchanged, interception changed), and the robustness
+    floor (A=0.10 still beats the random null).
+
 - **Coverage-aware "re-concentration" (BE candidate c) investigated and
   REJECTED — the late-round track overlap is concentrated plume
   re-sampling, not wasted redundancy; offsetting revisit lines to cover

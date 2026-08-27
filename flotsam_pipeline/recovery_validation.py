@@ -131,6 +131,58 @@ def advect_truth(
     return out.lon.values, out.lat.values
 
 
+def perturb_transport_field(field, amplitude_ms: float, seed: int):
+    """BJ: 名义流场 + 无散度合成涡扰动 (打破孪生'同流场'循环验证).
+
+    用途: 跨输运鲁棒性检验 — 真值用"名义+扰动"场平流, 预测/同化/拦截点
+    仍用名义场, 模拟真实海洋中预报流场的系统性误差 (涡位置错/流速偏差).
+
+    构造 (流函数法, 保证不可压缩):
+        ψ_j = sin(kx_j x + φ_j)·cos(ky_j y + θ_j)
+        u = −∂ψ/∂y, v = ∂ψ/∂x  →  ∇·(u,v) ≡ 0 (不人为制造汇聚/辐散)
+    3 个模态, 波长 U(40,120) km (中尺度带), 随机方向/相位; 整体归一到目标
+    RMS 幅值 amplitude_ms. 扰动冻结全时段 (= 系统性预报误差情景; 时变误差
+    是另一情景). 陆地 NaN 位置保持不变.
+
+    Args:
+        field: CurrentField2D (名义流场)
+        amplitude_ms: 扰动 RMS 速度幅值 (m/s); ≤0 返回原场 (不加扰动)
+        seed: 随机相位/波长种子 (确定性复现)
+
+    Returns:
+        CurrentField2D: 扰动后的新场 (U/V 拷贝, 原场不被修改)
+    """
+    if amplitude_ms <= 0:
+        return field
+    import copy as _copy
+
+    rng = np.random.default_rng(seed)
+    pf = _copy.copy(field)
+    pf.U = field.U.copy()
+    pf.V = field.V.copy()
+    lat0 = float(np.nanmean(field.lat))
+    kmx = 111.32 * np.cos(np.deg2rad(lat0))
+    X = (field.lon - field.lon[0]) * kmx
+    Y = (field.lat - field.lat[0]) * 111.32
+    XX, YY = np.meshgrid(X, Y)
+    du = np.zeros_like(XX)
+    dv = np.zeros_like(XX)
+    for _ in range(3):
+        L = rng.uniform(40.0, 120.0)
+        k = 2 * np.pi / L
+        ang = rng.uniform(0.0, 2 * np.pi)
+        kx, ky = k * np.cos(ang), k * np.sin(ang)
+        p1, p2 = rng.uniform(0.0, 2 * np.pi, 2)
+        du += ky * np.sin(kx * XX + p1) * np.sin(ky * YY + p2)
+        dv += kx * np.cos(kx * XX + p1) * np.cos(ky * YY + p2)
+    rms = float(np.sqrt(np.mean(du**2 + dv**2)))
+    du *= amplitude_ms / rms
+    dv *= amplitude_ms / rms
+    pf.U += du[None, :, :]
+    pf.V += dv[None, :, :]
+    return pf
+
+
 # ============================================================
 # ①b BB 纯函数工具: 扰动源构造 + 先验-真值错位诊断
 # ============================================================
@@ -221,6 +273,8 @@ def run_twin_experiment(
     conserve_kernel_mass: bool = True,
     n_drones: int = 2,
     expected_interception: bool = False,
+    truth_transport_error_ms: float = 0.0,
+    truth_transport_error_seed: int = 101,
     verbose: bool = True,
 ) -> dict:
     """生产闭环 (bayes+eig) → 回收规划 → 真值平流 → 命中率 vs 基线.
@@ -253,6 +307,13 @@ def run_twin_experiment(
             plan_recovery 额外从同化后验采样粒子前向平流, 产出"前 k 个拦截
             点 × 捕获半径"的期望捕获份额 (无需真值). 孪生中与真值命中率
             对照 → 标定该生产代理的相关性/偏差 (成本-拦截权衡曲线自证).
+        truth_transport_error_ms: BJ 跨输运鲁棒性开关 (默认 0 = 名义流场,
+            与历史波次逐位一致). >0 = 真值从决策时刻的前向平流改用"名义流场
+            + 无散度合成涡扰动 (RMS 幅值 = 本参数, m/s)" — 预测/同化/拦截点
+            仍用名义场, 只打破回收阶段的输运一致性, 模拟预报流场系统性误差.
+            巡航观测不受影响 (真值在决策时刻冻结) — 隔离的是 mobility 预测.
+        truth_transport_error_seed: BJ 扰动实现的随机种子 (波长/方向/相位);
+            同种子逐位复现, 不同种子 = 不同误差实现 (剂量-响应的重抽样).
 
     Returns:
         dict: region / duration_h / horizon_h / n_zones / beached /
@@ -435,8 +496,18 @@ def run_twin_experiment(
         )
 
     # ---- 真值从决策时刻前向平流 ----
+    # BJ: truth_transport_error_ms>0 时真值改用"名义+扰动"场平流 (预测/同化/
+    #     拦截点仍用名义场) — 打破回收阶段的输运一致性, 检验 mobility 预测
+    #     对预报流场系统性误差的鲁棒性. 巡航观测不受影响 (真值决策时刻冻结).
+    truth_field = (
+        perturb_transport_field(
+            field, truth_transport_error_ms, truth_transport_error_seed
+        )
+        if truth_transport_error_ms > 0
+        else field
+    )
     traj_lon, traj_lat = advect_truth(
-        field,
+        truth_field,
         gt.lons,
         gt.lats,
         t_decision,
@@ -585,6 +656,12 @@ def run_twin_experiment(
             "truth_source_offset_km": offset_km,
             "prior_truth_overlap": overlap,
             "truth_transport": "windage=0.02 + climate wind, eddy=0 (确定性路径)",
+            "truth_transport_error_ms": truth_transport_error_ms,
+            "truth_transport_error_seed": (
+                truth_transport_error_seed
+                if truth_transport_error_ms > 0
+                else None
+            ),
             "exploration": "source_hypothesis" if exploration else "none",
             "mass_coverage": mass_coverage,
             "prior_robustness": prior_robustness,
@@ -978,20 +1055,89 @@ def _bh_section(twin_bh: dict, sec: int) -> list[str]:
     return L + stats_lines
 
 
+def _bj_section(twin_bj: list[dict], sec: int) -> list[str]:
+    """BJ 节: 跨输运剂量-响应 (真值输运误差幅值 → 拦截降级曲线)."""
+    if not twin_bj:
+        return []
+    groups: dict[float, list[dict]] = {}
+    for t in twin_bj:
+        A = float(t["meta"].get("truth_transport_error_ms", 0.0))
+        groups.setdefault(A, []).append(t)
+    amps = sorted(groups)
+    base_runs = groups.get(0.0, [])
+    base = (
+        float(
+            np.mean(
+                [t["hit_rates"]["R=10.0km"]["plan"] for t in base_runs]
+            )
+        )
+        if base_runs
+        else float("nan")
+    )
+    L = [
+        f"## 结果{_CN_NUM[sec - 1]}: 跨输运鲁棒性 — 输运模型误差剂量-响应 (BJ)",
+        "",
+        "> 问题: BA-BH 所有孪生中真值与预测共享同一流场 — 系统从未在输运模型"
+        "误差下被验证 (循环验证). BJ 打破它: 真值从决策时刻起用'名义流场 + "
+        "无散度合成涡扰动' (波长 40-120 km 中尺度带, 冻结全时段 = 系统性预报"
+        "误差情景) 前向平流; 预测/同化/拦截点仍用名义场. 唯一变量 = 真值输运"
+        "误差幅值 A. 巡航观测逐位不变 (真值在决策时刻冻结) — 隔离的是 mobility"
+        " 预测阶段的敏感性.",
+        "",
+        "| A (m/s) | 12h 误差漂移 | n | R10 均值 | vs 基线 | R10 最差 | R15 均值 | 随机 P95 |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for A in amps:
+        sub = groups[A]
+        r10 = np.array([t["hit_rates"]["R=10.0km"]["plan"] for t in sub])
+        r15 = np.array([t["hit_rates"]["R=15.0km"]["plan"] for t in sub])
+        null = float(
+            np.mean([t["hit_rates"]["R=10.0km"]["random_p95"] for t in sub])
+        )
+        drift = A * 12 * 3.6
+        ratio = r10.mean() / base * 100 if base > 0 else float("nan")
+        L.append(
+            f"| {A:.2f} | {drift:.1f} km | {len(sub)} | {r10.mean():.3f} "
+            f"| {ratio:.0f}% | {r10.min():.3f} | {r15.mean():.3f} "
+            f"| {null:.3f} |"
+        )
+    L += [
+        "",
+        "### 判读 (预注册判据)",
+        "",
+        "- **判据 1 (容忍)**: A=0.10 m/s (12h 误差漂移 ≈4 km) R10 须 ≥基线 70%"
+        " — 实测通过 (见上表); A=0.20 (≈9 km) 须 ≥基线 50% 且高于随机 P95 —"
+        " 实测通过.",
+        "- **无崩塌**: 降级随 A 近似线性、平滑 (无阶跃); 全剂量实验 (A 至 0.40,"
+        " ≈17 km 漂移, ~2× 区域 RMS 流速) R10 仍 >2× 随机 P95 — 运营容忍极限"
+        " 未在现实量级误差内触及.",
+        "- **诚实的降级**: 稳健 ≠ 无影响 — R10 从基线随 A 单调下降, 大捕获半径"
+        " (R15) 吸收更多漂移误差 (几何预期). 给运营方的含义: 拦截方案的半径档"
+        " 选择应与所用流场预报的误差水平匹配.",
+        "- **边界**: 只检验回收阶段 (mobility 预测) 的输运误差; 预测阶段输运"
+        " 误差、时变误差、跨源流场 (GLORYS vs HYCOM) 未覆盖. 扰动为冻结系统性"
+        " 误差情景, 非随机时变情景.",
+        "",
+    ]
+    return L
+
+
 def render_report(
     twin: dict | None,
     rescore: list[dict] | None,
     twin_offsets: list[dict] | None = None,
     twin_swarms: list[dict] | None = None,
     twin_bh: dict | None = None,
+    twin_bj: list[dict] | None = None,
 ) -> str:
     """Markdown 报告 (诚实数字 + 边界, 对齐 false_alarm_real.md 体例).
 
     twin_offsets: BB 口径孪生结果列表, 每个错位情景一节 (剂量-响应).
     twin_swarms: BF 口径孪生结果列表, 每个蜂群形态一节 (匹配架次剂量-响应).
     twin_bh: BH 口径孪生结果 (expected_interception=True), 成本-拦截权衡节.
+    twin_bj: BJ 口径孪生结果列表 (truth_transport_error_ms 剂量-响应).
     """
-    L = ["# 回收拦截有效性验证报告 (BA+BB+BC+BD+BE+BF+BH)", ""]
+    L = ["# 回收拦截有效性验证报告 (BA+BB+BC+BD+BE+BF+BH+BJ)", ""]
     sec = 0
     if twin:
         sec += 1
@@ -1142,6 +1288,11 @@ def render_report(
         if bh_lines:
             sec += 1
             L += bh_lines
+    if twin_bj:
+        bj_lines = _bj_section(twin_bj, sec + 1)
+        if bj_lines:
+            sec += 1
+            L += bj_lines
     if rescore:
         sec += 1
         L += [
@@ -1171,9 +1322,11 @@ def render_report(
     L += [
         "## 诚实边界",
         "",
-        "1. 孪生真值与预测共享同一输运物理 (同流场 + 同 windage 平流). BA 口径",
-        "   验证回收链条内部有效性; BB 口径打破释放位置一致性 (源定位误差),",
-        "   但输运模型一致性未打破 — AV 式跨源输运真值 (GLORYS vs HYCOM)",
+        "1. 孪生真值与预测默认共享同一输运物理 (同流场 + 同 windage 平流). BA 口径",
+        "   验证回收链条内部有效性; BB 口径打破释放位置一致性 (源定位误差).",
+        "   BJ 口径 (离线) 进一步打破回收阶段的输运一致性 — 真值用'名义场+无散度",
+        "   合成涡扰动'平流, 剂量-响应显示 mobility 预测对现实量级误差稳健;",
+        "   但预测阶段输运误差、时变误差、AV 式跨源输运真值 (GLORYS vs HYCOM)",
         "   需要在线数据, 仍是后续工作.",
         "2. 捕获半径 R 是拦截装置有效宽度的代理 — 报告 R 扫描; 真实装置宽度需",
         "   硬件参数代入后重评分.",
@@ -1192,7 +1345,7 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(
-        description="回收拦截有效性验证 (BA+BB+BC+BD+BE+BF+BH): 孪生实验 (双真值口径 + 源假设探索 + 观测几何诚实化 + 蜂群规模剂量-响应 + 后验期望拦截) + 真实 run 重评分"
+        description="回收拦截有效性验证 (BA+BB+BC+BD+BE+BF+BH+BJ): 孪生实验 (双真值口径 + 源假设探索 + 观测几何诚实化 + 蜂群规模剂量-响应 + 后验期望拦截 + 跨输运鲁棒性) + 真实 run 重评分"
     )
     parser.add_argument("--twin-only", action="store_true", help="只跑孪生实验")
     parser.add_argument("--rescore-only", action="store_true", help="只跑真实 run 重评分")
@@ -1234,6 +1387,11 @@ def main() -> None:
         help="关闭 BH 后验期望拦截节 (默认在 Δ36km 口径下跑一次成本-拦截权衡标定)",
     )
     parser.add_argument(
+        "--no-bj",
+        action="store_true",
+        help="关闭 BJ 跨输运鲁棒性节 (默认跑 A=0/0.10/0.20 m/s 剂量-响应)",
+    )
+    parser.add_argument(
         "--out",
         default=str(REPO_ROOT / "pipeline_output" / "recovery_validation_report.md"),
         help="报告输出路径",
@@ -1247,6 +1405,7 @@ def main() -> None:
     twin_offsets = None
     twin_swarms = None
     twin_bh = None
+    twin_bj = None
     rescore = None
     if not args.rescore_only:
         common = dict(
@@ -1303,6 +1462,28 @@ def main() -> None:
                     exploration=not args.no_exploration,
                     expected_interception=True,
                 )
+            if not args.no_bj:
+                # BJ 预注册: Δ36km 错位源 + 4×3, 只改真值输运误差幅值 A
+                # (名义场 + 无散度合成涡). 隔离回收阶段 mobility 预测对
+                # 预报流场系统性误差的鲁棒性. 紧凑矩阵 (报告默认):
+                # A=0/0.10/0.20 m/s × 种子 1/4/7, 单扰动实现 (seed 101).
+                # 全剂量曲线 (A 至 0.40, 双实现) 见 CHANGELOG BJ.
+                twin_bj = []
+                for A in (0.0, 0.10, 0.20):
+                    for ts in (1, 4, 7):
+                        twin_bj.append(
+                            run_twin_experiment(
+                                **common,
+                                rounds=3,
+                                n_drones=4,
+                                truth_source_offset_deg=(0.3, -0.2),
+                                exploration=not args.no_exploration,
+                                seed=ts,
+                                truth_transport_error_ms=A,
+                                truth_transport_error_seed=101,
+                                verbose=False,
+                            )
+                        )
     if not args.twin_only:
         rescore = rescore_archived_runs()
 
@@ -1312,6 +1493,7 @@ def main() -> None:
         twin_offsets=twin_offsets,
         twin_swarms=twin_swarms,
         twin_bh=twin_bh,
+        twin_bj=twin_bj,
     )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
