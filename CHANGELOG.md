@@ -9,6 +9,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Sub-cell recovery-zone localization tested and REJECTED — the apparent
+  gain was an intercept-count confound; centroid placement validated as
+  near-optimal at low boom counts** (Wave BG): BE had pre-registered
+  candidate (b) — recovery zones sit on 10 km cell-centers while detections
+  are known to sub-km, so anchoring zones on the actual detection points
+  "should" sharpen interception at small capture radii. A geometric audit
+  confirmed the premise is real (detections sit 1.3–4.9 km off cell-center,
+  median, across seeds 1–7 at Δ≈36 km), but two pre-registered
+  counterfactuals then settled the question the honest way:
+  - **Uncontrolled counterfactual**: replacing the 1–2 zone intercepts with
+    the full set of advected detection points (5–25 intercepts) lifted
+    R=10 km from ~0.03–0.23 to ~0.13–0.33 and R=15 km from ~0.13–0.47 to
+    ~0.27–0.56. A real lift — but it is *more booms in the water*, not
+    better placement. The naive "sub-cell precision = better recovery"
+    reading would have mis-attributed a cost increase as a localization
+    win.
+  - **Cost-controlled counterfactual (the decisive test)**: keeping the
+    intercept COUNT fixed (one per zone) and re-anchoring each zone on its
+    count-weighted detection centroid changed nothing meaningful —
+    R=2.5/5/10/15 km moved within ±0.01–0.03 across seeds, and was
+    *slightly worse* on several. The zone mass-centroid is already the
+    near-optimal single-point placement for a diffuse plume: a 1.3–4.9 km
+    sub-cell nudge lands inside the shallow local-density gradient and buys
+    no capture.
+  - **Verdict (anti-false-positive)**: do NOT ship sub-cell detection
+    anchoring — it would add complexity for zero cost-controlled benefit.
+    No code change to the recovery layer; this entry exists so the
+    confounded version of this "improvement" is not re-discovered and
+    shipped later. The honest lever the investigation surfaced is
+    *intercept count*, not placement precision: interception is limited by
+    deploying 1–2 booms against a filament that has spread over tens of km.
+  - **Pre-registered next candidate (BH)**: a posterior-based
+    expected-interception score — posterior mass within R of each advected
+    intercept. It is computable WITHOUT ground truth (unlike the twin hit
+    rate), so it works in production, and it exposes the cost-vs-interception
+    tradeoff so an operator can choose the boom count with evidence instead
+    of a fixed `top_k`.
+
 - **Swarm-size dose-response at matched sortie budget: parallel beats
   sequential** (Wave BF): the production twin hard-coded `n_drones=2` —
   an unexamined assumption with no evidence behind it. Since the goal is
@@ -164,9 +202,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Wave BF (parallel beats sequential at matched budget)**; (b)
     sub-cell detection localization (a detection currently spreads over
     the whole cell; concentrating it along the swept footprint would
-    sharpen recovery-zone placement); (c) BA re-concentration under
-    honest evidence (a coverage-aware exploitation signal to recover BA's
-    lost concentration without re-introducing the fiction).
+    sharpen recovery-zone placement) — **tested in Wave BG and REJECTED:
+    at fixed intercept count the centroid is already near-optimal, and the
+    uncontrolled gain was an intercept-count confound**; (c) BA
+    re-concentration under honest evidence (a coverage-aware exploitation
+    signal to recover BA's lost concentration without re-introducing the
+    fiction).
 
 - **Anti-false-positive audit of the BC win, recovery truncation tried
   and rejected, and ε-contaminated robust priors** (Wave BD): a
