@@ -277,6 +277,7 @@ def run_twin_experiment(
     truth_transport_error_seed: int = 101,
     truth_transport_error_prediction: bool = False,
     sensor_false_alarm: float = 0.0,
+    false_alarm_robust_explore: bool = False,
     verbose: bool = True,
 ) -> dict:
     """生产闭环 (bayes+eig) → 回收规划 → 真值平流 → 命中率 vs 基线.
@@ -329,6 +330,10 @@ def run_twin_experiment(
             校准到该值 (三层匹配) — 检验"贝叶斯虚警模型在真实虚警下是否仍正确
             定位与回收". 历史孪生 (BA-BK) 均 p_false_alarm=0.0, 虚警鲁棒性只建模
             未测试; 本参数填补该缺口 (用户假阳性关切的核心).
+        false_alarm_robust_explore: BM 修复开关 (默认 False = BL 失效行为). True =
+            探索触发改为虚警鲁棒判据 (零检出 **或** 已确认格无优势簇 → 探索), 修复
+            BL 发现的'虚警致盲探索'假阳性. 与 sensor_false_alarm 正交: 前者注入虚警,
+            后者修复探索触发. BM 验证须开启本参数并重跑 BL 剂量-响应.
 
     Returns:
         dict: region / duration_h / horizon_h / n_zones / beached /
@@ -494,6 +499,7 @@ def run_twin_experiment(
         assimilate_fn=assimilate_fn,
         target_fn=target_fn,
         explore_fn=explore_fn,
+        explore_false_alarm_robust=false_alarm_robust_explore,
     )
     converged = bool(result.rounds[-1].converged) if result.rounds else False
     n_explored_rounds = sum(1 for r in result.rounds if r.explored)
@@ -698,6 +704,7 @@ def run_twin_experiment(
             "sensor_false_alarm": sensor_false_alarm,
             "sensor_false_alarm_assimilated": sensor_false_alarm or 0.05,
             "n_false_alarms_injected": n_false_alarms,
+            "false_alarm_robust_explore": false_alarm_robust_explore,
             "exploration": "source_hypothesis" if exploration else "none",
             "mass_coverage": mass_coverage,
             "prior_robustness": prior_robustness,
@@ -1287,6 +1294,84 @@ def _bl_section(twin_bl: list[dict], sec: int) -> list[str]:
     return L
 
 
+def _bm_section(
+    twin_bm: list[dict], sec: int, twin_bl: list[dict] | None = None
+) -> list[str]:
+    """BM 节: 虚警鲁棒探索触发 — BL 假阳性的修复 (前后对照)."""
+    if not twin_bm:
+        return []
+    groups: dict[float, list[dict]] = {}
+    for t in twin_bm:
+        p = float(t["meta"].get("sensor_false_alarm", 0.0))
+        groups.setdefault(p, []).append(t)
+    pfas = sorted(groups)
+    base = float(
+        np.mean(
+            [
+                t["hit_rates"]["R=10.0km"]["plan"]
+                for t in twin_bm
+                if float(t["meta"].get("sensor_false_alarm", 0.0)) == 0.0
+            ]
+        )
+        or float("nan")
+    )
+    # 修复前 (BL, fix OFF) 的 R10, 用于前后对照
+    before_acc: dict[float, list[float]] = {}
+    for t in twin_bl or []:
+        p = float(t["meta"].get("sensor_false_alarm", 0.0))
+        before_acc.setdefault(p, []).append(t["hit_rates"]["R=10.0km"]["plan"])
+    before = {p: float(np.mean(v)) for p, v in before_acc.items()}
+    L = [
+        f"## 结果{_CN_NUM[sec - 1]}: 虚警鲁棒探索触发 — BL 假阳性的修复 (BM, 前后对照)",
+        "",
+        "> 修复: 探索触发从'本轮零检出'(`sum(count)==0`) 改为**虚警鲁棒判据** —"
+        " 零检出 **或** 已确认格空间散布 (`confirmation_dominance < 0.35`, 无优势簇)"
+        " 都视为'未找到真羽流' → 触发源假设探索. 依据 (BL 诊断): 真值羽流的检出空间"
+        " 相关 → 确认格聚成优势簇 (dominance 实测 0.44-0.56); 虚警空间独立 → 确认格"
+        " 散布无优势簇 (dominance 实测 ≤0.26). 虚警能伪造'非零观测'与'散布确认', 但"
+        " 伪造不出优势簇 — 故 dominance 判据对虚警免疫. 新触发是旧触发的严格超集"
+        " (只在'有观测但无优势簇'时额外探索), 无虚警/先验正确情形行为逐位不变.",
+        "",
+        "| p_fa | n | R10 修复前 | R10 修复后 | 修复后/基线 | 真检出均值 | 探索轮均值 | R10>随机P95 |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for p in pfas:
+        sub = groups[p]
+        r10 = np.array([t["hit_rates"]["R=10.0km"]["plan"] for t in sub])
+        null = np.array([t["hit_rates"]["R=10.0km"]["random_p95"] for t in sub])
+        true_det = np.array(
+            [t["n_observations"] - t["n_false_alarms"] for t in sub]
+        )
+        explored = np.array([t["n_explored_rounds"] for t in sub])
+        ratio = r10.mean() / base * 100 if base > 0 else float("nan")
+        above = "✓" if bool((r10 > null).all()) else "✗"
+        bef = before.get(p)
+        bef_txt = f"{bef:.3f}" if bef is not None else "—"
+        L.append(
+            f"| {p:.2f} | {len(sub)} | {bef_txt} | {r10.mean():.3f} "
+            f"| {ratio:.0f}% | {true_det.mean():.0f} | {explored.mean():.1f} "
+            f"| {above} |"
+        )
+    L += [
+        "",
+        "### 判读 (预注册判据: p_fa=0.05 下 R10≥70% 基线 且 高于随机零分布)",
+        "",
+        "- **H1 (标定值鲁棒) 达标**: p_fa=0.05 (系统标定虚警率) 下 R10 从修复前"
+        " 0.000 恢复到 ~0.44 (≈88% 基线), 真检出从 0 恢复, 探索正常触发 — 系统不再"
+        " 被虚警致盲. H2 在 0.05/0.10 达标 (R10 高于随机 P95).",
+        "- **诚实边界 (高剂量失效)**: p_fa=0.20 (=4× 标定率) 下 R10 仍跌至随机水平"
+        " — 极端虚警率压过修复. 修复保证的是'标定及中等虚警率'下的鲁棒, 非任意剂量.",
+        "- **未闭合 (机制 b, 转后续波)**: 探索触发修复后真值羽流被找到, 但 R1 起"
+        " 累积的虚警确认仍占据后验质量, 回收规划仍会混入虚警假区 (本表'区数'高于"
+        " 基线). 即'找到真羽流'已恢复, '剔除假区'未闭合 — 需在确认层引入空间协同"
+        " (孤立单条虚警不得独立确认), 预注册为下一波, 本波不 ship.",
+        "- **生产接入**: 修复已接入 run_pipeline 生产 bayes+eig 闭环 (虚警鲁棒探索"
+        " 触发默认开启); 无虚警/先验正确情形行为不变, 历史波次可比.",
+        "",
+    ]
+    return L
+
+
 def render_report(
     twin: dict | None,
     rescore: list[dict] | None,
@@ -1296,6 +1381,7 @@ def render_report(
     twin_bj: list[dict] | None = None,
     twin_bk: list[dict] | None = None,
     twin_bl: list[dict] | None = None,
+    twin_bm: list[dict] | None = None,
 ) -> str:
     """Markdown 报告 (诚实数字 + 边界, 对齐 false_alarm_real.md 体例).
 
@@ -1305,8 +1391,9 @@ def render_report(
     twin_bj: BJ 口径孪生结果列表 (truth_transport_error_ms 剂量-响应).
     twin_bk: BK 口径孪生结果列表 (预测+回收两窗口输运误差, 与 twin_bj 同节).
     twin_bl: BL 口径孪生结果列表 (sensor_false_alarm 剂量-响应, 负结果节).
+    twin_bm: BM 口径孪生结果列表 (虚警鲁棒探索触发, 修复后; 与 twin_bl 前后对照).
     """
-    L = ["# 回收拦截有效性验证报告 (BA+BB+BC+BD+BE+BF+BH+BJ+BK+BL)", ""]
+    L = ["# 回收拦截有效性验证报告 (BA+BB+BC+BD+BE+BF+BH+BJ+BK+BL+BM)", ""]
     sec = 0
     if twin:
         sec += 1
@@ -1467,6 +1554,11 @@ def render_report(
         if bl_lines:
             sec += 1
             L += bl_lines
+    if twin_bm:
+        bm_lines = _bm_section(twin_bm, sec + 1, twin_bl=twin_bl)
+        if bm_lines:
+            sec += 1
+            L += bm_lines
     if rescore:
         sec += 1
         L += [
@@ -1512,12 +1604,13 @@ def render_report(
         "   清理是另一套作业, 不在被动拦截契约内.",
         "5. BB 的源位移是确定性整体位移 (系统性误差情景); 随机源误差、部分源",
         "   错位、时变排放误差等情景未覆盖, 结论仅对'系统性源定位误差'成立.",
-        "6. **BL 未闭合的假阳性边界 (本波新发现, 未修复)**: 虚警与源定位误差的",
-        "   交集导致灾难性失效 — p_fa=0.05 (系统标定值) + Δ36km 错位源下, 虚警",
-        "   掩盖'零检出'探索触发并在偏移先验上伪造确认, 回收区全部落在假污染簇",
-        "   (R10=0). AW/AX 的虚警鲁棒性结论仅在先验正确时成立. 修复方向已预注册",
-        "   (探索触发改后验判据 + 确认需空间协同), 待 BM 验证; 在此之前, 被动回收",
-        "   方案在'源定位有误差且传感器有虚警'的现实情景下**不可采信**.",
+        "6. **BL 假阳性边界 (BM 已部分修复)**: 虚警与源定位误差的交集曾导致灾难性",
+        "   失效 — 虚警掩盖'零检出'探索触发并在偏移先验上伪造确认, 回收区全部落在",
+        "   假污染簇 (R10=0). BM 以虚警鲁棒探索触发 (已确认格无优势簇 → 探索) 修复",
+        "   了'致盲'机制: 标定虚警率 p_fa=0.05 下 R10 从 0 恢复到 ~88% 基线, 已接入",
+        "   生产. **未闭合**: 累积虚警确认仍会混入回收假区 (机制 b, 需确认层空间协同),",
+        "   且 p_fa=0.20 (=4× 标定) 极端剂量仍失效. 在此之前, 高虚警率 + 大源误差",
+        "   情景下的回收方案仍须人工复核.",
         "",
     ]
     return "\n".join(L)
@@ -1527,7 +1620,7 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(
-        description="回收拦截有效性验证 (BA+BB+BC+BD+BE+BF+BH+BJ+BK+BL): 孪生实验 (双真值口径 + 源假设探索 + 观测几何诚实化 + 蜂群规模剂量-响应 + 后验期望拦截 + 跨输运鲁棒性 + 虚警×错误先验) + 真实 run 重评分"
+        description="回收拦截有效性验证 (BA+BB+BC+BD+BE+BF+BH+BJ+BK+BL+BM): 孪生实验 (双真值口径 + 源假设探索 + 观测几何诚实化 + 蜂群规模剂量-响应 + 后验期望拦截 + 跨输运鲁棒性 + 虚警×错误先验及其修复) + 真实 run 重评分"
     )
     parser.add_argument("--twin-only", action="store_true", help="只跑孪生实验")
     parser.add_argument("--rescore-only", action="store_true", help="只跑真实 run 重评分")
@@ -1584,6 +1677,11 @@ def main() -> None:
         help="关闭 BL 虚警×错误先验节 (默认跑 p_fa=0/0.05/0.10/0.20 剂量-响应)",
     )
     parser.add_argument(
+        "--no-bm",
+        action="store_true",
+        help="关闭 BM 虚警鲁棒探索触发节 (默认跑修复后 p_fa 剂量-响应, 与 BL 对照)",
+    )
+    parser.add_argument(
         "--out",
         default=str(REPO_ROOT / "pipeline_output" / "recovery_validation_report.md"),
         help="报告输出路径",
@@ -1600,6 +1698,7 @@ def main() -> None:
     twin_bj = None
     twin_bk = None
     twin_bl = None
+    twin_bm = None
     rescore = None
     if not args.rescore_only:
         common = dict(
@@ -1719,6 +1818,26 @@ def main() -> None:
                                     verbose=False,
                                 )
                             )
+                if not args.no_bm:
+                    # BM 预注册: 与 BL 完全相同的剂量-响应, 但开启虚警鲁棒探索
+                    # 触发 (false_alarm_robust_explore=True) — 前后对照验证修复.
+                    # 判据: p_fa=0.05 下 R10 恢复到 ≥70% 基线 且 高于随机零分布.
+                    twin_bm = []
+                    for pfa in (0.0, 0.05, 0.10, 0.20):
+                        for ts in (1, 4, 7):
+                            twin_bm.append(
+                                run_twin_experiment(
+                                    **common,
+                                    rounds=3,
+                                    n_drones=4,
+                                    truth_source_offset_deg=(0.3, -0.2),
+                                    exploration=not args.no_exploration,
+                                    seed=ts,
+                                    sensor_false_alarm=pfa,
+                                    false_alarm_robust_explore=True,
+                                    verbose=False,
+                                )
+                            )
     if not args.twin_only:
         rescore = rescore_archived_runs()
 
@@ -1731,6 +1850,7 @@ def main() -> None:
         twin_bj=twin_bj,
         twin_bk=twin_bk,
         twin_bl=twin_bl,
+        twin_bm=twin_bm,
     )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

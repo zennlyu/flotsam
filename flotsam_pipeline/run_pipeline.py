@@ -1143,6 +1143,11 @@ def main():
         assimilate_fn=assimilate_fn,
         target_fn=target_fn,
         explore_fn=explore_fn,
+        # BM: 虚警鲁棒探索触发 (仅 explore_fn 给定 = 生产 bayes+eig 时生效).
+        # 修复 BL 假阳性 — 虚警使每轮非零观测、零检出探索触发永不成立, 蜂群困死
+        # 错误先验; dominance 判据 (已确认格无优势簇 → 探索) 对虚警免疫. 无虚警/
+        # 先验正确情形行为不变 (真羽流 dominance 高, 不触发多余探索).
+        explore_false_alarm_robust=True,
     )
     dist = result.dist
     for r in result.rounds:

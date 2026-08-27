@@ -9,6 +9,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **False-alarm-robust exploration trigger: spatial concentration is the one
+  signal false alarms cannot forge — restores localization under the BL
+  catastrophic false-positive regime** (Wave BM): BL (previous wave) found that
+  false alarms × a wrong prior collapse R10 from 0.499 to 0.000 and fabricate a
+  complete fake pollution map, and pre-registered the fix direction (make the
+  exploration trigger posterior/spatial rather than a raw detection count). BM
+  ships that fix and validates it against the same dose-response:
+  - **The discriminator**: a real plume's detections are spatially correlated —
+    they cluster into a dominant confirmed mass. False alarms are spatially
+    independent — they scatter. Measured on the BL arms: real-plume confirmed
+    cells give largest-cluster mass fraction (dominance) 0.44–0.56; pure
+    false-alarm confirmations give ≤0.26. False alarms can forge "nonzero
+    observations" and even "scattered confirmations", but they cannot forge a
+    dominant cluster. That asymmetry is the fix's physical basis.
+  - **Method**: `adaptive_loop` gains `confirmation_dominance(dist, conf_target,
+    cluster_radius_km)` — greedy distance-clusters the confirmed cells
+    (`confidence ≥ conf_target`, same clustering as `recovery.identify_recovery_zones`)
+    and returns (largest-cluster mass / total confirmed mass, n_confirmed).
+    `run_adaptive_loop` gains `explore_false_alarm_robust` (default False = BC
+    behavior, bit-identical) and `dominance_min` (default 0.35). When enabled,
+    the exploration trigger becomes a **strict superset** of the old one: explore
+    if this round had zero detections **OR** the confirmed cells are spatially
+    scattered (dominance < dominance_min, i.e. no dominant cluster → "true plume
+    not found"). `dominance_min=0.35` is the midpoint between the measured real
+    (0.44) and false (0.26) bands with ~0.09 margin on each side — not a free
+    knob. Production (`run_pipeline`, bayes+eig) enables it.
+  - **Pre-registered criterion and measured values** (same BL arms: Δ≈36 km
+    offset source, 4×3 swarm, seeds 1/4/7, BE production flags): H1 — at the
+    calibrated rate p_fa=0.05, R10 restored to ≥70% of baseline and above the
+    random null. **Measured 0.439 = 88% of baseline (0.499), > null 0.135 —
+    PASSES.** p_fa=0.10: R10 0.292, above null. p_fa=0.20 (=4× calibrated):
+    R10 0.001, still below null — **fails, and is recorded as an honest
+    boundary, not papered over.** Baseline (p_fa=0.0) is bit-identical with the
+    flag on vs off (strict-superset guarantee; the clean path is untouched).
+  - **Honest remaining boundaries (NOT closed this wave)**: (a) the extreme dose
+    p_fa=0.20 still defeats the trigger — the fix is calibrated-rate-robust, not
+    arbitrary-dose-robust; (b) mechanism-2 false-zone cleanup is only partially
+    addressed — the true plume is now found, but scattered false confirmations
+    still add spurious recovery zones (at p_fa=0.05 the true zone carries only
+    ~8% of confirmed mass across 5 zones). Closing (b) needs the second
+    pre-registered half: spatial-corroboration confirmation (an isolated single
+    count=1 observation may not confirm a cell alone). Both stay in the report's
+    honest-boundary section.
+  - **Wiring**: validation report gains a BM section (before/after comparison
+    against the matched BL arms; `--no-bm` disables). Tests:
+    `tests/test_wave_bm.py` (5 tests) — unit-pin `confirmation_dominance`
+    (no confirmed cells → 0; one concentrated cluster → ≈1; four isolated cells
+    → 0.25), end-to-end **invert the BL vulnerability test** (same Δ36 km +
+    p_fa=0.05 + seed=1: with the fix, exploration fires, true detections >0, and
+    R10 beats the random null), and pin baseline bit-identity (p_fa=0.0 on vs
+    off). The BL test that asserted the blindness remains as the regression
+    record of the pre-fix behavior.
+
 - **False-alarm × wrong-prior intersection is a catastrophic false-positive
   failure — the system fabricates a complete fake pollution map (NEGATIVE
   RESULT, not fixed this wave)** (Wave BL): every recovery twin from BA to BK

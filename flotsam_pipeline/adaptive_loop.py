@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .assimilation import assimilate
-from .mission_planner import plan_mission
+from .mission_planner import haversine_km, plan_mission
 from .models import (
     DistributionField,
     DroneSpec,
@@ -99,6 +99,53 @@ def mass_covered(dist: DistributionField, conf_target: float = 0.7) -> float:
     return float(dist.density[dist.confidence >= conf_target].sum() / total)
 
 
+def confirmation_dominance(
+    dist: DistributionField,
+    conf_target: float = 0.7,
+    cluster_radius_km: float = 15.0,
+) -> tuple[float, int]:
+    """空间集中度: 已确认格 (confidence≥conf_target) 最大聚类的质量占比.
+
+    物理判据 (BM): 真值羽流的检出是空间相关的 — 确认格聚成少数**优势簇**;
+    虚警是空间独立的误检 — 确认格散布成多个小簇, 无优势簇. 故 dominance
+    (最大簇质量 / 已确认总质量) 能在不依赖检出计数的前提下区分'找到真羽流'与
+    '虚警散布'. 返回 (dominance, n_confirmed); 无确认格时 dominance=0.
+
+    聚类口径与 recovery.identify_recovery_zones 完全一致 (贪心距离聚类, 密度
+    降序取种子), 保证探索触发与回收分区对'什么是一个羽流簇'用同一几何定义.
+    """
+    confirmed = dist.confidence >= conf_target
+    n_confirmed = int(confirmed.sum())
+    total = dist.density.sum()
+    if n_confirmed == 0 or total <= 0:
+        return 0.0, 0
+    confirmed_mass = float(dist.density[confirmed].sum())
+    if confirmed_mass <= 0:
+        return 0.0, n_confirmed
+    ys, xs = np.where(confirmed)
+    cells = [
+        (int(yi), int(xi), float(dist.density[yi, xi]))
+        for yi, xi in zip(ys, xs)
+        if dist.density[yi, xi] > 0
+    ]
+    if not cells:
+        return 0.0, n_confirmed
+    cells.sort(key=lambda c: c[2], reverse=True)
+    largest = 0.0
+    remaining = list(cells)
+    while remaining:
+        seed = remaining.pop(0)
+        slat, slon = float(dist.lat[seed[0]]), float(dist.lon[seed[1]])
+        cluster_mass = seed[2]
+        for c in list(remaining):
+            clat, clon = float(dist.lat[c[0]]), float(dist.lon[c[1]])
+            if haversine_km(clat, clon, slat, slon) <= cluster_radius_km:
+                cluster_mass += c[2]
+                remaining.remove(c)
+        largest = max(largest, cluster_mass)
+    return largest / confirmed_mass, n_confirmed
+
+
 def run_adaptive_loop(
     pf: ProbabilityField,
     spec: DroneSpec,
@@ -118,6 +165,8 @@ def run_adaptive_loop(
     assimilate_fn=None,
     target_fn=None,
     explore_fn=None,
+    explore_false_alarm_robust: bool = False,
+    dominance_min: float = 0.35,
 ) -> AdaptiveSurveyResult:
     """多轮自适应巡航: 规划→巡航→同化→评估→(重规划), 直到收敛.
 
@@ -149,6 +198,16 @@ def run_adaptive_loop(
             某轮**飞了但零检出** (观测与先验矛盾) → 下一轮改用探索目标
             (源假设探索, BC) 而不是停止; 探索目标耗尽 (空计划) 才停止.
             首轮永远用先验规划; 有检出的轮次之后仍用 target_fn 开发.
+        explore_false_alarm_robust: BM 虚警鲁棒探索触发 (默认 False = BC 旧行为,
+            仅'零检出'触发探索). True = 触发条件改为'未形成优势确认簇' —
+            本轮零检出 **或** 已确认格空间散布 (confirmation_dominance <
+            dominance_min). 修复 BL 假阳性: 虚警使每轮非零观测 (零检出触发永不
+            成立) 并在偏移先验上伪造散布确认, 导致蜂群困死错误先验; 虚警无法
+            形成优势簇, 故 dominance 判据能在真实虚警下恢复探索. 对无虚警情形
+            行为不变 (真羽流 dominance 高, 不触发多余探索).
+        dominance_min: '找到真羽流'的优势簇质量占比下限 (仅
+            explore_false_alarm_robust=True 时生效). 真羽流实测 0.44-0.56, 虚警
+            散布实测 ≤0.26 (BL Δ36km 剂量-响应); 0.35 取两者之间留 ~0.09 余量.
 
     Returns:
         AdaptiveSurveyResult: 最终分布场 + 各轮计划/观测/统计
@@ -252,10 +311,18 @@ def run_adaptive_loop(
         )
         prev_mc = mc
         # 下一轮触发条件: 本轮飞了 (有计划) 但零检出 → 观测与先验矛盾,
-        # 切换探索 (BC); 有检出则回到开发 (explore_next=False)
-        explore_next = bool(plan.sorties) and sum(
-            o.count for o in new_obs
-        ) == 0
+        # 切换探索 (BC); 有检出则回到开发 (explore_next=False).
+        # BM 虚警鲁棒 (explore_false_alarm_robust=True): 零检出 **或** 已确认格
+        # 空间散布 (无优势簇) 都视为'未找到真羽流' → 探索. 虚警使每轮非零观测,
+        # 裸计数判据失效; dominance 判据对虚警免疫 (虚警成不了优势簇).
+        zero_detect = sum(o.count for o in new_obs) == 0
+        if explore_false_alarm_robust and explore_fn is not None and not zero_detect:
+            dominance, _ = confirmation_dominance(
+                dist, conf_target, cluster_radius_km
+            )
+            explore_next = bool(plan.sorties) and dominance < dominance_min
+        else:
+            explore_next = bool(plan.sorties) and zero_detect
         if converged or plateau:
             break  # 达标收敛 / 平台期无进展
         if not plan.sorties:

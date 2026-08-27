@@ -287,10 +287,28 @@ alarms mask the "zero detections" signal that triggers alternative-source
 exploration (so the swarm never leaves the wrong prior), and false alarms
 landing on the offset prior fabricate confirmations — the system emits a
 complete fake pollution map (5 recovery zones, none on the true plume). The
-fix direction is pre-registered (posterior-based exploration trigger +
-spatial-corroboration confirmation) and must pass the same dose-response
-before it ships; until then the report's honest-boundary section marks
-passive-recovery plans as not credible in this regime.
+fix direction was pre-registered (posterior-based exploration trigger +
+spatial-corroboration confirmation) and had to pass the same dose-response
+before shipping.
+
+Wave BM ships the first half of that fix. The key observation is that a real
+plume's detections are spatially correlated — they cluster into a dominant
+confirmed mass — while false alarms are spatially independent and scatter. On
+the BL arms, real-plume confirmed cells give a largest-cluster mass fraction
+("dominance") of 0.44–0.56; pure false-alarm confirmations give ≤0.26. False
+alarms can forge nonzero observations and scattered confirmations, but they
+cannot forge a dominant cluster. BM adds `confirmation_dominance` to the
+adaptive loop and makes the exploration trigger a strict superset of the old
+one: explore if the round had zero detections **or** the confirmed cells are
+spatially scattered (no dominant cluster). At the calibrated false-alarm rate
+(p_fa=0.05) with the same Δ≈36 km wrong prior, this restores R=10 km
+interception from 0.000 to 0.439 (88% of the no-false-alarm baseline, and above
+the random null); p_fa=0.10 stays above the null. The clean baseline is
+bit-identical with the fix on or off. Two boundaries are recorded honestly, not
+papered over: the extreme dose p_fa=0.20 (4× calibrated) still defeats the
+trigger, and scattered false confirmations still add spurious recovery zones
+even after the true plume is found — closing that needs the second pre-registered
+half (spatial-corroboration confirmation), which remains open.
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,
