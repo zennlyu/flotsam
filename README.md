@@ -428,6 +428,18 @@ what finds the plume. The loop-breaking direction is therefore closed as a
 negative result, and the BT evidence annotation stands as the honest mitigation;
 the residual false zone remains an open boundary.
 
+Wave BW closes the loop on the filter approach itself. BU's transit finding
+suggested one more candidate — down-weight detections that arrive in *transit*
+(off the sortie's survey targets) rather than on a survey leg. Measured on the
+pinned synthetic field, that signal does not separate the zones: false zones'
+supporting detections are 0.64–0.84 transit, but true zones are 0.69–1.00 transit
+(overlapping, and often higher, because exploration rounds detect true zones in
+transit too). Down-weighting transit would hurt true zones as much as the false
+one. That is the 8th falsified filter direction, and it closes the "filter the
+residual false zone out" line comprehensively — under the current observation
+contract a residual false zone is inseparable from a sparse true zone, so the
+system honestly flags it (BT) instead of force-filtering it.
+
 Wave BV is a reproducibility self-audit rather than a new capability. Regenerating
 the validation report produced numbers that did not match the committed one, and
 tracing it showed the code is fully deterministic — the drift was the *current

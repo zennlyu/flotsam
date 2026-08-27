@@ -51,6 +51,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The 8th residual-false-zone filter direction is falsified — weighting
+  detections by survey-vs-transit does not separate false from true zones; the
+  "filter the false zone out" line is now comprehensively closed (NEGATIVE
+  RESULT, no code shipped)** (Wave BW): BU diagnosed that the residual false zone
+  is reinforced by transit false alarms, which suggested a candidate fix:
+  classify each detection as on-target (survey — its grid cell is in the
+  detecting sortie's `target_cells`) vs off-target (transit), and down-weight
+  transit detections in assimilation. The pre-registered discriminator is
+  falsified on the pinned synthetic field (p_fa=0.05 + Δ36 km, seeds 1/4/7): the
+  false zones' supporting detections are 0.64–0.84 transit, but the *true* zones'
+  are 0.69–1.00 transit — overlapping, and true zones are often MORE
+  transit-dominated (exploration rounds detect true zones in transit too).
+  Down-weighting transit would therefore hurt true zones as much as or more than
+  the false one; no safe threshold exists. This is the 8th falsified direction
+  (after isolation, recency, per-detection count, forward source-overlap,
+  backtracked-source consistency, zone count-magnitude, effort-normalized rate),
+  and it closes the filter line comprehensively: under the current observation
+  contract the residual false zone is inseparable from a sparse true zone. BT's
+  evidence-quality annotation (human down-weighting) remains the mitigation; the
+  boundary stays open. Honest-boundary item 6 updated.
+
 - **The residual false zone's self-reinforcement is transit-driven, not
   re-survey-driven — breaking the loop via EIG retargeting is falsified; the BT
   evidence annotation remains the honest mitigation (NEGATIVE RESULT, no code
