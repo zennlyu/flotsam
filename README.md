@@ -476,7 +476,13 @@ plan (`--prior runs/<run>/prior.nc`), skipping the prediction stage entirely.
 The archived `mission_plan.json` next to the prior is auto-loaded as
 non-detection evidence (surveyed-empty cells are pushed down, matching the
 online loop); `--no-replay-plan` disables this when the crew did not fly the
-exported plan.
+exported plan. Since BX, the replay also extends the BT false-positive
+mitigation to real crews: pass `--replay-false-alarm <p>` (the crew's sensor
+false-alarm rate) and, when the archived plan is loaded, each recovery zone in
+`recovery_plan.json` carries `meta.zone_evidence` (effort-normalized
+`evidence_ratio` vs the false-alarm floor) so a professional can deprioritize
+weak zones instead of being silently misdirected. Default `0` leaves the replay
+byte-identical.
 
 ```bash
 pip install xarray netCDF4 matplotlib pandas scipy requests

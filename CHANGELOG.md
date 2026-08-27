@@ -51,6 +51,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **BT's evidence-quality annotation now covers the human-in-the-loop offline
+  replay path — real crews who fly the plan and upload observations get the same
+  weak-zone flag as the simulation paths (capability, default-off)** (Wave BX):
+  BT wired `evidence_ratio` into the twin and the production *simulation* path,
+  but the offline replay (RFC 0002 mode 3: a real crew flies the exported
+  `mission_plan.json` and later uploads observations) was left out — yet uploaded
+  observations carry the same sensor false alarms, so the residual-false-zone
+  risk applies to real crews too. BX closes the gap: `_run_offline_replay` now
+  passes the evidence params to `plan_recovery` when `--replay-false-alarm>0`
+  and the archived plan is loaded (`--replay-plan`, i.e. the crew actually flew
+  it), so `recovery_plan.json` carries `meta.zone_evidence` with effort computed
+  from the archived flight track. Default `--replay-false-alarm=0` = no
+  annotation, bit-identical; `--no-replay-plan` (no track → no effort) also
+  skips it. Honest boundary: the replay assimilation still models false alarms at
+  a fixed p_fa=0.05; aligning it with the operator-supplied
+  `--replay-false-alarm` is pre-registered follow-up. Validation
+  (`tests/test_wave_bx.py`, 3 tests): annotation present when enabled+plan,
+  absent by default, absent without plan. 1100 passed.
+
 - **The 8th residual-false-zone filter direction is falsified — weighting
   detections by survey-vs-transit does not separate false from true zones; the
   "filter the false zone out" line is now comprehensively closed (NEGATIVE

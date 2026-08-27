@@ -288,6 +288,12 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
     # 回收规划 (无流场 → 拦截点退回质心, 诚实标注)
     from .recovery import plan_recovery, recovery_to_json
 
+    # BX: BT 证据质量标注接入离线回放 (human-in-the-loop) — 机组传感器虚警率 >0
+    # 且加载到归档计划时, 按归档航迹计算每区巡航努力, 附 evidence_ratio 供专业
+    # 用户人工降权贴在虚警地板上的弱区 (残留假区缓解). 默认 0 = 不标注逐位不变;
+    # --no-replay-plan (无航迹) 时无法算努力, 亦不标注 (与 BT 生产仿真路径同口径).
+    _rp_fa = float(getattr(args, "replay_false_alarm", 0.0) or 0.0)
+    _rp_evidence = _rp_fa > 0 and replay_plan is not None
     recovery = plan_recovery(
         dist,
         current_field=None,
@@ -296,6 +302,11 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
         conf_threshold=0.7,
         top_k=5,
         cluster_radius_km=15.0,
+        evidence_observations=observations if _rp_evidence else None,
+        evidence_plans=[replay_plan] if _rp_evidence else None,
+        evidence_p_fa=_rp_fa if _rp_evidence else None,
+        evidence_sample_interval_s=30.0,
+        evidence_cruise_speed_ms=spec.cruise_speed_ms,
     )
     recovery_path = out_dir / "recovery_plan.json"
     recovery_to_json(recovery, recovery_path, region_name=region.name)
@@ -762,6 +773,20 @@ def main():
         help=(
             "离线回放不加载归档计划 (机组未按导出计划飞行/计划未知时关闭 — "
             "否则未实飞的规划航迹会被误当作'已巡查无检出', 误压真实聚集格)"
+        ),
+    )
+    parser.add_argument(
+        "--replay-false-alarm",
+        type=float,
+        default=0.0,
+        metavar="P",
+        help=(
+            "离线回放: 机组传感器的单采样虚警率 p(误报|无塑料), 用于给回收区附"
+            "BT 证据质量标注 (evidence_ratio = 该区检出率/虚警地板), 供专业用户人工"
+            "降权贴在地板上的弱区 (残留假区缓解, BX). 默认 0 = 不标注 (逐位不变). "
+            ">0 且加载到归档计划 (--replay-plan) 时生效 — 努力按归档航迹计算. 应取"
+            "机组传感器真实虚警率; 注意离线同化当前固定按 p_fa=0.05 建模虚警, 两者"
+            "口径对齐预注册为后续."
         ),
     )
     parser.add_argument(
