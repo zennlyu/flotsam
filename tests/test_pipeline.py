@@ -4166,6 +4166,67 @@ class TestReplayPipelineCLI:
         ]["name"]
         assert root_region == arch_region
 
+    def test_river_forcing_does_not_mutate_shared_region_sources(
+        self, tmp_path, monkeypatch
+    ):
+        """回归: 河流动态输入不得就地改写 get_region 共享的 REGIONS 源对象.
+
+        历史缺陷: main() 里 `sources = region.sources` 拿到的是注册表里同一批
+        ReleaseSource 引用; 河流动态分支 `src.release_times = ...` 与
+        `src.strength *= mult` 直接改写共享对象, 导致同进程后续运行拿到被缩放的
+        源强与被污染的释放时刻 — 生产上 (web 控制台同进程多次运行) 源强被反复
+        复利缩放, 测试中孪生先验被改变、探索失明 (bc/bd/be/bf E2E 假阴性).
+        修复: main() 对 region.sources 做防御性拷贝后再改写. 本测试钉住该不变式.
+        """
+        import numpy as np
+
+        import flotsam_pipeline.run_pipeline as rp
+        import flotsam_pipeline.river_forcing as rf
+        from flotsam_pipeline.regions import get_region
+
+        # 记录共享注册表源的原始状态
+        region = get_region("yangtze")
+        orig_strength = [s.strength for s in region.sources]
+        orig_release = [s.release_times for s in region.sources]
+        assert all(rt is None for rt in orig_release), "前置: 注册表源应无释放时刻"
+
+        # 确定性触发河流动态分支 (不依赖网络/缓存): mock 降水为恒定 1 mm/h
+        def fake_fetch_precip(lat, lon, t0, t1, cache_dir=None):
+            t = np.arange(t0, t1, 3600.0)
+            return t, np.full_like(t, 1.0)
+
+        monkeypatch.setattr(rf, "fetch_precipitation", fake_fetch_precip)
+
+        monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(
+            rp.sys,
+            "argv",
+            [
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--currents",
+                "ecco",
+                "--wind",
+                "climate",
+                "--rounds",
+                "1",
+                "--drones",
+                "1",
+            ],
+        )
+        rp.main()
+
+        # 不变式: 共享注册表源强与释放时刻均未被改写
+        region_after = get_region("yangtze")
+        assert [s.strength for s in region_after.sources] == orig_strength, (
+            "河流动态不得缩放共享 REGIONS 源强"
+        )
+        assert all(
+            s.release_times is None for s in region_after.sources
+        ), "河流动态不得写入共享 REGIONS 源的释放时刻"
+        assert [s.release_times for s in region_after.sources] == orig_release
+
 
 class TestObservationIOCLI:
     """observation_io CLI: --template / --check (机组侧工具)."""

@@ -9,6 +9,79 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Swarm-size dose-response at matched sortie budget: parallel beats
+  sequential** (Wave BF): the production twin hard-coded `n_drones=2` —
+  an unexamined assumption with no evidence behind it. Since the goal is
+  *low-cost* passive recovery, the operationally decisive question is:
+  given a fixed sortie budget, spend it as **many drones × few rounds**
+  (parallel search) or **few drones × many rounds** (sequential
+  confirmation)? BF makes this testable and then measures it:
+  - **`n_drones` parameter** on `run_twin_experiment` (default 2 = the
+    production baseline, fully backward compatible), threaded into
+    `DroneSpec.n_drones`; `n_drones < 1` raises `ValueError` before any
+    field is loaded.
+  - **Cost self-attestation**: the twin result now carries
+    `total_sorties` (Σ per-round sorties) and `total_flight_km` (Σ
+    per-round flight distance), and `meta` records `n_drones` — the
+    dose-response cost basis is reported by the system, not reconstructed
+    externally.
+  - **Pre-registered competing hypotheses**: *H_parallel* — a larger
+    swarm tests more hypotheses per round, reaching first contact faster
+    and gathering richer evidence per assimilation cycle; *H_sequential*
+    — the confirmation loop needs sequential rounds (detect → revisit →
+    confirm), so a 6×2 shape with only 2 rounds should be handicapped.
+  - **Measured (deterministic, offline; Δ≈36 km offset source, matched
+    ~12-sortie budget, seeds 1–7, BE production flags on)**: 2×6, 4×3
+    and 6×2 **all** escape blindness 7/7, believe their detections 7/7
+    (max detection-cell presence ≥ 0.5), and beat the wrong prior at
+    R=15 km 7/7 — but interception diverges sharply: **4×3 and 6×2 reach
+    R=15 km plan ≈ 0.64–0.66 while 2×6 manages only ≈ 0.13–0.47**. 6×2
+    even converges early (10 sorties actually flown, mean flight distance
+    1615 km vs ~1859 km for 2×6) — the most cost-efficient shape. Fixed-
+    rounds corroboration (Δ≈36 km, seed 7, 3 rounds): 2/4/6 drones yield
+    3/58/104 detections — parallel coverage directly multiplies per-round
+    evidence, the mechanistic root of the hit-rate split. **H_parallel is
+    supported; H_sequential is not** (2 rounds suffice when each round is
+    information-rich).
+  - **Honest reading**: this is a twin-experiment finding under the
+    synthetic-field / offset-source regime, not yet a field-validated
+    fleet policy; the production default stays `n_drones=2` (the assumed
+    platform), and the parameter + self-attested cost are shipped so an
+    operator with more airframes can make the parallel case with their
+    own budget. The recommendation the evidence supports: *if you have
+    more drones, fly them in parallel rather than stretching the same
+    sorties across more sequential rounds* — better interception at equal
+    or lower flight distance.
+  - **Tests** (`tests/test_wave_bf.py`, 3): `n_drones<1` guard; fixed-
+    rounds parallel-coverage advantage (4 drones strictly more detections
+    than 2 at equal rounds) with cost self-attestation consistency
+    (`total_sorties ≤ n_drones×rounds`, `total_flight_km > 0`, `meta`
+    records `n_drones`); matched-budget end-to-end (4×3 R=15 km plan
+    strictly beats 2×6, both escape blindness / believe detections /
+    beat the wrong prior). Only robust directions are pinned — no single-
+    seed lucky hit-rate values.
+  - **Fixed (discovered while making the suite green): river forcing
+    mutated the shared region registry.** Running the full suite made the
+    four blind-regime twin E2E tests (BC/BD/BE/BF) fail with
+    `n_observations == 0` — yet each passed in isolation. Bisection traced
+    the pollution to `run_pipeline.main()`: `sources = region.sources`
+    held references to the very `ReleaseSource` objects stored in the
+    module-level `REGIONS` dict, and the river-dynamic branch then wrote
+    `src.release_times = ...` and `src.strength *= mult` **in place**.
+    Because `get_region` returns those same objects, every later consumer
+    in the process inherited staggered release times and a scaled strength
+    (measured 1.0 → 0.7808), which changed the twin's prior (18 → 22
+    non-zero cells) and silently blinded exploration. This is not just a
+    test-isolation nuisance: the web console runs pipelines in-process, so
+    repeated runs would compound `strength *= mult`. Fix: `main()` now
+    takes a defensive `dataclasses.replace` copy of `region.sources`
+    before the river branch mutates them. Pinned by a regression test
+    (`TestReplayPipelineCLI.test_river_forcing_does_not_mutate_shared_
+    region_sources`) that mocks precipitation to force the river path and
+    asserts the registry's strength/release_times are untouched — it fails
+    without the fix and passes with it. Full suite: 1020 passed, 2
+    skipped (pre-existing environment skips), 0 failed.
+
 - **Observation-geometry honesty: swath-scale negative evidence,
   detection-kernel conservation, and spread exploration** (Wave BE):
   the BD honest boundary — "even at ε=0.1 the detection cells' presence
@@ -87,7 +160,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     report, and explorer `selection_mode` / `cov_falsify_threshold`.
   - **Pre-registered next-wave candidates**: (a) swarm-size dose-response
     (matched total-sortie budget 2×6 vs 4×3 vs 6×2 across seeds) — the
-    deferred BD item, directly serves the low-cost swarm goal; (b)
+    deferred BD item, directly serves the low-cost swarm goal — **done in
+    Wave BF (parallel beats sequential at matched budget)**; (b)
     sub-cell detection localization (a detection currently spreads over
     the whole cell; concentrating it along the swept footprint would
     sharpen recovery-zone placement); (c) BA re-concentration under

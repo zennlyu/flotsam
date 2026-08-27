@@ -921,7 +921,12 @@ def main():
 
     # ---- 1. 预测: 多源漂移概率场 (洋流 + 风漂 + Stokes) ----
     # 区域注册表定义的沿岸河口源 (模拟多条河流输入), 空间分散 → 需多轮巡航
-    sources = region.sources
+    # 防御性拷贝: 下方河流动态输入会就地写入 release_times / strength, 不能
+    # 污染 get_region 返回的共享 REGIONS 源对象 — 否则同进程多次运行 (web 控制台
+    # 后台任务) 会反复缩放源强, 测试中也会跨用例串扰 (孪生先验被改变 → 失明).
+    from dataclasses import replace
+
+    sources = [replace(s) for s in region.sources]
 
     # 河流动态输入: 按径流过程分批释放 + 缩放源强
     if river_runoff is not None:

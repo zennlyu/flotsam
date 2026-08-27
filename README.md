@@ -218,7 +218,16 @@ every radius — the win is authentic rather than carried by a padding
 zone. Honest costs: BA concentrates slightly less (surveyed-empty cells
 are no longer falsely confirmed-empty) and false-alarm falsification
 becomes a search-geometry problem (a single-line re-flight is weak
-evidence; rapid falsification needs a full-coverage re-survey).
+evidence; rapid falsification needs a full-coverage re-survey). Wave BF
+then put the swarm size itself under test: the twin had hard-coded
+`n_drones=2`, so BF parameterizes it and self-attests cost
+(`total_sorties`, `total_flight_km`). A matched ~12-sortie dose-response
+(2×6 vs 4×3 vs 6×2, Δ≈36 km, 7 seeds) found **parallel beats sequential**:
+all three shapes escape blindness and beat the wrong prior, but 4×3 and
+6×2 reach an R=15 km interception of ≈0.64–0.66 where 2×6 manages only
+≈0.13–0.47, and 6×2 converges early at the lowest flight distance. The
+operational reading: if more airframes are available, fly them in
+parallel rather than stretching the same sorties across more rounds.
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,
