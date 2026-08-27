@@ -306,9 +306,28 @@ interception from 0.000 to 0.439 (88% of the no-false-alarm baseline, and above
 the random null); p_fa=0.10 stays above the null. The clean baseline is
 bit-identical with the fix on or off. Two boundaries are recorded honestly, not
 papered over: the extreme dose p_fa=0.20 (4× calibrated) still defeats the
-trigger, and scattered false confirmations still add spurious recovery zones
-even after the true plume is found — closing that needs the second pre-registered
-half (spatial-corroboration confirmation), which remains open.
+trigger, and false confirmations still add spurious recovery zones even after
+the true plume is found.
+
+Wave BN then measures that residual boundary precisely and, in doing so,
+**falsifies the obvious fixes** rather than shipping one that quietly breaks the
+clean path. After the BM fix, at the calibrated false-alarm rate every seed
+still emits exactly one recovery zone that is barely on the truth (<50 truth
+particles within 25 km; the no-false-alarm baseline emits none) — about one
+misdirected cleanup crew in five. But those residual zones are multi-cell
+clusters that get re-detected in later rounds (false alarms keep landing as
+drones revisit or transit), and true zones degrade to the same single-count
+signature once their particles are consumed on detection. So none of isolation
+("drop lone confirmed cells"), recency ("drop zones not seen recently"), or
+count ("drop zones with no multi-particle detections") can remove the false
+zones without also deleting real ones — BN records this as a negative result
+and corrects the fix direction. The mechanism that remains is **source
+attribution / transport consistency**: use the located plume to infer which
+source hypothesis is real, then discount zones only a rejected source could
+explain. That is exactly the 溯源 (source-tracing) capability this project
+targets, so it is pre-registered as the next wave rather than patched around
+here. Until it lands, high-false-alarm + large-source-error plans stay flagged
+for human review.
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,

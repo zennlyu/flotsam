@@ -9,6 +9,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Residual false zones after the BM fix cannot be removed by any local
+  zone/cell statistic — diagnosis falsifies three candidate fixes and
+  re-registers source attribution as the correct mechanism (NEGATIVE RESULT,
+  no removal logic shipped)** (Wave BN): BM restored *finding* the true plume
+  under false alarms (R10 0→0.439 at the calibrated rate), but left an open
+  boundary — recovery plans still mix in spurious zones. BN measures that
+  boundary precisely (fixed seeds) instead of guessing at a fix, and finds the
+  simple fixes don't work:
+  - **The measured boundary**: at the calibrated false-alarm rate p_fa=0.05 with
+    the Δ≈36 km wrong prior and the BM fix on, **every seed (1/4/7) emits exactly
+    one recovery zone with <50 truth particles within 25 km** (seed 1: 0 truth;
+    seed 4: 16; seed 7: 21) while the no-false-alarm baseline emits zero. So the
+    residual false-positive rate at the calibrated rate is one misdirected zone
+    per run — not catastrophic like pre-BM (all zones false), but real: ~1 of 5
+    cleanup crews would be sent to near-empty water.
+  - **Three candidate local discriminators, each falsified by evidence**:
+    1. *Isolation* — the residual zones are multi-cell clusters (4–7 confirmed
+       cells), not isolated single cells, so "drop isolated confirmed cells"
+       (the BL pre-registered direction) cannot touch them.
+    2. *Recency / round timing* — the residual zones are re-detected in rounds
+       2–3, not abandoned round-1 fossils; false alarms keep landing as drones
+       revisit or transit, so the zones self-reinforce rather than decay.
+    3. *Count signature* — false alarms are always count=1 while dense-plume
+       detections can be count≥2, but truth particles are consumed on detection,
+       so true zones also degrade to count=1 on revisit; a "no count≥2 → drop"
+       rule would wrongly delete real zones (measured: true zones with 146 and
+       2263 nearby truth particles had zero count≥2 observations).
+    The assimilation already weights count correctly per detection
+    (`eff_count=min(count,5)`); the failure is accumulation of many count=1
+    false alarms on revisited cells, which per-detection discounting cannot
+    defeat.
+  - **What ships (diagnosis infrastructure, not a fix)**: `run_twin_experiment`
+    gains `return_artifacts` (default False = bit-identical). When True it
+    attaches `_artifacts` = {posterior `dist`, per-zone `zones_raw`
+    (n_cells/mass_fraction/confidence), decision-time truth coords, and the full
+    observation list} — the shared substrate for this diagnosis and the next wave.
+    The report's honest-boundary item 6 is rewritten to record the residual
+    boundary and to **correct the fix direction**.
+  - **Corrected pre-registered fix direction (NOT shipped this wave)**: source
+    attribution / transport consistency — use the located (dominant) plume
+    cluster to infer the winning source hypothesis, then discount recovery zones
+    that are only explained by rejected source hypotheses. This is precisely the
+    溯源 (source-tracing) capability the project goal requests, so the next wave
+    delivers a core feature and the false-zone cleanup together. Until it lands,
+    the honest-boundary section keeps high-false-alarm + large-source-error
+    recovery plans flagged for human review.
+  - **Wiring**: tests `tests/test_wave_bn.py` (4 tests) pin the artifacts
+    contract (default-off, field presence) and pin the residual boundary as
+    current behavior — baseline emits zero off-truth zones, calibrated p_fa
+    emits ≥1 per seed, and every residual zone is multi-cell (so isolation is
+    provably useless). Written so a future source-attribution wave must
+    explicitly invert the residual-zone assertion to close it.
+
 - **False-alarm-robust exploration trigger: spatial concentration is the one
   signal false alarms cannot forge — restores localization under the BL
   catastrophic false-positive regime** (Wave BM): BL (previous wave) found that

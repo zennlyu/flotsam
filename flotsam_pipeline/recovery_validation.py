@@ -278,6 +278,7 @@ def run_twin_experiment(
     truth_transport_error_prediction: bool = False,
     sensor_false_alarm: float = 0.0,
     false_alarm_robust_explore: bool = False,
+    return_artifacts: bool = False,
     verbose: bool = True,
 ) -> dict:
     """生产闭环 (bayes+eig) → 回收规划 → 真值平流 → 命中率 vs 基线.
@@ -334,6 +335,10 @@ def run_twin_experiment(
             探索触发改为虚警鲁棒判据 (零检出 **或** 已确认格无优势簇 → 探索), 修复
             BL 发现的'虚警致盲探索'假阳性. 与 sensor_false_alarm 正交: 前者注入虚警,
             后者修复探索触发. BM 验证须开启本参数并重跑 BL 剂量-响应.
+        return_artifacts: 诊断钩子 (默认 False, 不影响任何既有返回字段). True =
+            在返回 dict 附加 `_artifacts` = {dist (后验场), zones_raw (每区
+            n_cells/mass_fraction/confidence/cells), truth_lon/truth_lat (决策时刻
+            真值粒子)} — 供 BN 假区形态诊断, 不参与生产/报告路径.
 
     Returns:
         dict: region / duration_h / horizon_h / n_zones / beached /
@@ -643,7 +648,7 @@ def run_twin_experiment(
                 }
             )
 
-    return {
+    out = {
         "region": region_key,
         "duration_h": duration_h,
         "horizon_h": horizon_h,
@@ -725,6 +730,29 @@ def run_twin_experiment(
             ),
         },
     }
+    if return_artifacts:
+        # BN 诊断钩子 (默认关闭): 附加后验场/每区形态/决策时刻真值粒子,
+        # 供假区形态分析. 不改变任何既有返回字段.
+        out["_artifacts"] = {
+            "dist": result.dist,
+            "zones_raw": [
+                {
+                    "zone_id": z.zone_id,
+                    "lon": z.lon,
+                    "lat": z.lat,
+                    "mass_fraction": z.mass_fraction,
+                    "confidence": z.confidence,
+                    "n_cells": z.n_cells,
+                }
+                for z in zones
+            ],
+            "truth_lon": np.asarray(gt.lons),
+            "truth_lat": np.asarray(gt.lats),
+            "observations": result.observations,
+            "t0": t0,
+            "round_interval_h": 3.0,
+        }
+    return out
 
 
 # ============================================================
@@ -1604,13 +1632,19 @@ def render_report(
         "   清理是另一套作业, 不在被动拦截契约内.",
         "5. BB 的源位移是确定性整体位移 (系统性误差情景); 随机源误差、部分源",
         "   错位、时变排放误差等情景未覆盖, 结论仅对'系统性源定位误差'成立.",
-        "6. **BL 假阳性边界 (BM 已部分修复)**: 虚警与源定位误差的交集曾导致灾难性",
-        "   失效 — 虚警掩盖'零检出'探索触发并在偏移先验上伪造确认, 回收区全部落在",
-        "   假污染簇 (R10=0). BM 以虚警鲁棒探索触发 (已确认格无优势簇 → 探索) 修复",
-        "   了'致盲'机制: 标定虚警率 p_fa=0.05 下 R10 从 0 恢复到 ~88% 基线, 已接入",
-        "   生产. **未闭合**: 累积虚警确认仍会混入回收假区 (机制 b, 需确认层空间协同),",
-        "   且 p_fa=0.20 (=4× 标定) 极端剂量仍失效. 在此之前, 高虚警率 + 大源误差",
-        "   情景下的回收方案仍须人工复核.",
+        "6. **BL 假阳性边界 (BM 修复致盲机制; BN 诊断出残留边界并改正修复方向)**: 虚警",
+        "   与源定位误差的交集曾导致灾难性失效 — 虚警掩盖'零检出'探索触发并在偏移先验",
+        "   上伪造确认, 回收区全部落在假污染簇 (R10=0). BM 以虚警鲁棒探索触发 (已确认格",
+        "   无优势簇 → 探索) 修复了'致盲'机制: 标定虚警率 p_fa=0.05 下 R10 从 0 恢复到",
+        "   ~88% 基线, 已接入生产. **BN 残留边界 (诊断新证)**: BM 修复后每个种子仍恰有",
+        "   1 个 <50 真值粒子/25km 的回收区 (基线为 0), 且这些残留区是多格 (4-7 格)、",
+        "   跨轮自强化 (虚警随复飞/过境持续落地, 非轮1化石). 诊断据此**否定**了 BL 预注册",
+        "   的'确认层空间协同/孤立格剔除'方向 — 孤立/新近/count 三个局部判据都会同时误伤",
+        "   真区 (真区粒子被消耗后也退化为 count=1), 无法安全剔除残留假区. **改正后的修复",
+        "   方向 (预注册)**: 源归因 / 输运一致性 — 用已定位污染簇反推获胜源假设, 折扣",
+        "   只能由被否源假设解释的区 (此即用户目标的'溯源'核心). **仍未闭合**: p_fa=0.20",
+        "   (=4× 标定) 极端剂量仍失效. 在此之前, 高虚警率 + 大源误差情景的回收方案仍须",
+        "   人工复核.",
         "",
     ]
     return "\n".join(L)
