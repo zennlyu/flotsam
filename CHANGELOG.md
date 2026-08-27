@@ -9,6 +9,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Prediction-window transport error tested: the agentic survey still
+  localizes the plume even when the prior itself is wrong — but it is the
+  more fundamental stress, costing observation efficiency and hit rate**
+  (Wave BK): BJ broke the circular-twin critique for the *recovery* stage
+  (truth advected with the perturbed field only from decision time, so the
+  prior and the localization stayed perfect). But in reality the same
+  current-forecast error also acts on the *prediction window* — the truth's
+  advection from source to decision time — which means the prior's forecast
+  of the decision-time distribution is itself wrong. This is the more
+  fundamental failure mode: it attacks localization directly (wrong prior →
+  the swarm must re-search), not just the recovery geometry. BK closes it
+  offline with the same perturbation machinery:
+  - **Method**: `run_twin_experiment` gains `truth_transport_error_prediction`
+    (default False = BJ regime). When True and `truth_transport_error_ms`>0,
+    BOTH the truth generation (source→decision time) and the recovery
+    advection (decision time→horizon) use the same perturbed transport field;
+    prediction, assimilation, and intercept advection stay nominal. The only
+    variable vs the matched BJ arm is whether the prediction window is
+    perturbed. Meta self-attests the flag (forced False when amplitude=0).
+  - **Pre-registered dose-response and measured values** (Δ≈36 km offset
+    source, 4×3 swarm, twin seeds 1/4/7, single perturbation realization
+    seed 101, BE production flags — matched to BJ for direct comparison):
+    | arm | obs mean | max detection p | R10 mean | vs baseline |
+    |---|---|---|---|---|
+    | baseline A=0.00 | 92 | 1.00 | 0.499 | 100% |
+    | BJ recovery A=0.10 | 92 | 1.00 | 0.453 | 91% |
+    | BJ recovery A=0.20 | 92 | 1.00 | 0.390 | 78% |
+    | BK full A=0.10 | 43 | 1.00 | 0.463 | 93% |
+    | BK full A=0.20 | 18 | 1.00 | 0.338 | 68% |
+    Criterion (fixed before running): at A=0.10, BK must escape blindness
+    (detections fully credited, max posterior presence p≥0.5) in ≥2/3 seeds
+    and keep R10 ≥50% of baseline — **passed (maxp=1.00 in 3/3 seeds, R10
+    93%)**. At A=0.20 R10 falls to 68% (still far above the random null —
+    not blind).
+  - **Honest reading**: the prior misalignment collapses observation counts
+    (92→43→18) because the survey must re-search from a wrong prior — but
+    the agentic exploration (BC's alternative-source hypotheses) still drives
+    the swarm onto the true plume and every detection is fully credited
+    (maxp≈1.0): localization is robust. The cost is real, and BK is *worse*
+    than recovery-only BJ at matched amplitude (68% vs 78% at A=0.20):
+    prediction-window error hurts localization efficiency, which then
+    propagates into recovery. Robust ≠ unaffected.
+  - **Boundaries**: the perturbation is a frozen systematic-error scenario
+    (not random time-varying); BK applies the same truth-transport error to
+    both windows (the realistic case), but true cross-source transport
+    (GLORYS vs HYCOM) and stochastic time-varying error still need online
+    data.
+  - **Wiring**: the BJ report section now renders both tables (BJ
+    recovery-only and BK full-pipeline) with a joint interpretation;
+    `main()` runs the BK arms (A=0.10/0.20 × seeds 1/4/7,
+    `truth_transport_error_prediction=True`; `--no-bk` disables). Tests:
+    `tests/test_wave_bk.py` (3 tests) pin the isolation self-attestation
+    (prediction flag changes truth generation → observation counts differ
+    from the matched BJ arm; flag inert at amplitude=0) and the localization
+    robustness floor (A=0.10 wrong prior still escapes blindness and beats
+    the random null).
+
 - **Cross-transport robustness validated: the recovery mobility prediction
   degrades gracefully under realistic current-forecast error — the
   circular-twin critique is now broken for the recovery stage** (Wave BJ):

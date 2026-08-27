@@ -257,6 +257,22 @@ recovery plan should match the error level of the current forecast
 feeding it; prediction-stage and time-varying transport errors remain
 open work.
 
+Wave BK pushed the same critique one stage deeper: in reality the
+current-forecast error also acts on the *prediction window* (truth advected
+from source to decision time), so the prior's forecast of where the debris
+will be is itself wrong — the more fundamental failure mode, because it
+attacks localization, not just recovery geometry. BK applies the same
+divergence-free perturbation to both windows and asks whether the agentic
+survey can still find the plume from a wrong prior. The pre-registered
+result (Δ≈36 km, seeds 1/4/7, matched to BJ): observation counts collapse
+(92→43→18 as the error grows to 0.10/0.20 m/s) because the swarm must
+re-search, but the alternative-source exploration still drives it onto the
+true plume — every detection is fully credited (max posterior presence
+p≈1.0) and R=10 km interception keeps ~93% of baseline at 0.10 m/s. The
+honest cost: prediction-window error is worse than recovery-only error at
+matched amplitude (68% vs 78% at 0.20 m/s) — it spends localization
+efficiency first, and that propagates into recovery.
+
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,
 then replay the uploaded observations (`flotsam.observations/v1`) straight
