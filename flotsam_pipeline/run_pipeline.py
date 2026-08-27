@@ -1155,7 +1155,10 @@ def main():
     recovery = plan_recovery(
         dist,
         current_field=field,
-        t_start=start_unix,
+        # 决策时刻起平流 (BA): dist 是 t0+duration 的分布 (先验为终点分布),
+        # 拦截点须回答"现在位于回收区的漂浮物未来 horizon 漂到哪" —
+        # 旧实现从 t0 起平流, 时间窗整体偏移 duration (时变流场下错位)
+        t_start=start_unix + args.duration * 3600,
         horizon_h=min(24.0, args.duration / 2),
         conf_threshold=0.7,
         top_k=5,

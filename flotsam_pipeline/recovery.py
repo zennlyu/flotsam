@@ -151,21 +151,45 @@ class RecoveryExecutor(Protocol):
 # ============================================================
 # 回收区识别
 # ============================================================
+def _water_mask_from_field(field, lon, lat) -> np.ndarray:
+    """dist 网格 → 水域掩码 (True=水域).
+
+    流场 U/V 在**所有时刻**均 NaN 的 dist 格视为陆地. 在流场自身网格上
+    判定后按最近邻映射到 dist 网格 (HYCOM 1/12° 细于 dist 0.1°).
+    同化核会把近岸检出证据抹到陆地格 (核不感知陆海), 若不排除, 回收区
+    会落到岸上 — 实测 13 个真实数据 run 的 43 个区中 14 个 (33%) 在陆地格.
+    """
+    valid = np.isfinite(np.asarray(field.U)).any(axis=0)  # (nlat_f, nlon_f)
+    f_lat = np.asarray(field.lat)
+    f_lon = np.asarray(field.lon)
+    yi = np.array([int(np.argmin(np.abs(f_lat - la))) for la in np.asarray(lat)])
+    xi = np.array([int(np.argmin(np.abs(f_lon - lo))) for lo in np.asarray(lon)])
+    return valid[np.ix_(yi, xi)]
+
+
 def identify_recovery_zones(
     dist: DistributionField,
     conf_threshold: float = 0.7,
     top_k: int = 5,
     cluster_radius_km: float = 20.0,
+    water_mask: np.ndarray | None = None,
 ) -> list[dict]:
     """从后验分布场提取已确认的回收区.
 
     只取 confidence ≥ conf_threshold 的格 (观测确认过), 按密度加权聚类,
     返回每区的质心/质量份额/置信度/格数. 按质量份额降序, 取 top_k.
 
+    Args:
+        water_mask: 与 dist 同形的布尔掩码 (True=水域, BA). 给定时陆地格
+            不参与聚类 — 被动拦截装置只能布设在水域; 搁浅质量由
+            plan_recovery 在 meta 中如实报告.
+
     Returns:
         [{lon, lat, mass_fraction, confidence, n_cells, cells:[(yi,xi),...]}]
     """
     confirmed = dist.confidence >= conf_threshold
+    if water_mask is not None:
+        confirmed = confirmed & np.asarray(water_mask, dtype=bool)
     if not confirmed.any() or dist.density.sum() <= 0:
         return []
 
@@ -298,8 +322,12 @@ def plan_recovery(
 
     Args:
         dist: 同化后的分布场
-        current_field: 流场 (CurrentField2D); None = 拦截点退回质心 (无平流)
-        t_start: 平流起始时刻; None = 流场首个时刻
+        current_field: 流场 (CurrentField2D); None = 拦截点退回质心 (无平流).
+            给定时另用于构建水域掩码: 陆地格 (流场全时刻 NaN) 不参与
+            回收区聚类, 搁浅质量份额记入 meta.beached_mass_fraction (BA)
+        t_start: 拦截点平流起始时刻; None = 流场首个时刻. 生产语义应为
+            **决策时刻** (先验是 t0+duration 的终点分布, 同化后的 dist 描述
+            决策时刻的分布 — 拦截点须从决策时刻向前平流, BA 修复)
         horizon_h: 拦截点前向平流时长 (建议 ≤ 48, 对齐可靠预测窗口)
         conf_threshold: 回收区最低置信度 (只回收已确认区)
         top_k: 最多回收区数
@@ -307,11 +335,29 @@ def plan_recovery(
         windage: 风漂系数 (被动拦截通常取 0, 跟随次表层流)
         wind_uv_fn: 风场函数 (windage>0 时使用)
     """
+    # 水域掩码 (BA): 有流场时排除陆地格 — 同化核抹上岸的已确认质量
+    # 不产生水域拦截区, 搁浅份额在 meta 中如实报告
+    water_mask = None
+    beached: dict = {}
+    if current_field is not None:
+        water_mask = _water_mask_from_field(current_field, dist.lon, dist.lat)
+        confirmed_all = dist.confidence >= conf_threshold
+        land_confirmed = confirmed_all & ~water_mask
+        tot_confirmed = float(dist.density[confirmed_all].sum())
+        land_mass = float(dist.density[land_confirmed].sum())
+        beached = {
+            "beached_mass_fraction": land_mass / tot_confirmed
+            if tot_confirmed > 0
+            else 0.0,
+            "n_land_cells_excluded": int(land_confirmed.sum()),
+        }
+
     raw_zones = identify_recovery_zones(
         dist,
         conf_threshold=conf_threshold,
         top_k=top_k,
         cluster_radius_km=cluster_radius_km,
+        water_mask=water_mask,
     )
 
     confirmed = dist.confidence >= conf_threshold
@@ -327,6 +373,7 @@ def plan_recovery(
                 "conf_threshold": conf_threshold,
                 "horizon_h": horizon_h,
                 "advection": "none (no confirmed zones)",
+                **beached,
             },
         )
 
@@ -379,6 +426,7 @@ def plan_recovery(
             "cluster_radius_km": cluster_radius_km,
             "windage": windage,
             "advection": advection,
+            **beached,
         },
     )
 

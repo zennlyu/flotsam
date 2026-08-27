@@ -153,6 +153,15 @@ contract, `flotsam.recovery-plan/v1`) with a reserved `RecoveryExecutor`
 protocol whose result is itself a typed two-way contract
 (`flotsam.recovery-accounting/v1`: per-zone deployment status + recovered
 mass); no implementation ships, so no recovery capability is implied).
+Zones are restricted to water cells (a land mask derived from the current
+field — assimilation smears near-coast evidence onto land, and beached
+mass is reported in the plan meta instead of siting intercepts ashore),
+and intercept points are advected forward from the *decision* time.
+Recovery effectiveness is scored by a deterministic twin experiment
+(`python -m flotsam_pipeline.recovery_validation` →
+`pipeline_output/recovery_validation_report.md`): interception hit rate
+on advected truth vs random / centroid / prior-only baselines, plus a
+re-scoring of every archived real-data run.
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,

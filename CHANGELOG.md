@@ -9,6 +9,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Recovery interception effectiveness validation + land mask +
+  decision-time advection** (Wave BA): an evidence-driven audit of the
+  recovery layer (previously tested only for geometry: intercepts
+  down-current of centroids, JSON round-trips) found two real defects no
+  existing test covered, fixed both, and built the validation
+  infrastructure to keep the fixes honest:
+  - **Defect 1 — recovery zones on land**: 14 of 43 zones (33%) across
+    all 13 archived real-data runs sat on land cells (HYCOM NaN cells,
+    intercept drift 0.0 km). Mechanism: the assimilation Gaussian kernel
+    smears near-coast detection evidence onto land cells; one run had
+    13 of 23 confirmed cells on land holding 47.7% of confirmed mass at
+    conf 0.89–0.90. Fix: `plan_recovery` builds a water mask from the
+    current field (all-times-NaN = land) and excludes land cells from
+    zone clustering; the beached mass is self-attested in
+    `meta.beached_mass_fraction` (23–48% of confirmed mass in real runs)
+    + `meta.n_land_cells_excluded`. No-field callers (replay) keep the
+    old contract (no mask keys). Shoreline cleanup of beached mass is a
+    different operation and stays out of the water-interception contract.
+  - **Defect 2 — intercept advection window offset by `duration`**:
+    production advected zone centroids from `t_start=start_unix`, but the
+    posterior is the distribution at t0+duration (the prior is an
+    endpoint distribution) — the intercept answered "where would this
+    debris have drifted in the past window" instead of "where will it
+    drift next". Fix: `run_pipeline` now passes the decision time
+    `start_unix + duration×3600`. Real-data re-scoring: intercepts move
+    2.5–10.2 km under time-varying HYCOM currents; the error scales with
+    current speed (weak-flow zone measured 1.3 km; a 0.6 m/s site drifts
+    ~27 km in 12 h). The offline sample field is steady, which is why
+    the offset never surfaced in offline tests.
+  - `recovery_validation.py`: (1) twin experiment — production loop
+    (bayes+eig) on the offline sample field → recovery plan → truth
+    particles advected forward from the decision time → interception hit
+    rate vs baselines: random water points (null distribution), zone
+    centroids (value of the advection step), advected prior top-k cells
+    (value of the survey loop); (2) archived real-run re-scoring.
+    CLI: `python -m flotsam_pipeline.recovery_validation`; report:
+    `pipeline_output/recovery_validation_report.md`.
+  - **Honest twin result** (yangtze sample field, 24 h forecast, 12 h
+    recovery horizon, n=8000 truth, seeded/deterministic): plan
+    intercepts hit 31.9% of truth trajectories at R=5 km vs random-null
+    mean 0.5% / P95 3.9% — the recovery chain sits on real transport
+    paths, not chance; advection beats plain centroids (+12 pp at R=5 km,
+    vanishing at R=15 km as the radius swallows the ~10–14 km drift).
+    BUT the advected-prior-top-k baseline scores higher (46.5% at R=5 km)
+    — in this twin the truth is sampled from the prior, so that baseline
+    is privileged; per the pre-registered reading this experiment
+    **cannot claim the survey loop adds recovery value over pure
+    prediction**. A fair test needs truth ≠ prior (cross-source transport
+    or perturbed release) — recorded as the next wave.
+  - Known wart observed (not fixed this wave, recorded in the report):
+    3 of 5 twin zones carry <0.05% of confirmed mass — trace-density
+    confirmed cells still cluster into zones; a minimum-mass cutoff is a
+    candidate follow-up.
+  - New `tests/test_wave_ba.py` (13 tests, all offline: hit-rate
+    geometry, water mask, land exclusion + beached meta, decision-time
+    wiring, twin E2E vs random null).
+
 - **Bit-reproducible real-data forcing + forcing-source self-attestation**
   (Wave AY): closes AX's remaining reproducibility boundary — the prior
   depended on three live-fetched Open-Meteo streams (ERA5 wind, wave
