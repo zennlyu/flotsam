@@ -321,13 +321,18 @@ signature once their particles are consumed on detection. So none of isolation
 ("drop lone confirmed cells"), recency ("drop zones not seen recently"), or
 count ("drop zones with no multi-particle detections") can remove the false
 zones without also deleting real ones — BN records this as a negative result
-and corrects the fix direction. The mechanism that remains is **source
-attribution / transport consistency**: use the located plume to infer which
-source hypothesis is real, then discount zones only a rejected source could
-explain. That is exactly the 溯源 (source-tracing) capability this project
-targets, so it is pre-registered as the next wave rather than patched around
-here. Until it lands, high-false-alarm + large-source-error plans stay flagged
-for human review.
+and pre-registers **source attribution / transport consistency** (use the located
+plume to infer which source hypothesis is real, then discount zones only a
+rejected source could explain) as the fix. Wave BO then pre-validates that
+direction *before writing any code* and finds it does not hold: the 49 candidate
+source plumes all overlap the confirmed mass at noise level, the best-overlap
+hypothesis sits ~17 km from the true source instead of ~36 km, and its plume
+actually covers the false zone while missing two real ones — so filtering by it
+would keep the false zone and delete truth. The deeper lesson is that false
+alarms corrupt the attribution evidence too (they make the wrong-source region
+look detected). The residual false zone therefore stays an honestly-documented
+open boundary rather than a forced fix; high-false-alarm + large-source-error
+plans remain flagged for human review.
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,

@@ -9,6 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Source attribution via forward plume-overlap fails pre-implementation
+  validation — the BN pre-registered fix direction is not viable as-is; the
+  residual false zone stays an open boundary (NEGATIVE RESULT, nothing
+  shipped)** (Wave BO): BN pre-registered source attribution / transport
+  consistency as the mechanism to remove the residual false zones. Before
+  writing any production code, BO validates the core assumption offline and
+  finds it does not hold:
+  - **The test**: for the p_fa=0.05 + Δ≈36 km arm (BM fix on, seed 1), build the
+    decision-time plume of each of 49 source hypotheses (the nominal source at
+    offset 0 plus the exploration offset ring), and score each by its overlap
+    (dot product) with the confirmed posterior mass. If attribution worked, the
+    argmax would sit near the true source offset (+0.3,−0.2, ≈36 km) and its
+    plume would cover the true zones but not the false one.
+  - **Measured**: all 49 overlaps are noise-level (0.0076–0.0098) and poorly
+    separated; the argmax is offset (−0.00,−0.15) (≈17 km), far from the true
+    source, which is not even in the top 5. Worse, the argmax hypothesis's plume
+    gives the **false zone high mass (0.037) while two true zones get zero** —
+    filtering zones by the attributed source would *keep* the false zone and
+    *delete* real ones. Shipping this would have been the exact false-positive
+    trap the project guards against; the pre-check caught it.
+  - **Why it fails (the deeper lesson)**: forward plume footprints from nearby
+    candidate sources are diffuse and overlapping after 24 h of advection, so a
+    single decision-time snapshot cannot sharply attribute the source. And false
+    alarms corrupt the attribution evidence itself — they make the wrong-prior
+    (nominal-source) region look "detected," so the nominal hypothesis is never
+    falsified. Reverse-advection backtracking is a remaining candidate but is
+    unvalidated and likely insufficient (the false zone back-tracks to the
+    nominal source, which is a legitimate catalog entry).
+  - **What ships**: only a correction — the report's honest-boundary item 6 is
+    updated to record the failed pre-validation and keep the residual false zone
+    an open boundary pending a different mechanism. No attribution code is added,
+    so there is nothing to regression-test; the evidence is preserved here and in
+    the boundary text so the naive approach is not re-attempted.
+
 - **Residual false zones after the BM fix cannot be removed by any local
   zone/cell statistic — diagnosis falsifies three candidate fixes and
   re-registers source attribution as the correct mechanism (NEGATIVE RESULT,
