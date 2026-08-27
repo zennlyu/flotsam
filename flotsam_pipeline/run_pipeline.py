@@ -1011,6 +1011,9 @@ def main():
         windage=0.02,  # 2% 风漂
         wind_uv_fn=wind_uv_fn,
         stokes_uv_fn=stokes_uv_fn,
+        # BZ: 生产先验开启陆掩码源 → 最近湿格迁移 (粗格 ecco 防陆上点质量坍缩).
+        # 细流场 hycom 源在湿格 → 不触发, 逐位不变; 受控孪生不开 (保真值几何).
+        relocate_dry_sources=True,
     )
     pf.meta["wind_source"] = wind_source
     pf.meta["current_source"] = current_source
@@ -1022,6 +1025,13 @@ def main():
         f"峰值概率 {pf.prob.max():.4f}, 非零格 {(pf.prob > 0).sum()} "
         f"(流场: {current_source}, 风源: {wind_source}, Stokes: {stokes_source})"
     )
+    # BZ: 陆掩码源 → 最近湿格迁移的汇总告知 (逐源位移已在 meta 记录)
+    for _mv in pf.meta.get("relocated_sources", []):
+        print(
+            f"[1] 源 {_mv['label']!r} ({_mv['from_lon']},{_mv['from_lat']}) "
+            f"在流场陆掩码格 → 移到最近湿格 ({_mv['to_lon']:.3f},{_mv['to_lat']:.3f}), "
+            f"位移 {_mv['dist_km']:.1f} km (粗格亚修正, 见 meta.relocated_sources)"
+        )
 
     # ---- 1a. 先验概率场持久化 (prior.nc) ----
     # 归档先验, 使之后上传的观测可离线对同一先验同化 (--prior 回放).

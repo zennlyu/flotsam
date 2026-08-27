@@ -449,10 +449,20 @@ report and the test suite were built on. The fix pins the report twin to the
 deterministic synthetic sample field (`_pin_validation_field`, honoring an
 explicit `FLOTSAM_ECCO_NC`), and a guard test pins the offset twin's exact output
 so any future change that moves those numbers forces a conscious report
-regeneration instead of a silent desync. The audit also surfaced (and
-pre-registered, not fixed) that on the real-ECCO field two of the three Yangtze
-sources sit on land-masked cells with weak currents, so offline-`ecco` advection
-is degenerate — production uses `--currents hycom` and is unaffected.
+regeneration instead of a silent desync. The audit also surfaced that on the
+real-ECCO field two of the three Yangtze sources sit on land-masked cells with
+weak currents, so offline-`ecco` advection was degenerate — production uses
+`--currents hycom` and is unaffected. Wave BZ fixed the degenerate half: in the
+production prior, a source that lands on a land-masked (NaN-current) cell is
+relocated to the nearest wet cell and the move recorded in `prior.nc`'s
+`meta.relocated_sources` (on real ECCO the two dry Yangtze sources move ~43 km
+to water and the 24 h prior spreads 10→17 cells instead of collapsing to
+point masses on land). The relocation is opt-in (`relocate_dry_sources`, on only
+for the `run_pipeline` prior) — the controlled twins keep it off so their offset
+ground-truth sources are never moved — and it is a no-op when sources are already
+wet, so the synthetic field and HYCOM priors are bit-identical. The remaining
+limitation is honest, not a bug: the ECCO climatology's regional currents are
+weak (~0.06–0.08 m/s), so offline-`ecco` mobility still spreads slowly.
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,

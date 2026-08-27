@@ -22,6 +22,75 @@ from .numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 from .models import ProbabilityField, ReleaseSource  # noqa: E402
 
 
+def _relocate_dry_sources_to_water(field, sources):
+    """把落在流场陆掩码格 (U/V 全时刻 NaN) 的源移到最近湿格中心 (BZ 亚格修正).
+
+    粗分辨率流场 (ECCO 1°) 把窄河口掩成陆地; 直接在陆格释放粒子会使其原地
+    不动 (NaN 流场 + 微小扩散), 该源先验坍缩为**陆上点质量** — 实测真实 ECCO
+    下长江口 3 源中 2 源 (苏北口/杭州湾) 被掩, 全源先验 24h 仅 10 格 (BV/BZ).
+    移到最近湿格 = 把源放到"该模型里有水"的最近点, 是粗格粒子追踪的标准亚格
+    修正. 细流场 (HYCOM 1/12°) 与合成样例场的源均在湿格 → 不移, 逐位不变.
+
+    纯函数, 不打印 (打印由顶层 run_pipeline 汇总, 避免集合成员逐次噪声).
+
+    Args:
+        field: CurrentField2D (U/V 形状 (time, lat, lon)).
+        sources: 释放源列表.
+
+    Returns:
+        (eff_sources, relocated): eff_sources 为调整后的源列表 (仅干格源改
+        lon/lat, 其余字段不变); relocated 为
+        [{"label","from_lon","from_lat","to_lon","to_lat","dist_km"}], 供 meta
+        如实记录. 全场无湿格时无法修正, 保持原样.
+    """
+    valid = np.isfinite(np.asarray(field.U)).any(axis=0)  # (nlat_f, nlon_f) 湿格
+    f_lat = np.asarray(field.lat)
+    f_lon = np.asarray(field.lon)
+    if not valid.any():
+        return list(sources), []
+    wet_lat, wet_lon = np.meshgrid(f_lat, f_lon, indexing="ij")
+    wl = wet_lat[valid]
+    wo = wet_lon[valid]
+
+    eff = []
+    relocated = []
+    for s in sources:
+        yi = int(np.argmin(np.abs(f_lat - s.lat)))
+        xi = int(np.argmin(np.abs(f_lon - s.lon)))
+        if valid[yi, xi]:
+            eff.append(s)
+            continue
+        # 干格 → 最近湿格中心 (等距柱面近似, 经度取最短环绕差)
+        coslat = np.cos(np.deg2rad(s.lat))
+        dlon = ((wo - s.lon + 180.0) % 360.0) - 180.0
+        dx = dlon * 111.32 * coslat
+        dy = (wl - s.lat) * 110.57
+        k = int(np.argmin(dx * dx + dy * dy))
+        wlon, wlat = float(wo[k]), float(wl[k])
+        dist_km = float(np.hypot(dx[k], dy[k]))
+        eff.append(
+            ReleaseSource(
+                lon=wlon,
+                lat=wlat,
+                strength=s.strength,
+                n_particles=s.n_particles,
+                label=s.label,
+                release_times=s.release_times,
+            )
+        )
+        relocated.append(
+            {
+                "label": s.label,
+                "from_lon": s.lon,
+                "from_lat": s.lat,
+                "to_lon": wlon,
+                "to_lat": wlat,
+                "dist_km": round(dist_km, 2),
+            }
+        )
+    return eff, relocated
+
+
 def build_probability_field(
     field: CurrentField2D,
     sources: list[ReleaseSource],
@@ -35,6 +104,7 @@ def build_probability_field(
     stokes_uv_fn=None,
     seed: int = 42,
     start_unix: float | None = None,
+    relocate_dry_sources: bool = False,
 ) -> ProbabilityField:
     """从多个释放源生成漂移概率场.
 
@@ -51,6 +121,11 @@ def build_probability_field(
         start_unix: 释放/模拟起始时刻 (unix seconds); None = field.time[0]
             (默认行为). 季节情景 (W16) 用它把释放锚定到指定月份, 配合
             时变 (季节) 风函数; 流场按内核时间 clamp 处理 (视为稳态背景).
+        relocate_dry_sources: BZ — True 时把落在流场陆掩码格的源移到最近湿格
+            (粗格 ECCO 把窄河口掩成陆, 否则该源先验坍缩为陆上点质量). 默认
+            False = 不迁移, 对所有既有调用方逐位不变. 仅生产先验 (run_pipeline)
+            开启; 受控实验 (孪生 offset 真值) 必须保持 False, 否则真值源被移动,
+            破坏"真值 = 先验源 + 已知 Δ"的受控几何.
 
     Returns:
         ProbabilityField (prob 归一化, sum==1)
@@ -59,12 +134,20 @@ def build_probability_field(
         start_unix = float(field.time[0])
     num_timesteps = int(duration_h * 3600 / dt_s)
 
+    # BZ: 落在流场陆掩码格的源移到最近湿格 (粗格 ECCO 把窄河口掩成陆, 否则
+    # 该源先验坍缩为陆上点质量). 默认关闭 → 对所有既有调用方逐位不变;
+    # 仅生产先验 (run_pipeline) 开启. 湿格源任何情况下都不动.
+    if relocate_dry_sources:
+        eff_sources, relocated_sources = _relocate_dry_sources_to_water(field, sources)
+    else:
+        eff_sources, relocated_sources = sources, []
+
     # ---- 确定概率场网格范围 ----
     if bbox is None:
-        lon_min = min(s.lon for s in sources) - 2.0
-        lon_max = max(s.lon for s in sources) + 2.0
-        lat_min = max(min(s.lat for s in sources) - 2.0, -89.0)
-        lat_max = min(max(s.lat for s in sources) + 2.0, 89.0)
+        lon_min = min(s.lon for s in eff_sources) - 2.0
+        lon_max = max(s.lon for s in eff_sources) + 2.0
+        lat_min = max(min(s.lat for s in eff_sources) - 2.0, -89.0)
+        lat_max = min(max(s.lat for s in eff_sources) + 2.0, 89.0)
     else:
         lon_min, lon_max, lat_min, lat_max = bbox
 
@@ -75,7 +158,7 @@ def build_probability_field(
     unc_sq = np.zeros_like(prob)  # 到达时间二阶矩 (用于方差)
     total_weight = 0.0
 
-    for src in sources:
+    for src in eff_sources:
         # 释放粒子 (源位置周围小幅散布, 模拟河口宽度)
         # 注意: 用 hashlib 而非内置 hash() — 后者受 PYTHONHASHSEED 影响,
         # 每个进程随机, 会导致同一输入跨运行不可复现.
@@ -163,28 +246,34 @@ def build_probability_field(
     # 简化: uncertainty = 邻域概率标准差 (平滑梯度大的地方 = 锋面 = 值得确认)
     uncertainty = _local_spread(prob, radius=2)
 
+    meta = {
+        "duration_h": duration_h,
+        "grid_res_deg": grid_res_deg,
+        "n_sources": len(sources),
+        "sources": [
+            {
+                "label": s.label,
+                "lon": s.lon,
+                "lat": s.lat,
+                "strength": s.strength,
+                "n_particles": s.n_particles,
+            }
+            for s in sources
+        ],
+        "total_particles": sum(s.n_particles for s in sources),
+        "start_time": pd.Timestamp(start_unix, unit="s").isoformat(),
+    }
+    # BZ: 仅当发生陆→湿迁移时记录 (无迁移则 meta 逐位不变). sources 保留**声明**
+    # 位置, relocated_sources 给出实际释放位置, 二者皆如实.
+    if relocated_sources:
+        meta["relocated_sources"] = relocated_sources
+
     return ProbabilityField(
         lon=grid_lon,
         lat=grid_lat,
         prob=prob,
         uncertainty=uncertainty,
-        meta={
-            "duration_h": duration_h,
-            "grid_res_deg": grid_res_deg,
-            "n_sources": len(sources),
-            "sources": [
-                {
-                    "label": s.label,
-                    "lon": s.lon,
-                    "lat": s.lat,
-                    "strength": s.strength,
-                    "n_particles": s.n_particles,
-                }
-                for s in sources
-            ],
-            "total_particles": sum(s.n_particles for s in sources),
-            "start_time": pd.Timestamp(start_unix, unit="s").isoformat(),
-        },
+        meta=meta,
     )
 
 

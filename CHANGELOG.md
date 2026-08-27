@@ -9,6 +9,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Offline-ecco priors no longer collapse to point masses on land — a source
+  that falls on a land-masked (NaN-current) cell can now be relocated to the
+  nearest wet cell, closing the BV pre-registration (sub-grid correction,
+  opt-in; default stays bit-identical)** (Wave BZ): BV's secondary finding
+  showed that on the real-ECCO 1° climatology, 2 of the 3 Yangtze sources
+  (苏北口, 杭州湾) sit on land-masked cells, so their released particles never
+  move (NaN currents + tiny eddy diffusion) and each collapses into a stationary
+  point mass *on land* — re-measured here: per-source prior = 1 cell each, full
+  24 h prior = 10 cells (168 h: 15). BZ adds
+  `probability_field._relocate_dry_sources_to_water`, which detects any source
+  whose nearest field cell has U/V NaN at all times and moves it to the nearest
+  wet-cell center (equirectangular distance, longitude wrap-aware), recording the
+  move in `meta.relocated_sources` (declared positions stay in `meta.sources`);
+  `run_pipeline` prints a one-line summary per relocated source. Measured on the
+  real ECCO with the fix enabled: both dry sources relocate ~43 km to water; full
+  prior 24 h 10→17 cells, 168 h 15→36.
+  - **The relocation is opt-in (`build_probability_field(...,
+    relocate_dry_sources=True)`), enabled only for the production prior in
+    `run_pipeline`; the default is False = bit-identical for every existing
+    caller.** This is not a style choice — the first (universal) implementation
+    relocated dry sources in *every* prior, including the twin's offset *truth*
+    field, and silently broke three controlled experiments
+    (`test_wave_bd/be/bf`): the truth source list is the declared list shifted by
+    a known Δ, and an offset source can land on a dry cell, so relocating it moved
+    the ground truth and destroyed the "truth = prior sources + known Δ" geometry
+    (hit rates fell to 0). The test suite caught it; the fix is opt-in so the
+    production prior gets the correction while all controlled experiments and
+    library callers keep their exact behavior. Wet sources are never moved in any
+    mode, so the synthetic sample field and production HYCOM 1/12° are untouched
+    (the `relocated_sources` meta key is added only when a move actually happens).
+  - Honest boundary: this fixes the *degenerate point-mass-on-land* failure, not
+    the weak-current limitation — the ECCO climatology's regional currents are
+    still ~0.06–0.08 m/s, so offline-ecco mobility spreads slowly; that is a data
+    property, not a bug, and production defaults to `--currents hycom`. Validation
+    (`tests/test_wave_bz.py`, 6 tests): pure-function relocation (wet untouched;
+    dry→unique nearest wet with from/to/dist; all-land field returns unchanged
+    without crashing), opt-in behavior (mass leaves the land cell; meta recorded),
+    default-off bit-identity (dry source stays put, no meta key), and wet-source
+    no-op even when opted in. BD/BE/BF twins re-verified green. Offline suite
+    1105 passed, 1 skipped (the 4 live network tests were deselected this run —
+    the HYCOM thredds server was transiently unresponsive; they passed in the
+    prior full-suite run and are unrelated to this offline change).
+
 - **The offline-replay assimilation now models false alarms at the
   operator-supplied `--replay-false-alarm` rate instead of a fixed 0.05 —
   closing the caliber desync BX pre-registered (one sensor, one number)**
