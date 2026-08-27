@@ -62,6 +62,24 @@
   ε×baseline_odds — "以概率 ε 模型整体失效". ε=0.1 时零支撑格
   odds≈0.01 (−4.6 nat), 1-2 次检出即可抬到 p≥0.5; 未检出负证据不受
   ε 影响, 虚警仍可被多次复飞零检出证伪 (AW 保证保留).
+
+幅宽尺度负证据 (BE 波):
+- 问题 (BD 诚实边界的根因): 未检出负证据按"整格被观测"计算
+  (−ln((1−p_d)/(1−p_fa))≈1.34 nat/航次), 且 surveyed_mask 把每个航点
+  ±1 格 (9 格, ~900 km²) 盖章"已巡查" — 而 500 m 幅宽过一格 10 km 格
+  实际只看到 ~5%. 负证据超发 ~2 个量级: 后续无关航次把检出格核心
+  压低 (ε=0.1 下检出格仍 p≈0.1), 同时未真看的格被虚假"确认".
+- 修复 (swath_scale_nondetect): 逐计划按航迹几何计算每格覆盖份额
+  f = min(1, 足迹面积/格面积) (航段按 ~幅宽步长采样, 样本贡献
+  步长×幅宽; 孤立航点贡献一个传感器像元 swath×swath), 负证据按实际
+  覆盖稀释: LLR = ln((1−p_d·f)/(1−p_fa·f)) — f=1 精确退化为整格公式;
+  掩码收紧为足迹实际穿过的格 (不再 ±1 扩散); confidence 更新门控
+  按覆盖加权 (update_count += f) — 只看过 5% 的格不再被记为一次完整
+  确认. 跨计划似然相乘: 重复整格复飞逐次累积 −1.34 nat, 精确.
+- 语义变化 (诚实): 虚警证伪从"任意复飞 10 次"变为**搜索几何问题** —
+  单线复飞每次仅 ~f×(p_d−p_fa) nat, 需针对性密扫 (割草机式满覆盖)
+  才能快速证伪; 这是稀疏搜索的物理代价, 旧保证建立在整格观测虚构上.
+  swath_scale_nondetect=False 逐位退化为旧行为 (AW 测试语义不变).
 """
 
 from __future__ import annotations
@@ -151,6 +169,74 @@ def surveyed_mask(
     return mask
 
 
+def _nearest_index(grid: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """升序网格上取最近格点索引 (矢量化, 边界外钳到边缘格)."""
+    n = len(grid)
+    i = np.clip(np.searchsorted(grid, values), 1, n - 1)
+    closer_right = np.abs(grid[i] - values) < np.abs(grid[i - 1] - values)
+    return np.where(closer_right, i, i - 1)
+
+
+def swath_coverage(
+    prior: ProbabilityField,
+    plan: MissionPlan,
+    swath_km: float,
+    sample_step_km: float | None = None,
+) -> np.ndarray:
+    """BE: 单个计划的幅宽足迹对每格的覆盖份额 f ∈ [0,1].
+
+    每条航点间航段按 ~sample_step_km 步长采样, 每个样本贡献
+    步长×幅宽的足迹面积到所在格; f = min(1, Σ面积/格面积).
+    孤立航点 (无航段) 贡献一个传感器像元 swath×swath.
+
+    与 surveyed_mask 的"航点 ± swath/2 (且至少 ±1 格)"相比: 500 m 幅宽
+    穿过 10 km 格只覆盖 ~5% 的一格 — 旧掩码盖章 9 格整格"已巡查",
+    负证据超发约 2 个量级 (BE 波修复的根因).
+
+    近似: 格内覆盖只记总量不记空间分布 (重叠区重复计数被 clip 吸收,
+    方向保守 — 高估 f 即高估负证据, 但割草机式不相交覆盖下精确);
+    格面积用平均纬度换算 (与 _cell_km 一致).
+    """
+    nlat, nlon = prior.nlat, prior.nlon
+    cov = np.zeros((nlat, nlon))
+    dlon_km, dlat_km = _cell_km(prior)
+    cell_area = max(dlon_km * dlat_km, 1e-9)
+    if sample_step_km is None:
+        sample_step_km = max(min(swath_km, 0.25 * min(dlon_km, dlat_km)), 0.05)
+    frame_area = swath_km * swath_km
+    for s in plan.sorties:
+        wps = s.waypoints
+        if not wps:
+            continue
+        if len(wps) == 1:
+            xi = int(
+                np.clip(np.argmin(np.abs(prior.lon - wps[0].lon)), 0, nlon - 1)
+            )
+            yi = int(
+                np.clip(np.argmin(np.abs(prior.lat - wps[0].lat)), 0, nlat - 1)
+            )
+            cov[yi, xi] += frame_area
+            continue
+        for a, b in zip(wps[:-1], wps[1:]):
+            lat_mid = 0.5 * (a.lat + b.lat)
+            dx_km = (b.lon - a.lon) * 111.32 * np.cos(np.deg2rad(lat_mid))
+            dy_km = (b.lat - a.lat) * 111.32
+            seg_km = float(np.hypot(dx_km, dy_km))
+            if seg_km <= 1e-9:
+                continue
+            n_steps = max(1, int(np.ceil(seg_km / sample_step_km)))
+            step_km = seg_km / n_steps
+            fr = (np.arange(n_steps) + 0.5) / n_steps
+            lons = a.lon + fr * (b.lon - a.lon)
+            lats = a.lat + fr * (b.lat - a.lat)
+            xi = _nearest_index(np.asarray(prior.lon), lons)
+            yi = _nearest_index(np.asarray(prior.lat), lats)
+            np.add.at(cov, (yi, xi), step_km * swath_km)
+    cov /= cell_area
+    np.clip(cov, 0.0, 1.0, out=cov)
+    return cov
+
+
 def _owning_plan_index(
     obs: Observation, plans: list[MissionPlan]
 ) -> int | None:
@@ -180,6 +266,8 @@ def assimilate_bayesian(
     core_kernel_weight: float = 0.5,
     prior_robustness: float = 0.0,
     prior_baseline_odds: float = 0.1,
+    swath_scale_nondetect: bool = False,
+    conserve_kernel_mass: bool = False,
 ) -> DistributionField:
     """贝叶斯 log-odds 同化.
 
@@ -204,6 +292,17 @@ def assimilate_bayesian(
             0 = 旧行为逐位; >0 时零支撑格先验 odds 抬升到 ε×baseline,
             与先验矛盾的稀疏检出不再被当虚警丢弃 (见 _prior_presence_prob)
         prior_baseline_odds: 模型失效时的存在 odds 基线 (ε-污染用)
+        swath_scale_nondetect: BE 波幅宽尺度负证据开关. False = 旧行为
+            逐位 (整格负证据 + ±1 格掩码); True = 按航迹实际覆盖份额 f
+            稀释未检出似然 ln((1−p_d·f)/(1−p_fa·f)), 掩码收紧为足迹
+            实际穿过的格, confidence 门控按覆盖加权 (见模块 docstring)
+        conserve_kernel_mass: BE 波检出证据守恒开关. False = 旧行为逐位;
+            True = 检出高斯核在窗口内归一 (Σ核权=1) — 修复窄核
+            (σ~1km) 对粗网格 (10km) 的证据蒸发: 检出点偏离格中心时
+            (孪生实测 1.9-3.2 km) 所有格点核权 ≪1, 证据大部分丢失,
+            检出格后验取决于检出点在格内的亚格位置 (离散化伪影).
+            归一后证据恒定落到最近格点 (σ≪格宽时), 与二元格模型自洽;
+            检出恰在格中心时归一为恒等 (Σ核权≈1), 旧结果不变.
     """
     if not (0.0 < p_false_alarm < p_detect < 1.0):
         raise ValueError(
@@ -258,6 +357,12 @@ def assimilate_bayesian(
         dy_km = (prior.lat[gy] - obs.lat) * 111.32
         dx_km = (prior.lon[gx] - obs.lon) * 111.32 * np.cos(np.deg2rad(obs.lat))
         kernel = np.exp(-(dx_km**2 + dy_km**2) / (2 * sigma_km**2))
+        if conserve_kernel_mass:
+            # 证据守恒: 窄核 (σ≪格宽) 下检出点偏离格中心时各格点核权
+            # 均 ≪1, 证据蒸发 — 归一使 Σ核权=1, 证据恒定落到最近格点
+            ksum = float(kernel.sum())
+            if ksum > 0:
+                kernel = kernel / ksum
         lo_det[y0:y1, x0:x1] += w * llr_detect * kernel
         update_count[y0:y1, x0:x1] += kernel
         core = np.zeros((nlat, nlon), dtype=bool)
@@ -273,7 +378,11 @@ def assimilate_bayesian(
     # (同一航次既检出又未检出是双重计数); 核心之外 (核权 < 阈值) 与
     # 其他航次照常叠加负证据 — 复飞零检出可逐步压低虚警后验.
     # 无法归属的观测 (回放/卫星): 核心对所有计划屏蔽 (保守, 旧语义).
+    # BE 波: swath_scale_nondetect=True 时负证据按航迹实际覆盖份额 f
+    # 稀释 — 整格公式是 f=1 特例; 掩码 = 足迹实际穿过的格 (无 ±1 扩散);
+    # confidence 门控按覆盖加权 (只看过 5% 的格不记一次完整确认).
     n_plans = 0
+    cov_cum: np.ndarray | None = None
     if plan is not None:
         plans = plan if isinstance(plan, list) else [plan]
         n_plans = len(plans)
@@ -289,11 +398,25 @@ def assimilate_bayesian(
                 global_core |= core  # 无法归属 → 全屏蔽 (保守)
             else:
                 exclude[idx] |= core
+        if swath_scale_nondetect:
+            cov_cum = np.zeros((nlat, nlon))
         for i, p in enumerate(plans):
-            surv = surveyed_mask(prior, p, swath_km)
-            nondetect = surv & ~(exclude[i] | global_core)
-            lo[nondetect] += llr_nondetect
-            update_count[nondetect] += 1.0
+            if swath_scale_nondetect:
+                cov = swath_coverage(prior, p, swath_km)
+                cov_cum += cov
+                touched = cov > 0.0
+                nondetect = touched & ~(exclude[i] | global_core)
+                f = cov[nondetect]
+                llr_nd = np.log(
+                    (1.0 - p_detect * f) / (1.0 - p_false_alarm * f)
+                )
+                lo[nondetect] += llr_nd
+                update_count[nondetect] += f
+            else:
+                surv = surveyed_mask(prior, p, swath_km)
+                nondetect = surv & ~(exclude[i] | global_core)
+                lo[nondetect] += llr_nondetect
+                update_count[nondetect] += 1.0
 
     # ---- 后验 ----
     p_post = _from_log_odds(lo)
@@ -328,6 +451,11 @@ def assimilate_bayesian(
             "core_kernel_weight": core_kernel_weight,
             "prior_robustness": prior_robustness,
             "prior_baseline_odds": prior_baseline_odds,
+            "swath_scale_nondetect": swath_scale_nondetect,
+            "conserve_kernel_mass": conserve_kernel_mass,
+            # BE: 逐格累计覆盖份额 (跨计划求和, 几何事实不含屏蔽) —
+            # 探索器据此做覆盖式证伪与空间分散选点; legacy 模式为 None
+            "swath_coverage_cumulative": cov_cum,
             "used_nondetection": n_plans > 0,
             "n_survey_plans": n_plans,
             # 逐格后验存在概率 (未归一化) — W6 EIG 规划器直接消费

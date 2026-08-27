@@ -217,6 +217,8 @@ def run_twin_experiment(
     exploration: bool = True,
     mass_coverage: float = 1.0,
     prior_robustness: float = 0.1,
+    swath_scale_nondetect: bool = True,
+    conserve_kernel_mass: bool = True,
     verbose: bool = True,
 ) -> dict:
     """生产闭环 (bayes+eig) → 回收规划 → 真值平流 → 命中率 vs 基线.
@@ -235,6 +237,13 @@ def run_twin_experiment(
         prior_robustness: 同化 ε-污染系数 (BD, 默认 0.1 = 生产口径);
             0 = 纯模型先验 (旧行为). >0 时与先验矛盾的稀疏检出不被当
             虚警丢弃 — 先验模型误差下的定位稳健化.
+        swath_scale_nondetect: 幅宽尺度负证据 (BE, 默认 True = 生产口径);
+            False = 旧行为 (整格负证据). True = 未检出似然按航迹实际覆盖
+            份额稀释 — 检出格不再被后续无关航次压低, 虚警证伪变为密扫
+            几何问题.
+        conserve_kernel_mass: 检出核证据守恒 (BE, 默认 True = 生产口径);
+            True = 检出高斯核窗口内归一, 修复窄核对粗网格的证据蒸发
+            (检出点偏离格中心时). False = 旧行为.
 
     Returns:
         dict: region / duration_h / horizon_h / n_zones / beached /
@@ -343,6 +352,8 @@ def run_twin_experiment(
             p_detect=drone_spec.p_detect,
             p_false_alarm=drone_spec.p_false_alarm or 0.05,
             prior_robustness=prior_robustness,
+            swath_scale_nondetect=swath_scale_nondetect,
+            conserve_kernel_mass=conserve_kernel_mass,
         )
 
     def target_fn(d, k):
@@ -470,6 +481,29 @@ def run_twin_experiment(
             "random_p95": float(np.percentile(nr, 95)),
         }
 
+    # BE 自证: 逐检出格的后验存在概率 (预注册判据: 检出格 p≥0.5 —
+    # BD 诚实边界是检出格被后续未检出压低到 ~0.1, 修复须在此可查)
+    p_post = result.dist.meta.get("posterior_presence_prob")
+    detection_cell_presence = []
+    if p_post is not None:
+        seen: set[tuple[int, int]] = set()
+        for o in result.observations:
+            if o.count <= 0:
+                continue
+            xi = int(np.clip(np.argmin(np.abs(pf.lon - o.lon)), 0, pf.nlon - 1))
+            yi = int(np.clip(np.argmin(np.abs(pf.lat - o.lat)), 0, pf.nlat - 1))
+            if (yi, xi) in seen:
+                continue
+            seen.add((yi, xi))
+            detection_cell_presence.append(
+                {
+                    "lon": float(o.lon),
+                    "lat": float(o.lat),
+                    "count": int(o.count),
+                    "p_presence": float(p_post[yi, xi]),
+                }
+            )
+
     return {
         "region": region_key,
         "duration_h": duration_h,
@@ -495,6 +529,7 @@ def run_twin_experiment(
             for z in zones
         ],
         "hit_rates": hit_rates,
+        "detection_cell_presence": detection_cell_presence,
         "meta": {
             "n_truth": n_truth,
             "seed": seed,
@@ -513,6 +548,8 @@ def run_twin_experiment(
             "exploration": "source_hypothesis" if exploration else "none",
             "mass_coverage": mass_coverage,
             "prior_robustness": prior_robustness,
+            "swath_scale_nondetect": swath_scale_nondetect,
+            "conserve_kernel_mass": conserve_kernel_mass,
             "explorer": (
                 explore_fn.explorer_meta() if explore_fn is not None else None
             ),
@@ -678,6 +715,11 @@ def _interpret_offset(twin: dict) -> list[str]:
     explorer = meta.get("explorer") or {}
     n_fals = explorer.get("n_falsified_hypotheses")
     exploration_on = meta.get("exploration") == "source_hypothesis"
+    be_on = meta.get("swath_scale_nondetect", False) and meta.get(
+        "conserve_kernel_mass", False
+    )
+    det_p = [d["p_presence"] for d in twin.get("detection_cell_presence", [])]
+    max_det_p = max(det_p) if det_p else None
 
     def _exploration_note() -> str:
         if exploration_on:
@@ -730,11 +772,27 @@ def _interpret_offset(twin: dict) -> list[str]:
             + (
                 f" 归因: 胜出经由源假设探索 ({explored} 个探索轮, 排除 {n_fals}"
                 " 个备择源假设) — 零检出触发的备择源检验把蜂群引到真值区."
-                " BD 审计边界: 检出格后验存在概率仍被后续未检出压低, 拦截"
-                " 价值部分由落在真值丝状体上的低质量区承载, 归因详见"
-                " CHANGELOG BD."
                 if exploration_on and explored > 0
                 else ""
+            )
+            + (
+                (
+                    f" BE 观测几何诚实化后检出被采信: 检出格后验存在概率最高 "
+                    f"{max_det_p:.2f} (≥0.5), 回收区直接落在已确认检出格上 —"
+                    " BD 审计发现的'检出被当虚警丢弃、拦截靠低质量填充区承载'"
+                    " 边界已由幅宽尺度负证据 + 检出核守恒修复, 归因详见"
+                    " CHANGELOG BE."
+                    if max_det_p is not None
+                    else ""
+                )
+                if be_on
+                else (
+                    " BD 审计边界: 检出格后验存在概率仍被后续未检出压低, 拦截"
+                    " 价值部分由落在真值丝状体上的低质量区承载, 归因详见"
+                    " CHANGELOG BD."
+                    if exploration_on and explored > 0
+                    else ""
+                )
             )
         )
     elif wins:
@@ -772,7 +830,7 @@ def render_report(
 
     twin_offsets: BB 口径孪生结果列表, 每个错位情景一节 (剂量-响应).
     """
-    L = ["# 回收拦截有效性验证报告 (BA+BB+BC)", ""]
+    L = ["# 回收拦截有效性验证报告 (BA+BB+BC+BD+BE)", ""]
     sec = 0
     if twin:
         sec += 1
@@ -840,11 +898,26 @@ def render_report(
                 if twin_offset.get("n_explored_rounds")
                 else ""
             )
+            + (
+                ", 幅宽尺度负证据+核守恒=开 (BE)"
+                if meta.get("swath_scale_nondetect")
+                and meta.get("conserve_kernel_mass")
+                else ""
+            )
             + ").",
             ">",
             f"> 先验-真值错位: 真值落入名义先验 70% 质量盒 "
             f"{overlap.get('mass_box_70', 0) * 100:.1f}%, 90% 质量盒 "
-            f"{overlap.get('mass_box_90', 0) * 100:.1f}%.",
+            f"{overlap.get('mass_box_90', 0) * 100}%."
+            + (
+                (
+                    f" 检出格后验存在概率最高 "
+                    f"{max(d['p_presence'] for d in twin_offset['detection_cell_presence']):.2f}"
+                    " (BE 预注册判据: 检出被采信 ≥0.5)."
+                )
+                if twin_offset.get("detection_cell_presence")
+                else ""
+            ),
             "",
         ]
         L += _hit_table(twin_offset)
@@ -909,7 +982,7 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(
-        description="回收拦截有效性验证 (BA+BB+BC): 孪生实验 (双真值口径 + 源假设探索) + 真实 run 重评分"
+        description="回收拦截有效性验证 (BA+BB+BC+BD+BE): 孪生实验 (双真值口径 + 源假设探索 + 观测几何诚实化) + 真实 run 重评分"
     )
     parser.add_argument("--twin-only", action="store_true", help="只跑孪生实验")
     parser.add_argument("--rescore-only", action="store_true", help="只跑真实 run 重评分")

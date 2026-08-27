@@ -9,6 +9,91 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Observation-geometry honesty: swath-scale negative evidence,
+  detection-kernel conservation, and spread exploration** (Wave BE):
+  the BD honest boundary — "even at ε=0.1 the detection cells' presence
+  probability only reaches ~0.1; later sorties' non-detections still
+  erode detection cores" — was traced to three independent observation-
+  geometry fictions, each fixed and each pre-registered before
+  evaluation:
+  - **Swath-scale negative evidence (`swath_scale_nondetect`)**: the
+    non-detection likelihood assumed a *whole-cell* observation
+    (−ln((1−p_d)/(1−p_fa)) ≈ −1.34 nat per sortie) and `surveyed_mask`
+    stamped every waypoint ±1 cell (9 cells, ~900 km²) as "surveyed" —
+    while a 500 m swath crossing a 10 km cell actually observes ~5%.
+    Negative evidence was over-issued by ~2 orders of magnitude: later
+    unrelated sorties eroded detection cores, and never-swept cells were
+    falsely "confirmed". Fix: `swath_coverage` computes the per-cell
+    covered fraction *f* from actual track geometry (segments sampled at
+    ~swath spacing; a lone waypoint contributes one sensor frame); the
+    non-detection LLR is diluted to ln((1−p_d·f)/(1−p_fa·f)) (f=1
+    recovers the whole-cell formula exactly); the surveyed mask tightens
+    to cells the footprint actually crosses; and the confidence gate is
+    coverage-weighted (update_count += f), so a 5% look no longer counts
+    as a full confirmation. **Honest semantic change**: false-alarm
+    falsification becomes a *search-geometry* problem — a single-point or
+    single-line re-flight carries only ~f·(p_d−p_fa) nat; rapid
+    falsification requires a lawn-mower full-coverage re-survey. AW's
+    "10 single-point re-flights refute a count-5 false alarm" rested on
+    the whole-cell fiction and is honestly weaker under BE (pinned by
+    test: 4 full-coverage sweeps refute to p<0.5; 10 single-point passes
+    leave p>0.9).
+  - **Detection-kernel conservation (`conserve_kernel_mass`)**: the
+    detection Gaussian kernel (σ≈1 km) on the coarse 10 km grid lost
+    evidence whenever a detection fell off cell-center — twin measurement
+    showed detections offset 1.9–3.2 km depositing only exp(−d²/2σ²)≪1 of
+    their log-odds at the nearest node, so detection-cell posteriors
+    depended on sub-cell position (a discretization artifact; the BD
+    "detections dismissed" reading was partly this). Fix: normalize the
+    kernel over its window (Σ weights = 1), conserving total evidence at
+    the nearest node; a detection exactly at cell-center is a no-op, so
+    the legacy result is bit-identical there (pinned by test).
+  - **Spread exploration + coverage veto**: under BE the confidence gate
+    is coverage-weighted, so a single sweep never reaches the "resolved"
+    band and the explorer's old confidence-based hypothesis veto went
+    silent — weight-order greedy then degenerated to *ring-order
+    clumping* (all budget on the innermost hypothesis ring; Δ≈36 km
+    permanently blind, measured 0 obs). Fix: when the posterior carries
+    `swath_coverage_cumulative`, the explorer vetoes hypotheses by
+    cumulative coverage (≥ threshold) ∧ low presence, and selects patches
+    farthest-first (maximin over swept ∪ chosen anchors) — under weak
+    evidence the optimal parallel-search policy is spatial spread, not
+    clumping. Legacy posteriors (no coverage field) keep the old greedy
+    path bit-for-bit.
+  - **Measured (deterministic, offline; ε=0.1, both BE flags on)**:
+    Δ≈36 km@6 — **7/7 seeds escape blindness** (n_obs 5–25), detection
+    cells reach posterior presence **0.97–1.0** (BD boundary was ~0.015;
+    pre-registered criterion p≥0.5 met), the single recovery zone sits on
+    a count-3 confirmed detection cell, and the closed loop beats the
+    (wrong) prior at every radius; R=15 km beats the random-P95 null in
+    6/7 seeds on the synthetic field (the BC-era win was 3/7 and carried
+    by a 0.1%-mass padding zone — the BE win is authentic and more
+    robust). Δ≈12 km: detections now believed (p 0.99–1.0 vs 0.09–0.12),
+    verdict unchanged (prior still wins — honest negative result stands).
+    **BA cost (honest)**: diluting non-detections means surveyed-empty
+    cells are no longer falsely confirmed-empty, so BA concentrates less
+    (R=10 km plan 0.612→0.530 on the archived field; R=15 km robust
+    0.657→0.652); BA also acquires a small bounded ε-sensitivity (the
+    weak negative evidence no longer washes out the prior-floor
+    difference) — the BD bit-identity guardrail is replaced by a
+    bounded-effect guardrail. This is the price of removing the
+    whole-cell overconfidence BA partly relied on; the blind regime (the
+    source-attribution goal) needs the dilution.
+  - **Production wiring**: `run_pipeline --swath-scale-nondetect /
+    --conserve-kernel-mass` (both default-on, bayes + replay paths),
+    self-attested in `loop_config` (AX/AZ contract tests updated); twin
+    defaults aligned on. New self-attestation: per-detection-cell
+    posterior presence (`detection_cell_presence`) in the twin result and
+    report, and explorer `selection_mode` / `cov_falsify_threshold`.
+  - **Pre-registered next-wave candidates**: (a) swarm-size dose-response
+    (matched total-sortie budget 2×6 vs 4×3 vs 6×2 across seeds) — the
+    deferred BD item, directly serves the low-cost swarm goal; (b)
+    sub-cell detection localization (a detection currently spreads over
+    the whole cell; concentrating it along the swept footprint would
+    sharpen recovery-zone placement); (c) BA re-concentration under
+    honest evidence (a coverage-aware exploitation signal to recover BA's
+    lost concentration without re-introducing the fiction).
+
 - **Anti-false-positive audit of the BC win, recovery truncation tried
   and rejected, and ε-contaminated robust priors** (Wave BD): a
   per-zone attribution audit of the BC Δ≈36 km winning scenario —

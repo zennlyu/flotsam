@@ -221,6 +221,8 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
             plan=replay_plan,
             swath_width_m=spec.swath_width_m,
             prior_robustness=args.prior_robustness,
+            swath_scale_nondetect=args.swath_scale_nondetect,
+            conserve_kernel_mass=args.conserve_kernel_mass,
         )
     else:
         dist = assimilate(
@@ -264,11 +266,13 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
         bbox=bbox,
         region_key=region.key,
         # 回放无规划/无仿真: 记录起作用的同化器 + 是否用了归档计划航迹 (AX/AZ)
-        # + 同化稳健化系数 (BD)
+        # + 同化稳健化系数 (BD) + 幅宽尺度负证据/核守恒开关 (BE)
         loop_config={
             "assimilator": args.assimilator,
             "replay_plan": replay_plan is not None,
             "prior_robustness": args.prior_robustness,
+            "swath_scale_nondetect": args.swath_scale_nondetect,
+            "conserve_kernel_mass": args.conserve_kernel_mass,
         },
     )
     print(f"[5] 报告生成: {report.meta['report_path']}")
@@ -682,6 +686,29 @@ def main():
         ),
     )
     parser.add_argument(
+        "--swath-scale-nondetect",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help=(
+            "幅宽尺度负证据 (BE, 默认开): 未检出似然按航迹实际覆盖份额 f 稀释 "
+            "ln((1−p_d·f)/(1−p_fa·f)), 掩码收紧为足迹实际穿过的格, confidence "
+            "门控按覆盖加权 — 修复整格负证据超发 ~2 个量级 (检出格被后续无关"
+            "航次压低 / 未真看的格被虚假确认). --no-swath-scale-nondetect = "
+            "旧行为 (整格负证据); 仅 bayes 同化器生效"
+        ),
+    )
+    parser.add_argument(
+        "--conserve-kernel-mass",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help=(
+            "检出核证据守恒 (BE, 默认开): 检出高斯核窗口内归一 (Σ核权=1) — "
+            "修复窄核 (σ~1km) 对粗网格 (10km) 的证据蒸发: 检出点偏离格中心时"
+            "证据大部分丢失, 检出格后验取决于亚格位置 (离散化伪影). "
+            "--no-conserve-kernel-mass = 旧行为; 仅 bayes 同化器生效"
+        ),
+    )
+    parser.add_argument(
         "--ensemble",
         type=int,
         default=4,
@@ -1036,6 +1063,8 @@ def main():
                 p_detect=drone_spec.p_detect,
                 p_false_alarm=fa,
                 prior_robustness=args.prior_robustness,
+                swath_scale_nondetect=args.swath_scale_nondetect,
+                conserve_kernel_mass=args.conserve_kernel_mass,
             )
 
     else:
@@ -1131,6 +1160,8 @@ def main():
         "sim_false_alarm": args.sim_false_alarm,
         "exploration": "source_hypothesis" if explore_fn is not None else "none",
         "prior_robustness": args.prior_robustness,
+        "swath_scale_nondetect": args.swath_scale_nondetect,
+        "conserve_kernel_mass": args.conserve_kernel_mass,
     }
     trace = trace_from_result(result, mode="replay" if replay_mode else "simulation")
     trace.meta["loop_config"] = loop_config

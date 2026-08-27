@@ -178,6 +178,8 @@ class TestReplayPlanSelfAttestation:
             "assimilator": "bayes",
             "replay_plan": True,
             "prior_robustness": 0.1,  # BD: 同化稳健化系数自证
+            "swath_scale_nondetect": True,  # BE: 幅宽尺度负证据自证
+            "conserve_kernel_mass": True,  # BE: 检出核证据守恒自证
         }
 
     def test_manifest_records_replay_plan_false_when_absent(
@@ -190,6 +192,8 @@ class TestReplayPlanSelfAttestation:
             "assimilator": "bayes",
             "replay_plan": False,
             "prior_robustness": 0.1,  # BD: 同化稳健化系数自证
+            "swath_scale_nondetect": True,  # BE: 幅宽尺度负证据自证
+            "conserve_kernel_mass": True,  # BE: 检出核证据守恒自证
         }
 
 
@@ -202,7 +206,8 @@ class TestReplayPlanDegradation:
     ):
         """无同目录计划 → 与显式 plan=None 的贝叶斯同化逐位一致.
 
-        BD 起生产默认 prior_robustness=0.1, 期望侧须同参方逐位一致.
+        BD 起生产默认 prior_robustness=0.1, BE 起生产默认
+        swath_scale_nondetect/conserve_kernel_mass=True, 期望侧须同参方逐位一致.
         """
         from flotsam_pipeline.bayes_assimilation import assimilate_bayesian
 
@@ -213,6 +218,8 @@ class TestReplayPlanDegradation:
         expected = assimilate_bayesian(
             _make_prob_field(), _make_obs(), plan=None, swath_width_m=500.0,
             prior_robustness=0.1,
+            swath_scale_nondetect=True,
+            conserve_kernel_mass=True,
         )
         np.testing.assert_allclose(density, expected.density, atol=1e-12)
 

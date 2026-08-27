@@ -260,8 +260,15 @@ class TestTwinBDE2E:
             ), r
         assert full["meta"]["prior_robustness"] == 0.1
 
-    def test_ba_bit_identical_under_epsilon(self, tmp_path, monkeypatch, capsys):
-        """BA 口径 (真值=先验采样, 检出都在高先验格) ε 不改变结果."""
+    def test_ba_epsilon_effect_bounded(self, tmp_path, monkeypatch, capsys):
+        """BA 口径 (真值=先验采样) ε 的影响有界, 不破坏回收.
+
+        BE 起 (swath_scale_nondetect=True) 未检出负证据按实际覆盖稀释,
+        不再把低先验格的 ε 差异 (odds 下界 −9.2 vs −4.6 nat) 冲刷掉, 故
+        ε=0 与 ε=0.1 的 EIG 巡航路径不再逐位一致 — 这是移除整格虚构的
+        诚实代价. 守护判据相应放宽为: 两臂都能检出且拦截命中率差有界
+        (ε 不得在 BA 口径造成灾难性回退).
+        """
         from flotsam_pipeline.recovery_validation import run_twin_experiment
         from flotsam_pipeline.sample_data import generate_sample_data
 
@@ -276,7 +283,11 @@ class TestTwinBDE2E:
         a = run_twin_experiment(prior_robustness=0.0, **common)
         b = run_twin_experiment(prior_robustness=0.1, **common)
         capsys.readouterr()
-        assert a["n_observations"] == b["n_observations"]
-        assert a["hit_rates"]["R=10.0km"]["plan"] == pytest.approx(
-            b["hit_rates"]["R=10.0km"]["plan"], abs=1e-12
-        )
+        # 两臂都脱离失明 (有检出)
+        assert a["n_observations"] > 0
+        assert b["n_observations"] > 0
+        pa = a["hit_rates"]["R=10.0km"]["plan"]
+        pb = b["hit_rates"]["R=10.0km"]["plan"]
+        # ε 的 BA 影响有界: 命中率差 < 5pp, 且 ε 臂不显著劣化
+        assert abs(pa - pb) < 0.05, f"ε 影响超界: {pa:.3f} vs {pb:.3f}"
+        assert pb >= pa - 0.05, f"ε=0.1 不得显著劣化 BA: {pb:.3f} vs {pa:.3f}"

@@ -197,9 +197,28 @@ prior (`--prior-robustness`, production default 0.1 — "the prior model
 may be wrong"), which leaves BA bit-identical, Δ≈12 km neutral, and
 strengthens the Δ≈36 km win; a mass-coverage truncation of padding
 zones was tried and rejected (it collapsed the win — under sparse
-detections, confirmed mass ≠ truth). Remaining honest boundary:
-detection cells' presence probability is still eroded by later
-non-detections (swath-scale negative evidence is the next wave).
+detections, confirmed mass ≠ truth). Wave BE then fixed the remaining
+honest boundary at the observation-geometry level, with three
+mechanisms (all production-default): **swath-scale negative evidence**
+(`--swath-scale-nondetect`) dilutes the non-detection likelihood by the
+fraction of each cell the 500 m swath actually crosses (~5%, not the
+whole cell the old code assumed) and stops stamping never-swept cells as
+"confirmed"; **detection-kernel conservation** (`--conserve-kernel-mass`)
+normalizes the narrow detection kernel so an off-center detection no
+longer evaporates between coarse grid nodes; and **spread exploration**
+re-tools the source-hypothesis explorer to veto by cumulative coverage
+and pick patches farthest-first (under honest evidence a single sweep
+can't "resolve" a cell, so the old confidence veto went silent and
+weight-order greedy clung to the innermost ring). The result: at
+Δ≈36 km the loop now escapes blindness in 7/7 seeds, the sparse
+detections are *believed* (detection-cell presence 0.97–1.0, vs ~0.015
+when they were dismissed as false alarms), the recovery zone lands on a
+confirmed detection cell, and the closed loop beats the wrong prior at
+every radius — the win is authentic rather than carried by a padding
+zone. Honest costs: BA concentrates slightly less (surveyed-empty cells
+are no longer falsely confirmed-empty) and false-alarm falsification
+becomes a search-geometry problem (a single-line re-flight is weak
+evidence; rapid falsification needs a full-coverage re-survey).
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,

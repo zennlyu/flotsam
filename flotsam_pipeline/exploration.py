@@ -260,16 +260,27 @@ def _select_patch_targets(
     water_mask: np.ndarray,
     patch_size: int = 15,
     min_separation_km: float = 20.0,
+    cov_cum: np.ndarray | None = None,
 ) -> list[tuple[int, int, float]]:
     """逐假设连续区块 (patch) 目标选择 — 搜索作业口径.
 
     检出要求测绘线穿过粒子密集区: 单条穿过格中心的线只覆盖格面积的
     ~5%, 零散抽格 (cell-level maximin) 每架次只碰一个假设的一两个格,
     检出深度不足. 正确做法是**每架次完整扫一个假设的羽流区块**:
-    按假设权重降序, 每个假设取其质量 top-patch_size 格 (连续区块),
-    已选区块质心间距 < min_separation_km 的假设跳过 (避免蜂群挤同一
-    区), 填满 top_k 为止. 聚类规划器会把每个 patch 归成一簇, 一架次
-    一条 boustrophedon 多线覆盖 — 假设命中即有检出深度.
+    每个假设取其质量 top-patch_size 格 (连续区块), 聚类规划器把每个
+    patch 归成一簇, 一架次一条 boustrophedon 多线覆盖 — 假设命中即
+    有检出深度.
+
+    选择策略按证据体制分两档 (BE 波):
+    - cov_cum is None (legacy, 整格证据): 按假设权重降序贪心, 逐假设
+      取满 patch — 证伪信号强 (conf 快速定论), 权重已承载焦点.
+    - cov_cum 给定 (BE, 幅宽诚实证据): 单遍测绘只覆盖 ~5% 格面积,
+      证伪需要累计覆盖, 早期权重近乎均匀 — 权重序贪心退化为环序
+      聚集 (BE 孪生实测: 全部预算堆在最内环, Δ36km 永久失明).
+      改用**最远优先 maximin**: 在已扫区 (cov_cum>0) 与本轮已选区块
+      的锚点上, 迭代选取距锚点最远的假设区块 — 弱证据体制下并行
+      搜索的最优策略是空间铺展而非聚集. 权重仍作门槛 (≤0 剔除) 与
+      输出得分标度.
 
     Returns:
         [(lat_idx, lon_idx, score)] 按 score=权重×格质量 降序
@@ -287,11 +298,11 @@ def _select_patch_targets(
             np.hypot((a[0] - b[0]) * kx, (a[1] - b[1]) * ky)
         )
 
-    targets: list[tuple[int, int, float]] = []
-    chosen_centroids: list[tuple[float, float]] = []
-    for h in np.argsort(-weights, kind="stable"):
-        if len(targets) >= top_k or weights[h] <= 0:
-            break
+    # ---- 候选区块: 每个正权重假设的 top-patch_size 质量格 + 质心 ----
+    order = [int(h) for h in np.argsort(-weights, kind="stable")
+             if weights[h] > 0]
+    cands: list[dict] = []
+    for h in order:
         layer = stack[h] * eligible
         flat = layer.ravel()
         if flat.max() <= 0:
@@ -309,12 +320,56 @@ def _select_patch_targets(
             float(np.average(dist.lon[xs], weights=ws)),
             float(np.average(dist.lat[ys], weights=ws)),
         )
-        if any(_km(centroid, c) < min_separation_km for c in chosen_centroids):
-            continue
-        chosen_centroids.append(centroid)
-        for i in cell_idx:
-            yi, xi = divmod(int(i), nlon)
-            targets.append((yi, xi, float(weights[h] * flat[i])))
+        cands.append({"h": h, "cells": cell_idx, "centroid": centroid,
+                      "flat": flat})
+
+    targets: list[tuple[int, int, float]] = []
+    chosen_centroids: list[tuple[float, float]] = []
+
+    if cov_cum is None:
+        # legacy 贪心: 权重降序逐假设取满, 区间质心分离
+        for cand in cands:
+            if len(targets) >= top_k:
+                break
+            if any(
+                _km(cand["centroid"], c) < min_separation_km
+                for c in chosen_centroids
+            ):
+                continue
+            chosen_centroids.append(cand["centroid"])
+            h, flat = cand["h"], cand["flat"]
+            for i in cand["cells"]:
+                yi, xi = divmod(int(i), nlon)
+                targets.append((yi, xi, float(weights[h] * flat[i])))
+    else:
+        # BE 最远优先 maximin: 锚点 = 已扫格中心 ∪ 本轮已选区块质心
+        cov_arr = np.asarray(cov_cum)
+        sy, sx = np.where(cov_arr > 1e-9)
+        anchors = [
+            (float(dist.lon[int(xi)]), float(dist.lat[int(yi)]))
+            for yi, xi in zip(sy, sx)
+        ]
+        if not anchors and cands:
+            # 无任何已扫区 (防御): 首选取权重序首个, 与 legacy 一致
+            anchors = [cands[0]["centroid"]]
+        remaining = list(range(len(cands)))
+        while remaining and len(targets) < top_k:
+            best, bestd = -1, -1.0
+            for j in remaining:
+                c = cands[j]["centroid"]
+                dmin = min(_km(c, a) for a in anchors)
+                if dmin > bestd:
+                    best, bestd = j, dmin
+            cand = cands[best]
+            remaining.remove(best)
+            anchors.append(cand["centroid"])
+            h, flat = cand["h"], cand["flat"]
+            for i in cand["cells"]:
+                if len(targets) >= top_k:
+                    break
+                yi, xi = divmod(int(i), nlon)
+                targets.append((yi, xi, float(weights[h] * flat[i])))
+
     targets.sort(key=lambda t: t[2], reverse=True)
     return targets[:top_k]
 
@@ -331,6 +386,7 @@ def make_source_hypothesis_explorer(
     resolved_conf: float = 0.5,
     falsify_presence: float = 0.3,
     falsify_sharpness: float = 4.0,
+    cov_falsify_threshold: float = 0.5,
     radii_deg: tuple[float, ...] = DEFAULT_RADII_DEG,
     n_directions: int = DEFAULT_N_DIRECTIONS,
     n_particles_per_source: int = 80,
@@ -347,6 +403,13 @@ def make_source_hypothesis_explorer(
 
     无 posterior_presence_prob 的后验 (启发式同化器) 不做证伪,
     退化为均匀权重并集 (优雅降级).
+
+    BE 波 (幅宽诚实证据): 后验携带 swath_coverage_cumulative 时切换证据
+    体制 — 证伪判据从"高置信 + 低存在概率"改为"累计覆盖 ≥
+    cov_falsify_threshold + 低存在概率"(conf 按覆盖加权后单遍测绘到
+    不了定论档); 选点从权重序贪心改为最远优先 maximin 铺展 (弱证据
+    体制下贪心退化为环序聚集 — BE 孪生实测 Δ36km 永久失明). 两档切换
+    由后验 meta 自证 (selection_mode), legacy 后验逐位保持旧行为.
 
     Returns:
         explore_fn: fn(dist, top_k) → [(lat_idx, lon_idx, score)] 降序;
@@ -377,6 +440,7 @@ def make_source_hypothesis_explorer(
                 "n_effective_hypotheses": n_eff,
                 "radii_deg": list(radii_deg),
                 "n_directions": n_directions,
+                "cov_falsify_threshold": cov_falsify_threshold,
             }
 
     def explore_fn(dist, top_k):
@@ -386,13 +450,27 @@ def make_source_hypothesis_explorer(
             return []
 
         # ---- 假设证伪: 已巡查且无检出的格是否决证据 ----
+        # 证据体制分档 (BE 波):
+        # - legacy (无 swath_coverage_cumulative): 证伪 = 高置信 + 低存在
+        #   概率 — 依赖整格负证据把 conf 快速推到定论档;
+        # - BE (有累计覆盖场): conf 按覆盖加权, 单遍测绘 ~5% 覆盖到不了
+        #   定论档 — 证伪改用**累计覆盖份额 ≥ cov_falsify_threshold**
+        #   (缺席证据的几何事实) + 低存在概率. 稀疏幅宽下证伪变慢是
+        #   物理事实, 搜索焦点改由最远优先铺展承担 (见 _select_patch_targets).
         p = dist.meta.get("posterior_presence_prob")
+        cov_cum = dist.meta.get("swath_coverage_cumulative")
         n_falsified = 0
         if p is not None:
             p = np.asarray(p, dtype=np.float64)
-            falsified = (dist.confidence >= resolved_conf) & (
-                p <= falsify_presence
-            )
+            if cov_cum is not None:
+                falsified = (
+                    np.asarray(cov_cum, dtype=np.float64)
+                    >= cov_falsify_threshold
+                ) & (p <= falsify_presence)
+            else:
+                falsified = (dist.confidence >= resolved_conf) & (
+                    p <= falsify_presence
+                )
             hyp_mass = stack.sum(axis=(1, 2))
             falsified_frac = np.where(
                 hyp_mass > 0,
@@ -409,6 +487,11 @@ def make_source_hypothesis_explorer(
             weights = np.ones(len(stack))
 
         cache["meta"]["n_falsified_hypotheses"] = n_falsified
+        cache["meta"]["selection_mode"] = (
+            "spread_maximin (BE 幅宽诚实证据)"
+            if cov_cum is not None
+            else "greedy_weight (legacy 整格证据)"
+        )
         from .recovery import _water_mask_from_field
 
         return _select_patch_targets(
@@ -418,6 +501,7 @@ def make_source_hypothesis_explorer(
             top_k=top_k,
             resolved_conf=resolved_conf,
             water_mask=_water_mask_from_field(field, dist.lon, dist.lat),
+            cov_cum=cov_cum,
         )
 
     def get_meta() -> dict:
@@ -428,6 +512,7 @@ def make_source_hypothesis_explorer(
                 "n_effective_hypotheses": None,  # 未触发探索
                 "radii_deg": list(radii_deg),
                 "n_directions": n_directions,
+                "cov_falsify_threshold": cov_falsify_threshold,
             },
         )
         return dict(base)
