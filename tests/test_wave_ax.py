@@ -101,6 +101,7 @@ class TestLoopConfigRecorded:
             "targeter": "eig",
             "sim_false_alarm": 0.0,
             "exploration": "source_hypothesis",  # BC: 生产默认启用探索
+            "prior_robustness": 0.1,  # BD: ε-污染稳健先验生产默认
         }
         manifest = json.loads((root / "run_manifest.json").read_text())
         assert manifest["loop_config"] == cfg
@@ -125,6 +126,7 @@ class TestLoopConfigRecorded:
             "targeter": "heuristic",
             "sim_false_alarm": 0.15,
             "exploration": "none",  # BC: 探索仅生产 bayes+eig 臂, A/B 对照保持旧行为
+            "prior_robustness": 0.1,  # BD: 键恒在自证; 启发式同化器不消费
         }
         manifest = json.loads((root / "run_manifest.json").read_text())
         assert manifest["loop_config"]["sim_false_alarm"] == 0.15
@@ -176,6 +178,7 @@ class TestLoopConfigRecorded:
         assert manifest["loop_config"] == {
             "assimilator": "bayes",
             "replay_plan": False,
+            "prior_robustness": 0.1,  # BD: 同化稳健化系数自证
         }
 
     def test_manifest_omits_key_when_unset(self, tmp_path):

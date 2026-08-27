@@ -9,6 +9,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Anti-false-positive audit of the BC win, recovery truncation tried
+  and rejected, and ε-contaminated robust priors** (Wave BD): a
+  per-zone attribution audit of the BC Δ≈36 km winning scenario —
+  exactly the self-congratulation check the BC result demanded — found
+  the win was not what the BC narrative claimed, traced the defect to
+  the assimilation, and shipped a principled fix:
+  - **BC win attribution corrected**: zone-level hit decomposition
+    showed zone #4 — carrying **0.1% of confirmed mass** — alone
+    contributed 19.8/28.0/32.5 of the 19.9/28.5/37.0 pp at R=5/10/15 km;
+    the exploration-confirmed zones contributed ~nothing to
+    interception. The 2 detections landed on the truth plume's
+    *northern filament* (truth centroid lat 30.76, plume spanning
+    29.75–31.75), and the detection cells' posterior presence
+    probability was ≈0.0000: the assimilation **dismissed the real
+    detections as false alarms** (zero-support prior odds floor 1e-4 =
+    −9.2 nat vs +2.7 nat per detection, then further eroded by later
+    sorties' non-detections). Recovery zones were built on survey
+    confidence (conf ≥ 0.7), not presence — "survey evidence pulled the
+    posterior toward truth" (BC CHANGELOG) was false; the verdict's
+    numbers stood, but the causal story did not. Escaping blindness
+    (n_obs > 0) remains robust and real.
+  - **Recovery truncation tried and rejected (negative result)**: BB's
+    pre-registered hypothesis "near-zero-mass padding zones waste
+    intercept slots" was implemented (`plan_recovery(mass_coverage=)`:
+    keep zones by descending mass until cumulative confirmed-mass
+    coverage ≥ target or top_k; self-attested in meta via
+    n_zones_available/n_zones_kept/mass_coverage_achieved) and
+    measured: at Δ≈36 km@6 rounds the truncation **collapsed the win**
+    (R=15 km: 37.0% → 4.5%, verdict WIN → blind-regime failure) — the
+    padding zones carried the interception because one sat on the truth
+    filament; BA lost 6.3 pp at R=5 km; Δ≈12 km neutral. Pre-registered
+    decision rule (ship only if no scenario worsens) not met → default
+    stays 1.0 (legacy behavior); the parameter ships tested for
+    explicit operator use. Revised mechanism: under sparse detections,
+    confirmed mass ≠ truth distribution, and low-mass zones provide
+    spatial diversity the sparse evidence cannot.
+  - **ε-contaminated robust prior (`prior_robustness`)**: the dismissal
+    defect fixed at its root. The prior field is a model output (source
+    inventory × transport) and can be wrong — exactly the offset
+    scenarios. Pure model priors assign zero-support cells odds 1e-4,
+    so detections contradicting the prior are mathematically discarded
+    as false alarms — losing precisely the most valuable evidence when
+    the model is wrong. Fix: odds = (1−ε)·odds_model + ε·baseline_odds
+    ("with probability ε the model is wrong overall"), a standard
+    ε-contamination robustification; ε=0 is bit-for-bit the old
+    behavior. Measured (deterministic, offline): **BA bit-identical**
+    at ε=0.1 (detections there sit on high-prior cells); Δ≈12 km
+    neutral (≤0.2 pp drift, negative verdict unchanged); Δ≈36 km@6
+    win improves monotonically in ε (R=15 km plan: 37.0/39.7/41.8/45.1%
+    at ε=0/0.05/0.1/0.2) and the truncation collapse disappears at
+    ε≥0.05 (confirmed mass now follows detection evidence). Production
+    wiring: `run_pipeline --prior-robustness` (default 0.1, bayes +
+    replay paths), self-attested in `loop_config` (AX/AZ contract
+    tests updated); twin default aligned to 0.1.
+  - **AW false-alarm guarantees preserved**: they were designed at
+    ε=0, which stays the assimilation default parameter; a new test
+    pins falsifiability *at* ε=0.1 (a false-alarm cell is still pushed
+    back below p<0.05 by five independent zero-detection re-flights).
+  - **Honest boundary (pre-registered next wave)**: even at ε=0.1 the
+    detection cells' presence probability only reaches ~0.1 — later
+    sorties' non-detections still erode detection cores, because the
+    non-detection likelihood assumes a whole-cell observation while a
+    swath pass observes ~5% of a 10 km cell. Swath-scale negative
+    evidence (diluted non-detection likelihood) is the pre-registered
+    follow-up; until then the Δ≈36 km win is strengthened but still
+    partly carried by filament geometry rather than fully
+    evidence-confirmed zones.
+  - Tests: 13 new (`tests/test_wave_bd.py`) — truncation policy
+    contract + plan_recovery meta self-attestation, ε-contamination
+    bit-compat/zero-support lift/detection-not-dismissed regression/
+    validation guards/false-alarm falsifiability at ε>0, and twin E2E
+    pre-registrations (ε=0.1 win survives truncation; BA bit-identical
+    under ε). AX/AZ loop_config contracts updated for the new
+    self-attested key; AZ replay bit-parity re-anchored to the
+    production ε.
+
 - **Source-hypothesis exploration: escaping the blind regime** (Wave
   BC): BB proved the pure-exploit loop is *totally blind* when truth
   sits outside the prior support (Δ≈36 km: 0 observations, blind-regime
@@ -75,7 +151,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
       committed Δ≈36 km@6-round scenario: **closed-loop win** — first
       positive agentic increment under truth ≠ prior; the @3-round
       scenario stays a pre-registered blind-regime failure in the same
-      report so the budget dependence is self-documenting.
+      report so the budget dependence is self-documenting. *(Wave BD
+      later audited this win zone-by-zone and corrected the causal
+      attribution — the interception value was carried largely by a
+      low-mass zone on the truth filament, not the detection-confirmed
+      zones; see the BD entry. The verdict's numbers stand.)*
   - **Backward compatibility verified bit-for-bit**: BA and Δ≈12 km
     twins produce identical observations/hit rates with exploration on
     or off (round 1 detects there → exploration never triggers); BA is

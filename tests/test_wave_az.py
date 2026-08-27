@@ -177,6 +177,7 @@ class TestReplayPlanSelfAttestation:
         assert manifest["loop_config"] == {
             "assimilator": "bayes",
             "replay_plan": True,
+            "prior_robustness": 0.1,  # BD: 同化稳健化系数自证
         }
 
     def test_manifest_records_replay_plan_false_when_absent(
@@ -188,6 +189,7 @@ class TestReplayPlanSelfAttestation:
         assert manifest["loop_config"] == {
             "assimilator": "bayes",
             "replay_plan": False,
+            "prior_robustness": 0.1,  # BD: 同化稳健化系数自证
         }
 
 
@@ -198,7 +200,10 @@ class TestReplayPlanDegradation:
     def test_missing_plan_is_detection_only_bit_parity(
         self, tmp_path, monkeypatch, capsys
     ):
-        """无同目录计划 → 与显式 plan=None 的贝叶斯同化逐位一致 (旧行为)."""
+        """无同目录计划 → 与显式 plan=None 的贝叶斯同化逐位一致.
+
+        BD 起生产默认 prior_robustness=0.1, 期望侧须同参方逐位一致.
+        """
         from flotsam_pipeline.bayes_assimilation import assimilate_bayesian
 
         run_dir = _run_replay(tmp_path, monkeypatch, with_plan=False)
@@ -206,7 +211,8 @@ class TestReplayPlanDegradation:
         density, _ = _load_field(run_dir)
 
         expected = assimilate_bayesian(
-            _make_prob_field(), _make_obs(), plan=None, swath_width_m=500.0
+            _make_prob_field(), _make_obs(), plan=None, swath_width_m=500.0,
+            prior_robustness=0.1,
         )
         np.testing.assert_allclose(density, expected.density, atol=1e-12)
 

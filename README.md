@@ -187,8 +187,19 @@ seeds; at the historical 3-round budget it still fails (0/7 wins).
 Winning is a coverage lottery at this sensor sparsity — the monotone
 dose-response (rounds 3/4/6 → 0/7, 3/7, 6/7 wins) says budget-limited,
 not mechanism-limited, and the report carries both Δ≈36 km budgets
-side by side to self-document that. Zero-mass zone padding (recovery
-`top_k`) remains a recorded next-wave target.
+side by side to self-document that. Wave BD audited the winning
+scenario zone by zone and corrected the attribution: the interception
+value was carried largely by a low-confirmed-mass zone sitting on the
+truth plume's filament, because the assimilation had dismissed the
+sparse detections as false alarms (zero-support priors are too deep for
+a detection to overcome). The fix ships as an ε-contaminated robust
+prior (`--prior-robustness`, production default 0.1 — "the prior model
+may be wrong"), which leaves BA bit-identical, Δ≈12 km neutral, and
+strengthens the Δ≈36 km win; a mass-coverage truncation of padding
+zones was tried and rejected (it collapsed the win — under sparse
+detections, confirmed mass ≠ truth). Remaining honest boundary:
+detection cells' presence probability is still eroded by later
+non-detections (swath-scale negative evidence is the next wave).
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,

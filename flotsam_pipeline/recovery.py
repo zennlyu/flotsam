@@ -173,16 +173,24 @@ def identify_recovery_zones(
     top_k: int = 5,
     cluster_radius_km: float = 20.0,
     water_mask: np.ndarray | None = None,
+    mass_coverage: float = 1.0,
 ) -> list[dict]:
     """从后验分布场提取已确认的回收区.
 
     只取 confidence ≥ conf_threshold 的格 (观测确认过), 按密度加权聚类,
-    返回每区的质心/质量份额/置信度/格数. 按质量份额降序, 取 top_k.
+    返回每区的质心/质量份额/置信度/格数. 按质量份额降序, 依截断策略取区.
+
+    截断策略 (BD): 按质量降序取区, 直到**累计质量覆盖** ≥ mass_coverage
+    (或达到 top_k 上限). mass_coverage=1.0 退化为旧行为 (取满 top_k,
+    含近零质量填充区). BB 证明填充区浪费拦截位 (中度错位情景 3/5 区
+    质量 ≤0.1%); 截断把拦截预算集中到已确认质量主体上.
 
     Args:
         water_mask: 与 dist 同形的布尔掩码 (True=水域, BA). 给定时陆地格
             不参与聚类 — 被动拦截装置只能布设在水域; 搁浅质量由
             plan_recovery 在 meta 中如实报告.
+        mass_coverage: 累计已确认质量覆盖目标 (0-1]; 达到即停止取区.
+            1.0 = 不截断 (取满 top_k, 后向兼容).
 
     Returns:
         [{lon, lat, mass_fraction, confidence, n_cells, cells:[(yi,xi),...]}]
@@ -237,7 +245,27 @@ def identify_recovery_zones(
             }
         )
     zones.sort(key=lambda z: z["mass_fraction"], reverse=True)
-    return zones[:top_k]
+    return _truncate_zones(zones, top_k, mass_coverage)
+
+
+def _truncate_zones(
+    zones: list[dict], top_k: int, mass_coverage: float
+) -> list[dict]:
+    """按质量降序取区, 累计覆盖 ≥ mass_coverage 即停 (上限 top_k).
+
+    至少保留 1 区 (首个区加入后再判断覆盖) — 空列表由调用方处理.
+    mass_coverage ≥ 1.0 → 取满 top_k (旧行为逐位).
+    """
+    out: list[dict] = []
+    cum = 0.0
+    for z in zones:
+        if len(out) >= top_k:
+            break
+        out.append(z)
+        cum += z["mass_fraction"]
+        if cum >= mass_coverage:
+            break
+    return out
 
 
 # ============================================================
@@ -317,6 +345,7 @@ def plan_recovery(
     cluster_radius_km: float = 20.0,
     windage: float = 0.0,
     wind_uv_fn=None,
+    mass_coverage: float = 1.0,
 ) -> RecoveryPlan:
     """后验分布场 → 被动回收规划.
 
@@ -334,6 +363,10 @@ def plan_recovery(
         cluster_radius_km: 回收区聚类半径
         windage: 风漂系数 (被动拦截通常取 0, 跟随次表层流)
         wind_uv_fn: 风场函数 (windage>0 时使用)
+        mass_coverage: 累计已确认质量覆盖目标 (0-1], BD 截断策略 —
+            按质量降序取区直到覆盖达标 (或 top_k). 1.0 = 旧行为 (取满
+            top_k, 含近零质量填充区). 截断幅度自证于 meta
+            (n_zones_available / n_zones_kept / mass_coverage_achieved).
     """
     # 水域掩码 (BA): 有流场时排除陆地格 — 同化核抹上岸的已确认质量
     # 不产生水域拦截区, 搁浅份额在 meta 中如实报告
@@ -358,7 +391,31 @@ def plan_recovery(
         top_k=top_k,
         cluster_radius_km=cluster_radius_km,
         water_mask=water_mask,
+        mass_coverage=mass_coverage,
     )
+    # 截断自证 (BD): 可用区数 = 不截断时的区数; 截断只在 mass_coverage<1
+    # 时发生, 此时重算一次全量 (网格小, 代价可忽略)
+    if mass_coverage < 1.0:
+        n_zones_available = len(
+            identify_recovery_zones(
+                dist,
+                conf_threshold=conf_threshold,
+                top_k=top_k,
+                cluster_radius_km=cluster_radius_km,
+                water_mask=water_mask,
+                mass_coverage=1.0,
+            )
+        )
+    else:
+        n_zones_available = len(raw_zones)
+    truncation = {
+        "mass_coverage_target": mass_coverage,
+        "n_zones_available": n_zones_available,
+        "n_zones_kept": len(raw_zones),
+        "mass_coverage_achieved": float(
+            sum(z["mass_fraction"] for z in raw_zones)
+        ),
+    }
 
     confirmed = dist.confidence >= conf_threshold
     confirmed_mass_fraction = (
@@ -374,6 +431,7 @@ def plan_recovery(
                 "horizon_h": horizon_h,
                 "advection": "none (no confirmed zones)",
                 **beached,
+                **truncation,
             },
         )
 
@@ -427,6 +485,7 @@ def plan_recovery(
             "windage": windage,
             "advection": advection,
             **beached,
+            **truncation,
         },
     )
 

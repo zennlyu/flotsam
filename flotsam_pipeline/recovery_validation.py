@@ -215,6 +215,8 @@ def run_twin_experiment(
     n_random: int = 200,
     truth_source_offset_deg: tuple[float, float] | None = None,
     exploration: bool = True,
+    mass_coverage: float = 1.0,
+    prior_robustness: float = 0.1,
     verbose: bool = True,
 ) -> dict:
     """生产闭环 (bayes+eig) → 回收规划 → 真值平流 → 命中率 vs 基线.
@@ -228,6 +230,11 @@ def run_twin_experiment(
             (源定位误差情景; 先验基线不再享有特权, 公正检验闭环增量价值).
         exploration: True (默认, BC) = 零检出轮触发源假设探索 — 真值在
             先验支撑之外时脱离失明; False = BB 口径的纯开发闭环 (A/B 对照).
+        mass_coverage: 回收区累计质量覆盖目标 (BD 截断策略); 1.0 = 旧行为
+            (取满 top_k, 含近零质量填充区). 截断幅度自证于回收 meta.
+        prior_robustness: 同化 ε-污染系数 (BD, 默认 0.1 = 生产口径);
+            0 = 纯模型先验 (旧行为). >0 时与先验矛盾的稀疏检出不被当
+            虚警丢弃 — 先验模型误差下的定位稳健化.
 
     Returns:
         dict: region / duration_h / horizon_h / n_zones / beached /
@@ -335,6 +342,7 @@ def run_twin_experiment(
             swath_width_m=drone_spec.swath_width_m,
             p_detect=drone_spec.p_detect,
             p_false_alarm=drone_spec.p_false_alarm or 0.05,
+            prior_robustness=prior_robustness,
         )
 
     def target_fn(d, k):
@@ -390,6 +398,7 @@ def run_twin_experiment(
         conf_threshold=0.7,
         top_k=5,
         cluster_radius_km=15.0,
+        mass_coverage=mass_coverage,
     )
     zones = recovery.zones
     if verbose:
@@ -502,6 +511,8 @@ def run_twin_experiment(
             "prior_truth_overlap": overlap,
             "truth_transport": "windage=0.02 + climate wind, eddy=0 (确定性路径)",
             "exploration": "source_hypothesis" if exploration else "none",
+            "mass_coverage": mass_coverage,
+            "prior_robustness": prior_robustness,
             "explorer": (
                 explore_fn.explorer_meta() if explore_fn is not None else None
             ),
@@ -713,12 +724,15 @@ def _interpret_offset(twin: dict) -> list[str]:
     elif len(wins) == len(keys):
         L.append(
             "2. **闭环胜出**: 全部捕获半径下生产拦截点命中率均高于先验 top-k"
-            " 基线且高于随机 P95 — 在源定位误差下, 勘察证据成功把后验从错位"
-            " 的先验拉向真实漂移物, agentic 闭环的回收增量价值在本实验口径下"
-            " 成立."
+            " 基线且高于随机 P95 — 在源定位误差下, 勘察闭环找到了真实漂移物"
+            " 并把它转化为优于纯预测的拦截部署, agentic 闭环的回收增量价值"
+            " 在本实验口径下成立."
             + (
                 f" 归因: 胜出经由源假设探索 ({explored} 个探索轮, 排除 {n_fals}"
-                " 个备择源假设) — 零检出触发的备择源检验把后验拉回真值区."
+                " 个备择源假设) — 零检出触发的备择源检验把蜂群引到真值区."
+                " BD 审计边界: 检出格后验存在概率仍被后续未检出压低, 拦截"
+                " 价值部分由落在真值丝状体上的低质量区承载, 归因详见"
+                " CHANGELOG BD."
                 if exploration_on and explored > 0
                 else ""
             )

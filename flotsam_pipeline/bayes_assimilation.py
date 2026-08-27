@@ -51,6 +51,17 @@
   航次既记检出又记未检出的双重计数); 后续独立航次的复飞零检出对
   核心及邻域照常累积负证据 — 虚警原则上可证伪. 无法归属的观测
   (回放/卫星) 保守处理: 其核心对所有计划屏蔽 (保持旧语义).
+
+先验模型误差稳健化 (BD 波):
+- 问题: 先验场是模型输出 (源清单 × 输运). 模型错时 (BB/BC 源错位情景),
+  真值落在零先验支撑区, 而零支撑格 odds 下界 1e-4 (−9.2 nat) 太深 —
+  单次检出证据 +ln(p_d/p_fa)≈+2.7 nat 无法翻转, 与先验矛盾的真实检出
+  被贝叶斯更新当作虚警丢弃 (BC 孪生实测: 检出格后验存在概率 ≈0).
+  先验错时丢掉的恰是最宝贵的证据.
+- 修复: ε-污染稳健先验 (prior_robustness): odds = (1−ε)×odds_model +
+  ε×baseline_odds — "以概率 ε 模型整体失效". ε=0.1 时零支撑格
+  odds≈0.01 (−4.6 nat), 1-2 次检出即可抬到 p≥0.5; 未检出负证据不受
+  ε 影响, 虚警仍可被多次复飞零检出证伪 (AW 保证保留).
 """
 
 from __future__ import annotations
@@ -73,7 +84,12 @@ def _cell_km(prior: ProbabilityField) -> tuple[float, float]:
     return float(dlon_km), float(dlat_km)
 
 
-def _prior_presence_prob(prior: ProbabilityField, scale: float = 50.0) -> np.ndarray:
+def _prior_presence_prob(
+    prior: ProbabilityField,
+    scale: float = 50.0,
+    robustness: float = 0.0,
+    baseline_odds: float = 0.1,
+) -> np.ndarray:
     """先验概率密度 → 逐格存在概率 (0,1), 经 odds 映射.
 
     prob 是归一化密度 (sum=1). 映射: odds = prob × scale,
@@ -84,8 +100,19 @@ def _prior_presence_prob(prior: ProbabilityField, scale: float = 50.0) -> np.nda
     scale 控制"多大概率密度视为 odds=1 (即 p=0.5)".
     下界 odds≥1e-4 (p≈1e-4, log-odds≈−9.2): 零先验格保持强负先验但**有限**,
     重复检出仍可翻转 (−inf 则永远不可, 违背贝叶斯可更新性).
+
+    robustness (BD): ε-污染稳健先验. 先验场是模型输出 (源清单 × 输运),
+    模型本身可能错 — BB/BC 的错位情景即如此. 纯模型先验下, 零支撑格
+    odds=1e-4 (−9.2 nat), 单次检出证据 +ln(p_d/p_fa)≈+2.7 nat 无法翻转,
+    **与先验矛盾的真实检出被当作虚警丢弃** — 先验错时恰恰丢失最宝贵的
+    证据. ε-污染: odds = (1−ε)×odds_model + ε×baseline_odds, 即"以概率 ε
+    模型失效, 此时存在 odds 为 baseline_odds". ε=0 逐位退化为旧行为.
+    ε=0.1, baseline_odds=0.1 时零支撑格 odds≈0.01 (−4.6 nat): 1-2 次检出
+    即可抬到 p≥0.5, 而虚警仍可被多次未检出证伪 (负证据不受 ε 影响).
     """
     odds = np.clip(prior.prob * scale, 1e-4, None)
+    if robustness > 0.0:
+        odds = (1.0 - robustness) * odds + robustness * baseline_odds
     return odds / (1.0 + odds)
 
 
@@ -151,6 +178,8 @@ def assimilate_bayesian(
     prior_scale: float = 50.0,
     max_count_evidence: float = 5.0,
     core_kernel_weight: float = 0.5,
+    prior_robustness: float = 0.0,
+    prior_baseline_odds: float = 0.1,
 ) -> DistributionField:
     """贝叶斯 log-odds 同化.
 
@@ -171,6 +200,10 @@ def assimilate_bayesian(
         core_kernel_weight: "检出核心"的核权阈值 (默认 0.5, 即 ~1.2σ 内).
             产生该检出的航次不再对核心叠加未检出负证据 (避免双重计数);
             核心之外与其他航次不受屏蔽 — 虚警可被复飞零检出证伪
+        prior_robustness: ε-污染系数 (BD) — "先验模型可能错"的稳健化.
+            0 = 旧行为逐位; >0 时零支撑格先验 odds 抬升到 ε×baseline,
+            与先验矛盾的稀疏检出不再被当虚警丢弃 (见 _prior_presence_prob)
+        prior_baseline_odds: 模型失效时的存在 odds 基线 (ε-污染用)
     """
     if not (0.0 < p_false_alarm < p_detect < 1.0):
         raise ValueError(
@@ -180,6 +213,10 @@ def assimilate_bayesian(
         raise ValueError(f"max_count_evidence 须 > 0, 得到 {max_count_evidence}")
     if not (0.0 < core_kernel_weight <= 1.0):
         raise ValueError(f"core_kernel_weight 须 ∈ (0,1], 得到 {core_kernel_weight}")
+    if not (0.0 <= prior_robustness < 1.0):
+        raise ValueError(f"prior_robustness 须 ∈ [0,1), 得到 {prior_robustness}")
+    if prior_baseline_odds <= 0:
+        raise ValueError(f"prior_baseline_odds 须 > 0, 得到 {prior_baseline_odds}")
     nlat, nlon = prior.nlat, prior.nlon
     if sigma_km is None:
         sigma_km = max(swath_width_m * 2 / 1000.0, 0.5)
@@ -188,7 +225,10 @@ def assimilate_bayesian(
     ry = max(1, int(np.ceil(sigma_km * 3 / max(dlat_km, 1e-6))))
 
     # 先验 log-odds
-    p0 = _prior_presence_prob(prior, prior_scale)
+    p0 = _prior_presence_prob(
+        prior, prior_scale,
+        robustness=prior_robustness, baseline_odds=prior_baseline_odds,
+    )
     lo = _to_log_odds(p0)
 
     # log-likelihood ratios
@@ -286,6 +326,8 @@ def assimilate_bayesian(
             "prior_scale": prior_scale,
             "max_count_evidence": max_count_evidence,
             "core_kernel_weight": core_kernel_weight,
+            "prior_robustness": prior_robustness,
+            "prior_baseline_odds": prior_baseline_odds,
             "used_nondetection": n_plans > 0,
             "n_survey_plans": n_plans,
             # 逐格后验存在概率 (未归一化) — W6 EIG 规划器直接消费

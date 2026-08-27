@@ -220,6 +220,7 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
             observations,
             plan=replay_plan,
             swath_width_m=spec.swath_width_m,
+            prior_robustness=args.prior_robustness,
         )
     else:
         dist = assimilate(
@@ -263,9 +264,11 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
         bbox=bbox,
         region_key=region.key,
         # 回放无规划/无仿真: 记录起作用的同化器 + 是否用了归档计划航迹 (AX/AZ)
+        # + 同化稳健化系数 (BD)
         loop_config={
             "assimilator": args.assimilator,
             "replay_plan": replay_plan is not None,
+            "prior_robustness": args.prior_robustness,
         },
     )
     print(f"[5] 报告生成: {report.meta['report_path']}")
@@ -667,6 +670,18 @@ def main():
         ),
     )
     parser.add_argument(
+        "--prior-robustness",
+        type=float,
+        default=0.1,
+        metavar="EPS",
+        help=(
+            "贝叶斯同化 ε-污染系数 ∈[0,1) (BD, 默认 0.1): '先验模型可能错'的"
+            "稳健化 — 零先验支撑格的存在 odds 抬到 ε×baseline, 与先验矛盾的"
+            "稀疏真实检出不被当虚警丢弃 (源清单错位情景的定位稳健性). "
+            "0 = 纯模型先验 (旧行为); 仅 bayes 同化器生效"
+        ),
+    )
+    parser.add_argument(
         "--ensemble",
         type=int,
         default=4,
@@ -1020,6 +1035,7 @@ def main():
                 swath_width_m=drone_spec.swath_width_m,
                 p_detect=drone_spec.p_detect,
                 p_false_alarm=fa,
+                prior_robustness=args.prior_robustness,
             )
 
     else:
@@ -1114,6 +1130,7 @@ def main():
         "targeter": args.targeter,
         "sim_false_alarm": args.sim_false_alarm,
         "exploration": "source_hypothesis" if explore_fn is not None else "none",
+        "prior_robustness": args.prior_robustness,
     }
     trace = trace_from_result(result, mode="replay" if replay_mode else "simulation")
     trace.meta["loop_config"] = loop_config
