@@ -502,6 +502,85 @@ def expected_interception_tradeoff(
     return tradeoff
 
 
+def optimal_asset_count(
+    tradeoff: list[dict],
+    radius_km: float,
+    value_cost_ratio: float,
+) -> dict:
+    """成本模型下的最优拦截装置部署数 (BP).
+
+    把 BH 证据曲线 (expected_interception_tradeoff) 转成**部署决策**: 给定
+    无量纲价值-成本比 rho = (拦截全部已确认质量的价值 V) / (单个装置成本 c),
+    净收益 (以单装置成本为单位) 为
+        net(k) = rho * capture(k) - k,   k = 0..K
+    (k=0 = 不部署, net=0). 返回最大化净收益的 k*. 只有当 rho 足够大、拦截
+    价值抵得过装置成本时才部署 — 系统因此能如实说"此处拦截不划算, 不放",
+    而不是永远 top_k 拉满. 这是'低成本被动回收'的量化依据.
+
+    判据与边际条件: k* = argmax net(k) (主判据, 对任意形状的 capture 曲线都
+    正确). 边际净收益 marginal(k) = rho*(capture(k)-capture(k-1)) - 1 即"第 k
+    个装置的增量拦截价值 - 其成本"; capture 凹 (边际递减) 时 k* 恰为 marginal
+    跨零处. 平局取较小 k (净收益相同下选更低成本/更保守, 与'低成本'一致).
+
+    只用无量纲 rho 而非 V、c 两个绝对数: 决策只依赖其比值, 避免引入无依据的
+    绝对货币量 (运营方代入自己的 V/c 即可读 k*).
+
+    Args:
+        tradeoff: BH 曲线 [{"k","capture":{"<R>km": fraction}}] (k=1..K)
+        radius_km: 评估用捕获半径 (须与 tradeoff 的 capture 键之一对应, 即
+            所评估装置的有效宽度)
+        value_cost_ratio: rho = V/c (>0; 无量纲). rho<=0 → k*=0.
+
+    Returns:
+        {"value_cost_ratio", "radius_km", "k_star", "capture_at_k_star",
+         "net_benefit_at_k_star", "k_max", "net_benefit_curve": {"k": net},
+         "marginal_net_benefit": {"k": marginal}}  曲线键为字符串 (JSON 安全)
+    """
+    if value_cost_ratio < 0:
+        raise ValueError(
+            f"value_cost_ratio 须 >= 0, 得到 {value_cost_ratio}"
+        )
+    key = f"{float(radius_km):g}km"
+    rho = float(value_cost_ratio)
+
+    caps: dict[int, float] = {0: 0.0}
+    for row in tradeoff:
+        k = int(row["k"])
+        caps[k] = float(row.get("capture", {}).get(key, 0.0))
+    k_max = max(caps) if caps else 0
+
+    if not tradeoff or k_max == 0 or rho <= 0.0:
+        return {
+            "value_cost_ratio": rho,
+            "radius_km": float(radius_km),
+            "k_star": 0,
+            "capture_at_k_star": 0.0,
+            "net_benefit_at_k_star": 0.0,
+            "k_max": k_max,
+            "net_benefit_curve": {"0": 0.0},
+            "marginal_net_benefit": {},
+        }
+
+    net = {k: rho * caps[k] - k for k in range(0, k_max + 1)}
+    # argmax; range 升序 + max 取首个最大 → 平局取较小 k (低成本保守)
+    k_star = max(range(0, k_max + 1), key=lambda k: net[k])
+    marginal = {
+        k: rho * (caps[k] - caps[k - 1]) - 1.0 for k in range(1, k_max + 1)
+    }
+    return {
+        "value_cost_ratio": rho,
+        "radius_km": float(radius_km),
+        "k_star": int(k_star),
+        "capture_at_k_star": float(caps[k_star]),
+        "net_benefit_at_k_star": float(net[k_star]),
+        "k_max": int(k_max),
+        "net_benefit_curve": {str(k): float(net[k]) for k in range(0, k_max + 1)},
+        "marginal_net_benefit": {
+            str(k): float(marginal[k]) for k in range(1, k_max + 1)
+        },
+    }
+
+
 def plan_recovery(
     dist: DistributionField,
     current_field=None,
@@ -516,6 +595,7 @@ def plan_recovery(
     expected_interception: bool = False,
     expected_interception_radii_km: tuple[float, ...] = (5.0, 10.0, 15.0),
     expected_interception_particles: int = 4000,
+    value_cost_ratio: float | None = None,
 ) -> RecoveryPlan:
     """后验分布场 → 被动回收规划.
 
@@ -543,6 +623,10 @@ def plan_recovery(
             平流, 生产按需开启). 诚实边界见 expected_interception_tradeoff.
         expected_interception_radii_km: 期望捕获半径扫描 (拦截装置有效宽度代理)
         expected_interception_particles: 后验采样粒子数 (确定性, seed=0)
+        value_cost_ratio: BP 成本模型开关 (默认 None = 不计算, 逐位不变). 给定
+            rho = V/c (>0, 无量纲) 且 expected_interception=True 时, 对每个半径
+            用 optimal_asset_count 把 BH 曲线转成最优部署数 k*, 记入
+            meta["asset_recommendation"]. 只在已产出 BH 曲线时生效.
     """
     # 水域掩码 (BA): 有流场时排除陆地格 — 同化核抹上岸的已确认质量
     # 不产生水域拦截区, 搁浅份额在 meta 中如实报告
@@ -680,6 +764,17 @@ def plan_recovery(
                     expected_interception_radii_km
                 ),
             }
+            # BP: 成本模型把 BH 曲线转成逐半径最优部署数 (仅在给定 rho 时)
+            if value_cost_ratio is not None:
+                ei_meta["asset_recommendation"] = {
+                    "value_cost_ratio": float(value_cost_ratio),
+                    "by_radius": {
+                        f"{float(r):g}km": optimal_asset_count(
+                            tradeoff, r, value_cost_ratio
+                        )
+                        for r in expected_interception_radii_km
+                    },
+                }
         except Exception as e:  # noqa: BLE001 - 权衡失败不阻塞规划主体
             ei_meta = {"expected_interception_error": str(e)}
 

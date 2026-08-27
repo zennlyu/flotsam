@@ -273,6 +273,7 @@ def run_twin_experiment(
     conserve_kernel_mass: bool = True,
     n_drones: int = 2,
     expected_interception: bool = False,
+    value_cost_ratio: float | None = None,
     truth_transport_error_ms: float = 0.0,
     truth_transport_error_seed: int = 101,
     truth_transport_error_prediction: bool = False,
@@ -311,6 +312,10 @@ def run_twin_experiment(
             plan_recovery 额外从同化后验采样粒子前向平流, 产出"前 k 个拦截
             点 × 捕获半径"的期望捕获份额 (无需真值). 孪生中与真值命中率
             对照 → 标定该生产代理的相关性/偏差 (成本-拦截权衡曲线自证).
+        value_cost_ratio: BP 成本模型 (默认 None = 不计算, 逐位不变). 给定
+            rho = V/c (>0, 无量纲) 且 expected_interception=True 时, 对每个捕获
+            半径把 BH 曲线转成最优部署数 k*, 记入 recovery.meta["asset_recommendation"].
+            报告 BH 节另对 rho 扫描展示部署规则 (无需本参数).
         truth_transport_error_ms: BJ 跨输运鲁棒性开关 (默认 0 = 名义流场,
             与历史波次逐位一致). >0 = 真值从决策时刻的前向平流改用"名义流场
             + 无散度合成涡扰动 (RMS 幅值 = 本参数, m/s)" — 预测/同化/拦截点
@@ -532,6 +537,7 @@ def run_twin_experiment(
         cluster_radius_km=15.0,
         mass_coverage=mass_coverage,
         expected_interception=expected_interception,
+        value_cost_ratio=value_cost_ratio,
     )
     zones = recovery.zones
     if verbose:
@@ -725,6 +731,8 @@ def run_twin_experiment(
                 if expected_interception
                 else "off"
             ),
+            "value_cost_ratio": value_cost_ratio,
+            "asset_recommendation": recovery.meta.get("asset_recommendation"),
             "explorer": (
                 explore_fn.explorer_meta() if explore_fn is not None else None
             ),
@@ -1123,7 +1131,36 @@ def _bh_section(twin_bh: dict, sec: int) -> list[str]:
         " 不宜当作绝对拦截承诺 (见 CHANGELOG BH).",
         "",
     ]
-    return L + stats_lines
+
+    # BP: 成本模型部署决策 — 给定 ρ=V/c, 把证据曲线转成最优装置数 k*(ρ)
+    from .recovery import optimal_asset_count
+
+    rho_values = (2.0, 5.0, 10.0, 20.0, 50.0)
+    bp_lines = [
+        "### 部署决策 (BP): 给定价值-成本比 ρ=V/c, 应部署几个装置",
+        "",
+        "> BP 把上面的证据曲线转成决策: 净收益 net(k)=ρ·capture(k)−k (k=0 为不"
+        "部署), 推荐 k*=argmax net(k). ρ=(拦截全部已确认质量的价值)/(单装置成本),"
+        " 无量纲, 由运营方代入自身经济性 — 只有拦截价值抵得过装置成本才部署, 系统"
+        "能如实说'此处不划算, 不放', 而不是永远 top_k 拉满.",
+        "",
+        "| 捕获半径" + "".join(f" | ρ={rho:g}" for rho in rho_values) + " |",
+        "|---" * (1 + len(rho_values)) + "|",
+    ]
+    for k in rkeys:
+        row = f"| R={k[:-2]}km"
+        for rho in rho_values:
+            rec = optimal_asset_count(tradeoff, float(k[:-2]), rho)
+            row += f" | {rec['k_star']}"
+        bp_lines.append(row + " |")
+    bp_lines += [
+        "",
+        "读法: '装置有效宽度 R 行 × 经济性 ρ 列'下的最优部署数 k*. ρ 低 → 少放"
+        "或不放 (低成本); ρ 高 → 多放. 这是'低成本被动回收'的量化依据, 替代拍脑袋"
+        " top_k. (ρ 由运营方代入真实 V/c; 表格只展示决策规则, 不预设绝对货币量.)",
+        "",
+    ]
+    return L + stats_lines + bp_lines
 
 
 def _bj_section(

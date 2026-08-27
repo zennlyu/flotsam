@@ -241,6 +241,17 @@ boom count, and conservative at large radius (≈0.3–0.5× truth at
 R=15 km). It is therefore shipped as a *relative* cost-vs-interception
 tradeoff curve — an operator picks the boom count at the marginal
 expected gain — explicitly not as an absolute interception promise.
+Wave BP turns that curve into an actual decision. `optimal_asset_count`
+takes the BH evidence curve plus a single dimensionless number ρ = V/c —
+the value of intercepting the whole confirmed mass divided by the cost of
+one asset — and returns the asset count k* that maximizes net benefit
+ρ·capture(k) − k, with k=0 (deploy nothing) in the choice set. So the
+system can now say "deploy 3 booms" or "not cost-effective here, deploy
+none" instead of always filling top_k; only the ratio matters, so no
+absolute currency amounts are invented (the operator supplies their own
+V/c). `plan_recovery` exposes it via `value_cost_ratio` (default off,
+bit-identical), and the report's BH section shows the deployment rule —
+recommended k* for each capture radius across a sweep of ρ.
 Wave BJ then attacked the biggest remaining false-positive risk: every
 earlier twin advected truth and prediction with the *same* current field
 — validation against itself. BJ breaks that circularity offline: the

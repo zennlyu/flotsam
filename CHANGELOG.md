@@ -9,6 +9,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Cost-model optimal asset count: turns the BH evidence curve into an actual
+  deployment decision — the system can now say "deploy k booms" or "not worth
+  it, deploy none" instead of always filling top_k** (Wave BP): BH (Wave BH)
+  delivered a truth-free evidence curve — for each asset count k, the expected
+  capture fraction `capture(k)` — and calibrated it as a reliable *relative*
+  proxy (Pearson 0.86). But it stopped at the curve; nothing turned it into a
+  decision. BP closes that gap, delivering the "low-cost" half of the
+  passive-recovery goal:
+  - **Method**: `recovery.optimal_asset_count(tradeoff, radius_km,
+    value_cost_ratio)` computes the net benefit `net(k) = ρ·capture(k) − k` for
+    k = 0..K (k=0 = deploy nothing, net=0) and returns `k* = argmax net(k)`.
+    `ρ = V/c` is the single **dimensionless** value-to-cost ratio — the value of
+    intercepting the whole confirmed mass divided by the cost of one asset. Only
+    the ratio matters for the decision, so BP takes one user-supplied number and
+    invents no absolute currency amounts (avoiding an arbitrary-economics
+    false-positive). Ties break to the smaller k (same net benefit, lower cost —
+    the conservative/low-cost choice). Also returned: the full net-benefit curve
+    and the marginal net benefit `ρ·Δcapture − 1` per asset (for a concave curve
+    k* is exactly where the marginal crosses zero).
+  - **Why k=0 matters**: a cleanup planner that always deploys top_k wastes
+    assets where interception isn't economical. With k=0 in the choice set, the
+    recommendation honestly reports "not cost-effective here" when even the first
+    asset's expected interception value is below its cost.
+  - **Wiring**: `plan_recovery` gains `value_cost_ratio` (default None =
+    bit-identical). When set with `expected_interception=True`, it records
+    `meta["asset_recommendation"]` (per-radius k*). `run_twin_experiment` threads
+    the parameter and self-attests it in meta. The report's BH section gains a
+    "部署决策 (BP)" table: for each capture radius R and a sweep of ρ, the
+    recommended k* — the deployment rule, shown without presuming any absolute
+    costs (the operator reads off their own ρ).
+  - **Validation** (`tests/test_wave_bp.py`, 13 tests): argmax correctness on a
+    hand-computed concave curve; k* non-decreasing in ρ; boundaries (tiny/zero ρ
+    → k*=0, huge ρ → k*=K, empty tradeoff or missing radius → k*=0, negative ρ
+    raises); concave-curve k* equals the marginal crossing; tie-break to smaller
+    k; and plan_recovery integration (recommendation present when the ratio is
+    set, absent — meta unchanged — when it is not).
+
 - **Source attribution via forward plume-overlap fails pre-implementation
   validation — the BN pre-registered fix direction is not viable as-is; the
   residual false zone stays an open boundary (NEGATIVE RESULT, nothing
