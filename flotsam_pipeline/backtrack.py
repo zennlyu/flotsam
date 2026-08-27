@@ -42,7 +42,7 @@ from .numpy_advector import (  # noqa: E402
     meters_to_degrees_lon,
 )
 
-from .models import ReleaseSource  # noqa: E402
+from .models import DistributionField, ReleaseSource  # noqa: E402
 
 
 def backtrack_2d(
@@ -176,14 +176,29 @@ def attribute_sources(
     back_lats: np.ndarray,
     sources: list[ReleaseSource],
     radius_km: float = 50.0,
+    weights: np.ndarray | None = None,
 ) -> SourceAttribution:
     """回溯终点 → 逐源归因份额.
 
     每个回溯点归给 radius_km 内的**最近**源; 够不着任何源 → 未归因
-    (诚实: 不强行分配). 份额 = 归因点数 / 总点数.
+    (诚实: 不强行分配).
+
+    Args:
+        weights: 每个回溯点的权重 (如后验密度质量), 形状须与 back_lons 一致.
+            None = 等权 (每点 1.0, 与历史行为逐位一致); 给定时份额 =
+            归因权重 / 总权重 (质量加权, 物理上对应"污染质量份额", BQ).
     """
     blon = np.asarray(back_lons, dtype=np.float64)
     blat = np.asarray(back_lats, dtype=np.float64)
+    if weights is not None:
+        w = np.asarray(weights, dtype=np.float64)
+        if w.shape != blon.shape:
+            raise ValueError(
+                f"weights 形状 {w.shape} 须与 back_lons {blon.shape} 一致"
+            )
+    else:
+        w = np.ones(blon.shape, dtype=np.float64)
+
     ok = ~np.isnan(blon) & ~np.isnan(blat)
     n = int(ok.sum())
     if n == 0 or not sources:
@@ -197,7 +212,20 @@ def attribute_sources(
             back_lats=blat,
         )
 
-    blon_ok, blat_ok = blon[ok], blat[ok]
+    blon_ok, blat_ok, w_ok = blon[ok], blat[ok], w[ok]
+    total_w = float(w_ok.sum())
+    if total_w <= 0:
+        # 全零权重 → 无法归一化, 如实记为未归因 (避免除零)
+        return SourceAttribution(
+            source_labels=[s.label for s in sources],
+            fractions=[0.0] * len(sources),
+            unattributed=1.0,
+            radius_km=radius_km,
+            n_points=n,
+            back_lons=blon,
+            back_lats=blat,
+        )
+
     dists = np.stack(
         [_haversine_km(blon_ok, blat_ok, s.lon, s.lat) for s in sources],
         axis=1,
@@ -205,14 +233,14 @@ def attribute_sources(
     nearest = dists.argmin(axis=1)
     nearest_d = dists[np.arange(n), nearest]
 
-    counts = np.zeros(len(sources))
+    attr_w = np.zeros(len(sources))
     for j in range(len(sources)):
-        counts[j] = int(np.sum((nearest == j) & (nearest_d <= radius_km)))
+        attr_w[j] = float(w_ok[(nearest == j) & (nearest_d <= radius_km)].sum())
 
     return SourceAttribution(
         source_labels=[s.label for s in sources],
-        fractions=(counts / n).tolist(),
-        unattributed=float(1.0 - counts.sum() / n),
+        fractions=(attr_w / total_w).tolist(),
+        unattributed=float(1.0 - attr_w.sum() / total_w),
         radius_km=radius_km,
         n_points=n,
         back_lons=blon,
@@ -233,6 +261,73 @@ def backtrack_and_attribute(
     """一站式: 反向积分 + 源归因. kwargs 透传 backtrack_2d."""
     blon, blat = backtrack_2d(field, obs_lons, obs_lats, t_end, duration_h, **kwargs)
     return attribute_sources(blon, blat, sources, radius_km=radius_km)
+
+
+def attribute_confirmed_plume(
+    dist: DistributionField,
+    field: CurrentField2D,
+    sources: list[ReleaseSource],
+    t_end: float,
+    duration_h: float,
+    conf_threshold: float = 0.7,
+    radius_km: float = 25.0,
+    windage: float = 0.02,
+    wind_uv_fn=None,
+    stokes_uv_fn=None,
+    dt_s: float = 1800.0,
+) -> SourceAttribution | None:
+    """BQ 一站式溯源: 已确认污染分布 → 反向平流逆推 → 质量加权源归因.
+
+    从同化后验分布场取 confidence ≥ conf_threshold 且 density > 0 的格
+    (即 agentic 闭环"已定位并确认"的污染), 沿流场反向积分 duration_h
+    (应等于释放→t_end 的正向预测窗口时长), 再对注册源清单做**质量加权**
+    归因 (权重 = 后验密度, 物理上对应"污染质量来自哪个源").
+
+    物理一致性: windage / wind_uv_fn 必须与正向预测同口径 (孪生先验用
+    windage=0.02 + 气候态风), 否则回溯回不到源. 预验证 (错位源孪生
+    Δ≈36km, p_fa=0.05): 真羽流确认格反推到真源中位 ≈18km, 13/18 落在
+    25km 内 — 反向逆推能定位真实释放位置.
+
+    诚实边界 (同模块 docstring): 无扩散项 (不可逆), 可靠窗口 24-48h;
+    多源场景各格归各自最近源 (不强推单一主导源). radius_km 默认 25km
+    匹配反向积分不确定度 (~10-25km); 取值过大会把错位源误并入清单
+    (预验证: 50km 会把偏移 36km 的真源拉进名义清单 → 误归因).
+
+    Args:
+        dist: 同化后验分布场 (density 归一化 sum==1)
+        field: 海流场 (须覆盖 [t_end − duration_h, t_end])
+        sources: 注册释放源清单 (生产 = regions.get_region(...).sources)
+        t_end: 观测/决策时刻 (unix seconds)
+        duration_h: 回溯时长 (小时), 应等于正向预测窗口
+        conf_threshold: 确认格置信度阈值 (与回收层同口径, 默认 0.7)
+        radius_km: 归因半径 (默认 25km, 见诚实边界)
+        windage, wind_uv_fn, stokes_uv_fn, dt_s: 透传 backtrack_2d
+
+    Returns:
+        SourceAttribution (质量加权 fractions + unattributed + 回溯终点);
+        无确认格时 None.
+    """
+    confirmed = (dist.confidence >= conf_threshold) & (dist.density > 0)
+    ys, xs = np.where(confirmed)
+    if len(ys) == 0:
+        return None
+    clons = dist.lon[xs]
+    clats = dist.lat[ys]
+    weights = dist.density[ys, xs]
+    blon, blat = backtrack_2d(
+        field,
+        clons,
+        clats,
+        t_end,
+        duration_h,
+        dt_s=dt_s,
+        windage=windage,
+        wind_uv_fn=wind_uv_fn,
+        stokes_uv_fn=stokes_uv_fn,
+    )
+    return attribute_sources(
+        blon, blat, sources, radius_km=radius_km, weights=weights
+    )
 
 
 # ============================================================

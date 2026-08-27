@@ -274,6 +274,7 @@ def run_twin_experiment(
     n_drones: int = 2,
     expected_interception: bool = False,
     value_cost_ratio: float | None = None,
+    attribute_source: bool = False,
     truth_transport_error_ms: float = 0.0,
     truth_transport_error_seed: int = 101,
     truth_transport_error_prediction: bool = False,
@@ -316,6 +317,13 @@ def run_twin_experiment(
             rho = V/c (>0, 无量纲) 且 expected_interception=True 时, 对每个捕获
             半径把 BH 曲线转成最优部署数 k*, 记入 recovery.meta["asset_recommendation"].
             报告 BH 节另对 rho 扫描展示部署规则 (无需本参数).
+        attribute_source: BQ 源溯源开关 (默认 False = 不计算, 逐位不变). True =
+            闭环定位后, 把已确认污染格沿流场**反向平流逆推** duration_h (与正向
+            预测同物理 windage=0.02+气候风), 对区域源清单做质量加权归因, 记入
+            out["source_attribution"] 与 meta — 即用户目标"自动溯源". 预验证:
+            错位源孪生真羽流格反推到真源中位 ≈18km. 注意: 它**不**用作残留假区
+            过滤器 (多源 + 反向 ~30km 不确定度 → 真区也会远离某源, 一致性判据
+            会误删真区, 见 BQ 诚实边界).
         truth_transport_error_ms: BJ 跨输运鲁棒性开关 (默认 0 = 名义流场,
             与历史波次逐位一致). >0 = 真值从决策时刻的前向平流改用"名义流场
             + 无散度合成涡扰动 (RMS 幅值 = 本参数, m/s)" — 预测/同化/拦截点
@@ -546,6 +554,45 @@ def run_twin_experiment(
             f"{recovery.meta.get('beached_mass_fraction', 0) * 100:.1f}%"
         )
 
+    # ---- BQ: 源溯源 (反向平流逆推, 默认关闭逐位不变) ----
+    # 已确认污染格 → 反向积分 duration_h (与正向预测同物理) → 质量加权归因.
+    # 只在 attribute_source=True 时计算并注入键; False 时不产生任何字段.
+    source_attribution = None
+    if attribute_source:
+        from .backtrack import attribute_confirmed_plume
+
+        _attr = attribute_confirmed_plume(
+            result.dist,
+            field,
+            region.sources,
+            t_decision,
+            duration_h,
+            conf_threshold=0.7,
+            radius_km=25.0,
+            windage=0.02,
+            wind_uv_fn=climate_wind_u_v,
+        )
+        if _attr is not None:
+            source_attribution = {
+                "source_labels": list(_attr.source_labels),
+                "fractions": [float(f) for f in _attr.fractions],
+                "unattributed": float(_attr.unattributed),
+                "dominant_source": _attr.dominant_source,
+                "radius_km": float(_attr.radius_km),
+                "n_backtracked_cells": int(_attr.n_points),
+                "duration_h": float(duration_h),
+                "transport": "windage=0.02 + climate wind (与正向预测同物理)",
+            }
+        if verbose:
+            if source_attribution is not None:
+                print(
+                    f"[twin] 溯源: 主导 {source_attribution['dominant_source']}, "
+                    f"未归因 {source_attribution['unattributed'] * 100:.0f}% "
+                    f"({source_attribution['n_backtracked_cells']} 确认格反推)"
+                )
+            else:
+                print("[twin] 溯源: 无已确认格, 跳过")
+
     # ---- 真值从决策时刻前向平流 ----
     # BJ/BK: truth_transport_error_ms>0 时真值用扰动输运场平流 (预测/同化/拦截
     #     点仍用名义场). BJ 只打破回收阶段; BK 另在真值生成处打破预测窗口.
@@ -760,6 +807,10 @@ def run_twin_experiment(
             "t0": t0,
             "round_interval_h": 3.0,
         }
+    if attribute_source:
+        # BQ: 仅在开关打开时注入键 (关闭时与历史波次逐位一致, 无该键)
+        out["source_attribution"] = source_attribution
+        out["meta"]["source_attribution"] = source_attribution
     return out
 
 
@@ -875,7 +926,10 @@ def rescore_archived_runs(runs_dir: str | Path | None = None) -> list[dict]:
 # ============================================================
 # ④ 报告 + CLI
 # ============================================================
-_CN_NUM = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
+_CN_NUM = [
+    "一", "二", "三", "四", "五", "六", "七", "八", "九", "十",
+    "十一", "十二", "十三", "十四", "十五",
+]
 
 
 def _hit_table(twin: dict) -> list[str]:
@@ -1437,6 +1491,84 @@ def _bm_section(
     return L
 
 
+def _bq_section(twin_bq: list[dict], sec: int) -> list[str]:
+    """BQ 节: 反向平流逆推源溯源 — 已定位污染归因到释放源 (能力 + 诚实边界)."""
+    if not twin_bq:
+        return []
+    correct = [
+        t for t in twin_bq if t["meta"].get("truth_source_offset_deg") is None
+    ]
+    offset = [
+        t for t in twin_bq if t["meta"].get("truth_source_offset_deg") is not None
+    ]
+
+    def _mean_unattr(ts: list[dict]) -> float:
+        vals = [
+            t["source_attribution"]["unattributed"]
+            for t in ts
+            if t.get("source_attribution")
+        ]
+        return float(np.mean(vals)) if vals else float("nan")
+
+    u_correct = _mean_unattr(correct)
+    u_offset = _mean_unattr(offset)
+    L = [
+        f"## 结果{_CN_NUM[sec - 1]}: 反向平流逆推源溯源 — 已定位污染归因到释放源 (BQ)",
+        "",
+        "> 方法: 闭环定位后, 取后验 confidence≥0.7 的格为'已确认污染', 沿流场**反向**"
+        " 平流 duration_h (与正向预测同物理: windage=0.02 + 气候态风), 回溯终点在 25km"
+        " 半径内对注册源清单做**质量加权**归因 (权重=后验密度). 这是'羽流从源漂到决策"
+        " 时刻'的逆过程 — 回溯终点应回到释放源. BO 已否定前向羽流重叠归因 (24h 平流后"
+        " 弥散重叠无法锐利归因); 本节验证反向逆推方向.",
+        "",
+        "| 口径 | seed | p_fa | 主导源 | 未归因 | 逐源归因 | 反推格数 |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for t in twin_bq:
+        off = t["meta"].get("truth_source_offset_deg")
+        regime = (
+            "清单正确(无错位)"
+            if off is None
+            else f"清单错位 Δ≈{t['meta'].get('truth_source_offset_km', 0):.0f}km"
+        )
+        pfa = float(t["meta"].get("sensor_false_alarm", 0.0))
+        seed = t["meta"].get("seed", "?")
+        sa = t.get("source_attribution")
+        if sa is None:
+            L.append(f"| {regime} | {seed} | {pfa:.2f} | — | — | 无确认格 | 0 |")
+            continue
+        fr_str = " / ".join(
+            f"{lab} {fr:.0%}"
+            for lab, fr in zip(sa["source_labels"], sa["fractions"])
+        )
+        L.append(
+            f"| {regime} | {seed} | {pfa:.2f} | {sa['dominant_source']} "
+            f"| {sa['unattributed'] * 100:.0f}% | {fr_str} "
+            f"| {sa['n_backtracked_cells']} |"
+        )
+    L += [
+        "",
+        "### 判读 (预注册: 反向逆推能定位释放源, 且清单错时如实报告而非硬归因)",
+        "",
+        f"- **溯源能力成立 (清单正确)**: 无错口径下回溯把已确认污染归因到清单源, 平均"
+        f"  未归因 {u_correct * 100:.0f}% — 反向逆推能把定位到的污染追回到释放源, 即用户"
+        "  目标'自动溯源'的核心能力. 多源情景如实给出逐源份额 (不强推单一主导源).",
+        f"- **清单错误的诚实性 (清单错位)**: Δ≈36km 错口径下回溯终点定位到真(错位)源,"
+        f"  但其在名义清单 25km 半径之外 → 平均未归因升至 {u_offset * 100:.0f}%. 系统如实"
+        "  报告'现有源清单无法解释这部分污染' — 清单错误/缺源信号, 而非硬归因到错误源."
+        "  (预验证: 半径=50km 会把偏移 36km 的错位源误并入清单 → 误归因, 故取 25km.)",
+        "- **诚实边界 (不是假区过滤器)**: cell 级反推能分辨真羽流与虚警 (预验证: 真羽流"
+        "  格反推到真源中位 ≈18km, 13/18 落 25km 内), 但 zone 级'回溯源一致性'无法安全剔除"
+        "  残留假区 — 多源 + 反向 ≈30km 不确定度使真区也会远离某一给定源 (基线不同真区"
+        "  反推到相距 89-96km 的不同源), 一致性判据会误删真区. 故 BQ 只交付溯源能力, 不做"
+        "  假区过滤; 残留假区仍开放 (见诚实边界 item 6).",
+        "- **生产接入**: attribute_source 开关 (默认关, 逐位不变) 已接入 run_twin_experiment;"
+        "  backtrack.py 提供 attribute_confirmed_plume 一站式溯源 (反向平流 + 质量加权归因).",
+        "",
+    ]
+    return L
+
+
 def render_report(
     twin: dict | None,
     rescore: list[dict] | None,
@@ -1447,6 +1579,7 @@ def render_report(
     twin_bk: list[dict] | None = None,
     twin_bl: list[dict] | None = None,
     twin_bm: list[dict] | None = None,
+    twin_bq: list[dict] | None = None,
 ) -> str:
     """Markdown 报告 (诚实数字 + 边界, 对齐 false_alarm_real.md 体例).
 
@@ -1457,8 +1590,9 @@ def render_report(
     twin_bk: BK 口径孪生结果列表 (预测+回收两窗口输运误差, 与 twin_bj 同节).
     twin_bl: BL 口径孪生结果列表 (sensor_false_alarm 剂量-响应, 负结果节).
     twin_bm: BM 口径孪生结果列表 (虚警鲁棒探索触发, 修复后; 与 twin_bl 前后对照).
+    twin_bq: BQ 口径孪生结果列表 (attribute_source=True 源溯源, 清单正确/错位两口径).
     """
-    L = ["# 回收拦截有效性验证报告 (BA+BB+BC+BD+BE+BF+BH+BJ+BK+BL+BM)", ""]
+    L = ["# 回收拦截有效性验证报告 (BA+BB+BC+BD+BE+BF+BH+BJ+BK+BL+BM+BQ)", ""]
     sec = 0
     if twin:
         sec += 1
@@ -1624,6 +1758,11 @@ def render_report(
         if bm_lines:
             sec += 1
             L += bm_lines
+    if twin_bq:
+        bq_lines = _bq_section(twin_bq, sec + 1)
+        if bq_lines:
+            sec += 1
+            L += bq_lines
     if rescore:
         sec += 1
         L += [
@@ -1682,8 +1821,13 @@ def render_report(
         "   (名义 offset=0 + 错位环) 平流羽流与已确认质量的重叠全在噪声级 (0.008-0.010),",
         "   重叠最大假设 (offset≈17km) 远离真源 (+0.3,-0.2, 36km), 且其羽流对假区给高质量",
         "   (0.037) 而对两个真区为零 — 按它过滤会保留假区、误删真区. 根因: 虚警同样污染",
-        "   归因证据 (使空区看似有检出, 名义源假设无法被证伪). 反向平流逆推是候选但未验证",
-        "   (假区反推仍回到源清单内的名义源). 残留假区保持开放边界, 待不同机制. **仍未闭合**:",
+        "   归因证据 (使空区看似有检出, 名义源假设无法被证伪). **BQ 预验证 (新证)**: 反向平流",
+        "   逆推作为**溯源能力**成立 — cell 级真羽流格反推到真源中位 ≈18km (13/18 落 25km 内),",
+        "   清单正确时归因指向清单源 (低未归因), 清单错位 Δ36km 时如实报 ~60% 未归因 (清单",
+        "   错误信号, 不硬归因); 已作为 attribute_source 溯源能力接入. 但 BQ 同时**否定**其作为",
+        "   残留假区**过滤器** — 多源 + 反向 ≈30km 不确定度使真区也远离某给定源 (基线不同真区",
+        "   反推到相距 89-96km 的不同源), '回溯源一致性'判据会误删真区. 残留假区保持开放边界,",
+        "   待不同机制. **仍未闭合**:",
         "   p_fa=0.20 (=4× 标定) 极端剂量仍失效. 在此之前, 高虚警率 + 大源误差情景的回收",
         "   方案仍须人工复核.",
         "",
@@ -1757,6 +1901,11 @@ def main() -> None:
         help="关闭 BM 虚警鲁棒探索触发节 (默认跑修复后 p_fa 剂量-响应, 与 BL 对照)",
     )
     parser.add_argument(
+        "--no-bq",
+        action="store_true",
+        help="关闭 BQ 反向平流逆推源溯源节 (默认跑 清单正确/错位 两口径 attribute_source)",
+    )
+    parser.add_argument(
         "--out",
         default=str(REPO_ROOT / "pipeline_output" / "recovery_validation_report.md"),
         help="报告输出路径",
@@ -1774,6 +1923,7 @@ def main() -> None:
     twin_bk = None
     twin_bl = None
     twin_bm = None
+    twin_bq = None
     rescore = None
     if not args.rescore_only:
         common = dict(
@@ -1913,6 +2063,42 @@ def main() -> None:
                                     verbose=False,
                                 )
                             )
+                if not args.no_bq:
+                    # BQ 预注册: 反向平流逆推源溯源. 两口径对照 —
+                    #   A 清单正确 (无错位, p_fa=0): 归因应正确指向清单源 (低未归因);
+                    #   B 清单错位 (Δ36km + p_fa=0.05, 虚警鲁棒探索开): 反推定位真(错位)源,
+                    #     名义清单 25km 半径够不着 → 高未归因 (清单错误信号, 不硬归因).
+                    # 只交付溯源能力; 不用作残留假区过滤 (多源+反向不确定度会误删真区).
+                    twin_bq = []
+                    for ts in (1, 4, 7):
+                        twin_bq.append(
+                            run_twin_experiment(
+                                **common,
+                                rounds=3,
+                                n_drones=4,
+                                truth_source_offset_deg=None,
+                                exploration=not args.no_exploration,
+                                seed=ts,
+                                sensor_false_alarm=0.0,
+                                attribute_source=True,
+                                verbose=False,
+                            )
+                        )
+                    for ts in (1, 4, 7):
+                        twin_bq.append(
+                            run_twin_experiment(
+                                **common,
+                                rounds=3,
+                                n_drones=4,
+                                truth_source_offset_deg=(0.3, -0.2),
+                                exploration=not args.no_exploration,
+                                seed=ts,
+                                sensor_false_alarm=0.05,
+                                false_alarm_robust_explore=True,
+                                attribute_source=True,
+                                verbose=False,
+                            )
+                        )
     if not args.twin_only:
         rescore = rescore_archived_runs()
 
@@ -1926,6 +2112,7 @@ def main() -> None:
         twin_bk=twin_bk,
         twin_bl=twin_bl,
         twin_bm=twin_bm,
+        twin_bq=twin_bq,
     )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

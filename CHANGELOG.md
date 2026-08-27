@@ -9,6 +9,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Automatic source attribution (溯源) via reverse-advection backtracking — the
+  located plume is traced back to its release sources; BO's forward-overlap
+  direction stays dead, and backtracking is validated as a capability but
+  explicitly NOT shipped as a false-zone filter** (Wave BQ): the user goal asks
+  for "自动定位溯源" — not just finding the pollution but attributing it to its
+  origin. BO (Wave BO) falsified the forward plume-overlap approach (24 h
+  advection disperses plumes into noise-level overlap; false alarms poison the
+  attribution evidence). BQ pre-validates and ships the *reverse* direction:
+  - **Method**: after the agentic loop locates the plume, take the confirmed
+    posterior cells (confidence ≥ 0.7), integrate them **backwards** along the
+    current field for the prediction window (same physics as the forward prior:
+    windage 0.02 + climate wind), and mass-weight-match the backtracked endpoints
+    against the registered source catalog. This is the inverse of "plume drifts
+    from source to decision time," so the endpoints return to the release
+    location. New `backtrack.attribute_confirmed_plume(dist, field, sources,
+    t_end, duration_h, …)` does this one-stop; `attribute_sources` gains an
+    optional `weights` argument so attribution fractions are **mass-weighted**
+    (weight = posterior density), i.e. "what fraction of the pollution *mass*
+    came from each source" (weights=None reproduces the old equal-per-point
+    behavior bit-for-bit).
+  - **Pre-validation (the evidence, not vibes)**: in the offset-source twin
+    (Δ≈36 km, p_fa=0.05), true-plume confirmed cells backtrack to the *true*
+    (offset) source at median ≈18 km (13/18 within 25 km). A realistic-field
+    round-trip (forward 24 h with windage → backward 24 h) recovers each yangtze
+    source to <1 km — the backward midpoint integrator exactly inverts the
+    forward advection, confirming the windage physics pairing and land-mask
+    boundary.
+  - **Catalog-error honesty**: attribution radius is 25 km (matched to the
+    backtracking uncertainty), not the legacy 50 km — 50 km would wrongly absorb
+    a source offset by 36 km into the nominal catalog (misattribution). With the
+    correct catalog the twin attributes cleanly (≈0% unattributed, multi-source
+    split reported, no forced single dominant); with the catalog offset 36 km the
+    backtracked endpoints localize the true sources *outside* the catalog →
+    ~60% unattributed. The system thus reports "the current catalog cannot
+    explain this pollution" — a genuine catalog-error / missing-source signal —
+    instead of hard-assigning to the wrong source.
+  - **Wiring**: `run_twin_experiment` gains `attribute_source` (default False =
+    bit-identical, no key emitted). When on, it records `source_attribution`
+    (per-source mass fractions, unattributed, dominant source, backtracked-cell
+    count) in the output and meta. The report gains a BQ section (both catalog
+    regimes) and honest-boundary item 6 is updated.
+  - **Honest boundary (pre-registered, NOT shipped)**: cell-level backtracking
+    separates true plume from false alarms, but a zone-level "backtracked-source
+    consistency" filter is **not viable** — with multiple real sources plus
+    ≈30 km backtracking uncertainty, true zones also sit far from any given
+    source (baseline true zones backtrack to *different* sources 89–96 km apart),
+    so a consistency criterion would delete real zones. BQ therefore delivers the
+    溯源 capability only; the residual false zone remains an open boundary
+    awaiting a different mechanism.
+  - **Validation** (`tests/test_wave_bq.py`, 10 tests): mass-weighting
+    correctness + weights=None backward-compat + shape-mismatch raise +
+    all-zero-weights honesty; `attribute_confirmed_plume` attributes a confirmed
+    blob to its upstream source (not a distant one) and returns None with no
+    confirmed cells; realistic-field windage round-trip <1 km; twin integration
+    (key present when on, absent by default, otherwise bit-identical).
+
 - **Cost-model optimal asset count: turns the BH evidence curve into an actual
   deployment decision — the system can now say "deploy k booms" or "not worth
   it, deploy none" instead of always filling top_k** (Wave BP): BH (Wave BH)

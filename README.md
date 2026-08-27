@@ -345,6 +345,27 @@ look detected). The residual false zone therefore stays an honestly-documented
 open boundary rather than a forced fix; high-false-alarm + large-source-error
 plans remain flagged for human review.
 
+Wave BQ closes the *溯源* (source-attribution) half of the goal by going the
+other direction BO rejected: instead of advecting candidate source plumes
+forward and comparing, it advects the **located, confirmed plume backwards**.
+After the loop finds the pollution, the confirmed posterior cells are integrated
+back along the current field for the prediction window (same physics as the
+forward prior — windage 2% + climate wind) and the endpoints are mass-weight-
+matched to the registered source catalog (`backtrack.attribute_confirmed_plume`,
+exposed in the twin via `attribute_source=True`, default off). Pre-validation:
+true-plume cells backtrack to the true (offset) source at median ≈18 km, and a
+realistic-field forward-then-backward round-trip recovers each source to <1 km.
+Two honesty points are built in. First, the match radius is 25 km (the
+backtracking uncertainty scale), not the legacy 50 km — 50 km would silently
+absorb a source mislocated by 36 km. Second, when the catalog is wrong the
+backtracked endpoints land *outside* it, so the system reports a large
+"unattributed" fraction — "the current catalog cannot explain this pollution" —
+rather than hard-assigning to the wrong river. BQ is deliberately **not** a
+false-zone filter: with several real sources plus ≈30 km backtracking
+uncertainty, genuine zones also sit far from any single source, so a
+backtracked-source-consistency test would delete real pollution. It ships the
+attribution capability; the residual false zone stays open.
+
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,
 then replay the uploaded observations (`flotsam.observations/v1`) straight
