@@ -390,9 +390,25 @@ drop" rule removes all 3 false zones yet wrongly deletes 5–6 of 7–8 true zon
 a detection-rate threshold misdeletes 4–5. Only the 2–4 densest plume cores are
 observationally distinct (rate 0.12–0.52 ≫ p_fa). The residual false zone
 therefore stays an honest open boundary — flagged for human review rather than
-force-filtered — and two genuinely different mechanisms (a per-zone
-evidence-quality annotation, and breaking the revisit self-reinforcement loop)
-are pre-registered as future work rather than shipped unvalidated.
+force-filtered — with two genuinely different mechanisms pre-registered: a
+per-zone evidence-quality annotation, and breaking the revisit
+self-reinforcement loop.
+
+Wave BT ships the first of those two — not as a filter, but as an honest
+*annotation*. Every recovery zone now carries `evidence_ratio` = (its detection
+events per unit survey effort) / p_false_alarm, written into `recovery_plan.json`
+(`meta.zone_evidence`). Because false alarms land at p_fa per sample along the
+flight path, a pure-false zone's effort-normalized detection rate sits right at
+the false-alarm floor (ratio ≈1), while a dense plume core's rate far exceeds it
+(ratio ≫1). Pre-validation (twin p_fa=0.05 + Δ36 km): dense true zones sit at
+ratio 4.8–10.3, false and sparse-true zones at 0.76–1.29. So the annotation
+cleanly flags the dense cores as reliable and the weak zones as uncertain — a
+professional can deprioritize the weak ones instead of being silently
+misdirected. It is a mitigation, not a solution: it surfaces the uncertainty for
+human judgment and auto-deletes nothing (sparse true zones still sit at the
+floor, so no threshold is safe). It is attached only when false alarms are
+modeled (i.e. a false-alarm floor exists); breaking the self-reinforcement loop
+remains future work.
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,

@@ -9,6 +9,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Evidence-quality annotation on recovery zones — the residual false zone is now
+  honestly *flagged* for operators instead of silently risked; the mitigation BS
+  pre-registered (not a solution, and labeled as such)** (Wave BT): BS proved no
+  observation-level filter can safely remove the residual false zones (sparse true
+  zones sit at the same false-alarm floor as false zones). BT ships the
+  genuinely-different mechanism BS pre-registered: instead of deleting zones,
+  annotate each with how strongly its detection evidence exceeds the false-alarm
+  floor, so a professional operator can deprioritize weak zones rather than be
+  silently misdirected (~1 of 5 zones at the calibrated rate).
+  - **The metric**: `evidence_ratio = (zone detection events / survey effort) /
+    p_false_alarm`. False alarms land at p_fa per sample along the flight path, so a
+    pure-false zone's effort-normalized detection rate sits at the floor (ratio ≈1);
+    a dense plume core's rate far exceeds it (ratio ≫1). Survey effort replicates the
+    drone simulator's sampling exactly (same haversine R=6371, sample interval,
+    cruise speed), so the floor is physically meaningful.
+  - **Pre-validation** (twin p_fa=0.05 + Δ36 km, seeds 1/4/7): dense true zones sit
+    at ratio 4.8–10.3, while false zones and sparse true zones both sit at
+    0.76–1.29. The annotation cleanly flags the dense cores as reliable and the weak
+    zones as uncertain — but (inheriting BS) it cannot separate sparse-true from
+    false. This is a mitigation (surface uncertainty for human judgment), not a
+    solution (no auto-deletion); the honest-boundary text says so explicitly.
+  - **What ships**: `recovery.compute_zone_evidence` (metric + effort model);
+    `plan_recovery` gains opt-in evidence params (`evidence_observations` /
+    `evidence_plans` / `evidence_p_fa`, default None = bit-identical) that attach
+    `meta["zone_evidence"]` (per-zone n_events/tot_count/effort/detection_rate/
+    evidence_ratio + the p_fa floor + an operator note). Wired into the twin
+    (`run_twin_experiment`, attached when `sensor_false_alarm>0`, exposed as
+    `out["zone_evidence"]`) and the production simulation path (`run_pipeline`,
+    attached when `--sim-false-alarm>0`) so `recovery_plan.json` carries it for
+    operators. Absent when no false alarms are modeled (no floor → nothing to
+    flag). Offline-replay mode (uploaded observations, no flight track) cannot
+    compute effort — pre-registered follow-up.
+  - **Validation** (`tests/test_wave_bt.py`, 8 tests): metric formula + guards
+    (effort=0→ratio 0, p_fa=0 raises); plan_recovery integration (present when
+    enabled, absent by default = bit-identity); twin wiring (present at p_fa>0,
+    absent at 0); capability pin (some zone exceeds the floor in every seed).
+
 - **Residual false zones are observationally inseparable from sparse true zones —
   two more filter candidates falsified at the detection-evidence level; the
   boundary stays open (NEGATIVE RESULT, no filter shipped)** (Wave BS): BQ

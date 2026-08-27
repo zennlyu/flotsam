@@ -546,6 +546,13 @@ def run_twin_experiment(
         mass_coverage=mass_coverage,
         expected_interception=expected_interception,
         value_cost_ratio=value_cost_ratio,
+        # BT 证据质量标注: 仅在有虚警 (sensor_false_alarm>0) 时附证据强度 —
+        # 无虚警则无"地板", 标注无意义 (不附, 逐位不变).
+        evidence_observations=result.observations if sensor_false_alarm > 0 else None,
+        evidence_plans=list(result.plans) if sensor_false_alarm > 0 else None,
+        evidence_p_fa=sensor_false_alarm if sensor_false_alarm > 0 else None,
+        evidence_sample_interval_s=30.0,
+        evidence_cruise_speed_ms=spec.cruise_speed_ms,
     )
     zones = recovery.zones
     if verbose:
@@ -785,6 +792,10 @@ def run_twin_experiment(
             ),
         },
     }
+    # BT 证据质量标注: 仅在虚警口径 (sensor_false_alarm>0) 下由 plan_recovery
+    # 产出; 无虚警则无该键 (逐位不变). 供报告展示每区证据强度 (相对虚警地板).
+    if "zone_evidence" in recovery.meta:
+        out["zone_evidence"] = recovery.meta["zone_evidence"]
     if return_artifacts:
         # BN 诊断钩子 (默认关闭): 附加后验场/每区形态/决策时刻真值粒子,
         # 供假区形态分析. 不改变任何既有返回字段.
@@ -1834,8 +1845,12 @@ def render_report(
         "   误删 5-6/7-8 真区 (稀疏真区粒子消耗后也恒 count=1); (努力归一检出率) 假区检出率恰落",
         "   虚警地板 ≈p_fa=0.05 (0.04-0.10), 4-5 个稀疏真区同落 0.02-0.08 重叠, 仅 2-4 个致密",
         "   羽流核心区显著超出 (0.12-0.52), 按率阈值过滤仍误删 4-5 真区. 统一根因: 稀疏真格",
-        "   检出率仅略高于虚警率, 与假区 observation 级不可分, 唯致密核心可辨. 残留假区保持开放",
-        "   边界, 待不同机制 (证据质量标注/破自强化循环预注册后续). **仍未闭合**:",
+        "   检出率仅略高于虚警率, 与假区 observation 级不可分, 唯致密核心可辨. **BT 缓解 (新证)**:",
+        "   证据质量标注已接入 (非过滤器) — 每回收区附 evidence_ratio = 该区检出率/虚警地板,",
+        "   致密真区 4.8-10.3 ≫ 地板, 假区与稀疏真区同落 0.76-1.29 ≈ 地板; 供专业用户人工降权",
+        "   贴在地板上的弱区、优先致密核心区. 这是**缓解** (如实标注不确定性) 而非**解决** (不",
+        "   自动删区, 稀疏真区与假区仍不可分). 破自强化循环预注册仍后续. 残留假区保持开放边界.",
+        "   **仍未闭合**:",
         "   p_fa=0.20 (=4× 标定) 极端剂量仍失效. 在此之前, 高虚警率 + 大源误差情景的回收",
         "   方案仍须人工复核.",
         "",

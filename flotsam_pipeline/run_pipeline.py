@@ -1259,6 +1259,16 @@ def main():
         conf_threshold=0.7,
         top_k=5,
         cluster_radius_km=15.0,
+        # BT 证据质量标注: 仅在仿真建模了虚警 (sim_false_alarm>0) 时附每区
+        # 证据强度 (相对虚警地板) — 无虚警则无地板, 不附 (逐位不变). 标注非
+        # 过滤, 供专业用户人工降权贴在地板上的弱区 (BS 负结果: 稀疏真区也贴).
+        evidence_observations=(
+            observations if spec.p_false_alarm > 0 else None
+        ),
+        evidence_plans=list(result.plans) if spec.p_false_alarm > 0 else None,
+        evidence_p_fa=spec.p_false_alarm if spec.p_false_alarm > 0 else None,
+        evidence_sample_interval_s=30.0,
+        evidence_cruise_speed_ms=spec.cruise_speed_ms,
     )
     recovery_path = out_dir / "recovery_plan.json"
     recovery_to_json(recovery, recovery_path, region_name=region.name)

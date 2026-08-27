@@ -269,6 +269,114 @@ def _truncate_zones(
 
 
 # ============================================================
+# 证据质量标注 (BT): 检出证据强度 相对 虚警地板
+# ============================================================
+def _cell_index(lon_grid: np.ndarray, lat_grid: np.ndarray, lon, lat):
+    """(lon, lat) → 最近网格 (yi, xi)."""
+    xi = int(np.clip(np.argmin(np.abs(lon_grid - lon)), 0, len(lon_grid) - 1))
+    yi = int(np.clip(np.argmin(np.abs(lat_grid - lat)), 0, len(lat_grid) - 1))
+    return (yi, xi)
+
+
+def compute_zone_evidence(
+    zone_cells: list[list[tuple[int, int]]],
+    observations,
+    plans,
+    lon,
+    lat,
+    p_false_alarm: float,
+    sample_interval_s: float = 30.0,
+    cruise_speed_ms: float = 20.0,
+) -> list[dict]:
+    """逐回收区计算"检出证据强度 相对 虚警地板"的比值 (BT 证据质量标注).
+
+    物理依据 (BS 诊断): 虚警按 p_false_alarm 在航迹每个采样点落地, 故一个纯
+    虚警区按巡航努力归一后的检出率恰落在 ≈p_false_alarm 的"地板"上; 致密真
+    羽流区的检出率显著高于地板. 因此
+        evidence_ratio = (n_events / effort) / p_false_alarm
+    刻画该区的证据比虚警地板高出多少倍:
+        ~1   → 贴在地板上 (弱证据: 稀疏真区 或 纯虚警, observation 级不可分);
+        >>1  → 显著高于地板 (致密羽流核心, 可靠).
+
+    诚实边界 (继承 BS 负结果): 这是**证据质量标注**, 供专业用户人工降权弱区,
+    **不是过滤器** — 稀疏真区同样贴在地板上, 自动剔除会误删真区 (BS 已证 7 个
+    过滤方向均被否). 系统只如实报告每区证据强度, 不替用户删区.
+
+    effort 复现 drone_simulator.execute 的采样 (每 leg n_samples=max(1,
+    int(leg_s/sample_interval_s)), leg_s=leg_km/(cruise_speed_ms/1000)), 与虚警
+    注入同口径; haversine 与仿真器逐位一致 (同 R=6371 公式).
+
+    Args:
+        zone_cells: 每区的格列表 [(yi, xi), ...] (与 identify_recovery_zones 的
+            cells 字段同序).
+        observations: Observation 列表 (含虚警, 下游不可区分 — 正是标注的意义).
+        plans: MissionPlan 列表 (各轮巡航计划, 供努力计算).
+        lon, lat: dist 网格 1D 坐标.
+        p_false_alarm: 虚警率 (地板). 必须 >0 (否则无虚警, 标注无意义, 调用方
+            应跳过).
+        sample_interval_s, cruise_speed_ms: 与仿真/巡航一致的采样参数.
+
+    Returns:
+        与 zone_cells 等长的 list[dict]: {n_events, tot_count, effort,
+        detection_rate, evidence_ratio}. effort=0 时 detection_rate/
+        evidence_ratio 记 0.0 (无巡航努力, 证据无从谈起).
+    """
+    if p_false_alarm <= 0:
+        raise ValueError(
+            f"compute_zone_evidence 需 p_false_alarm>0 (虚警地板), 得到 {p_false_alarm}"
+        )
+    lon_g = np.asarray(lon, dtype=np.float64)
+    lat_g = np.asarray(lat, dtype=np.float64)
+
+    # 逐格巡航努力 (采样点数)
+    effort_cell: dict = {}
+    for plan in plans:
+        for s in plan.sorties:
+            wps = s.waypoints
+            for i in range(len(wps) - 1):
+                a, b = wps[i], wps[i + 1]
+                leg_km = haversine_km(a.lat, a.lon, b.lat, b.lon)
+                if leg_km < 1e-6:
+                    continue
+                leg_s = leg_km / (cruise_speed_ms / 1000.0)
+                n_samples = max(1, int(leg_s / sample_interval_s))
+                for k in range(n_samples):
+                    frac = k / n_samples
+                    lo = a.lon + (b.lon - a.lon) * frac
+                    la = a.lat + (b.lat - a.lat) * frac
+                    c = _cell_index(lon_g, lat_g, lo, la)
+                    effort_cell[c] = effort_cell.get(c, 0) + 1
+
+    # 逐格检出事件 (含虚警 — 与真检出同契约)
+    ev_cell: dict = {}
+    for o in observations:
+        if o.count <= 0:
+            continue
+        c = _cell_index(lon_g, lat_g, o.lon, o.lat)
+        e = ev_cell.setdefault(c, [0, 0])
+        e[0] += 1
+        e[1] += o.count
+
+    out = []
+    for cells in zone_cells:
+        cellset = set(cells)
+        effort = sum(effort_cell.get(c, 0) for c in cellset)
+        n_events = sum(ev_cell.get(c, (0, 0))[0] for c in cellset)
+        tot_count = sum(ev_cell.get(c, (0, 0))[1] for c in cellset)
+        rate = (n_events / effort) if effort > 0 else 0.0
+        out.append(
+            {
+                "n_events": int(n_events),
+                "tot_count": int(tot_count),
+                "effort": int(effort),
+                "detection_rate": float(rate),
+                "evidence_ratio": float(rate / p_false_alarm) if effort > 0 else 0.0,
+            }
+        )
+    return out
+
+
+# ============================================================
 # 拦截点: 质心沿流场前向平流
 # ============================================================
 def _advect_endpoints(
@@ -596,6 +704,11 @@ def plan_recovery(
     expected_interception_radii_km: tuple[float, ...] = (5.0, 10.0, 15.0),
     expected_interception_particles: int = 4000,
     value_cost_ratio: float | None = None,
+    evidence_observations=None,
+    evidence_plans=None,
+    evidence_p_fa: float | None = None,
+    evidence_sample_interval_s: float = 30.0,
+    evidence_cruise_speed_ms: float = 20.0,
 ) -> RecoveryPlan:
     """后验分布场 → 被动回收规划.
 
@@ -627,6 +740,14 @@ def plan_recovery(
             rho = V/c (>0, 无量纲) 且 expected_interception=True 时, 对每个半径
             用 optimal_asset_count 把 BH 曲线转成最优部署数 k*, 记入
             meta["asset_recommendation"]. 只在已产出 BH 曲线时生效.
+        evidence_observations / evidence_plans / evidence_p_fa: BT 证据质量标注
+            开关 (三者同时给定且 evidence_p_fa>0 时生效, 默认 None = 不计算逐位
+            不变). 用 compute_zone_evidence 对每个回收区算"检出率相对虚警地板的
+            倍数" (evidence_ratio), 记入 meta["zone_evidence"] — 供专业用户人工
+            降权贴在虚警地板上的弱区 (~1), 优先证据显著超地板 (>>1) 的致密区.
+            **标注非过滤**: 稀疏真区也贴地板 (BS 已证), 不自动删区.
+        evidence_sample_interval_s / evidence_cruise_speed_ms: 努力计算的采样参数,
+            须与巡航仿真/真实巡航一致 (否则努力口径错位).
     """
     # 水域掩码 (BA): 有流场时排除陆地格 — 同化核抹上岸的已确认质量
     # 不产生水域拦截区, 搁浅份额在 meta 中如实报告
@@ -778,6 +899,41 @@ def plan_recovery(
         except Exception as e:  # noqa: BLE001 - 权衡失败不阻塞规划主体
             ei_meta = {"expected_interception_error": str(e)}
 
+    # BT: 证据质量标注 (opt-in) — 逐区附上检出率相对虚警地板的倍数, 供专业
+    # 用户人工降权贴在地板上的弱区. 标注非过滤 (BS 负结果: 稀疏真区也贴地板).
+    zone_evidence_meta: dict = {}
+    if (
+        evidence_observations is not None
+        and evidence_plans is not None
+        and evidence_p_fa is not None
+        and evidence_p_fa > 0
+        and raw_zones
+    ):
+        try:
+            ze = compute_zone_evidence(
+                [z["cells"] for z in raw_zones],
+                evidence_observations,
+                evidence_plans,
+                dist.lon,
+                dist.lat,
+                evidence_p_fa,
+                sample_interval_s=evidence_sample_interval_s,
+                cruise_speed_ms=evidence_cruise_speed_ms,
+            )
+            zone_evidence_meta = {
+                "zone_evidence": {
+                    "p_false_alarm_floor": float(evidence_p_fa),
+                    "note": (
+                        "evidence_ratio = 该区检出率/虚警地板. ~1=贴地板弱证据区 "
+                        "(稀疏真区或纯虚警, observation 级不可分), >>1=致密羽流核心 "
+                        "(可靠). 标注供人工降权, 非自动剔除 (BS 负结果)."
+                    ),
+                    "zones": [{"zone_id": i, **ev} for i, ev in enumerate(ze)],
+                }
+            }
+        except Exception as e:  # noqa: BLE001 - 标注失败不阻塞规划主体
+            zone_evidence_meta = {"zone_evidence_error": str(e)}
+
     return RecoveryPlan(
         zones=zones,
         confirmed_mass_fraction=confirmed_mass_fraction,
@@ -790,6 +946,7 @@ def plan_recovery(
             **beached,
             **truncation,
             **ei_meta,
+            **zone_evidence_meta,
         },
     )
 
