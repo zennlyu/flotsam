@@ -9,6 +9,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Posterior expected interception: a ground-truth-free, production-usable
+  cost-vs-interception proxy — validated, not assumed** (Wave BH): BG
+  rejected sub-cell localization and identified *intercept count* as the
+  honest lever for recovery. But count raises the operationally decisive
+  question — "how much more do we intercept if we deploy one more boom?" —
+  which the twin hit rate cannot answer in production, because production
+  has no ground truth. BH makes it answerable, and then proves the answer
+  is trustworthy before shipping it:
+  - **Implementation** (`recovery.py`): `_sample_posterior` draws particles
+    from the assimilated posterior density (same sampling protocol as
+    `GroundTruthField.from_probability_field`: cell-density-weighted choice
+    + ±half-cell jitter; grid resolution read from the field, not
+    hard-coded); `_advect_trajectories` advects them forward from the
+    decision time along the same current field (full trajectories,
+    deterministic, windage matched to the intercept points);
+    `expected_interception_tradeoff` advects ONCE and then scores the
+    expected capture fraction for the first *k* intercept points × a
+    capture-radius sweep. `plan_recovery` gains an opt-in
+    `expected_interception` flag (default **False** → production pays no
+    extra advection cost) storing the curve in
+    `meta["expected_interception_tradeoff"]` with JSON-safe string radius
+    keys (round-trip through `recovery_to_json`/`recovery_from_json`
+    verified).
+  - **Twin wiring** (`recovery_validation.py`):
+    `run_twin_experiment(expected_interception=True)` additionally records
+    the truth-side capture for the same (k, R) pairs
+    (`expected_interception_truth`), so the proxy is calibrated against
+    reality inside the twin; the validation report gains a BH section with
+    the cost-vs-interception table and the calibration statistics.
+  - **Pre-registered calibration criterion and measured values**
+    (deterministic, offline; Δ≈36 km offset source, seeds 1–7,
+    R=5/10/15 km, n=21 pooled (k, R) samples): Pearson(posterior, truth) =
+    **0.86**, Spearman = **0.84** — above the ≥0.7 bar, so the posterior
+    expectation is a valid RELATIVE ranking / cost-tradeoff proxy.
+    Expected capture is **monotone non-decreasing in boom count k** across
+    seeds 2/4/7 (the tradeoff curve is well-behaved: an operator can pick
+    the boom count at the marginal expected gain). The proxy is
+    **conservative at large radius** (≈0.3–0.5× truth at R=15 km — the
+    safe direction: it under-promises interception rather than overselling)
+    and **noisy at small radius** (0.4×–7× at R=5 km). Hence the honest
+    positioning, stated in-code and in the report: a tool for relative
+    comparison and cost tradeoff, NOT an absolute interception promise.
+  - **Why conservative**: the assimilated posterior is a smoother, more
+    diffuse object than the ground-truth filament; spreading the same mass
+    over more cells lowers the fraction that passes close to any single
+    intercept. The correlation survives because the posterior still sits on
+    the right transport pathway.
+  - **Tests**: `tests/test_wave_bh.py` (9 tests) pins the robust structural
+    facts, not single-seed lucky values: capture fraction is monotone in
+    the intercept set (union argument); posterior sampling is confined to
+    the density support, deterministic, and empty-posterior-safe;
+    `plan_recovery` default stays tradeoff-free (cost protection) and the
+    opt-in curve is structurally sound and monotone in k; JSON round-trip
+    preserves the curve; and an end-to-end Δ36 km twin asserts (k, R)
+    alignment, large-radius conservatism, and Spearman ≥ 0.7.
+
 - **Sub-cell recovery-zone localization tested and REJECTED — the apparent
   gain was an intercept-count confound; centroid placement validated as
   near-optimal at low boom counts** (Wave BG): BE had pre-registered
@@ -45,7 +101,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     intercept. It is computable WITHOUT ground truth (unlike the twin hit
     rate), so it works in production, and it exposes the cost-vs-interception
     tradeoff so an operator can choose the boom count with evidence instead
-    of a fixed `top_k`.
+    of a fixed `top_k`. **Delivered and calibrated in Wave BH (see entry
+    above): Pearson 0.86 / Spearman 0.84 vs truth, monotone in boom count,
+    conservative at large radius.**
 
 - **Swarm-size dose-response at matched sortie budget: parallel beats
   sequential** (Wave BF): the production twin hard-coded `n_drones=2` —

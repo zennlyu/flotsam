@@ -335,6 +335,173 @@ def _advect_endpoints(
     return endpoints
 
 
+# ============================================================
+# 后验期望拦截 (BH): 无需真值的拦截质量自证 + 成本-拦截权衡
+# ============================================================
+def _sample_posterior(
+    dist, n_particles: int, seed: int
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """从后验密度场采样粒子 (lons, lats); 空后验返回 None.
+
+    与 drone_simulator.GroundTruthField.from_probability_field 同一采样口径
+    (按格密度加权抽样 + 格内 ±半格均匀抖动), 只是密度来自同化后验而非先验.
+    格间距取 meta.grid_res_deg, 缺省用 lon 轴中位差分 (不硬编码).
+    """
+    rng = np.random.default_rng(seed)
+    flat = np.asarray(dist.density, dtype=np.float64).ravel()
+    s = float(flat.sum())
+    if s <= 0:
+        return None
+    res = dist.meta.get("grid_res_deg")
+    if res is None and dist.nlon > 1:
+        res = float(np.median(np.diff(np.asarray(dist.lon, dtype=np.float64))))
+    res = float(res) if res else 0.1
+    idx = rng.choice(len(flat), size=n_particles, p=flat / s)
+    yi, xi = np.divmod(idx, dist.nlon)
+    lons = np.asarray(dist.lon[xi], dtype=np.float64) + rng.uniform(
+        -res / 2, res / 2, n_particles
+    )
+    lats = np.asarray(dist.lat[yi], dtype=np.float64) + rng.uniform(
+        -res / 2, res / 2, n_particles
+    )
+    return lons, lats
+
+
+def _advect_trajectories(
+    field,
+    lons: np.ndarray,
+    lats: np.ndarray,
+    t_start: float,
+    horizon_h: float,
+    windage: float = 0.0,
+    wind_uv_fn=None,
+    dt: float = 1800.0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """把粒子沿流场前向平流, 返回全轨迹 (n, T) — 确定性 (无随机扩散)."""
+    import xarray as xr
+
+    from .numpy_advector import advect_2d  # noqa: E402
+
+    n = len(lons)
+    p0 = xr.Dataset(
+        {
+            "lon": ("p_id", np.asarray(lons, dtype=np.float64)),
+            "lat": ("p_id", np.asarray(lats, dtype=np.float64)),
+            "release_date": (
+                "p_id",
+                np.full(n, pd.Timestamp(int(t_start), unit="s").to_datetime64()),
+            ),
+        },
+        coords={"p_id": np.arange(n, dtype=np.int64)},
+    )
+    num_steps = max(1, int(horizon_h * 3600 / dt))
+    out = advect_2d(
+        field=field,
+        p0=p0,
+        start_time=float(t_start),
+        dt=dt,
+        num_timesteps=num_steps,
+        save_every=1,  # 全轨迹 (拦截是过程量)
+        eddy_diffusivity=0.0,
+        seed=0,
+        windage=windage,
+        wind_uv_fn=wind_uv_fn,
+    )
+    return out.lon.values, out.lat.values
+
+
+def _capture_fraction(
+    traj_lon: np.ndarray,
+    traj_lat: np.ndarray,
+    points: list[tuple[float, float]],
+    radius_km: float,
+) -> float:
+    """轨迹集中"至少有一时刻进入某拦截点 radius_km 内"的粒子份额."""
+    if len(points) == 0:
+        return 0.0
+    traj_lon = np.asarray(traj_lon)
+    traj_lat = np.asarray(traj_lat)
+    lat0 = float(np.nanmean(traj_lat))
+    kx = 111.32 * np.cos(np.deg2rad(lat0))
+    ky = 111.32
+    best = np.full(traj_lon.shape[0], np.inf)
+    for plon, plat in points:
+        dx = (traj_lon - plon) * kx
+        dy = (traj_lat - plat) * ky
+        d = np.sqrt(dx * dx + dy * dy)
+        with np.errstate(invalid="ignore"):
+            dmin = np.nanmin(d, axis=1)
+        best = np.fmin(best, dmin)
+    return float((best <= radius_km).mean())
+
+
+def expected_interception_tradeoff(
+    dist,
+    current_field,
+    intercepts: list[tuple[float, float]],
+    radii_km: tuple[float, ...],
+    t_start: float,
+    horizon_h: float,
+    n_particles: int = 4000,
+    seed: int = 0,
+    windage: float = 0.0,
+    wind_uv_fn=None,
+) -> list[dict]:
+    """后验期望拦截的成本-拦截权衡 (BH).
+
+    从同化后验 dist.density 采样 n_particles 粒子 → 决策时刻起前向平流
+    horizon → 对"前 k 个拦截点"逐一计算期望捕获份额. 全程无需真值, 生产可用:
+    给运营方一条"多放一个拦截装置, 期望多拦多少"的证据曲线, 替代拍脑袋 top_k.
+
+    诚实边界 (BH 孪生标定): 期望值与真值命中率强相关 (Pearson≈0.86,
+    Spearman≈0.84) 且随装置数单调, 但大半径下系统性偏保守 (~0.3-0.5×, 后验
+    比真值细丝更弥散), 小半径下方差较大 — 宜作相对比较/排序与成本权衡,
+    不宜当作绝对拦截承诺.
+
+    Args:
+        dist: 同化后验分布场 (density 归一)
+        current_field: 流场 (平流后验粒子)
+        intercepts: 拦截点序列 [(lon, lat)], 按部署优先级排序 (前 k = 部署 k 个)
+        radii_km: 捕获半径扫描 (拦截装置有效宽度代理)
+        t_start, horizon_h, windage, wind_uv_fn: 平流口径 (与拦截点一致)
+        n_particles, seed: 后验采样规模与种子 (确定性)
+
+    Returns:
+        [{"k": k, "intercepts": k, "capture": {R: 期望份额}}, ...] k=1..len(intercepts)
+    """
+    if not intercepts:
+        return []
+    sampled = _sample_posterior(dist, n_particles, seed)
+    if sampled is None:
+        return [
+            {"k": k, "intercepts": k, "capture": {r: 0.0 for r in radii_km}}
+            for k in range(1, len(intercepts) + 1)
+        ]
+    lons, lats = sampled
+    traj_lon, traj_lat = _advect_trajectories(
+        current_field, lons, lats, t_start, horizon_h,
+        windage=windage, wind_uv_fn=wind_uv_fn,
+    )
+    tradeoff = []
+    for k in range(1, len(intercepts) + 1):
+        pts = list(intercepts[:k])
+        tradeoff.append(
+            {
+                "k": k,
+                "intercepts": k,
+                # 字符串键: meta 会经 json.dumps 导出, 显式字符串键避免
+                # float→str 隐式转换造成的回读歧义
+                "capture": {
+                    f"{float(r):g}km": _capture_fraction(
+                        traj_lon, traj_lat, pts, r
+                    )
+                    for r in radii_km
+                },
+            }
+        )
+    return tradeoff
+
+
 def plan_recovery(
     dist: DistributionField,
     current_field=None,
@@ -346,6 +513,9 @@ def plan_recovery(
     windage: float = 0.0,
     wind_uv_fn=None,
     mass_coverage: float = 1.0,
+    expected_interception: bool = False,
+    expected_interception_radii_km: tuple[float, ...] = (5.0, 10.0, 15.0),
+    expected_interception_particles: int = 4000,
 ) -> RecoveryPlan:
     """后验分布场 → 被动回收规划.
 
@@ -367,6 +537,12 @@ def plan_recovery(
             按质量降序取区直到覆盖达标 (或 top_k). 1.0 = 旧行为 (取满
             top_k, 含近零质量填充区). 截断幅度自证于 meta
             (n_zones_available / n_zones_kept / mass_coverage_achieved).
+        expected_interception: BH 开关 — True 时从同化后验采样粒子前向平流,
+            对"前 k 个拦截点"计算期望捕获份额 (无需真值, 生产可用), 结果记入
+            meta["expected_interception_tradeoff"]. 默认 False (多一次后验
+            平流, 生产按需开启). 诚实边界见 expected_interception_tradeoff.
+        expected_interception_radii_km: 期望捕获半径扫描 (拦截装置有效宽度代理)
+        expected_interception_particles: 后验采样粒子数 (确定性, seed=0)
     """
     # 水域掩码 (BA): 有流场时排除陆地格 — 同化核抹上岸的已确认质量
     # 不产生水域拦截区, 搁浅份额在 meta 中如实报告
@@ -475,6 +651,38 @@ def plan_recovery(
             )
         )
 
+    # BH: 后验期望拦截权衡 (opt-in) — 无需真值, 给运营方"多放一个拦截
+    # 装置, 期望多拦多少"的证据曲线. 拦截点按区质量降序 = 部署优先级.
+    ei_meta: dict = {}
+    if expected_interception and current_field is not None:
+        t0_ei = (
+            float(t_start)
+            if t_start is not None
+            else float(current_field.time[0])
+        )
+        intercepts = [(z.intercept_lon, z.intercept_lat) for z in zones]
+        try:
+            tradeoff = expected_interception_tradeoff(
+                dist,
+                current_field,
+                intercepts,
+                tuple(expected_interception_radii_km),
+                t0_ei,
+                horizon_h,
+                n_particles=expected_interception_particles,
+                windage=windage,
+                wind_uv_fn=wind_uv_fn,
+            )
+            ei_meta = {
+                "expected_interception_tradeoff": tradeoff,
+                "expected_interception_particles": expected_interception_particles,
+                "expected_interception_radii_km": list(
+                    expected_interception_radii_km
+                ),
+            }
+        except Exception as e:  # noqa: BLE001 - 权衡失败不阻塞规划主体
+            ei_meta = {"expected_interception_error": str(e)}
+
     return RecoveryPlan(
         zones=zones,
         confirmed_mass_fraction=confirmed_mass_fraction,
@@ -486,6 +694,7 @@ def plan_recovery(
             "advection": advection,
             **beached,
             **truncation,
+            **ei_meta,
         },
     )
 

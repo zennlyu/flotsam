@@ -228,6 +228,19 @@ all three shapes escape blindness and beat the wrong prior, but 4×3 and
 ≈0.13–0.47, and 6×2 converges early at the lowest flight distance. The
 operational reading: if more airframes are available, fly them in
 parallel rather than stretching the same sorties across more rounds.
+Wave BH then closed the loop on the recovery side of the cost question:
+BG had shown the honest lever is *how many* intercepts to deploy, but
+production has no ground truth to answer "one more boom — how much more
+do we catch?". BH adds an opt-in posterior expected-interception score to
+`plan_recovery` (`expected_interception=True`): particles sampled from the
+assimilated posterior are advected forward from the decision time and
+scored against the first *k* intercept points across a capture-radius
+sweep — no ground truth needed. Calibrated in the twin (Δ≈36 km, seeds
+1–7): Pearson 0.86 / Spearman 0.84 against truth capture, monotone in
+boom count, and conservative at large radius (≈0.3–0.5× truth at
+R=15 km). It is therefore shipped as a *relative* cost-vs-interception
+tradeoff curve — an operator picks the boom count at the marginal
+expected gain — explicitly not as an absolute interception promise.
 
 No drone yet? The loop also runs **human-in-the-loop** (RFC 0002 mode 3):
 export the mission-plan JSON, fly it with any crew or external platform,
