@@ -1033,6 +1033,27 @@ def main():
 
     else:
         target_fn = None
+    # 探索机制 (BC): 零检出轮 → 源假设探索, 真值在先验支撑外时脱离失明.
+    # 与预测同物理 (同流场/windage/风场). 仅生产默认配置 (bayes+eig) 启用 —
+    # heuristic A/B 对照臂保持旧行为, 与历史波次可比; 回放模式只跑 1 轮无需.
+    explore_fn = None
+    if (
+        not args.observations
+        and args.assimilator == "bayes"
+        and args.targeter == "eig"
+    ):
+        from .exploration import make_source_hypothesis_explorer
+
+        explore_fn = make_source_hypothesis_explorer(
+            field,
+            sources,
+            duration_h=args.duration,
+            bbox=bbox,
+            grid_res_deg=0.1,
+            windage=0.02,
+            wind_uv_fn=wind_uv_fn,
+            stokes_uv_fn=stokes_uv_fn,
+        )
     # 巡航执行器: 默认仿真闭环; --observations 给定则回放真实观测 (RFC 0002 模式 3)
     replay_mode = bool(args.observations)
     if replay_mode:
@@ -1071,6 +1092,7 @@ def main():
         wind_uv_fn=wind_uv_fn,
         assimilate_fn=assimilate_fn,
         target_fn=target_fn,
+        explore_fn=explore_fn,
     )
     dist = result.dist
     for r in result.rounds:
@@ -1091,6 +1113,7 @@ def main():
         "assimilator": args.assimilator,
         "targeter": args.targeter,
         "sim_false_alarm": args.sim_false_alarm,
+        "exploration": "source_hypothesis" if explore_fn is not None else "none",
     }
     trace = trace_from_result(result, mode="replay" if replay_mode else "simulation")
     trace.meta["loop_config"] = loop_config

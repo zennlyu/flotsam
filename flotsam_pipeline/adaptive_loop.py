@@ -45,6 +45,7 @@ class RoundStats:
     mass_covered: float  # 高置信格承载的后验密度质量比例 (0-1)
     converged: bool
     plateau: bool = False  # 连续无实质进展而提前停止 (区别于达标收敛)
+    explored: bool = False  # 本轮使用探索目标 (BC: 零检出触发的源假设探索)
 
 
 @dataclass
@@ -116,6 +117,7 @@ def run_adaptive_loop(
     path_mode: str = "boustrophedon",
     assimilate_fn=None,
     target_fn=None,
+    explore_fn=None,
 ) -> AdaptiveSurveyResult:
     """多轮自适应巡航: 规划→巡航→同化→评估→(重规划), 直到收敛.
 
@@ -142,6 +144,11 @@ def run_adaptive_loop(
         target_fn: 可注入目标选择器 fn(dist, top_k) → [(lat_idx, lon_idx, score)]
             降序. None = 默认启发式 high_value_cells (density×(1−conf)).
             EIG 规划器 (eig_planner.select_eig_targets) 经此接入.
+        explore_fn: 可注入探索目标器 fn(dist, top_k) → [(lat_idx, lon_idx, score)]
+            降序. None = 无探索机制 (旧行为: 零观测即停止). 给定时:
+            某轮**飞了但零检出** (观测与先验矛盾) → 下一轮改用探索目标
+            (源假设探索, BC) 而不是停止; 探索目标耗尽 (空计划) 才停止.
+            首轮永远用先验规划; 有检出的轮次之后仍用 target_fn 开发.
 
     Returns:
         AdaptiveSurveyResult: 最终分布场 + 各轮计划/观测/统计
@@ -164,11 +171,14 @@ def run_adaptive_loop(
     dist = assimilate_fn(pf, [], [], spec)
     prev_mc = 0.0
     stagnant = 0  # 连续无实质进展的轮数
+    explore_next = False  # 上一轮飞了但零检出 → 本轮切换探索目标 (BC)
 
     for r in range(1, max_rounds + 1):
         t_round = t_start + (r - 1) * round_interval_h * 3600
 
-        # 规划: 首轮用先验概率场, 后续轮用后验信息增益
+        # 规划: 首轮用先验概率场; 后续轮默认用后验信息增益,
+        # 上一轮零检出且有探索机制时切换探索目标 (BC)
+        used_explore = r > 1 and explore_next and explore_fn is not None
         if r == 1:
             plan = plan_mission(
                 pf,
@@ -178,6 +188,18 @@ def run_adaptive_loop(
                 cluster_radius_km=cluster_radius_km,
                 wind_uv_fn=wind_uv_fn,
                 path_mode=path_mode,
+            )
+        elif used_explore:
+            targets = explore_fn(dist, top_k)
+            plan = _plan_from_targets(
+                targets,
+                dist,
+                spec,
+                t_round,
+                cluster_radius_km,
+                wind_uv_fn,
+                path_mode=path_mode,
+                spread_ties=True,
             )
         else:
             targets = target_fn(dist, top_k)
@@ -207,8 +229,10 @@ def run_adaptive_loop(
         converged = mc >= mass_target
         # 平台期检测: 本轮增益过小 → 累计; 连续 plateau_patience 轮 → 停止
         # (剩余质量在传感器够不到的地方, 继续飞无信息增益, 应如实汇报而非空转)
+        # 例外 (BC): 探索轮的价值是检验备择源假设 (证伪假设区), 不体现在
+        # 即时质量增益上 — 探索轮不计入平台期, 否则盲区中探索被提前掐断.
         gain = mc - prev_mc
-        if r > 1 and gain < plateau_min_gain:
+        if r > 1 and gain < plateau_min_gain and not used_explore:
             stagnant += 1
         else:
             stagnant = 0
@@ -223,11 +247,21 @@ def run_adaptive_loop(
                 mass_covered=mc,
                 converged=converged,
                 plateau=plateau,
+                explored=used_explore,
             )
         )
         prev_mc = mc
-        if converged or plateau or not new_obs:
-            break  # 达标收敛 / 平台期无进展 / 本轮零观测
+        # 下一轮触发条件: 本轮飞了 (有计划) 但零检出 → 观测与先验矛盾,
+        # 切换探索 (BC); 有检出则回到开发 (explore_next=False)
+        explore_next = bool(plan.sorties) and sum(
+            o.count for o in new_obs
+        ) == 0
+        if converged or plateau:
+            break  # 达标收敛 / 平台期无进展
+        if not plan.sorties:
+            break  # 无可飞目标 (目标耗尽或全部超航程) — 避免空转
+        if not new_obs and explore_fn is None:
+            break  # 本轮零观测且无探索机制 (旧行为)
 
     return AdaptiveSurveyResult(
         dist=dist, plans=plans, observations=observations, rounds=rounds
@@ -242,12 +276,17 @@ def _plan_from_targets(
     cluster_radius_km: float,
     wind_uv_fn,
     path_mode: str = "boustrophedon",
+    spread_ties: bool = False,
 ) -> MissionPlan:
     """用后验目标格构造 MissionPlan (复用首轮规划器的聚类/航线/风窗口逻辑).
 
     把 DistributionField 的目标格包装成 ProbabilityField 传入 plan_mission:
     prob=density 保持排序语义一致, uncertainty=(1-confidence) 不影响
     select_target_cells (它只按 prob×面积 排序).
+
+    spread_ties (BC 探索轮): 同分簇按质心 maximin 距离分散选择 — 探索
+    目标大量同分, 蜂群应覆盖多个假设区而非挤在一处. 开发轮保持旧行为
+    (得分降序 + 索引序), 与历史波次逐位可比.
     """
     from .mission_planner import cluster_targets, find_wind_windows, plan_sortie
 
@@ -287,11 +326,49 @@ def _plan_from_targets(
         spec.max_wind_ms,
     )
     clusters = cluster_targets(targets, pseudo, cluster_radius_km)
-    clusters.sort(key=lambda c: sum(t[2] for t in c), reverse=True)
+
+    if not spread_ties:
+        # 旧行为 (开发轮): 得分降序, 同分按索引序 — 与历史波次逐位可比
+        clusters.sort(key=lambda c: sum(t[2] for t in c), reverse=True)
+        selected = clusters[: spec.n_drones]
+    else:
+        # 探索轮 (BC): 得分优先, **同分簇空间最大化分散**. 探索场景下大量
+        # 目标同分 (备择假设归一化), 按索引序取会让多架次挤进同一假设区;
+        # 蜂群的价值在于覆盖 — 同分簇按质心间 maximin 距离散开.
+        def _cluster_score(c):
+            return sum(t[2] for t in c)
+
+        def _cluster_centroid(c):
+            lats = [float(dist.lat[t[0]]) for t in c]
+            lons = [float(dist.lon[t[1]]) for t in c]
+            return (float(np.mean(lons)), float(np.mean(lats)))
+
+        def _km(a, b):
+            dlat = (a[1] - b[1]) * 111.32
+            dlon = (a[0] - b[0]) * 111.32 * np.cos(np.deg2rad(a[1]))
+            return float(np.hypot(dlat, dlon))
+
+        selected = []
+        remaining = list(clusters)
+        while remaining and len(selected) < spec.n_drones:
+            best = max(_cluster_score(c) for c in remaining)
+            pool = [c for c in remaining if _cluster_score(c) == best]
+            if len(pool) == 1 or not selected:
+                choice = pool[0]
+            else:
+                sel_centroids = [_cluster_centroid(c) for c in selected]
+                choice = max(
+                    pool,
+                    key=lambda c: min(
+                        _km(_cluster_centroid(c), sc) for sc in sel_centroids
+                    ),
+                )
+            selected.append(choice)
+            remaining.remove(choice)
 
     s_t = windows[0].t_start if windows else t_start
     sorties = []
-    for i, cluster in enumerate(clusters[: spec.n_drones]):
+    for i, cluster in enumerate(selected):
         sortie = plan_sortie(i, cluster, pseudo, spec, s_t, path_mode=path_mode)
         if sortie:
             sorties.append(sortie)

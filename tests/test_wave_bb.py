@@ -209,7 +209,7 @@ class TestTwinOffsetE2E:
 # ============================================================
 # ④ 报告判读: 预注册规则驱动, 两分支均可达
 # ============================================================
-def _fake_twin_offset(plan, prior_top, overlap70=0.3):
+def _fake_twin_offset(plan, prior_top, overlap70=0.3, n_obs=12):
     def mk(p, c, pt):
         return {
             "plan": p, "centroid": c, "prior_top": pt,
@@ -222,7 +222,7 @@ def _fake_twin_offset(plan, prior_top, overlap70=0.3):
         "horizon_h": 12.0,
         "n_rounds": 3,
         "converged": True,
-        "n_observations": 12,
+        "n_observations": n_obs,
         "n_zones": 2,
         "beached_mass_fraction": 0.1,
         "n_land_cells_excluded": 1,
@@ -271,13 +271,22 @@ class TestReportBB:
 
         预注册规则 v2 的核心修订: 0.5% vs 0.0% 的'胜出'是假阳性 —
         闭环与基线同处噪声水平时必须判失效, 而非部分胜出.
+        BC 措辞修订: 区分 0 检出 (完全失明) 与有检出但不足以拦截.
         """
-        twin = _fake_twin_offset(plan=(0.001, 0.003), prior_top=(0.0, 0.0))
-        text = "\n".join(_interpret_offset(twin))
-        assert "盲区失效" in text
-        assert "部分胜出" not in text
-        assert "闭环胜出" not in text
-        assert "完全失明" in text
+        # 0 检出: 完全失明
+        twin0 = _fake_twin_offset(plan=(0.001, 0.003), prior_top=(0.0, 0.0), n_obs=0)
+        text0 = "\n".join(_interpret_offset(twin0))
+        assert "盲区失效" in text0
+        assert "部分胜出" not in text0
+        assert "闭环胜出" not in text0
+        assert "**完全失明**" in text0
+        # 有检出但仍全半径不高于随机 P95: 已脱离失明, 拦截不足
+        twin1 = _fake_twin_offset(plan=(0.001, 0.003), prior_top=(0.0, 0.0), n_obs=3)
+        text1 = "\n".join(_interpret_offset(twin1))
+        assert "盲区失效" in text1
+        assert "已脱离完全失明" in text1
+        assert "部分胜出" not in text1
+        assert "闭环胜出" not in text1
 
     def test_interpretation_partial_branch(self):
         """部分半径 (胜出且高于随机 P95) → '部分胜出' 分支."""

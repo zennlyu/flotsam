@@ -214,6 +214,7 @@ def run_twin_experiment(
     seed: int = 7,
     n_random: int = 200,
     truth_source_offset_deg: tuple[float, float] | None = None,
+    exploration: bool = True,
     verbose: bool = True,
 ) -> dict:
     """生产闭环 (bayes+eig) → 回收规划 → 真值平流 → 命中率 vs 基线.
@@ -225,12 +226,14 @@ def run_twin_experiment(
             (验证回收链条; 先验基线享有上帝视角, 比较对闭环不公平).
             (dlon, dlat) = BB 口径, 真值从"源清单整体位移"的扰动先验采样
             (源定位误差情景; 先验基线不再享有特权, 公正检验闭环增量价值).
+        exploration: True (默认, BC) = 零检出轮触发源假设探索 — 真值在
+            先验支撑之外时脱离失明; False = BB 口径的纯开发闭环 (A/B 对照).
 
     Returns:
         dict: region / duration_h / horizon_h / n_zones / beached /
               convergence / hit_rates[R] = {plan, centroid, prior_top,
-              random_mean, random_p95} / meta (含 truth_mode 与
-              prior_truth_overlap 错位诊断)
+              random_mean, random_p95} / meta (含 truth_mode /
+              prior_truth_overlap 错位诊断 / exploration 自证)
     """
     from .bayes_assimilation import assimilate_bayesian
     from .drone_simulator import DroneSimulator, GroundTruthField
@@ -337,6 +340,21 @@ def run_twin_experiment(
     def target_fn(d, k):
         return select_eig_targets(d, top_k=k, p_detect=0.75, p_false_alarm=0.05)
 
+    # ---- 探索机制 (BC): 零检出轮 → 源假设探索; 与预测同物理 ----
+    explore_fn = None
+    if exploration:
+        from .exploration import make_source_hypothesis_explorer
+
+        explore_fn = make_source_hypothesis_explorer(
+            field,
+            region.sources,
+            duration_h=duration_h,
+            bbox=region.bbox,
+            grid_res_deg=0.1,
+            windage=0.02,
+            wind_uv_fn=climate_wind_u_v,
+        )
+
     sim = DroneSimulator(gt, spec, wind_uv_fn=climate_wind_u_v)
     result = run_adaptive_loop(
         pf,
@@ -351,12 +369,15 @@ def run_twin_experiment(
         round_interval_h=3.0,
         assimilate_fn=assimilate_fn,
         target_fn=target_fn,
+        explore_fn=explore_fn,
     )
     converged = bool(result.rounds[-1].converged) if result.rounds else False
+    n_explored_rounds = sum(1 for r in result.rounds if r.explored)
     if verbose:
         print(
             f"[twin] 闭环: {result.n_rounds} 轮, "
             f"{len(result.observations)} 观测, 收敛 {converged}"
+            + (f", 探索轮 {n_explored_rounds}" if exploration else "")
         )
 
     # ---- 回收规划 (BA 语义: 决策时刻起平流 + 陆地掩码) ----
@@ -444,9 +465,11 @@ def run_twin_experiment(
         "region": region_key,
         "duration_h": duration_h,
         "horizon_h": horizon_h,
+        "max_rounds": rounds,
         "n_rounds": result.n_rounds,
         "converged": converged,
         "n_observations": len(result.observations),
+        "n_explored_rounds": n_explored_rounds,
         "n_zones": len(zones),
         "beached_mass_fraction": recovery.meta.get("beached_mass_fraction", 0.0),
         "n_land_cells_excluded": recovery.meta.get("n_land_cells_excluded", 0),
@@ -478,6 +501,10 @@ def run_twin_experiment(
             "truth_source_offset_km": offset_km,
             "prior_truth_overlap": overlap,
             "truth_transport": "windage=0.02 + climate wind, eddy=0 (确定性路径)",
+            "exploration": "source_hypothesis" if exploration else "none",
+            "explorer": (
+                explore_fn.explorer_meta() if explore_fn is not None else None
+            ),
         },
     }
 
@@ -613,12 +640,17 @@ def _hit_table(twin: dict) -> list[str]:
 
 
 def _interpret_offset(twin: dict) -> list[str]:
-    """BB 判读 — 预注册规则生成, 数字决定措辞, 不回避负结果.
+    """BB/BC 判读 — 预注册规则生成, 数字决定措辞, 不回避负结果.
 
     规则 v2 (BB 首轮运行后修订): "plan > prior_top" 仅在 plan 同时高于
     随机零分布 P95 时才算胜出 — 基线与闭环同处噪声水平时的"胜出"是
     假阳性 (0.5% > 0.0% 不构成证据). 全部半径 plan ≤ 随机 P95 → 判
     "盲区失效", 不进入胜出/部分胜出分支.
+
+    BC 措辞修订 (规则不变): 盲区失效分支区分 0 检出 (完全失明) 与
+    有检出但不足以拦截 (已脱离失明, 预算不足); 胜出分支注明源假设
+    探索归因. 探索状态取自 meta["exploration"]/n_explored_rounds,
+    缺失时按未启用处理 (BB 假数据/旧结果后向兼容).
     """
     meta = twin["meta"]
     overlap = meta.get("prior_truth_overlap", {})
@@ -630,6 +662,22 @@ def _interpret_offset(twin: dict) -> list[str]:
         k for k in keys
         if hr[k]["plan"] > hr[k]["prior_top"] and hr[k]["plan"] > hr[k]["random_p95"]
     ]
+    n_obs = twin["n_observations"]
+    explored = twin.get("n_explored_rounds", 0)
+    explorer = meta.get("explorer") or {}
+    n_fals = explorer.get("n_falsified_hypotheses")
+    exploration_on = meta.get("exploration") == "source_hypothesis"
+
+    def _exploration_note() -> str:
+        if exploration_on:
+            fals_txt = f", 排除 {n_fals} 个备择源假设" if n_fals is not None else ""
+            return (
+                f" 源假设探索已启用 ({explored} 个探索轮{fals_txt})."
+            )
+        return (
+            " 本口径未启用源假设探索 (exploration=False, BB 对照口径);"
+            " 启用后零检出轮将检验备择源假设 (见 BC)."
+        )
 
     L = ["### 判读 (预注册规则, 不回避负结果)", ""]
     L.append(
@@ -643,22 +691,37 @@ def _interpret_offset(twin: dict) -> list[str]:
         )
     )
     if not above_null:
-        L.append(
-            f"2. **盲区失效 (负结果)**: 全部半径下生产拦截点均不高于随机零分布"
-            f" P95 — 闭环 (本轮仅 {twin['n_observations']} 条观测) 与所有基线"
-            " 一样拦不到真值, 系统对先验支撑之外的真值**完全失明**. 机制: EIG"
-            " 目标器是开发型 (后验高密度 × 信息增益), 只探索先验/后验高密度区,"
-            " 且首轮零观测即终止循环 (零观测 break), 无系统性探索成分. 预注册"
-            " 的'plan > prior_top' 胜出判据在此退化为噪声比较 (如 0.5% vs 0.0%),"
-            " 不构成证据, 故不进入胜出分支. 后续波次: 混合探索策略"
-            " (先验低概率区侦察 / 长航程系统搜索).",
-        )
+        if n_obs == 0:
+            L.append(
+                f"2. **盲区失效 (负结果)**: 全部半径下生产拦截点均不高于随机零分布"
+                f" P95 — 闭环 ({twin['n_rounds']} 轮, 0 条检出) 与所有基线一样拦"
+                " 不到真值, 系统对先验支撑之外的真值**完全失明**."
+                + _exploration_note()
+                + " 预注册的'plan > prior_top' 胜出判据在此退化为噪声比较"
+                " (如 0.5% vs 0.0%), 不构成证据, 故不进入胜出分支.",
+            )
+        else:
+            L.append(
+                f"2. **盲区失效 (负结果, 已脱离完全失明)**: 全部半径下生产拦截点"
+                f" 均不高于随机零分布 P95, 但闭环已拿到 {n_obs} 条检出 — 系统不再"
+                " 完全失明, 后验已被检出修正; 失效在于检出证据量不足以把回收区"
+                " 推到真值羽流核心, 拦截仍与随机猜测同处噪声水平."
+                + _exploration_note()
+                + " 归因: 传感器稀疏 (2 机 × 500m 测绘带) 下搜索预算不足 —"
+                " 剂量-响应实验显示胜率随轮数预算单调上升 (见 CHANGELOG BC).",
+            )
     elif len(wins) == len(keys):
         L.append(
             "2. **闭环胜出**: 全部捕获半径下生产拦截点命中率均高于先验 top-k"
             " 基线且高于随机 P95 — 在源定位误差下, 勘察证据成功把后验从错位"
             " 的先验拉向真实漂移物, agentic 闭环的回收增量价值在本实验口径下"
             " 成立."
+            + (
+                f" 归因: 胜出经由源假设探索 ({explored} 个探索轮, 排除 {n_fals}"
+                " 个备择源假设) — 零检出触发的备择源检验把后验拉回真值区."
+                if exploration_on and explored > 0
+                else ""
+            )
         )
     elif wins:
         L.append(
@@ -695,7 +758,7 @@ def render_report(
 
     twin_offsets: BB 口径孪生结果列表, 每个错位情景一节 (剂量-响应).
     """
-    L = ["# 回收拦截有效性验证报告 (BA+BB)", ""]
+    L = ["# 回收拦截有效性验证报告 (BA+BB+BC)", ""]
     sec = 0
     if twin:
         sec += 1
@@ -745,16 +808,25 @@ def render_report(
         off = meta.get("truth_source_offset_deg") or [0.0, 0.0]
         off_km = meta.get("truth_source_offset_km") or 0.0
         overlap = meta.get("prior_truth_overlap", {})
+        budget = twin_offset.get("max_rounds")
+        budget_txt = f", 预算 {budget} 轮" if budget is not None else ""
         L += [
             f"## 结果{_CN_NUM[sec - 1]}: 真值≠先验 — 源错位 Δ≈{off_km:.0f} km "
-            f"的公正检验 (BB)",
+            f"的公正检验 (BB{budget_txt})",
             "",
             f"> 真值从**扰动源先验**采样: 名义源清单整体位移 "
             f"(Δlon={off[0]:+.2f}°, Δlat={off[1]:+.2f}°) ≈ {off_km:.0f} km, "
             f"输运物理与名义先验完全相同 (同流场 + 同 windage). "
             f"闭环 {twin_offset['n_rounds']} 轮, 观测 "
             f"{twin_offset['n_observations']} 条, 回收区 {twin_offset['n_zones']} 个 "
-            f"(收敛={twin_offset['converged']}).",
+            f"(收敛={twin_offset['converged']}, "
+            f"探索={meta.get('exploration', 'none')}"
+            + (
+                f", 探索轮 {twin_offset['n_explored_rounds']}"
+                if twin_offset.get("n_explored_rounds")
+                else ""
+            )
+            + ").",
             ">",
             f"> 先验-真值错位: 真值落入名义先验 70% 质量盒 "
             f"{overlap.get('mass_box_70', 0) * 100:.1f}%, 90% 质量盒 "
@@ -823,7 +895,7 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(
-        description="回收拦截有效性验证 (BA+BB): 孪生实验 (双真值口径) + 真实 run 重评分"
+        description="回收拦截有效性验证 (BA+BB+BC): 孪生实验 (双真值口径 + 源假设探索) + 真实 run 重评分"
     )
     parser.add_argument("--twin-only", action="store_true", help="只跑孪生实验")
     parser.add_argument("--rescore-only", action="store_true", help="只跑真实 run 重评分")
@@ -840,7 +912,19 @@ def main() -> None:
         action="append",
         metavar=("DLON", "DLAT"),
         help="offset 口径的源清单位移 (度), 可重复指定多个情景; "
-        "默认两个情景: 0.1 -0.07 (中度错位, ~12km) 与 0.3 -0.2 (完全错位, ~36km)",
+        "默认三个情景: 0.1 -0.07 (~12km, 3 轮), 0.3 -0.2 (~36km, 3 轮), "
+        "0.3 -0.2 (~36km, 6 轮 — BC 盲区预算, 剂量-响应见 CHANGELOG)",
+    )
+    parser.add_argument(
+        "--rounds",
+        type=int,
+        default=3,
+        help="自定义 --truth-offset 情景的闭环轮数预算 (默认情景用预注册预算)",
+    )
+    parser.add_argument(
+        "--no-exploration",
+        action="store_true",
+        help="关闭源假设探索 (BB 纯开发对照口径; 默认启用, BC)",
     )
     parser.add_argument(
         "--out",
@@ -862,15 +946,28 @@ def main() -> None:
             horizon_h=args.horizon,
         )
         if args.mode in ("prior", "both"):
-            twin = run_twin_experiment(**common)
+            twin = run_twin_experiment(
+                **common, exploration=not args.no_exploration
+            )
         if args.mode in ("offset", "both"):
-            offsets = args.truth_offset or [[0.1, -0.07], [0.3, -0.2]]
+            if args.truth_offset:
+                scenarios = [(o[0], o[1], args.rounds) for o in args.truth_offset]
+            else:
+                # 预注册情景 (offset, 轮数预算): Δ12km 沿用 BB 预算保持可比;
+                # Δ36km 双预算展示剂量-响应 (3 轮失明 → 6 轮脱离, BC 证据)
+                scenarios = [
+                    (0.1, -0.07, 3),
+                    (0.3, -0.2, 3),
+                    (0.3, -0.2, 6),
+                ]
             twin_offsets = [
                 run_twin_experiment(
                     **common,
-                    truth_source_offset_deg=(o[0], o[1]),
+                    rounds=sc_rounds,
+                    truth_source_offset_deg=(dlon, dlat),
+                    exploration=not args.no_exploration,
                 )
-                for o in offsets
+                for dlon, dlat, sc_rounds in scenarios
             ]
     if not args.twin_only:
         rescore = rescore_archived_runs()

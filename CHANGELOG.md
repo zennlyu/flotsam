@@ -9,6 +9,112 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Source-hypothesis exploration: escaping the blind regime** (Wave
+  BC): BB proved the pure-exploit loop is *totally blind* when truth
+  sits outside the prior support (Δ≈36 km: 0 observations, blind-regime
+  failure). Root cause is mathematical, not incidental: EIG → 0 as
+  p → 0, so any exploit-only criterion can never reach truth outside
+  the prior's support, and the loop broke on the first zero-observation
+  round. BC adds the agentic source-attribution behavior the project
+  exists for: "the prior said mass should be here, but we found
+  nothing → generate and test alternative source hypotheses":
+  - **Pre-registered hypothesis space** (`exploration.py`): candidate
+    source misplacements discretized isotropically in km space — radii
+    {0.15, 0.25, 0.35, 0.45}° (≈14–50 km) × 12 directions = 48
+    hypotheses, longitude steps cos(lat)-corrected. Radii are a prior
+    over *plausible systematic source error*, not tuned to any truth.
+    Each hypothesis advects the whole shifted source inventory with the
+    **identical transport physics** of the prediction (same current
+    field, windage 2%, climate wind) to the decision time.
+  - **Patch-based deep-sweep targeting** (`_select_patch_targets`):
+    search-operations doctrine instead of cell sampling — each sortie
+    sweeps one hypothesis's plume footprint as a contiguous patch (top
+    cells by mass), patches separated ≥20 km so the swarm covers
+    distinct hypotheses, resolved/land cells excluded. Rationale found
+    by iteration (recorded below): a single survey line covers ~5% of a
+    10 km cell, so scattered cell sampling has almost no detection
+    depth; a deep sweep either hits with dozens of detections or
+    constitutes strong falsification of that hypothesis.
+  - **Hypothesis falsification weighting**: surveyed-empty cells
+    (confidence ≥ 0.5 with low posterior presence probability) are veto
+    evidence; a hypothesis's weight = (1 − vetoed mass fraction)^4 —
+    one line through an occupied plume cell expects ~10+ detections, so
+    zero detections there is near-exclusionary. Exploration focus
+    converges round by round onto hypotheses compatible with all
+    negative evidence; if every hypothesis is vetoed the explorer
+    degrades honestly to uniform union search. Degrades gracefully with
+    assimilators lacking `posterior_presence_prob` (no falsification).
+  - **Loop integration** (`run_adaptive_loop(explore_fn=...)`): a round
+    that *flew but detected nothing* (observation contradicts prior)
+    switches the next round to exploration targets instead of stopping;
+    the loop now stops only on convergence, plateau (exploration rounds
+    exempt — their value is hypothesis elimination, not immediate mass
+    gain), or exhausted exploration targets. `explore_fn=None` keeps
+    the old behavior bit-for-bit. RoundStats gains `explored`;
+    production wiring (`run_pipeline`) auto-enables exploration for the
+    bayes+eig simulation mode and self-attests it in `loop_config`
+    (`"exploration": "source_hypothesis" | "none"`); heuristic A/B arms
+    and replay mode keep the old behavior for historical comparability.
+  - **Honest results (deterministic, offline sample field, Δ≈36 km
+    blind regime, 2 drones × 500 m swath)** — pre-registered bar was
+    "escape blindness: n_observations > 0"; seed sweep (7 truth
+    sampling seeds) and budget scaling:
+    - rounds=3 (BA/BB budget): 4/7 seeds escape blindness with 1–2
+      observations; **0/7 beat the random null P95** — exploration
+      finds debris but too little, too late for interception.
+    - rounds=4: 7/7 escape; 3/7 win at every radius (e.g. seed 7: plan
+      19.9/28.5/37.0% vs null P95 0.6/5.8/16.5% at R=5/10/15 km,
+      prior_top ≈ 0).
+    - rounds=6: 7/7 escape; **6/7 win at every radius** (seed 11 the
+      exception: 1 detection at the plume edge, R=5/10 below null).
+    - Interpretation: escaping blindness is robust; *winning* is a
+      coverage lottery at this sensor sparsity — ~17 plume cells inside
+      a ~48-hypothesis union footprint, 2 deep sweeps per round. The
+      monotone dose-response (0/7 → 3/7 → 6/7 wins) is the evidence it
+      is budget-limited, not mechanism-limited. Rule-v2 verdict for the
+      committed Δ≈36 km@6-round scenario: **closed-loop win** — first
+      positive agentic increment under truth ≠ prior; the @3-round
+      scenario stays a pre-registered blind-regime failure in the same
+      report so the budget dependence is self-documenting.
+  - **Backward compatibility verified bit-for-bit**: BA and Δ≈12 km
+    twins produce identical observations/hit rates with exploration on
+    or off (round 1 detects there → exploration never triggers); BA is
+    also identical at rounds=6 (early break). Δ≈12 km keeps its
+    negative result (loses to prior_top at every radius) — BC does not
+    change it and does not claim to.
+  - **Design iteration recorded (anti-self-congratulation)**: the
+    first BC design used cell-level maximin spreading over the union
+    mass — results bounced at noise (1–2 detections, hit rates below
+    null P95 at all radii across all seeds). Diagnosis: shallow
+    sampling gives neither detection depth nor decisive falsification.
+    The patch redesign came from search geometry, not parameter tuning
+    (patch size = top_k/n_drones; separation = cluster radius + cell
+    size); patch_size/min_separation were never adjusted to fit the
+    twin. Known boundary found en route: hypotheses whose sources are
+    pushed outside the current-field domain produce boundary-clamped
+    footprints (advector clamps out-of-range particles), so ring radii
+    must stay plausible; the falsification mechanism eliminates such
+    hypotheses once their edge cells are surveyed.
+  - **Report/interpretation** (`recovery_validation`): verdict wording
+    refined (rule unchanged) — blind-regime failure now distinguishes
+    0 observations (total blindness) from detections insufficient for
+    interception; win branches attribute to exploration with
+    falsification counts; scenario headers self-attest round budget and
+    exploration state; result dict gains `max_rounds`. CLI: `--rounds`,
+    `--no-exploration`; default offset scenarios now
+    (0.1,−0.07)@3, (0.3,−0.2)@3, (0.3,−0.2)@6 — the paired Δ≈36 km
+    entries show the dose-response inside the report.
+  - Tests: 24 new (`tests/test_wave_bc.py`) — offset-ring isotropy,
+    hypothesis-mass union/effective-count/empty-source honesty,
+    exploration-target masking/ordering/shape guards, patch selector
+    weight order/separation/zero-weight/resolved exclusion, explorer
+    falsification + meta self-attestation + graceful degradation, loop
+    injection contract (zero-detection trigger, detection → exploit,
+    empty-targets break, `explore_fn=None` backward compat), and the
+    pre-registered E2E: Δ≈36 km escapes blindness with exploration and
+    reproduces total blindness without it. BB's blind-regime verdict
+    test updated for the refined wording (both sub-branches covered).
+
 - **Fair test of survey-loop recovery value with truth ≠ prior** (Wave
   BB): the BA twin experiment sampled truth from the prediction prior
   itself, so the "prior top-k, no survey" baseline held a god's-eye

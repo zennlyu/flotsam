@@ -100,6 +100,7 @@ class TestLoopConfigRecorded:
             "assimilator": "bayes",
             "targeter": "eig",
             "sim_false_alarm": 0.0,
+            "exploration": "source_hypothesis",  # BC: 生产默认启用探索
         }
         manifest = json.loads((root / "run_manifest.json").read_text())
         assert manifest["loop_config"] == cfg
@@ -123,6 +124,7 @@ class TestLoopConfigRecorded:
             "assimilator": "heuristic",
             "targeter": "heuristic",
             "sim_false_alarm": 0.15,
+            "exploration": "none",  # BC: 探索仅生产 bayes+eig 臂, A/B 对照保持旧行为
         }
         manifest = json.loads((root / "run_manifest.json").read_text())
         assert manifest["loop_config"]["sim_false_alarm"] == 0.15
