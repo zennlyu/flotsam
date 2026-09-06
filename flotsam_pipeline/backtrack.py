@@ -135,6 +135,113 @@ def backtrack_2d(
 
 
 @dataclass
+class BacktrackTrajectory:
+    """反向平流时序轨迹 (溯源锥的平流骨架).
+
+    lons/lats: (n_points, n_steps+1) — 每点从观测时刻 (列 0) 起逐步回溯;
+    times: (n_steps+1,) 严格递减 — 列 k 对应 t_end − k·dt_s.
+    诚实边界: 无扩散项 (不可逆), 锥是"平流主导路径", 不是完整不确定度锥;
+    应结合正向集合离散度解读 (见模块 docstring 边界 1).
+    """
+
+    lons: np.ndarray
+    lats: np.ndarray
+    times: np.ndarray
+
+
+def backtrack_2d_trajectory(
+    field: CurrentField2D,
+    lons: np.ndarray,
+    lats: np.ndarray,
+    t_end: float,
+    duration_h: float,
+    dt_s: float = 1800.0,
+    windage: float = 0.0,
+    wind_uv_fn=None,
+    stokes_uv_fn=None,
+) -> BacktrackTrajectory:
+    """backtrack_2d 的时序版: 额外返回逐步位置 (溯源锥).
+
+    与 backtrack_2d 同物理 (反向中点法) / 同边界 (no-beaching 负位移) /
+    同参数语义; 终点必须与 backtrack_2d **逐位一致** (同一循环, 只是存下
+    历史). 消费方: ais_intersect (CA2) — 把锥时序与 AIS 船迹做时空相交.
+
+    Returns:
+        BacktrackTrajectory: lons/lats (n_points, n_steps+1), times
+        (n_steps+1,) 递减; n_steps = round(duration_h·3600/dt_s) ≤ 0 时
+        只含起点一列.
+    """
+    x = np.asarray(lons, dtype=np.float64).copy()
+    y = np.asarray(lats, dtype=np.float64).copy()
+    n = len(x)
+    n_steps = int(round(duration_h * 3600 / dt_s))
+    hist_x = np.empty((n, n_steps + 1), dtype=np.float64)
+    hist_y = np.empty((n, n_steps + 1), dtype=np.float64)
+    times = t_end - dt_s * np.arange(n_steps + 1, dtype=np.float64)
+    t = np.full(n, t_end, dtype=np.float64)
+
+    def velocity(px, py, pt):
+        U, V = field.sample_uv(px, py, pt)
+        if windage > 0.0 and wind_uv_fn is not None:
+            wu, wv = wind_uv_fn(py, px, pt)
+            U = U + windage * np.asarray(wu)
+            V = V + windage * np.asarray(wv)
+        if stokes_uv_fn is not None:
+            su, sv = stokes_uv_fn(py, px, pt)
+            U = U + np.asarray(su)
+            V = V + np.asarray(sv)
+        return U, V
+
+    hist_x[:, 0] = x
+    hist_y[:, 0] = y
+    for step in range(1, n_steps + 1):
+        ok = ~np.isnan(x) & ~np.isnan(y)
+        if not np.any(ok):
+            hist_x[:, step] = x
+            hist_y[:, step] = y
+            continue
+        idx = np.where(ok)[0]
+        xi, yi, ti = x[idx], y[idx], t[idx]
+
+        # 反向中点法 (二阶) — 与 backtrack_2d 逐步一致
+        U1, V1 = velocity(xi, yi, ti)
+        dx1_m, dy1_m = -U1 * dt_s, -V1 * dt_s
+        x_mid = constrain_longitude(xi + meters_to_degrees_lon(dx1_m / 2, yi))
+        y_mid = np.clip(yi + meters_to_degrees_lat(dy1_m / 2, yi), -90, 90)
+        U2, V2 = velocity(x_mid, y_mid, ti - dt_s / 2)
+        dx_m, dy_m = -U2 * dt_s, -V2 * dt_s
+
+        new_x = constrain_longitude(xi + meters_to_degrees_lon(dx_m, yi))
+        new_y = yi + meters_to_degrees_lat(dy_m, yi)
+        in_sea = field.in_ocean_2d(new_x, new_y)
+        if not np.all(in_sea):
+            beach = ~in_sea
+            only_x_x = new_x
+            only_x_ok = field.in_ocean_2d(only_x_x, yi)
+            only_y_y = new_y
+            only_y_ok = field.in_ocean_2d(xi, only_y_y)
+            use_x = beach & only_x_ok & ~only_y_ok
+            use_y = beach & only_y_ok & ~only_x_ok
+            both = beach & only_x_ok & only_y_ok
+            pick_x = both & (np.abs(dx_m) > np.abs(dy_m))
+            new_x[use_x | pick_x] = only_x_x[use_x | pick_x]
+            new_y[use_x | pick_x] = yi[use_x | pick_x]
+            new_y[use_y | (both & ~pick_x)] = only_y_y[use_y | (both & ~pick_x)]
+            new_x[use_y | (both & ~pick_x)] = xi[use_y | (both & ~pick_x)]
+            stuck = beach & ~only_x_ok & ~only_y_ok
+            new_x[stuck] = xi[stuck]
+            new_y[stuck] = yi[stuck]
+
+        x[idx] = new_x
+        y[idx] = new_y
+        t = t - dt_s
+        hist_x[:, step] = x
+        hist_y[:, step] = y
+
+    return BacktrackTrajectory(lons=hist_x, lats=hist_y, times=times)
+
+
+@dataclass
 class SourceAttribution:
     """溯源归因结果.
 

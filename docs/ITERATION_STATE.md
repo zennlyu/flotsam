@@ -71,7 +71,7 @@
 | AR | 拖伞战役可检测效应量 (MDE) — 把"有统计力"从 n≥20 落成 80% 统计力效应量口径（2026-08-24） | AR1 | done ✅ |
 | AS | 拖伞战役扩样 — 探针定方向 + 6 个 2024 窗口, n=24/54→50/150, MDE 0.533→0.370（2026-08-24） | AS1 | done ✅ |
 | AW | 假阳性矫正 — 虚警可证伪 + 仿真虚警注入 + 贝叶斯/EIG 生产接线（用户方向 2026-08-25） | AW1 AW2 AW3 AW4 | done ✅ |
-| CA | 时空实体图 — 污染溯源调查平台本体层最小版（用户方向 2026-09-06: "环保界 Palantir"） | CA1 | done ✅ |
+| CA | 时空实体图 + 溯源锥×AIS 船迹相交 — 污染溯源调查平台（用户方向 2026-09-06: "环保界 Palantir"） | CA1 CA2 | done ✅ |
 
 ---
 
@@ -2788,3 +2788,35 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 概率，执法级用例）；CA3 = 卫星检出接入 `satellite_io.py` 作为独立观测源；
 CA4 = mission-plan/v2 round 字段 + observation 归档（闭合本次两个 data_gap）；
 CA5 = 调查工作台原型（console 证据链侧栏 + 时间线回放，吃实体图）。
+
+### CA2 · 溯源锥轨迹 + AIS 船迹相交 — 嫌疑过路船候选清单 — `done` ✅
+
+- **现状**: BQ/BR 的源归因回答"哪个排放口"，但"哪个**移动平台**接触过
+  污染输运路径"（违法倾废/排污排查的核心问题）无任何工具支撑;
+  backtrack_2d 只返回终点，无时序锥可与外部轨迹数据相交。
+- **方案**:
+  1. `backtrack.backtrack_2d_trajectory` — backtrack_2d 的时序版
+     （同物理/同边界/终点逐位一致），输出 `BacktrackTrajectory`
+     (n_points, n_steps+1) + 递减 times = 溯源锥的平流骨架;
+  2. `ais_intersect.intersect_ais_with_cone` — AIS 船迹
+     (mmsi + {t,lon,lat} 时序) × 锥时空相交: 窗内记录逐条与锥最近步比对
+     (haversine), 接触 = d ≤ proximity_km (默认 5km), 奉献度 =
+     Σ 高斯距离权重 × 航速因子 (静止平台 ×0.1 降权不清零), 零接触船
+     不进清单; 新契约 flotsam.ais-intersection/v1 (contracts.md §11);
+  3. CLI: `python -m flotsam_pipeline.ais_intersect <ais> <cone>` (离线,
+     AIS 数据源无关 — 调用方从 GFW/MarineCadastre/商业 API 转统一 JSON)。
+- **诚实边界 (docstring 固化)**: 锥无扩散项 (窄锥), proximity_km 是宽松
+  接触半径; AIS 相邻记录 > max_gap_h (默认 3h) 不跨缺口插值 (不虚构船的
+  连续存在); **排查线索非执法证据** — 船在污染路径附近 ≠ 船排污, 渔船/
+  货船正常过路也会被列入, 输出供人工判断。
+- **验证 (预注册后实现, 全过)**:
+  - 均匀场解析解: 反向轨迹逐步精确 (期望逐步累计 — m→deg 换算随 lat
+    漂移, one-shot 期望差 2.5e-5 度, 逐步期望才是真解析对照);
+  - 终点与 backtrack_2d **逐位一致** (同循环零回归, BQ/BR 契约不破);
+  - 风漂路径: 零流场+东风 → 轨迹西移 (windage 参与反向);
+  - AIS 三对照: 锥心船第一/远船不进清单/锥内动船 > 锥内静船;
+  - 时间窗: 窗外记录不算接触; AIS 大缺口不跨点插值; 空清单 no_contact。
+- **Evidence**: 真实样例场冒烟 — 苏北口正向 24h → 反向 24h 锥末端距源
+  14.2km (往返自洽, BQ 同量级), 锥路径嫌疑船 mmsi=412556688: 7 触点,
+  min_d 0.58km, 清洁船不进清单。CLI 链路 JSON 往返修复后过。
+  测试 `tests/test_wave_ca2.py` 13 项; 全量回归 **1134 passed + 2 skipped** (1121 + CA2 13, 只增不减)。

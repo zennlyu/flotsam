@@ -20,6 +20,7 @@
 | `flotsam.batch-summary/v1` | 出站（CLI → 编排器） | stdout 末行 | `batch_regions.py` |
 | `flotsam.source-attribution/v1` | 出站（溯源 → 报告/审计） | `source_attribution.json` | `backtrack.py` |
 | `flotsam.entity-model/v1` | 出站（实体图 → 调查工作台） | 导出 JSON / SQLite | `entity_graph.py` |
+| `flotsam.ais-intersection/v1` | 出站（溯源锥 × AIS → 调查清单） | `ais_intersect.py` stdout / JSON | `ais_intersect.py` |
 
 ## 1. flotsam.mission-plan/v1（任务计划）
 
@@ -302,6 +303,38 @@
   逐轮决策 + 溯源归因（缺位为 `None`，不虚构）。
 - 诚实边界：attribution 是**全 run 粒度**（契约如此），不虚构 zone 级
   归因；observation 明细仿真运行不落盘，只能显式传上传文件。
+
+## 11. flotsam.ais-intersection/v1（溯源锥 × AIS 船迹相交）
+
+执法级调查用例（Wave CA2）：已确认污染 → `backtrack_2d_trajectory`
+反向时序锥 → 与 AIS 船迹时空相交 → 嫌疑过路船候选清单（**排查线索，
+非执法证据**）。离线、零网络：AIS 数据由调用方从任意源（GFW /
+MarineCadastre / 商业 API）转成统一 JSON 后喂入。
+
+```json
+{
+  "schema": "flotsam.ais-intersection/v1",
+  "verdict": "contact | no_contact",
+  "n_ships_input": 12,
+  "n_ships": 1,
+  "proximity_km": 5.0,
+  "t_window": [1420761600.0, 1420848000.0],
+  "ships": [
+    {"mmsi": 412556688, "n_contacts": 7,
+     "proximity_score": 0.69, "min_distance_km": 0.58,
+     "mean_speed_ms": 0.32,
+     "first_contact_t": 1420812000.0, "last_contact_t": 1420833600.0}
+  ]
+}
+```
+
+- 输入格式：AIS `[{"mmsi": int, "track": [{"t", "lon", "lat"}, …]}, …]`；
+  锥 `{points, times, lons, lats}`（`_traj_from_json` 形状自恢复）。
+- 奉献度：`proximity_score` = Σ 高斯距离权重（σ = proximity_km）× 航速
+  因子（静止平台降权 ×0.1，不清零 — 锚泊船仍可能排放，留给人工判断）。
+- 诚实边界：锥无扩散项（窄锥），proximity_km 是宽松接触半径；AIS 相邻
+  记录间隔 > max_gap_h（默认 3h）不跨缺口插值（不虚构船的连续存在）；
+  零接触船不进清单（`verdict="no_contact"` 空清单如实返回）。
 
 ## 版本演进约定
 
