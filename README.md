@@ -67,6 +67,7 @@ the ocean over days to years. It supports:
 | Long-horizon fate | — | **+ probabilistic beaching (mass-conserving), seasonal/monsoon drift maps, multi-month fate & basin-transport statistics, per-class (windage) fate** |
 | Multi-scale | — | **+ one-way coarse→fine nesting, multi-class windage particles, ensemble spread** |
 | Backtracking | — | **+ reverse integration + source attribution** (console panel) |
+| Investigation platform | — | **+ spatio-temporal entity graph**: per-zone evidence chains (run → rounds → attribution → cross-source observations), backtracked-cone × AIS intersection (suspect-transit shortlist — a lead for human review, not legal evidence), sortie-level round provenance, EVIDENCE CHAIN console panel |
 | Deployment | — | **+ one-command Docker deploy** with a bundled synthetic sample field (no network, no GPU) |
 | Docs | English only | English + 中文 |
 
