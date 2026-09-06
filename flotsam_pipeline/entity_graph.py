@@ -51,6 +51,23 @@ EDGE_ZONE_OF = "ZONE_OF"              # zone → run (回收区由该 run 规划
 EDGE_ATTRIBUTED_BY = "ATTRIBUTED_BY"  # attribution → run (溯源结论由该 run 产出)
 EDGE_OBSERVED_AT = "OBSERVED_AT"      # observation → run (观测是 run 的输入)
 
+# 观测源分类 (CA3): 按 drone_id 分流 — 调查平台的证据溯源必需
+# ("这条证据是谁给的"). 与 satellite_io.SATELLITE_SOURCE_ID 契约一致.
+
+
+def observation_source(drone_id: int) -> str:
+    """drone_id → 观测源类别.
+
+    ≥0 = "drone" (真实无人机, 出动编号); SATELLITE_SOURCE_ID (−100) =
+    "satellite" (W11 卫星适配器产物); 其他负值 (含 Observation 默认 −1)
+    = "unattributed" (未署名源 — 人工机组上传未填 drone_id 等).
+    """
+    if drone_id >= 0:
+        return "drone"
+    if drone_id == -100:
+        return "satellite"
+    return "unattributed"
+
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS vertex (
     id INTEGER PRIMARY KEY,
@@ -156,6 +173,19 @@ class EntityGraph:
         ).fetchone()
         return int(n)
 
+    def count_observations_by_source(self, source: str) -> int:
+        """按观测源类别计数 (drone / satellite / unattributed).
+
+        源类别存于 observation 顶点 data["source"] (装载时分类), 与
+        observation_source() 单一参考一致.
+        """
+        (n,) = self._conn.execute(
+            "SELECT COUNT(*) FROM vertex WHERE kind='observation' "
+            "AND json_extract(data, '$.source')=?",
+            (source,),
+        ).fetchone()
+        return int(n)
+
     # ---------- run 装载 ----------
 
     def load_run(
@@ -257,18 +287,25 @@ class EntityGraph:
         else:
             gaps.append("source_attribution")
 
-        # 上传观测 → observation 顶点 (OBSERVED_AT run — run 的输入)
+        # 归档观测 → observation 顶点 (OBSERVED_AT run).
+        # CA3 修正: run_manifest.json 的 observations 数组本就逐条归档观测
+        # (report.py 落盘), CA1 曾误判为缺位 — 现直接装载并按 drone_id
+        # 分类源 (drone / satellite / unattributed). observations_path
+        # 保留: 补装载"上传输入"的观测 (manifest 之外的独立上传文件).
+        manifest_obs = manifest.get("observations")
+        obs_records = list(manifest_obs) if manifest_obs else []
         if observations_path is not None:
             obs_doc = self._read_json(Path(observations_path))
             if obs_doc is not None:
-                for i, o in enumerate(obs_doc.get("observations", [])):
-                    vid = self.add_vertex(
-                        "observation", f"{run_key}#obs{i}", dict(o)
-                    )
-                    self.add_edge(vid, run_id, EDGE_OBSERVED_AT)
+                obs_records.extend(obs_doc.get("observations", []))
             else:
-                gaps.append("observations")
-        else:
+                gaps.append("observations_upload")
+        for i, o in enumerate(obs_records):
+            data = dict(o)
+            data["source"] = observation_source(int(o.get("drone_id", -1)))
+            vid = self.add_vertex("observation", f"{run_key}#obs{i}", data)
+            self.add_edge(vid, run_id, EDGE_OBSERVED_AT)
+        if not obs_records:
             gaps.append("observations")
 
         n = sum(
@@ -311,11 +348,23 @@ class EntityGraph:
             "WHERE v.kind='attribution' AND e.kind=? AND e.dst_id=?",
             (EDGE_ATTRIBUTED_BY, run_row[0]),
         ).fetchone()
+        # 支撑观测的源构成 (CA3): 调查员要知道"证据是谁给的" —
+        # 无人机 / 卫星 / 未署名各多少条 (manifest 归档 + 上传合并装载).
+        comp = {"drone": 0, "satellite": 0, "unattributed": 0}
+        for (src,) in self._conn.execute(
+            "SELECT json_extract(v.data, '$.source') FROM vertex v "
+            "JOIN edge e ON e.src_id=v.id "
+            "WHERE v.kind='observation' AND e.kind=? AND e.dst_id=?",
+            (EDGE_OBSERVED_AT, run_row[0]),
+        ):
+            comp[str(src)] = comp.get(str(src), 0) + 1
+        comp["total"] = sum(comp.values())
         return {
             "zone": json.loads(zone_row[2]),
             "run": json.loads(run_row[2]),
             "rounds": rounds,
             "attribution": json.loads(attr_row[0]) if attr_row is not None else None,
+            "observation_sources": comp,
         }
 
     # ---------- 导出 / 统计 ----------

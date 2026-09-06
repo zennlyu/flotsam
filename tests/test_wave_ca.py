@@ -150,7 +150,9 @@ class TestEntityGraphBuild:
         assert g.count_vertices("sortie") == 2
         assert g.count_vertices("zone") == 2
         assert g.count_vertices("attribution") == 1
-        # 未传 observations_path → 不虚构观测顶点, 但如实记 data_gap
+        # CA1 夹具的 manifest 无 observations 键 (旧版布局) → 不虚构
+        # 观测顶点, 如实记 data_gap. (CA3 修正: manifest 带 observations
+        # 的运行 — 如真实归档 run — 观测自动入图, 见 test_wave_ca3.py)
         assert g.count_vertices("observation") == 0
         assert "observations" in report["data_gaps"]
 
@@ -294,6 +296,11 @@ class TestEntityGraphRealRun:
         # 该 run 未开 --attribute-source → 无归因顶点, 不虚构
         assert g.count_vertices("attribution") == 0
         assert "source_attribution" in report["data_gaps"]
+        # manifest 带 191 条观测明细 → 自动入图 (CA3 修正后的行为)
+        manifest = json.loads((REAL_RUN_DIR / "run_manifest.json").read_text())
+        assert g.count_vertices("observation") == len(
+            manifest.get("observations", [])
+        )
 
     def test_real_archived_run_chain(self, tmp_path):
         if not REAL_RUN_DIR.exists():

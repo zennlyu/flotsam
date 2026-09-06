@@ -295,12 +295,17 @@
 
 - 装载（`EntityGraph.load_run`）：run 目录缺 `run_manifest.json` 或不合法
   → `status=error`；其余产物缺位 → `status=ok` + `data_gaps` 如实记录
-  （`observations` = 观测是**输入**非归档产物；`source_attribution` = 该 run
-  未开 `--attribute-source`；`sortie_round_link` = mission-plan 无 round
-  字段，出动边挂 run 不猜轮次）。
+  （`observations` = manifest 与上传文件均无观测明细（旧版布局；
+  report.py 落盘的 manifest 本就逐条归档 observations，正常归档 run 不缺）；
+  `source_attribution` = 该 run 未开 `--attribute-source`；
+  `sortie_round_link` = mission-plan 无 round 字段，出动边挂 run 不猜轮次）。
+- 观测源分类（CA3）：manifest/上传观测按 `drone_id` 分流 — ≥0 = `drone`、
+  `SATELLITE_SOURCE_ID`（−100）= `satellite`、其他负值 = `unattributed`；
+  存于顶点 `data.source`，`zone_evidence_chain` 返回
+  `observation_sources` 构成（证据"是谁给的"，调查平台必需）。
 - 幂等：同 run 重复装载不产生重复顶点（`UNIQUE(kind,key)` + 先查后插）。
 - 证据链单查询：`zone_evidence_chain(zone_id, run_key)` → zone + run +
-  逐轮决策 + 溯源归因（缺位为 `None`，不虚构）。
+  逐轮决策 + 溯源归因 + 观测源构成（缺位为 `None`，不虚构）。
 - 诚实边界：attribution 是**全 run 粒度**（契约如此），不虚构 zone 级
   归因；observation 明细仿真运行不落盘，只能显式传上传文件。
 

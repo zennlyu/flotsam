@@ -71,7 +71,7 @@
 | AR | 拖伞战役可检测效应量 (MDE) — 把"有统计力"从 n≥20 落成 80% 统计力效应量口径（2026-08-24） | AR1 | done ✅ |
 | AS | 拖伞战役扩样 — 探针定方向 + 6 个 2024 窗口, n=24/54→50/150, MDE 0.533→0.370（2026-08-24） | AS1 | done ✅ |
 | AW | 假阳性矫正 — 虚警可证伪 + 仿真虚警注入 + 贝叶斯/EIG 生产接线（用户方向 2026-08-25） | AW1 AW2 AW3 AW4 | done ✅ |
-| CA | 时空实体图 + 溯源锥×AIS 船迹相交 — 污染溯源调查平台（用户方向 2026-09-06: "环保界 Palantir"） | CA1 CA2 | done ✅ |
+| CA | 时空实体图 + 溯源锥×AIS 船迹相交 — 污染溯源调查平台（用户方向 2026-09-06: "环保界 Palantir"） | CA1 CA2 CA3 | done ✅ |
 
 ---
 
@@ -2820,3 +2820,27 @@ CA5 = 调查工作台原型（console 证据链侧栏 + 时间线回放，吃实
   14.2km (往返自洽, BQ 同量级), 锥路径嫌疑船 mmsi=412556688: 7 触点,
   min_d 0.58km, 清洁船不进清单。CLI 链路 JSON 往返修复后过。
   测试 `tests/test_wave_ca2.py` 13 项; 全量回归 **1134 passed + 2 skipped** (1121 + CA2 13, 只增不减)。
+
+### CA3 · 观测源分类 + manifest 观测装载修正 — 跨源证据链 — `done` ✅
+
+- **发现 (CA1 边界修正)**: run_manifest.json 的 `observations` 数组**本来就
+  逐条归档**观测 (report.py 落盘) — CA1 把观测当"只能显式上传的输入"是
+  过度保守的误报。真实 3 轮归档 run 实带 191 条观测明细。
+- **方案**:
+  1. `EntityGraph.load_run` 直接装载 manifest["observations"] →
+     observation 顶点; `observations_path` 保留 (补装载独立上传文件, 与
+     manifest 观测合并); 均无观测才如实记 data_gaps["observations"];
+  2. 观测源分类 `observation_source(drone_id)`: ≥0 = "drone" /
+     SATELLITE_SOURCE_ID (−100) = "satellite" (W11 卫星适配器契约) /
+     其他负值 = "unattributed" — 调查平台的证据溯源必需 ("这条证据是谁给的");
+  3. `zone_evidence_chain` 增返回 `observation_sources` 构成
+     (drone/satellite/unattributed/total); `count_observations_by_source` 统计.
+- **跨源 E2E (W11 ↔ CA 图层接缝)**: SatelliteDetection →
+  detection_to_observation (drone_id=-100) → manifest 观测 → 实体图
+  source="satellite" — 卫星与无人机观测同一证据链, 按源可分离.
+- **验证**: 真实归档 run 191 观测全入图 (source 全 drone, observations gap
+  消失, 幂等); 无 observations 键旧 manifest → gap 如实; 混合源分类
+  (1 drone + 1 satellite + 1 unattributed); 卫星适配器 E2E; 证据链源构成.
+- **测试**: tests/test_wave_ca3.py 6 项 + test_wave_ca.py 更新 2 处
+  (夹具注释 + 真实 run 观测计数断言)。CLI 冒烟: 209 顶点,
+  data_gaps 只剩 sortie_round_link + source_attribution (都是真缺位).
