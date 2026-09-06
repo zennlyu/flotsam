@@ -2816,6 +2816,42 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 - **Evidence**: node 358 ✓; pytest 见 Evidence 行 (预期 1169 持平 —
   CA9 纯前端).
 
+## Wave CB — 发布就绪审计（自主选取 2026-09-07: CA 清空后从 ROADMAP 未勾项 PyPI 前置条件选取）
+
+| Wave | 主题 | 工作项 | 状态 |
+|---|---|---|---|
+| CB | PyPI 发布就绪 — 打包配置修复 + 陈旧构建残留清理 + 检查清单 | CB1 | done ✅ |
+
+### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
+
+- **自主决策依据**: ROADMAP 唯一纯代码未勾项 "Publish to PyPI once the API
+  stabilizes"; CA8 已把 12 个契约全部补成双向, "stabilizes" 有实质判据.
+  发布动作 (twine/push/包名) 涉及用户决策, 本波只做前置修复.
+- **根因链 (全部实测复现)**:
+  1. setup.cfg `packages = find:` 会把 tests (49 文件) 打进 wheel — 两版
+     exclude 修复 (`[options] exclude=` 与 `[options.packages.find] exclude=`)
+     **在 sdist→wheel 路径上均无效**;
+  2. 真·元凶: 陈旧 **build/lib/** 副本 (含旧 tests 树) 持续被 bdist_wheel
+     打包, 掩盖一切配置修改 — 删后才暴露配置的真实效果;
+  3. 仓库根还有一个 **3.4GB stray advector-0.1.0/** sdist 解压残留 (全树
+     审计: 与活树 0 差异, 独有仅 PKG-INFO, git 未跟踪 → 安全删除);
+  4. MANIFEST.in `global-include *.nc` 会把 ocean data (2.3G) +
+     simulation_output (1G) 卷进 sdist — sdist 构建 600s **超时实测**;
+  5. fonts .otf 不在 package_data 模式 (wheel 冒烟 False 反证).
+- **修复**: pyproject.toml PEP 621 — `[tool.setuptools]` packages **显式
+  枚举** (12 包, 无 find 语义即无误收可能) + `py-modules = []` (根级
+  conftest.py 不进 wheel) + dynamic version/依赖仍由 setup.cfg 供给;
+  MANIFEST.in 改 `recursive-include ADVECTOR *.cl *.h` + prune tests;
+  package_data 加 `flotsam_pipeline = fonts/*.otf,*.txt,*.ttf`;
+  清除 3.4G stray + build/ 残留.
+- **验证**: `tests/test_wave_cb1.py` 4 项 — pyproject 显式列表/无 tests +
+  py-modules 空 / MANIFEST 指令行无 global-include + prune / 清单文档
+  三节 / **wheel 实构建冒烟** (顶层只 ADVECTOR+flotsam_pipeline, tests 0,
+  conftest 0, fonts True, METADATA 版本 0.1.0).
+- **产物**: `docs/RELEASE_READINESS.md` — 已就绪 7 项 (证据列) / 阻塞 9 项
+  (4 项本波修复完成) / 用户决策 4 项 (包名/双轨版本/push/twine).
+- **Evidence**: node 358 ✓ (无前端变更); pytest 见下方.
+
 **后续候选（2026-09-06 二次更新，CA6/CA8 已完成）**：
 - CA7 = 真实投放-追踪实验提案（docs/FIELD_EXPERIMENT_PROPOSAL.md）× 实体图
   结合 — 实测数据落图，把"仿真可信"变"实测可信"（**依赖外部合作，代码侧

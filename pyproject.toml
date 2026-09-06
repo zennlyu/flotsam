@@ -1,6 +1,46 @@
 [build-system]
-requires = [
-    "setuptools>=42",
-    "wheel"
-]
+requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
+
+# CB1: 元数据迁移 PEP 621 (现代权威路径), 包列表**显式枚举** —
+# setup.cfg find: + exclude 在 sdist 路径上反复失效 (tests 49 个 .py 曾
+# 进入 wheel); 显式列表无查找语义, 不可能误收. ADVECTOR 保留 (上游血统).
+[project]
+name = "ADVECTOR"
+description = "A computationally efficient and massively parallel marine litter transport model (Flotsam)"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Doug Klink" }]
+maintainers = [{ name = "Zenn (Flotsam project)" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+dynamic = ["version", "dependencies", "optional-dependencies"]
+
+[project.urls]
+Homepage = "https://github.com/zennlyu/flotsam"
+
+[tool.setuptools]
+# py-modules 显式为空: 根级 conftest.py (pytest 配置) 不作为散模块进 wheel
+py-modules = []
+packages = [
+    "flotsam_pipeline",
+    "ADVECTOR",
+    "ADVECTOR.drivers",
+    "ADVECTOR.enums",
+    "ADVECTOR.io_tools",
+    "ADVECTOR.plotting",
+    "ADVECTOR.examples",
+    "ADVECTOR.examples.data_downloaders",
+    "ADVECTOR.examples.helpers",
+    "ADVECTOR.kernel_wrappers",
+    "ADVECTOR.model_core",
+    "ADVECTOR.kernels",
+]
+include-package-data = true
+
+[tool.setuptools.dynamic]
+version = { attr = "ADVECTOR._version.__version__" }

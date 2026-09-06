@@ -1,1 +1,7 @@
-global-include *.h *.cl *.nc
+# CB1: 只收 ADVECTOR 包内的 OpenCL 内核/头文件 (上游构建需要);
+# 绝不 global-include *.nc — 会把 ocean data (2.3G) / simulation_output (1G)
+# / stray 构建残留全部卷进 sdist (曾致 sdist 构建超时). 测试树不进分发
+# (setup.cfg [options.packages.find] exclude + 此处 prune).
+recursive-include ADVECTOR *.cl *.h
+prune tests
+prune advector-0.1.0

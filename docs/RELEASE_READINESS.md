@@ -1,0 +1,48 @@
+# Flotsam PyPI 发布就绪审计（Wave CB1，2026-09-06）
+
+> 目的：把 ROADMAP "Publish to PyPI once the API stabilizes" 的前置条件
+> 做成**可验证的清单**——哪些就绪、哪些阻塞、哪些必须用户决策。
+> 本波只修配置与文档，**不做任何发布动作**。
+
+## 已就绪（有证据）
+
+| 项 | 证据 |
+|---|---|
+| 包自洽 | `flotsam_pipeline` vendored 内核/风场，无 sys.path hack（N5，`tests/test_pipeline.py::TestPackaging`） |
+| wheel 可构建 | N5 隔离构建冒烟通过；CB1 修复后根配置 `python -m build --wheel` 不含 tests（`tests/test_wave_cb1.py`） |
+| 契约双向 | 12 个版本化契约全部读写成对 + 未知版本严格拒绝（CA8 补齐最后三个读回器） |
+| 测试基线 | 1169 passed + 2 skipped（只增不减纪律，`--ignore=tests/src`） |
+| CI | GitHub Actions: pytest（非 OpenCL）+ lint（`.github/`） |
+| 数据文件 | fonts（report_pdf 资源）随包（`[options.package_data]` + wheel 冒烟断言） |
+| 文档 | README 双语 + 契约单一参考（contracts.md）+ CITATION.cff |
+
+## 阻塞（发布前必须解决）
+
+| 项 | 说明 | 状态 |
+|---|---|---|
+| 测试产物排除 | ~~setup.cfg find: 会把 tests 打进 wheel~~ **已修（CB1）**：pyproject `[tool.setuptools]` packages **显式枚举** + `py-modules = []`（根 conftest.py 不进） | done ✅ |
+| 陈旧构建残留 | **3.4GB stray `advector-0.1.0/` + `build/lib/`** 副本持续被 bdist_wheel 打包（掩盖一切配置修复的真·元凶），已删；测试守卫 = CB1 wheel 冒烟（顶层只允许 ADVECTOR/flotsam_pipeline） | done ✅ |
+| sdist 体积炸弹 | MANIFEST.in `global-include *.nc` 会把 ocean data（2.3G）+ simulation_output（1G）卷进 sdist（600s 构建超时实测）**已修**：改 `recursive-include ADVECTOR *.cl *.h` + prune tests | done ✅ |
+| fonts 数据 | ~~.otf 不在 package_data 模式里~~ **已修（CB1）**：`flotsam_pipeline = fonts/*.otf, *.txt, *.ttf` | done ✅ |
+| 依赖版本下限 | `install_requires` 无下限（如 `numpy` 无 `>=1.20`），长期可装性未验证 | 后续 Wave |
+| OpenCL 依赖 | `pyopencl` 在 install_requires，但 numpy 内核路线不需要；纯 pip 用户被迫装 OpenCL（macOS 常失败）| 后续 Wave（拆 extras） |
+| `wget` 依赖 | 只被上游 ADVECTOR 示例使用，flotsam_pipeline 不用 | 后续 Wave |
+| 长描述渲染 | `readme = "README.md"` 已配，PyPI 渲染（hero 图相对路径）未实测 | 发布时 |
+| 版本号 | wheel 名 `advector-0.1.0`（上游 _version），与 `flotsam_pipeline.__version__=0.2.0` 双轨 | 用户决策 |
+
+## 用户决策（非代码）
+
+1. **包名**：PyPI 上 `flotsam` / `flotsam-pipeline` / 其他？是否已被占用需
+   发布时核验（本审计不碰网络）。
+2. **版本号双轨**：wheel 名来自上游 `ADVECTOR._version`（0.1.0），但实际产品
+   `flotsam_pipeline` 是 0.2.0 — 发布前须统一（改 setup dynamic attr 指向
+   flotsam_pipeline.__version__ 或升上游号）。
+3. **是否含 ADVECTOR**：wheel 携带上游包（血统保留）还是拆成独立 sdist？
+   （CB1 保持现状：保留 + 注释说明。）
+4. **push 仓库 + twine 上传**：与"不 push 只本地提交"铁律冲突，需明确放行。
+
+## 诚实边界
+
+- 本清单是**静态审计**：没有向 PyPI 发任何请求，没有注册/上传任何东西。
+- "wheel 构建冒烟"依赖本机 build 包可用；CI 或发布环境需重验。
+- 发布本身（twine / 版本策略 / README 渲染）超出 CB1 范围。
