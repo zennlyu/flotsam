@@ -71,7 +71,7 @@
 | AR | 拖伞战役可检测效应量 (MDE) — 把"有统计力"从 n≥20 落成 80% 统计力效应量口径（2026-08-24） | AR1 | done ✅ |
 | AS | 拖伞战役扩样 — 探针定方向 + 6 个 2024 窗口, n=24/54→50/150, MDE 0.533→0.370（2026-08-24） | AS1 | done ✅ |
 | AW | 假阳性矫正 — 虚警可证伪 + 仿真虚警注入 + 贝叶斯/EIG 生产接线（用户方向 2026-08-25） | AW1 AW2 AW3 AW4 | done ✅ |
-| CA | 时空实体图 + 溯源锥×AIS(库+console) + 跨源证据链 + 轮次归属 + 调查工作台 — 污染溯源调查平台（用户方向 2026-09-06: "环保界 Palantir"） | CA1 CA2 CA3 CA4 CA5 CA6 CA8 CA10 | done ✅ |
+| CA | 时空实体图 + 溯源锥×AIS(库+console) + 跨源证据链 + 轮次归属 + 调查工作台 — 污染溯源调查平台（用户方向 2026-09-06: "环保界 Palantir"） | CA1-CA10 (CA7 外部依赖) | done ✅ |
 
 ---
 
@@ -2792,11 +2792,35 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 - 纯文档工作项 (无代码变更, 无新增测试 — 双语一致即验证: 两表行序/
   键名对齐, EN 用 upstream/Flotsam 表格式同款).
 
+### CA9 · 时间线回放轮次标注 — 观测着色 + 时间轴轮段 — `done` ✅
+
+- **调研发现**: 时间线回放已完整存在 (initTimeline/renderFrame: 无人机
+  沿航点插值飞行 + 已飞航段 + 观测按时间显现) — CA9 预注册时以为要
+  造回放, 实际差距只是"回放中证据不可溯源到轮次/源".
+- **方案 (最小增量, 吃 CA3/CA4 已有契约)**:
+  1. `obsRoundClass(droneId, perRound)` 纯函数 — 观测点按轮次/源着色
+     (r1-r4 色带 / satellite 白圈 / unattributed 灰); 轮次推断走
+     adaptive_loop 跨轮唯一 id 契约: round = drone_id // perRound + 1;
+     **perRound = n_drones / n_rounds** (summary.n_drones 是总机数,
+     直接用会把 3 轮 run 全标成 r4 — 接线审计抓到的 bug), 轮数缺失 →
+     unattributed 不猜;
+  2. `timelineRoundSpans(sorties, tMin, tMax)` 纯函数 — 时间轴轮段背景条
+     (R1/R2/... 区间), sorties 带 round (CA4 产物) 时逐轮渲染, 旧产物
+     无 round → 空条不虚构;
+  3. CSS: obs-rN 色带 + tl-rounds 背景条 (pointer-events:none 不挡拖动).
+- **验证**: node 断言 358 ✓ (340 + CA9 18): 轮次/卫星/未署名归类, 三机队
+  round 推断, nDrones=0 防御, 轮段区间 0-1 归一, 旧产物单段 null.
+  **数字冒烟**: 真实 3 轮 run 的 191 条观测按推断口径分布 r1=79/r2=68/
+  r3=44, 与 decision_trace 逐轮统计**精确一致** (推断不是猜测, 是契约
+  的另一种读法).
+- **Evidence**: node 358 ✓; pytest 见 Evidence 行 (预期 1169 持平 —
+  CA9 纯前端).
+
 **后续候选（2026-09-06 二次更新，CA6/CA8 已完成）**：
 - CA7 = 真实投放-追踪实验提案（docs/FIELD_EXPERIMENT_PROPOSAL.md）× 实体图
   结合 — 实测数据落图，把"仿真可信"变"实测可信"（**依赖外部合作，代码侧
   已就绪待数据**：AE/AG 工具链 + AG1 一键分析编排器已能吃投放实验数据）；
-- CA9 = 时间线回放（演化动画 + 逐轮观测叠加，吃实体图时序）；
+
 
 
 ### CA2 · 溯源锥轨迹 + AIS 船迹相交 — 嫌疑过路船候选清单 — `done` ✅

@@ -1110,5 +1110,48 @@ console.log("\n[describeAisIntersection]");
   assert(c.ships[0].first.length > 0, "首触时刻非空");
 }
 
+console.log("\n[obsRoundClass CA9]");
+{
+  const f = ctx.obsRoundClass;
+  // 卫星观测 (W11 契约 -100) → 专用类
+  assert(f(-100, 2) === "satellite", "drone_id=-100 → satellite 类");
+  // 未署名 (默认 -1) → 不猜轮次
+  assert(f(-1, 2) === "unattributed", "drone_id=-1 → unattributed 类");
+  // 无人机: round = drone_id // nDrones + 1 (跨轮全局唯一 id 契约)
+  assert(f(0, 2) === "r1", "drone_id=0/nDrones=2 → r1");
+  assert(f(1, 2) === "r1", "drone_id=1/nDrones=2 → r1");
+  assert(f(2, 2) === "r2", "drone_id=2/nDrones=2 → r2");
+  assert(f(5, 2) === "r3", "drone_id=5/nDrones=2 → r3");
+  assert(f(3, 3) === "r2", "drone_id=3/nDrones=3 → r2 (三机队)");
+  // 越界防御: 负 nDrones → unattributed (不抛错)
+  assert(f(0, 0) === "unattributed", "nDrones=0 → unattributed (防御)");
+}
+
+console.log("\n[timelineRoundSpans CA9]");
+{
+  const f = ctx.timelineRoundSpans;
+  // null / 空 → 空数组 (面板占位)
+  assert(Array.isArray(f(null)) && f(null).length === 0, "null sorties → []");
+  assert(f([]).length === 0, "空 sorties → []");
+  // 两个轮次的 sortie (round 字段, CA4): 求时间区间
+  const sorties = [
+    { t_start: 100, t_end: 200, round: 1 },
+    { t_start: 150, t_end: 260, round: 1 },
+    { t_start: 300, t_end: 400, round: 2 },
+  ];
+  const spans = f(sorties, 100, 400);
+  assert(spans.length === 2, "两轮 → 两段");
+  assert(spans[0].round === 1, "首段 round=1");
+  assert(spans[0].left === 0, "R1 起点 = 时间轴 0%");
+  assert(Math.abs(spans[0].right - (260 - 100) / (400 - 100)) < 1e-9, "R1 终点 160/300");
+  assert(Math.abs(spans[1].left - (300 - 100) / 300) < 1e-9, "R2 起点 200/300");
+  assert(spans[1].right === 1, "R2 终点 = 100%");
+  // 无 round 字段 (旧产物): 整段归"未标注", 不虚构轮次
+  const old = [{ t_start: 0, t_end: 100 }];
+  const o = f(old, 0, 100);
+  assert(o.length === 1 && o[0].round === null, "无 round → 单段 round=null");
+  assert(o[0].left === 0 && o[0].right === 1, "无 round 覆盖全轴");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);

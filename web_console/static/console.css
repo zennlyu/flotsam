@@ -712,6 +712,39 @@ body { display: flex; flex-direction: column; }
   background: var(--green);
 }
 
+/* CA9: 观测点轮次/源着色 — 回放中分辨证据来自哪一轮/哪个源.
+   R1-R4 = 逐轮色带; satellite = 卫星观测 (W11); unattributed = 未署名 */
+.obs-marker.obs-r1 { background: var(--cyan, #00c4dd); }
+.obs-marker.obs-r2 { background: var(--amber, #e0a458); }
+.obs-marker.obs-r3 { background: var(--violet, #9d7bd8); }
+.obs-marker.obs-r4 { background: var(--rose, #dd5f6a); }
+.obs-marker.obs-satellite {
+  background: var(--cyan, #00c4dd);
+  border: 1px solid #fff;  /* 白圈 = 卫星, 区别于轮色 */
+}
+.obs-marker.obs-unattributed {
+  background: var(--ink-faint);  /* 灰 = 未署名 */
+}
+
+/* CA9: 时间轴轮段背景条 — sorties 带 round (CA4) 时逐轮分段 */
+.tl-rounds {
+  position: relative;
+  height: 14px;
+  margin-top: 2px;
+}
+.tl-round-seg {
+  position: absolute;
+  top: 0; height: 12px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--mono);
+  font-size: 8px; letter-spacing: 0.1em;
+  color: var(--ink-faint);
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  pointer-events: none;  /* 不挡 slider 拖动 */
+}
+
 /* 被动回收标记 */
 .recovery-zone-marker {
   width: 26px; height: 26px;

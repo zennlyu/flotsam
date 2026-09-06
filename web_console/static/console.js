@@ -649,6 +649,46 @@ function describeAisIntersection(payload) {
   };
 }
 
+// ------------------------------------------------------------
+// 时间线轮次标注 (CA9): 回放中的证据溯源 — 观测点按轮/源着色
+// ------------------------------------------------------------
+// 纯函数: drone_id → 轮次/源 CSS 类 (vm 可测).
+// 轮次推断契约: adaptive_loop 跨轮 drone_id 全局唯一 —
+// round = floor(drone_id / nDrones) + 1; 卫星 (W11, -100) 与
+// 未署名 (<0 其余) 不猜轮次.
+function obsRoundClass(droneId, nDrones) {
+  if (droneId === -100) return "satellite";
+  if (droneId < 0 || !(nDrones > 0)) return "unattributed";
+  return `r${Math.floor(droneId / nDrones) + 1}`;
+}
+
+// 纯函数: sorties → 时间轴轮段 [{round, left, right}] (0-1 归一, vm 可测).
+// round 字段 (CA4) 存在时逐轮取 [min t_start, max t_end] 并 clamp 到轴;
+// 无 round (旧产物) → 单段 round=null 覆盖全轴 (如实标注"未标轮次").
+function timelineRoundSpans(sorties, tMin, tMax) {
+  if (!Array.isArray(sorties) || !sorties.length) return [];
+  const span = tMax - tMin;
+  if (!(span > 0)) return [];
+  const byRound = new Map();
+  for (const s of sorties) {
+    const r = s.round != null ? s.round : null;
+    if (!byRound.has(r)) byRound.set(r, [Infinity, -Infinity]);
+    const b = byRound.get(r);
+    b[0] = Math.min(b[0], s.t_start);
+    b[1] = Math.max(b[1], s.t_end);
+  }
+  const rounds = [...byRound.keys()].sort((a, b) =>
+    a == null ? 1 : b == null ? -1 : a - b);
+  return rounds.map((r) => {
+    const [lo, hi] = byRound.get(r);
+    return {
+      round: r,
+      left: Math.max(0, (lo - tMin) / span),
+      right: Math.min(1, (hi - tMin) / span),
+    };
+  });
+}
+
 function renderAisIntersection() {
   const box = $("ais-result");
   const d = describeAisIntersection(S.aisResult);
@@ -2058,14 +2098,21 @@ function renderMapLayers() {
   }
   S.layers.tracks = trackGroup.addTo(m);
 
-  // ---- 观测点 (回放时按时间逐个显现) ----
+  // ---- 观测点 (回放时按时间逐个显现; CA9: 按轮次/源着色) ----
   clearLayerGroup("observations");
   const obsGroup = L.layerGroup();
   S.obsMarkers = [];
+  // CA9 轮次/源着色: 由 drone_id 推断轮次 — summary.n_drones 是**总机数**
+  // (跨轮唯一 id 契约: round = drone_id // perRound + 1), 故须除以 n_rounds
+  // 得每轮机数; 轮数缺失 → 不猜轮次 (unattributed, 如实)
+  const sum = S.manifest.summary || {};
+  const nRounds = Number(sum.n_rounds || 0);
+  const perRound = nRounds > 0 ? Math.floor(Number(sum.n_drones || 0) / nRounds) : 0;
   for (const o of S.manifest.observations || []) {
+    const cls = obsRoundClass(o.drone_id, perRound);
     const icon = L.divIcon({
       className: "",
-      html: '<div class="obs-marker"></div>',
+      html: `<div class="obs-marker obs-${cls}"></div>`,
       iconSize: [7, 7],
       iconAnchor: [3, 3],
     });
@@ -2203,6 +2250,22 @@ function initTimeline() {
     const span = document.createElement("span");
     span.textContent = fmtClock(t, S.tMin);
     ticks.appendChild(span);
+  }
+
+  // 轮段背景条 (CA9): 回放中分辨"现在在第几轮" — sorties 带 round
+  // (CA4) 时逐轮渲染; 旧产物无 round → 不渲染 (不虚构)
+  const spans = timelineRoundSpans(sorties, S.tMin, S.tMax);
+  const roundsBar = $("tl-rounds");
+  if (roundsBar) {
+    roundsBar.innerHTML = "";
+    for (const sp of spans) {
+      const seg = document.createElement("div");
+      seg.className = "tl-round-seg";
+      seg.style.left = `${(sp.left * 100).toFixed(2)}%`;
+      seg.style.width = `${((sp.right - sp.left) * 100).toFixed(2)}%`;
+      seg.textContent = sp.round != null ? `R${sp.round}` : "";
+      roundsBar.appendChild(seg);
+    }
   }
 
   // 无人机标记
