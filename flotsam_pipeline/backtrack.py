@@ -476,6 +476,50 @@ def attribution_to_dict(
     return d
 
 
+def attribution_from_dict(d: dict | None) -> SourceAttribution | None:
+    """dict (schema flotsam.source-attribution/v1) → SourceAttribution.
+
+    CA8 读回器: 严格校验 (与本仓库既有 *_from_dict 同款纪律) — 未知
+    schema / 未知版本 / 缺关键字段 / 分母异常 → ValueError, 不猜测.
+    None 透传 (与 attribution_to_dict 对称).
+    """
+    if d is None:
+        return None
+    schema = d.get("schema", "")
+    if not schema.startswith("flotsam.source-attribution/"):
+        raise ValueError(f"未知的源归因 schema: {schema!r}")
+    version = schema.split("/", 1)[1]
+    if version != "v1":
+        raise ValueError(
+            f"不支持的源归因 schema 版本: {version} (本模块支持 v1)"
+        )
+    try:
+        labels = [str(x) for x in d["source_labels"]]
+        fractions = [float(x) for x in d["fractions"]]
+        unattributed = float(d["unattributed"])
+        radius_km = float(d["radius_km"])
+        n_points = int(d["n_backtracked_cells"])
+    except KeyError as e:
+        raise ValueError(f"源归因载荷缺关键字段 {e}") from e
+    if len(labels) != len(fractions):
+        raise ValueError(
+            f"source_labels({len(labels)}) 与 fractions({len(fractions)}) 长度不一致"
+        )
+    if abs(sum(fractions) + unattributed - 1.0) > 1e-6:
+        raise ValueError(
+            f"fractions+unattributed={sum(fractions) + unattributed:.6f} 应归一为 1"
+        )
+    return SourceAttribution(
+        source_labels=labels,
+        fractions=fractions,
+        unattributed=unattributed,
+        radius_km=radius_km,
+        n_points=n_points,
+        back_lons=None,
+        back_lats=None,
+    )
+
+
 # ============================================================
 # CLI demo — 往返自洽 + 长江口溯源演示
 # ============================================================

@@ -263,6 +263,12 @@
   与之交叉一致。
 - 诚实边界：记录的是**仿真/回放**闭环的决策，不是真实飞行日志。
 
+- 双向（CA8）：`attribution_to_dict` / `attribution_from_dict`
+  （`backtrack.py`）；未知 schema / 未知版本 / 缺关键字段 /
+  fractions+unattributed 不归一 → ValueError。`duration_h` / `t_end` /
+  `transport` 是写方审计上下文，不参与本体 round-trip（读方再序列化时
+  重新声明自己的口径）。
+
 ## 10. flotsam.entity-model/v1（时空实体图导出）
 
 污染溯源调查平台（"环保界 Palantir"方向）的**本体层**：把归档 run 的
@@ -310,6 +316,10 @@
 - 诚实边界：attribution 是**全 run 粒度**（契约如此），不虚构 zone 级
   归因；observation 明细仿真运行不落盘，只能显式传上传文件。
 
+- 双向（CA8）：`export_model` / `entity_model_from_dict`
+  （`EntityModel.to_dict()` 再序列化逐位一致）；顶点缺 kind/key、
+  n_vertices/n_edges 与实际不一致 → ValueError。
+
 ## 11. flotsam.ais-intersection/v1（溯源锥 × AIS 船迹相交）
 
 执法级调查用例（Wave CA2）：已确认污染 → `backtrack_2d_trajectory`
@@ -341,6 +351,9 @@ MarineCadastre / 商业 API）转成统一 JSON 后喂入。
 - 诚实边界：锥无扩散项（窄锥），proximity_km 是宽松接触半径；AIS 相邻
   记录间隔 > max_gap_h（默认 3h）不跨缺口插值（不虚构船的连续存在）；
   零接触船不进清单（`verdict="no_contact"` 空清单如实返回）。
+
+- 双向（CA8）：`intersection_to_dict` / `intersection_from_dict`；
+  verdict 非枚举 / 船记录缺 mmsi 等关键字段 → ValueError。
 
 ## 版本演进约定
 

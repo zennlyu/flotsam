@@ -453,6 +453,73 @@ class EntityGraph:
 
 
 # ============================================================
+# entity-model/v1 读回器 (CA8) — 版本演进约定闭合
+# ============================================================
+
+@dataclass
+class EntityModel:
+    """flotsam.entity-model/v1 载荷的对象形态 (export_model 的反读产物).
+
+    schema / n_vertices / n_edges / vertices / edges 与导出 dict 逐字段
+    对应; to_dict() 再序列化与原载荷逐位一致 (round-trip 契约).
+    """
+
+    schema: str
+    n_vertices: int
+    n_edges: int
+    vertices: list[dict]
+    edges: list[dict]
+
+    def to_dict(self) -> dict:
+        return {
+            "schema": self.schema,
+            "n_vertices": self.n_vertices,
+            "n_edges": self.n_edges,
+            "vertices": self.vertices,
+            "edges": self.edges,
+        }
+
+
+def entity_model_from_dict(d: dict) -> EntityModel:
+    """dict (schema flotsam.entity-model/v1) → EntityModel.
+
+    CA8 读回器: 严格校验 — 未知 schema / 未知版本 / 顶点缺 kind 或
+    key / n_vertices 与实际不一致 → ValueError, 不猜测. (消费方:
+    工作台离线载入导出图 / 跨工具交换.)
+    """
+    schema = d.get("schema", "")
+    if not schema.startswith("flotsam.entity-model/"):
+        raise ValueError(f"未知的实体模型 schema: {schema!r}")
+    version = schema.split("/", 1)[1]
+    if version != "v1":
+        raise ValueError(f"不支持的实体模型版本: {version} (本模块支持 v1)")
+    vertices = d.get("vertices")
+    edges = d.get("edges")
+    if not isinstance(vertices, list) or not isinstance(edges, list):
+        raise ValueError("vertices / edges 须为数组")
+    for i, v in enumerate(vertices):
+        if "kind" not in v or "key" not in v:
+            raise ValueError(f"vertices[{i}] 缺 kind 或 key")
+    n_v = d.get("n_vertices", len(vertices))
+    if int(n_v) != len(vertices):
+        raise ValueError(
+            f"n_vertices={n_v} 与实际顶点数 {len(vertices)} 不一致"
+        )
+    n_e = d.get("n_edges", len(edges))
+    if int(n_e) != len(edges):
+        raise ValueError(
+            f"n_edges={n_e} 与实际边数 {len(edges)} 不一致"
+        )
+    return EntityModel(
+        schema=schema,
+        n_vertices=len(vertices),
+        n_edges=len(edges),
+        vertices=list(vertices),
+        edges=list(edges),
+    )
+
+
+# ============================================================
 # CLI — 事后装载 + 查询 (不改 run_pipeline, 默认关)
 # ============================================================
 

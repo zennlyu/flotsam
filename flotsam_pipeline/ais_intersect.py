@@ -211,6 +211,48 @@ def intersection_to_dict(res: AisIntersection) -> dict:
     }
 
 
+def intersection_from_dict(d: dict) -> AisIntersection:
+    """dict (schema flotsam.ais-intersection/v1) → AisIntersection.
+
+    CA8 读回器: 严格校验 — 未知 schema / 未知版本 / verdict 非枚举 /
+    船记录缺关键字段 → ValueError, 不猜测. (消费方: 历史相交结果
+    复盘 / 工作台离线载入.)
+    """
+    schema = d.get("schema", "")
+    if not schema.startswith("flotsam.ais-intersection/"):
+        raise ValueError(f"未知的相交结果 schema: {schema!r}")
+    version = schema.split("/", 1)[1]
+    if version != "v1":
+        raise ValueError(f"不支持的相交结果版本: {version} (本模块支持 v1)")
+    verdict = d.get("verdict")
+    if verdict not in ("contact", "no_contact"):
+        raise ValueError(f"verdict 须为 contact|no_contact, 得到 {verdict!r}")
+    ships = []
+    for i, s in enumerate(d.get("ships", [])):
+        try:
+            ships.append(
+                ShipContact(
+                    mmsi=int(s["mmsi"]),
+                    n_contacts=int(s["n_contacts"]),
+                    proximity_score=float(s["proximity_score"]),
+                    min_distance_km=float(s["min_distance_km"]),
+                    mean_speed_ms=float(s["mean_speed_ms"]),
+                    first_contact_t=s.get("first_contact_t"),
+                    last_contact_t=s.get("last_contact_t"),
+                )
+            )
+        except KeyError as e:
+            raise ValueError(f"ships[{i}] 缺关键字段 {e} (mmsi 等)") from e
+    tw = d.get("t_window", [0.0, 0.0])
+    return AisIntersection(
+        verdict=verdict,
+        ships=ships,
+        n_ships_input=int(d.get("n_ships_input", 0)),
+        proximity_km=float(d.get("proximity_km", 5.0)),
+        t_window=(float(tw[0]), float(tw[1])),
+    )
+
+
 # ============================================================
 # CLI — 轨迹锥 JSON + AIS JSON → 相交清单 (离线, 零网络)
 # ============================================================

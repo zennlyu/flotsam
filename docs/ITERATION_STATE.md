@@ -71,7 +71,7 @@
 | AR | 拖伞战役可检测效应量 (MDE) — 把"有统计力"从 n≥20 落成 80% 统计力效应量口径（2026-08-24） | AR1 | done ✅ |
 | AS | 拖伞战役扩样 — 探针定方向 + 6 个 2024 窗口, n=24/54→50/150, MDE 0.533→0.370（2026-08-24） | AS1 | done ✅ |
 | AW | 假阳性矫正 — 虚警可证伪 + 仿真虚警注入 + 贝叶斯/EIG 生产接线（用户方向 2026-08-25） | AW1 AW2 AW3 AW4 | done ✅ |
-| CA | 时空实体图 + 溯源锥×AIS(库+console) + 跨源证据链 + 轮次归属 + 调查工作台 — 污染溯源调查平台（用户方向 2026-09-06: "环保界 Palantir"） | CA1 CA2 CA3 CA4 CA5 CA6 | done ✅ |
+| CA | 时空实体图 + 溯源锥×AIS(库+console) + 跨源证据链 + 轮次归属 + 调查工作台 — 污染溯源调查平台（用户方向 2026-09-06: "环保界 Palantir"） | CA1 CA2 CA3 CA4 CA5 CA6 CA8 | done ✅ |
 
 ---
 
@@ -2922,3 +2922,26 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 - **冒烟**: 真实归档 run (长江口, 归档 currents.nc) — 锥心航船 7 触点
   min_d 0.59km, 空柜 no_contact 如实.
 - **Evidence**: node 340 ✓; pytest 见下方 (预期 1155 = 1149 + 6).
+
+### CA8 · CA 系契约读回器补齐 — 版本演进约定闭合 — `done` ✅
+
+- **审计发现**: CA 系三个出站契约只有写方没有读方 —
+  source-attribution / entity-model / ais-intersection. 违反
+  contracts.md 版本演进约定 "解析方遇到未知版本应报错而非猜测字段":
+  无解析方 → 未来升 v2 时消费方静默吃进旧/新载荷.
+- **方案**: 补三个 `*_from_dict` 严格读回器 (与本仓库既有读回器同款
+  纪律: 未知 schema / 未知版本 / 缺关键字段 / 数值校验 → ValueError):
+  - `backtrack.attribution_from_dict`: labels/fractions 长度一致 +
+    fractions+unattributed 归一校验; None 透传 (与 to_dict 对称);
+    **诚实边界**: duration_h/t_end/transport 是写方审计上下文, 不参与
+    本体 round-trip (读方再序列化时重新声明自己的口径);
+  - `entity_graph.entity_model_from_dict` → `EntityModel` (schema/
+    n_vertices/n_edges/vertices/edges, `to_dict()` 再序列化逐位一致);
+    顶点缺 kind/key、计数不一致 → 报错;
+  - `ais_intersect.intersection_from_dict`: verdict 枚举 + 船记录
+    关键字段校验.
+- **测试**: tests/test_wave_ca8.py 14 项 — 往返逐位 / None 透传 / 三类
+  拒绝路径 (未知 schema / 未知版本 / 缺字段) / 归一校验 / no_contact
+  空清单往返 / 计数不匹配.
+- **Evidence**: node 340 ✓ (无前端变更); pytest 见下方 (预期 1169 =
+  1155 + 14).
