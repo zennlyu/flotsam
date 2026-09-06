@@ -256,15 +256,30 @@ class EntityGraph:
         else:
             gaps.append("decision_trace")
 
-        # 任务计划 → sortie 顶点 (SORTIE_OF run — 诚实边界: 契约无 round
-        # 字段, 不猜轮次归属, 一律挂 run)
+        # 任务计划 → sortie 顶点. CA4: sortie 带 round 字段时边挂对应
+        # round 顶点 (SORTIE_OF 语义细化为轮次归属); 无 round (旧产物) →
+        # 挂 run + data_gap 如实 (不猜轮次).
         plan = self._read_json(run_dir / "mission_plan.json")
         if plan is not None:
+            any_unstamped = False
             for i, s in enumerate(plan.get("sorties", [])):
                 key = f"{run_key}#sortie{i}"
                 vid = self.add_vertex("sortie", key, dict(s))
-                self.add_edge(vid, run_id, EDGE_SORTIE_OF)
-            gaps.append("sortie_round_link")
+                rnd = s.get("round")
+                if rnd is not None:
+                    rid = self.vertex_id("round", f"{run_key}#{int(rnd)}")
+                    if rid is not None:
+                        self.add_edge(vid, rid, EDGE_SORTIE_OF)
+                    else:
+                        # mission_plan 有 round 但 decision_trace 缺该轮:
+                        # 如实挂 run + 记 gap (trace 与 plan 不一致的异常)
+                        self.add_edge(vid, run_id, EDGE_SORTIE_OF)
+                        any_unstamped = True
+                else:
+                    self.add_edge(vid, run_id, EDGE_SORTIE_OF)
+                    any_unstamped = True
+            if any_unstamped:
+                gaps.append("sortie_round_link")
         else:
             gaps.append("mission_plan")
 
@@ -343,6 +358,20 @@ class EntityGraph:
                 (EDGE_ROUND_OF, run_row[0]),
             )
         ]
+        # CA4: 轮次带出其 sorties (sortie→round 边); 无归属的轮次不带
+        # (旧产物不虚构) — SQL: 每个 round 顶点的入边计数.
+        for rnd in rounds:
+            rnd_num = int(rnd.get("round", 0))
+            (n,) = self._conn.execute(
+                "SELECT COUNT(*) FROM vertex sv "
+                "JOIN edge se ON se.src_id=sv.id "
+                "JOIN vertex rv ON se.dst_id=rv.id "
+                "WHERE sv.kind='sortie' AND se.kind=? "
+                "AND rv.kind='round' AND rv.key=?",
+                (EDGE_SORTIE_OF, f"{run_key}#{rnd_num}"),
+            ).fetchone()
+            if int(n) > 0:
+                rnd["n_sorties"] = int(n)
         attr_row = self._conn.execute(
             "SELECT v.data FROM vertex v JOIN edge e ON e.src_id=v.id "
             "WHERE v.kind='attribution' AND e.kind=? AND e.dst_id=?",

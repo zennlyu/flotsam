@@ -68,6 +68,9 @@ def plan_to_dict(plan: MissionPlan, region_name: str = "") -> dict:
                     }
                     for w in s.waypoints
                 ],
+                # round (CA4): 自适应轮次归属; None → 键不出现 (旧产物
+                # 逐位不变, 与 AX loop_config 同款后向兼容策略)
+                **({"round": int(s.round)} if s.round is not None else {}),
             }
             for s in plan.sorties
         ],
@@ -115,6 +118,7 @@ def plan_from_dict(d: dict) -> MissionPlan:
             t_end=float(s["t_end"]),
             target_cells=[(int(tc[0]), int(tc[1])) for tc in s.get("target_cells", [])],
             distance_km=float(s.get("distance_km", 0.0)),
+            round=(int(s["round"]) if s.get("round") is not None else None),
         )
         for s in d.get("sorties", [])
     ]

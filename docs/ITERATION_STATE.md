@@ -71,7 +71,7 @@
 | AR | 拖伞战役可检测效应量 (MDE) — 把"有统计力"从 n≥20 落成 80% 统计力效应量口径（2026-08-24） | AR1 | done ✅ |
 | AS | 拖伞战役扩样 — 探针定方向 + 6 个 2024 窗口, n=24/54→50/150, MDE 0.533→0.370（2026-08-24） | AS1 | done ✅ |
 | AW | 假阳性矫正 — 虚警可证伪 + 仿真虚警注入 + 贝叶斯/EIG 生产接线（用户方向 2026-08-25） | AW1 AW2 AW3 AW4 | done ✅ |
-| CA | 时空实体图 + 溯源锥×AIS 船迹相交 — 污染溯源调查平台（用户方向 2026-09-06: "环保界 Palantir"） | CA1 CA2 CA3 | done ✅ |
+| CA | 时空实体图 + 溯源锥×AIS + 跨源证据链 + 轮次归属 — 污染溯源调查平台（用户方向 2026-09-06: "环保界 Palantir"） | CA1 CA2 CA3 CA4 | done ✅ |
 
 ---
 
@@ -2844,3 +2844,30 @@ CA5 = 调查工作台原型（console 证据链侧栏 + 时间线回放，吃实
 - **测试**: tests/test_wave_ca3.py 6 项 + test_wave_ca.py 更新 2 处
   (夹具注释 + 真实 run 观测计数断言)。CLI 冒烟: 209 顶点,
   data_gaps 只剩 sortie_round_link + source_attribution (都是真缺位).
+
+### CA4 · sortie 轮次归属 — 闭合 sortie_round_link gap — `done` ✅
+
+- **现状**: mission-plan 契约无 round 字段, CA1 实体图的 sortie 边只能挂 run
+  不猜轮次 (data_gaps["sortie_round_link"]) — 调查员无法回答"这轮飞了哪些
+  出动".
+- **方案 (最小侵入, 全默认后向兼容)**:
+  1. `Sortie.round: int | None = None` (models.py) — 旧构造逐位不变;
+  2. `adaptive_loop.run_adaptive_loop` 每轮 sortie 打 round=r (与跨轮
+     drone_id 全局唯一同一循环位置);
+  3. `plan_io.plan_to_dict/plan_from_dict` 序列化 round — **None 键不出现**
+     (旧产物逐位不变, AX loop_config 同款兼容策略);
+  4. `entity_graph.load_run`: sortie 带 round 且对应 round 顶点存在 → 边挂
+     round; 无 round (旧产物) → 挂 run + gap 如实; plan 有 round 但 trace
+     缺该轮 (产物不一致异常) → 挂 run + gap;
+  5. `zone_evidence_chain` 轮次带 n_sorties (SORTIE_OF 入边计数; 无归属
+     轮次不带该键 — trace 原生 n_sorties 字段不受影响).
+- **验证**: 默认 None 逐位不变 / 带轮次往返 / None 键省略 / 旧 JSON 读回
+  None 不报错 / 仓库标准夹具下自适应循环逐轮打标 (round r 的 sortie 全
+  round==r) / 实体图带轮挂 round 边+gap 消失 / 旧产物边全挂 run+gap 在 /
+  真实归档 run (旧产物) 行为与 CA3 逐位一致.
+- **E2E 冒烟**: 全新 2 轮管线 run → mission_plan.json sortie rounds
+  [1,1,2,2] → 实体图装载 sortie_round_link gap 消失 (data_gaps 只剩
+  source_attribution = 未开 --attribute-source 的真缺位), 证据链 round
+  1/2 各 n_sorties=2 (与 trace 原生统计交叉一致).
+- **Evidence**: 全量回归 **1149 passed + 2 skipped** (基线 1140 + CA4 9,
+  只增不减)。tests/test_wave_ca4.py 9 项。

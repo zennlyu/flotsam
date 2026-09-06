@@ -274,6 +274,7 @@ def run_adaptive_loop(
         # 跨轮全局唯一 drone_id (观测继承此 id, 报告按 id 统计)
         for s in plan.sorties:
             s.drone_id += (r - 1) * spec.n_drones
+            s.round = r  # 轮次归属 (CA4): 实体图据此建 sortie→round 边
         plans.append(plan)
 
         # 巡航

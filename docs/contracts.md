@@ -48,6 +48,7 @@
 }
 ```
 
+- **round（CA4 可选字段）**：sortie 级自适应轮次归属 （`Sortie.round`，`plan_to_dict` 序列化；`None` → 键不出现，旧产物逐位不变）。消费方：实体图据此建 sortie→round 边（缺失时挂 run + data_gap 如实）。
 - 双向：`plan_to_json` / `plan_from_json`（`plan_io.py`）。
 - 无风约束时 `wind_windows` 含哨兵窗口（`max_wind_ms=0.0`，全时段）；
   消费方见 `flight_briefing.py` 的 `_is_no_wind_sentinel` 处理。

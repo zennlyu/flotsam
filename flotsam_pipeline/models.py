@@ -138,6 +138,7 @@ class Sortie:
         default_factory=list
     )  # (lat_idx, lon_idx)
     distance_km: float = 0.0
+    round: int | None = None  # 自适应循环轮次 (CA4; None = 未打标/单轮, 后向兼容)
 
     @property
     def duration_h(self) -> float:
