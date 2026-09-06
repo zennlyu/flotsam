@@ -470,6 +470,94 @@ async def run_backtrack(key: str, request: Request):
     }
 
 
+@app.post("/api/run/{key}/ais-intersect")
+async def run_ais_intersect(key: str, request: Request):
+    """溯源锥 × AIS 船迹相交 (CA6): 嫌疑过路船候选清单.
+
+    用户点选观测点 (与 BACKTRACK 面板同款交互), 服务端从归档流场
+    (currents.nc) 反向平流出**时序锥** (backtrack_2d_trajectory, CA2),
+    与请求携带的 AIS 船迹做时空相交 (intersect_ais_with_cone) —
+    返回 flotsam.ais-intersection/v1 载荷 (逐船触点/奉献度/最近距离).
+
+    请求体:
+        {"points": [{"lon": 122.1, "lat": 31.0}, ...],  # 必填, 1-200 点
+         "duration_h": 24,     # 可选, 6-120 (回溯时长 = 锥时间窗宽)
+         "proximity_km": 5,    # 可选, 0.5-50 (接触半径)
+         "ais": [              # 必填, AIS 船迹 (调用方提供, 数据源无关)
+           {"mmsi": 412556688,
+            "track": [{"t": 1420812000, "lon": 122.2, "lat": 31.1}, ...]},
+           ...]}
+
+    诚实边界: AIS 由调用方提供 (GFW / MarineCadastre / 商业 API 导出),
+    console 不拉真实 AIS; 相交结果 = 排查线索, 非执法证据 (ais_intersect
+    模块边界透传前端).
+    """
+    d = _run_dir(key)
+    currents_path = d / "currents.nc"
+    if not currents_path.exists():
+        raise HTTPException(
+            404, f"运行 {key} 缺少 currents.nc — 溯源锥需要归档流场 (旧版运行?)"
+        )
+    try:
+        body = await request.json()
+    except Exception as e:  # noqa: BLE001 - 非法 JSON
+        raise HTTPException(422, f"请求体不是合法 JSON: {e}") from e
+
+    points = body.get("points")
+    if not isinstance(points, list) or not (1 <= len(points) <= 200):
+        raise HTTPException(422, "points 须为 1-200 个 {lon, lat} 对象的数组")
+    try:
+        lons = np.array([float(p["lon"]) for p in points], dtype=np.float64)
+        lats = np.array([float(p["lat"]) for p in points], dtype=np.float64)
+    except (KeyError, TypeError, ValueError) as e:
+        raise HTTPException(422, f"points 每项须含数值 lon/lat: {e}") from e
+    if np.any(np.abs(lats) > 90):
+        raise HTTPException(422, "lat 须在 [-90, 90]")
+
+    duration_h = float(body.get("duration_h", 24.0))
+    if not (6.0 <= duration_h <= 120.0):
+        raise HTTPException(422, "duration_h 须在 [6, 120]")
+    proximity_km = float(body.get("proximity_km", 5.0))
+    if not (0.5 <= proximity_km <= 50.0):
+        raise HTTPException(422, "proximity_km 须在 [0.5, 50]")
+
+    ais = body.get("ais")
+    if not isinstance(ais, list):
+        raise HTTPException(422, "ais 须为船迹数组 [{mmsi, track:[{t,lon,lat}]}]")
+    for i, rec in enumerate(ais):
+        if not isinstance(rec, dict) or "mmsi" not in rec or not isinstance(
+            rec.get("track"), list
+        ):
+            raise HTTPException(
+                422,
+                f"ais[{i}] 须为 {{mmsi, track: [{{t, lon, lat}}, ...]}} (track 缺失)",
+            )
+        for j, p in enumerate(rec["track"]):
+            try:
+                float(p["t"]), float(p["lon"]), float(p["lat"])
+            except (KeyError, TypeError, ValueError) as e:
+                raise HTTPException(
+                    422, f"ais[{i}].track[{j}] 须含数值 t/lon/lat: {e}"
+                ) from e
+
+    from flotsam_pipeline.ais_intersect import (
+        intersect_ais_with_cone,
+        intersection_to_dict,
+    )
+    from flotsam_pipeline.backtrack import backtrack_2d_trajectory
+    from flotsam_pipeline.hycom_currents import load_current_field_nc
+
+    field = load_current_field_nc(currents_path)
+    t_end = float(field.time[-1])
+    traj = backtrack_2d_trajectory(
+        field, lons, lats, t_end, duration_h=duration_h, dt_s=3600.0
+    )
+    res = intersect_ais_with_cone(
+        ais, traj, proximity_km=proximity_km
+    )
+    return intersection_to_dict(res)
+
+
 @app.get("/api/run/{key}/seasonal-fate")
 async def run_seasonal_fate(
     key: str, months: str = "1,4,7,10", horizon_days: float = 30.0

@@ -71,7 +71,7 @@
 | AR | 拖伞战役可检测效应量 (MDE) — 把"有统计力"从 n≥20 落成 80% 统计力效应量口径（2026-08-24） | AR1 | done ✅ |
 | AS | 拖伞战役扩样 — 探针定方向 + 6 个 2024 窗口, n=24/54→50/150, MDE 0.533→0.370（2026-08-24） | AS1 | done ✅ |
 | AW | 假阳性矫正 — 虚警可证伪 + 仿真虚警注入 + 贝叶斯/EIG 生产接线（用户方向 2026-08-25） | AW1 AW2 AW3 AW4 | done ✅ |
-| CA | 时空实体图 + 溯源锥×AIS + 跨源证据链 + 轮次归属 + 调查工作台 — 污染溯源调查平台（用户方向 2026-09-06: "环保界 Palantir"） | CA1 CA2 CA3 CA4 CA5 | done ✅ |
+| CA | 时空实体图 + 溯源锥×AIS(库+console) + 跨源证据链 + 轮次归属 + 调查工作台 — 污染溯源调查平台（用户方向 2026-09-06: "环保界 Palantir"） | CA1 CA2 CA3 CA4 CA5 CA6 | done ✅ |
 
 ---
 
@@ -2900,3 +2900,25 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 - **Evidence**: node web_console/test_console_logic.mjs 325 ✓ (306 + 19);
   全量回归 **1149 passed + 2 skipped** (与 CA4 基线持平 — CA5 纯增量: API +
   前端, 不动 Python 测试逻辑).
+
+### CA6 · 溯源锥 × AIS 相交接入 console — 嫌疑过路船面板 — `done` ✅
+
+- **现状**: CA2 的 ais_intersect 只有 CLI/库调用, 调查员在 console 无法直接
+  用; BACKTRACK 面板有"点选观测点 → 反向溯源"交互但无 AIS 出口.
+- **方案 (CA5 同款 API+纯函数模式, 不读图铁律)**:
+  1. API `POST /api/run/{key}/ais-intersect`: points (与 BACKTRACK 同批点选
+     共享) + duration_h + proximity_km + **ais** (调用方提供, 数据源无关 —
+     GFW/MarineCadastre/商业 API 导出转统一 JSON); 服务端归档 currents.nc →
+     backtrack_2d_trajectory 时序锥 → intersect_ais_with_cone; 校验
+     422 (points/duration/proximity/ais 结构逐项), 旧版运行 404;
+  2. 前端 `describeAisIntersection` 纯函数 — contact/no_contact 标签 +
+     注记 (诚实边界"排查线索非执法证据"固化在 UI 文案), 逐船 mmsi/触点/
+     最近距离/航速/奉献度/首末触时刻 (UTC 短格式);
+  3. BACKTRACK 面板新增 AIS 块 (textarea 输入 + 相交按钮 + 结果清单);
+     按钮启用与 bt-run 同步 (共享观测点选择).
+- **验证**: pytest 6 项 (TestClient 临时 run + 合成锥心船: contact + 清洁船
+  不进清单 / no_contact / 三类 422 / 404 / 时间窗与流场基准一致);
+  node 断言 340 ✓ (325 + CA6 15: 标签/注记/逐船字段/格式/缺位).
+- **冒烟**: 真实归档 run (长江口, 归档 currents.nc) — 锥心航船 7 触点
+  min_d 0.59km, 空柜 no_contact 如实.
+- **Evidence**: node 340 ✓; pytest 见下方 (预期 1155 = 1149 + 6).

@@ -1016,6 +1016,29 @@ body { display: flex; flex-direction: column; }
   padding-bottom: 4px;
   border-bottom: 1px solid var(--line);
 }
+.ais-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink);
+  background: var(--bg-raise, rgba(0, 0, 0, 0.25));
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 6px 8px;
+  margin: 6px 0 2px;
+  resize: vertical;
+}
+.ais-result {
+  margin-top: 8px;
+}
+.ais-note {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--ink-faint);
+  padding: 4px 0;
+  line-height: 1.5;
+}
 .bt-attr-row {
   display: flex;
   align-items: center;

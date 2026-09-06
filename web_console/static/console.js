@@ -17,6 +17,7 @@ const S = {
   recovery: null,
   trace: null,
   evidenceChain: null, // CA5: 当前调查回收区的证据链
+  aisResult: null, // CA6: 当前观测点的 AIS 相交结果
   evolution: null,
   evoEnabled: false,
   evoFrame: 0,
@@ -335,6 +336,7 @@ async function loadRun(key) {
     S.recovery = recovery;
     S.trace = trace;
     S.evidenceChain = null; // 新运行 → 证据链复位 (待用户点选回收区)
+    S.aisResult = null; // 新运行 → AIS 相交复位
     S.evolution = evolution;
     S.ensemble = ensemble;
     S.evoEnabled = false;
@@ -613,6 +615,99 @@ async function loadEvidenceChain(zoneId) {
     S.evidenceChain = null;
     renderEvidenceChain();
     toast(`证据链加载失败: ${e.message}`);
+  }
+}
+
+// ------------------------------------------------------------
+// 嫌疑过路船 (CA6): 溯源锥 × AIS 相交 — BACKTRACK 面板第二出口
+// 数据源: POST /api/run/{key}/ais-intersect (ais_intersect 模块, CA2)
+// ------------------------------------------------------------
+// 纯函数: 相交载荷 → 展示模型 (vm 可测; 排查线索非执法证据的边界固化)
+function describeAisIntersection(payload) {
+  if (!payload || !payload.verdict) return null;
+  const contact = payload.verdict === "contact";
+  const fmtT = (t) => {
+    if (t == null) return "—";
+    const d = new Date(Number(t) * 1000);
+    const p = (x) => String(x).padStart(2, "0");
+    return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+  };
+  return {
+    verdictLabel: contact ? "接触 CONTACT" : "无接触 NO CONTACT",
+    note: contact
+      ? `${payload.n_ships_input} 艘中 ${payload.n_ships} 艘曾出现在溯源锥接触半径内（排查线索，非执法证据）`
+      : `${payload.n_ships_input} 艘船均未在溯源锥接触半径内出现`,
+    ships: (payload.ships || []).map((s) => ({
+      mmsi: String(s.mmsi),
+      contacts: s.n_contacts,
+      score: Number(s.proximity_score || 0).toFixed(3),
+      dist: `${Number(s.min_distance_km).toFixed(2)} km`,
+      speed: `${Number(s.mean_speed_ms || 0).toFixed(2)} m/s`,
+      first: fmtT(s.first_contact_t),
+      last: fmtT(s.last_contact_t),
+    })),
+  };
+}
+
+function renderAisIntersection() {
+  const box = $("ais-result");
+  const d = describeAisIntersection(S.aisResult);
+  if (!d) {
+    box.innerHTML = "";
+    return;
+  }
+  let html =
+    `<div class="bt-attr-head">嫌疑过路船 SUSPECT TRANSITS · ${d.verdictLabel}</div>` +
+    `<div class="ais-note">${d.note}</div>`;
+  if (d.ships.length) {
+    html += `<div class="bt-attr-head">MMSI · 触点 · 最近 · 航速 · 奉献度</div>`;
+    for (const s of d.ships) {
+      html += `<div class="bt-attr-row">
+        <span class="bt-attr-label">${s.mmsi}</span>
+        <span class="bt-attr-pct">${s.contacts} 触</span>
+        <span class="bt-attr-label">${s.dist}</span>
+        <span class="bt-attr-label">${s.speed}</span>
+        <span class="bt-attr-pct">${s.score}</span>
+      </div>`;
+    }
+    const s0 = d.ships[0];
+    html += `<div class="ais-note">首触 ${s0.first} · 末触 ${s0.last} (UTC)</div>`;
+  }
+  box.innerHTML = html;
+}
+
+async function runAisIntersect() {
+  // BACKTRACK 点选的观测点 → 溯源锥 → 与用户提供的 AIS 相交
+  if (!S.runKey || !S.btPoints.length) return;
+  let ais = [];
+  const raw = $("ais-input").value.trim();
+  if (raw) {
+    try {
+      ais = JSON.parse(raw);
+    } catch (e) {
+      toast(`AIS JSON 不合法: ${e.message}`);
+      return;
+    }
+  }
+  const duration_h = Number($("bt-duration").value) || 48;
+  $("ais-run").disabled = true;
+  try {
+    const r = await fetch(`/api/run/${S.runKey}/ais-intersect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ points: S.btPoints, duration_h, ais }),
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      toast(`AIS 相交失败: ${(err && err.detail) || "HTTP " + r.status}`);
+      return;
+    }
+    S.aisResult = await r.json();
+    renderAisIntersection();
+  } catch (e) {
+    toast(`AIS 相交失败: ${e.message}`);
+  } finally {
+    $("ais-run").disabled = !S.runKey;
   }
 }
 
@@ -1688,6 +1783,7 @@ function renderBtMarkers() {
 
 function updateBtRunBtn() {
   $("bt-run").disabled = !(S.runKey && S.btPoints.length > 0);
+  $("ais-run").disabled = $("bt-run").disabled; // CA6: 同一批观测点
   $("bt-status").textContent = S.btPoints.length
     ? `已选 ${S.btPoints.length} 个观测点`
     : "";
@@ -2285,6 +2381,8 @@ function bindControls() {
   $("bt-pick-toggle").onchange = (e) => setBtPicking(e.target.checked);
   $("bt-run").onclick = runBacktrack;
   $("bt-clear").onclick = clearBt;
+  // 嫌疑过路船 (CA6): 同一批点选观测点 → 溯源锥 × AIS
+  $("ais-run").onclick = runAisIntersect;
   // 季节归趋 (G5)
   $("sf-run").onclick = runSeasonalFate;
   $("my-run").onclick = runMultiyearFate;

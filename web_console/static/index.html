@@ -191,6 +191,16 @@
         <div class="bt-status" id="bt-status"></div>
       </div>
       <div class="bt-attribution" id="bt-attribution"></div>
+
+      <div class="bt-controls">
+        <label class="layer-toggle" style="cursor:default"><span class="lt-line"></span>嫌疑过路船 AIS INTERSECT（CA6 · 排查线索，非执法证据）</label>
+        <textarea class="upload-input ais-textarea" id="ais-input" rows="3"
+          placeholder='AIS 船迹 JSON（调用方提供，数据源无关）：[{"mmsi": 412556688, "track": [{"t": 1420812000, "lon": 122.2, "lat": 31.1}, ...]}, ...]'></textarea>
+        <div class="bt-actions">
+          <button class="compare-btn" id="ais-run" disabled>▸ 锥×船迹相交 AIS INTERSECT</button>
+        </div>
+        <div class="ais-result" id="ais-result"></div>
+      </div>
     </section>
 
     <section class="tl-section">

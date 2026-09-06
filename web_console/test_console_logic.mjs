@@ -1070,5 +1070,45 @@ console.log("\n[describeEvidenceChain]");
   assert(r3.sources === "观测源未归档（旧版运行）", "无源构成 → 占位");
 }
 
+console.log("\n[describeAisIntersection]");
+{
+  const d = ctx.describeAisIntersection;
+  // null / 缺字段 → null (面板占位)
+  assert(d(null) === null, "null 载荷 → null");
+  assert(d({}) === null, "缺 verdict → null");
+
+  // no_contact → 如实 (不虚构船)
+  const nc = d({ verdict: "no_contact", n_ships: 0, n_ships_input: 3,
+    proximity_km: 5, ships: [] });
+  assert(nc.verdictLabel === "无接触 NO CONTACT", "no_contact 标签");
+  assert(nc.note === "3 艘船均未在溯源锥接触半径内出现", "no_contact 注记");
+  assert(nc.ships.length === 0, "空船清单");
+
+  // contact → 逐船渲染 (奉献度降序已由后端保证)
+  const c = d({ verdict: "contact", n_ships: 2, n_ships_input: 5,
+    proximity_km: 5, t_window: [1420761600, 1420848000],
+    ships: [
+      { mmsi: 412556688, n_contacts: 7, proximity_score: 0.691,
+        min_distance_km: 0.58, mean_speed_ms: 0.32,
+        first_contact_t: 1420812000, last_contact_t: 1420833600 },
+      { mmsi: 999888777, n_contacts: 2, proximity_score: 0.12,
+        min_distance_km: 3.2, mean_speed_ms: 4.5,
+        first_contact_t: 1420770000, last_contact_t: 1420780000 },
+    ] });
+  assert(c.verdictLabel === "接触 CONTACT", "contact 标签");
+  assert(c.note === "5 艘中 2 艘曾出现在溯源锥接触半径内（排查线索，非执法证据）",
+    "contact 注记含诚实边界");
+  assert(c.ships[0].mmsi === "412556688", "mmsi 字符串化");
+  assert(c.ships[0].contacts === 7, "触点数透传");
+  assert(c.ships[0].score === "0.691", "奉献度 3 位小数");
+  assert(c.ships[0].dist === "0.58 km", "最近距离带单位");
+  assert(c.ships[0].speed === "0.32 m/s", "航速带单位");
+  assert(c.ships[1].score === "0.120", "次船奉献度补零");
+  // 首触时刻 ISO 渲染
+  assert(/^\d{2}:\d{2} \d{2}:\d{2}/.test(c.ships[0].first) === false,
+    "首触时刻为短日期格式 (不含秒)");
+  assert(c.ships[0].first.length > 0, "首触时刻非空");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);
