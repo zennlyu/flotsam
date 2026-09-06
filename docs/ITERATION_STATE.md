@@ -71,6 +71,7 @@
 | AR | 拖伞战役可检测效应量 (MDE) — 把"有统计力"从 n≥20 落成 80% 统计力效应量口径（2026-08-24） | AR1 | done ✅ |
 | AS | 拖伞战役扩样 — 探针定方向 + 6 个 2024 窗口, n=24/54→50/150, MDE 0.533→0.370（2026-08-24） | AS1 | done ✅ |
 | AW | 假阳性矫正 — 虚警可证伪 + 仿真虚警注入 + 贝叶斯/EIG 生产接线（用户方向 2026-08-25） | AW1 AW2 AW3 AW4 | done ✅ |
+| CA | 时空实体图 — 污染溯源调查平台本体层最小版（用户方向 2026-09-06: "环保界 Palantir"） | CA1 | done ✅ |
 
 ---
 
@@ -2739,3 +2740,51 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 仿真采样 (回答"修复在真实流场/风场闭环里是否稳健", 非真实海面检出验证,
 最终闭合需投放-追踪实验); 先验含实时降水项, 跨时刻不可逐位复现 (降水/径流
 归档是后续可复现性改进项)。
+
+## Wave CA — 时空实体图：污染溯源调查平台本体层最小版（2026-09-06, 用户方向"环保界 Palantir"）
+
+> 用户方向：把 Flotsam 发展为污染溯源 + 自动定位 + 捕捉的调查平台（环保界
+> Palantir）。差距分析结论：物理闭环（预测→巡查→同化→回收 + 反向溯源）已有，
+> 缺的是 Palantir 三件套中的**本体层**（统一实体模型 + 证据链 provenance），
+> 以及多源情报融合与调查工作台。CA1 = 本体层最小版。
+
+### CA1 · flotsam_pipeline/entity_graph.py — SQLite 时空实体图 — `done` ✅
+
+- **现状**：现有版本化产物（run-manifest / decision-trace / mission-plan /
+  recovery-plan / source-attribution）各自是孤立 JSON 文件，"这个回收区是
+  怎么来的"只能逐文件翻找，无统一查询。
+- **方案**：`EntityGraph`（标准库 sqlite3，无新依赖）把一个归档 run 目录
+  装载为证据链图：source --EMITTED_BY--> run <--ROUND_OF-- round /
+  <--SORTIE_OF-- sortie / <--ZONE_OF-- zone / <--ATTRIBUTED_BY-- attribution /
+  <--OBSERVED_AT-- observation。**事后装载，不改 run_pipeline（默认关），
+  历史产物零改动**。核心查询 `zone_evidence_chain(zone_id, run_key)` 一次
+  返回 zone + run + 逐轮决策 + 溯源归因。
+- **诚实边界（data_gaps 如实记录，不虚构）**：
+  - observation 明细不随 run 归档（仿真检测不落盘；人工上传是**输入**）→
+    只能 `--observations` 显式装载，缺位记 `data_gaps["observations"]`；
+  - mission-plan 契约无 round 字段 → sortie 边挂 run，不猜轮次归属
+    （`data_gaps["sortie_round_link"]`，改进项：未来 mission-plan/v2 加
+    round 字段后可升级）；
+  - source_attribution 是 `--attribute-source` 可选产物 → 缺位 = 该 run 未开
+    溯源（`data_gaps["source_attribution"]`），不是错误；
+  - attribution 是全 run 粒度（契约如此），不虚构 zone 级归因。
+- **契约**：`flotsam.entity-model/v1`（docs/contracts.md §10 + 总览行），
+  `export_model()` 导出；装载幂等（`UNIQUE(kind,key)` + 先查后插），
+  manifest 缺失/不合法 → status=error。
+- **测试**：`tests/test_wave_ca.py` 13 项 — 合成 run 夹具装载计数 / 幂等 /
+  缺位 data_gap / 观测显式装载 / manifest 缺失 error / 六类边计数 /
+  证据链单查询（含归因缺位 None 与未知键 KeyError）/ 导出契约往返 /
+  图统计 / **真实归档 run 对照**（`pipeline_output/runs/yangtze_20260825T010429Z`
+  3 轮收敛 run：3 round/6 sortie/5 zone 计数与产物一致，未开溯源 →
+  无归因顶点）。
+- **CLI**（独立使用，不接管线）：`load`（产物缺位 → data_gaps JSON）/
+  `chain` / `stats` / `export`。
+- **Evidence**：全量回归 **1121 passed + 2 skipped**（1108 + CA 13）。
+  CLI 冒烟（真实归档 run）：18 顶点，data_gaps 如实 3 项，
+  `chain 0 yangtze_20260825T010429Z` → zone(122.2,31.15) + 3 轮决策
+  （round 3 converged）+ attribution None。
+
+**后续候选（预注册）**：CA2 = AIS 船迹 × 反向溯源锥相交（候选船清单 + 出现
+概率，执法级用例）；CA3 = 卫星检出接入 `satellite_io.py` 作为独立观测源；
+CA4 = mission-plan/v2 round 字段 + observation 归档（闭合本次两个 data_gap）；
+CA5 = 调查工作台原型（console 证据链侧栏 + 时间线回放，吃实体图）。

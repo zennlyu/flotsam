@@ -18,6 +18,8 @@
 | `flotsam.run-manifest/v1` | 出站（管线 → 控制台/PDF） | `run_manifest.json` | `report.py` |
 | `flotsam.run-summary/v1` | 出站（CLI → 编排器） | stdout 末行 | `run_pipeline.py` |
 | `flotsam.batch-summary/v1` | 出站（CLI → 编排器） | stdout 末行 | `batch_regions.py` |
+| `flotsam.source-attribution/v1` | 出站（溯源 → 报告/审计） | `source_attribution.json` | `backtrack.py` |
+| `flotsam.entity-model/v1` | 出站（实体图 → 调查工作台） | 导出 JSON / SQLite | `entity_graph.py` |
 
 ## 1. flotsam.mission-plan/v1（任务计划）
 
@@ -258,6 +260,48 @@
   `run-summary` 的 `summary.termination` 与 `artifacts.decision_trace`
   与之交叉一致。
 - 诚实边界：记录的是**仿真/回放**闭环的决策，不是真实飞行日志。
+
+## 10. flotsam.entity-model/v1（时空实体图导出）
+
+污染溯源调查平台（"环保界 Palantir"方向）的**本体层**：把归档 run 的
+契约产物装载为本地 SQLite 证据链图后可导出的统一视图。不改任何现有
+管线 —— 事后装载（`entity_graph.py` 独立 CLI，默认不接 run_pipeline）。
+
+```json
+{
+  "schema": "flotsam.entity-model/v1",
+  "n_vertices": 18,
+  "n_edges": 17,
+  "vertices": [
+    {"kind": "run",  "key": "yangtze_20260825T010429Z", "data": {…run_manifest 摘要…}},
+    {"kind": "source", "key": "长江口", "data": {…manifest 源清单…}},
+    {"kind": "round", "key": "<run_key>#<n>", "data": {…decision-trace 轮次…}},
+    {"kind": "sortie", "key": "<run_key>#sortie<i>", "data": {…mission-plan 出动…}},
+    {"kind": "zone", "key": "<run_key>#z<zone_id>", "data": {…recovery-plan 区…}},
+    {"kind": "attribution", "key": "<run_key>#attr", "data": {…source-attribution…}},
+    {"kind": "observation", "key": "<run_key>#obs<i>", "data": {…observations/v1…}}
+  ],
+  "edges": [
+    {"kind": "EMITTED_BY",   "src": "<source id>",      "dst": "<run id>"},
+    {"kind": "ROUND_OF",     "src": "<round id>",       "dst": "<run id>"},
+    {"kind": "SORTIE_OF",    "src": "<sortie id>",      "dst": "<run id>"},
+    {"kind": "ZONE_OF",      "src": "<zone id>",        "dst": "<run id>"},
+    {"kind": "ATTRIBUTED_BY","src": "<attribution id>", "dst": "<run id>"},
+    {"kind": "OBSERVED_AT",  "src": "<observation id>", "dst": "<run id>"}
+  ]
+}
+```
+
+- 装载（`EntityGraph.load_run`）：run 目录缺 `run_manifest.json` 或不合法
+  → `status=error`；其余产物缺位 → `status=ok` + `data_gaps` 如实记录
+  （`observations` = 观测是**输入**非归档产物；`source_attribution` = 该 run
+  未开 `--attribute-source`；`sortie_round_link` = mission-plan 无 round
+  字段，出动边挂 run 不猜轮次）。
+- 幂等：同 run 重复装载不产生重复顶点（`UNIQUE(kind,key)` + 先查后插）。
+- 证据链单查询：`zone_evidence_chain(zone_id, run_key)` → zone + run +
+  逐轮决策 + 溯源归因（缺位为 `None`，不虚构）。
+- 诚实边界：attribution 是**全 run 粒度**（契约如此），不虚构 zone 级
+  归因；observation 明细仿真运行不落盘，只能显式传上传文件。
 
 ## 版本演进约定
 
