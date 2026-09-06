@@ -2784,10 +2784,14 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
   `chain 0 yangtze_20260825T010429Z` → zone(122.2,31.15) + 3 轮决策
   （round 3 converged）+ attribution None。
 
-**后续候选（预注册）**：CA2 = AIS 船迹 × 反向溯源锥相交（候选船清单 + 出现
-概率，执法级用例）；CA3 = 卫星检出接入 `satellite_io.py` 作为独立观测源；
-CA4 = mission-plan/v2 round 字段 + observation 归档（闭合本次两个 data_gap）；
-CA5 = 调查工作台原型（console 证据链侧栏 + 时间线回放，吃实体图）。
+**后续候选（2026-09-06 更新，CA2-CA5 已全部完成）**：
+- CA6 = 溯源锥 × AIS 相交接入 console（BACKTRACK 面板加"嫌疑过路船"清单，
+  走 CA5 同款 API+纯函数模式；真实 AIS 数据源接入由调用方完成）；
+- CA7 = 真实投放-追踪实验提案（docs/FIELD_EXPERIMENT_PROPOSAL.md）× 实体图
+  结合 — 实测数据落图，把"仿真可信"变"实测可信"（依赖外部合作）；
+- CA8 = PyPI 发布前冻结契约（ROADMAP Phase 2 遗留：entity-model/
+  ais-intersection 契约新入后版本定稿）；
+- 时间线回放（CA5 精简掉的半项）留待 CA9 候选。
 
 ### CA2 · 溯源锥轨迹 + AIS 船迹相交 — 嫌疑过路船候选清单 — `done` ✅
 
