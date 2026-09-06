@@ -24,9 +24,9 @@
 | 陈旧构建残留 | **3.4GB stray `advector-0.1.0/` + `build/lib/`** 副本持续被 bdist_wheel 打包（掩盖一切配置修复的真·元凶），已删；测试守卫 = CB1 wheel 冒烟（顶层只允许 ADVECTOR/flotsam_pipeline） | done ✅ |
 | sdist 体积炸弹 | MANIFEST.in `global-include *.nc` 会把 ocean data（2.3G）+ simulation_output（1G）卷进 sdist（600s 构建超时实测）**已修**：改 `recursive-include ADVECTOR *.cl *.h` + prune tests | done ✅ |
 | fonts 数据 | ~~.otf 不在 package_data 模式里~~ **已修（CB1）**：`flotsam_pipeline = fonts/*.otf, *.txt, *.ttf` | done ✅ |
-| 依赖版本下限 | `install_requires` 无下限（如 `numpy` 无 `>=1.20`），长期可装性未验证 | 后续 Wave |
-| OpenCL 依赖 | `pyopencl` 在 install_requires，但 numpy 内核路线不需要；纯 pip 用户被迫装 OpenCL（macOS 常失败）| 后续 Wave（拆 extras） |
-| `wget` 依赖 | 只被上游 ADVECTOR 示例使用，flotsam_pipeline 不用 | 后续 Wave |
+| 依赖版本下限 | ~~无下限~~ **已修（CB2）**：核心依赖保守下限（numpy>=1.24 / pandas>=2.0 / scipy>=1.11 / xarray>=2024.1 / netCDF4>=1.6 / matplotlib>=3.7），下限由当前环境实测向下取稳定线 | done ✅ |
+| OpenCL 依赖 | **已修（CB2）**：pyopencl/dask/tqdm 拆到 `gpu` extras（上游 OpenCL 路线，`pip install flotsam[gpu]`）；审计证据：`import flotsam_pipeline` 加载 0 个 ADVECTOR 模块，守卫测试固化 | done ✅ |
+| `wget` 依赖 | **已修（CB2）**：幽灵依赖删除 — 全仓库零 Python import（上游示例用 shell `wget` 命令，非 Python 包） | done ✅ |
 | 长描述渲染 | `readme = "README.md"` 已配，PyPI 渲染（hero 图相对路径）未实测 | 发布时 |
 | 版本号 | wheel 名 `advector-0.1.0`（上游 _version），与 `flotsam_pipeline.__version__=0.2.0` 双轨 | 用户决策 |
 

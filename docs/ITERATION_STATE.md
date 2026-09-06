@@ -2820,7 +2820,7 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 
 | Wave | 主题 | 工作项 | 状态 |
 |---|---|---|---|
-| CB | PyPI 发布就绪 — 打包配置修复 + 陈旧构建残留清理 + 检查清单 | CB1 | done ✅ |
+| CB | PyPI 发布就绪 — 打包配置修复 + 构建残留清理 + 依赖拆分 + 检查清单 | CB1 CB2 | done ✅ |
 
 ### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
 
@@ -2851,6 +2851,30 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 - **产物**: `docs/RELEASE_READINESS.md` — 已就绪 7 项 (证据列) / 阻塞 9 项
   (4 项本波修复完成) / 用户决策 4 项 (包名/双轨版本/push/twine).
 - **Evidence**: node 358 ✓ (无前端变更); pytest 见下方.
+
+### CB2 · 依赖拆分 — OpenCL 拆 gpu extras + 幽灵 wget 删除 + 版本下限 — `done` ✅
+
+- **自主选取**: CB1 的 RELEASE_READINESS 剩余纯代码阻塞项 (依赖版本下限 /
+  OpenCL 主表 / wget 幽灵依赖) 合并为一项小步推进.
+- **审计事实 (本轮实测)**: `import flotsam_pipeline` 加载 **0 个** ADVECTOR
+  模块 — flotsam_pipeline 完全独立于 OpenCL 路线; pyopencl/dask/tqdm 只被
+  ADVECTOR/ (drivers/kernel_wrappers/io_tools/plotting/examples) 使用;
+  wget 全仓库 **零 Python import** (上游示例用 shell wget 命令, 主表里的
+  wget 是幽灵依赖); flotsam_pipeline HTTP 全部 stdlib urllib.
+- **方案 (setup.cfg)**: 主表 = 6 个核心依赖带保守下限 (numpy>=1.24 /
+  pandas>=2.0 / scipy>=1.11 / xarray>=2024.1 / netCDF4>=1.6 /
+  matplotlib>=3.7 — 当前环境实测向下取稳定线, 不锁上限); 新 extras
+  `gpu` = pyopencl>=2023.1 + dask>=2023.1 + tqdm>=4.60 (上游 OpenCL 路线,
+  macOS 上 pyopencl 常装不上, 在主表会卡死纯 pip 安装); 删 wget.
+- **验证**: tests/test_wave_cb2.py 6 项 — 主表无 pyopencl/dask/tqdm (安装
+  不再卡死) / wget 幽灵依赖删除 (反证: 上游 shell wget 命令仍在) / 核心依赖
+  下限 / gpu extras 内容 / 既有 extras 不破 / **导入链守卫** (import
+  flotsam_pipeline 前后 sys.modules 差集无 pyopencl/dask/wget/tqdm —
+  "只装主表"语义下 import 不失败的回归防线). CB1 wheel 冒烟回归 4 项仍绿.
+- **wheel METADATA 实证**: Requires-Dist 6 条全带下限无 extras 条件;
+  pyopencl/dask/tqdm 带 `extra == "gpu"` 条件; Provides-Extra 含 gpu;
+  wget 消失.
+- **Evidence**: 全量回归见本波 Evidence 行.
 
 **后续候选（2026-09-06 二次更新，CA6/CA8 已完成）**：
 - CA7 = 真实投放-追踪实验提案（docs/FIELD_EXPERIMENT_PROPOSAL.md）× 实体图
