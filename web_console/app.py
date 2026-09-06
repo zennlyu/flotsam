@@ -24,6 +24,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -228,6 +229,40 @@ async def run_decision_trace(key: str):
     if not p.exists():
         raise HTTPException(404, f"运行 {key} 缺少 decision_trace.json (旧版运行?)")
     return json.loads(p.read_text("utf-8"))
+
+
+@app.get("/api/run/{key}/evidence-chain/{zone_id}")
+async def run_evidence_chain(key: str, zone_id: int):
+    """回收区证据链 (CA5): zone → run → 逐轮决策 + 溯源归因 + 观测源构成.
+
+    "这个回收区是怎么来的" — 调查工作台的逐区穿透查询. 即时构建
+    (entity_graph 逻辑, 内存临时库, 不落盘), 复用 CA1-CA4 全部装载行为:
+    产物缺位如实返回 None/缺键, 不虚构.
+
+    前提: 该运行归档了 recovery_plan.json + run_manifest.json (在线运行
+    自动归档; 旧版运行 → 404).
+    """
+    d = _run_dir(key)
+    rec_path = d / "recovery_plan.json"
+    if not rec_path.exists():
+        raise HTTPException(404, f"运行 {key} 缺少 recovery_plan.json (旧版运行?)")
+
+    from flotsam_pipeline.entity_graph import EntityGraph
+
+    with tempfile.TemporaryDirectory() as tmp:
+        g = EntityGraph(Path(tmp) / "chain.db")
+        try:
+            report = g.load_run(d, region_key="")
+            if report["status"] != "ok":
+                raise HTTPException(422, f"运行 {key} 产物无法装载: {report['error']}")
+            try:
+                chain = g.zone_evidence_chain(zone_id=zone_id, run_key=key)
+            except KeyError as e:
+                raise HTTPException(404, str(e))
+            chain["data_gaps"] = report["data_gaps"]  # 诚实边界透传前端
+            return chain
+        finally:
+            g.close()
 
 
 @app.get("/api/run/{key}/evolution")

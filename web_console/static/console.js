@@ -16,6 +16,7 @@ const S = {
   ensemble: null,
   recovery: null,
   trace: null,
+  evidenceChain: null, // CA5: 当前调查回收区的证据链
   evolution: null,
   evoEnabled: false,
   evoFrame: 0,
@@ -333,6 +334,7 @@ async function loadRun(key) {
     S.manifest = manifest;
     S.recovery = recovery;
     S.trace = trace;
+    S.evidenceChain = null; // 新运行 → 证据链复位 (待用户点选回收区)
     S.evolution = evolution;
     S.ensemble = ensemble;
     S.evoEnabled = false;
@@ -356,6 +358,7 @@ function renderAll() {
   renderWind();
   renderRecovery();
   renderDecisionTrace();
+  renderEvidenceChain(); // CA5: 无选中区时显示占位提示
   renderEvolutionControls();
   renderMapLayers();
   initTimeline();
@@ -461,8 +464,10 @@ function renderRecovery() {
       <span class="recovery-id">R${z.zone_id}</span>
       <span class="recovery-coord">${fmtLon(z.lon)} ${fmtLat(z.lat)} → ${fmtLon(z.intercept_lon)}</span>
       <span class="recovery-mass">${(z.mass_fraction * 100).toFixed(1)}%</span>`;
-    row.onclick = () =>
+    row.onclick = () => {
       S.map.setView([z.lat, z.lon], Math.max(S.map.getZoom(), 8), { animate: true });
+      loadEvidenceChain(z.zone_id); // CA5: 逐区证据链穿透
+    };
     list.appendChild(row);
   }
 }
@@ -521,6 +526,93 @@ function renderDecisionTrace() {
       <span class="trace-mass">${r.mass}</span>
       <span class="trace-status">${r.status}</span>`;
     list.appendChild(row);
+  }
+}
+
+// ------------------------------------------------------------
+// 证据链 (EVIDENCE CHAIN, CA5): 回收区是怎么来的 — 逐区穿透
+// 数据源: GET /api/run/{key}/evidence-chain/{zone_id} (entity_graph 逻辑)
+// ------------------------------------------------------------
+// 纯函数: 证据链载荷 → 展示模型 (vm 可测; 缺位如实标注, 不虚构)
+function describeEvidenceChain(chain) {
+  if (!chain || !chain.zone || !chain.run) return null;
+  const z = chain.zone;
+  const run = chain.run;
+  const rounds = Array.isArray(chain.rounds) ? chain.rounds : [];
+  const conv = rounds.findIndex((r) => r && r.converged);
+  let attribution = "未溯源（该运行未开启 --attribute-source）";
+  const a = chain.attribution;
+  if (a && Array.isArray(a.source_labels)) {
+    const parts = a.source_labels.map((lb, i) =>
+      `${lb} ${Math.round(Number(a.fractions[i] || 0) * 100)}%`);
+    const un = Math.round(Number(a.unattributed || 0) * 100);
+    parts.push(`未归因 ${un}%`);
+    attribution = parts.join(" · ");
+  }
+  let sources = "观测源未归档（旧版运行）";
+  let sourcesDrone = 0;
+  const os = chain.observation_sources;
+  if (os && os.total != null) {
+    sourcesDrone = Number(os.drone || 0);
+    sources = `无人机 ${Number(os.drone || 0)} · 卫星 ${Number(os.satellite || 0)} · 未署名 ${Number(os.unattributed || 0)}`;
+  }
+  return {
+    zoneLabel: `Z${Number(z.zone_id || 0)}`,
+    zonePos: `${Number(z.lon).toFixed(2)}E, ${Number(z.lat).toFixed(2)}N`,
+    mass: `${(Number(z.mass_fraction || 0) * 100).toFixed(1)}%`,
+    conf: Number(z.confidence || 0).toFixed(2),
+    region: (run.region && run.region_name) || run.region_name || "—",
+    nRounds: rounds.length,
+    convergedAt: conv >= 0 ? rounds[conv].round : null,
+    rounds: rounds.map((r) => ({
+      round: r.round,
+      label: `R${r.round}`,
+      sorties: r.n_sorties != null ? r.n_sorties : "—",
+      obs: r.n_observations != null ? r.n_observations : "—",
+      mass: `${(Number(r.mass_covered || 0) * 100).toFixed(1)}%`,
+      status: r.converged ? "收敛" : r.plateau ? "平台期" : "继续",
+    })),
+    attribution,
+    sources,
+    sourcesDrone,
+  };
+}
+
+function renderEvidenceChain() {
+  const summary = $("evidence-summary");
+  const list = $("evidence-list");
+  list.innerHTML = "";
+  const d = describeEvidenceChain(S.evidenceChain);
+  if (!d) {
+    summary.innerHTML = "选择一个回收区查看证据链";
+    return;
+  }
+  summary.innerHTML =
+    `<b>${d.zoneLabel}</b> @ ${d.zonePos} · 质量 <b>${d.mass}</b> · ` +
+    `置信 <b>${d.conf}</b><br>溯源归因: ${d.attribution}<br>证据源: ${d.sources}`;
+  for (const r of d.rounds) {
+    const row = document.createElement("div");
+    row.className = "trace-row";
+    row.innerHTML = `
+      <span class="trace-id">${r.label}</span>
+      <span class="trace-detail">${r.sorties} 架次 · 观测 ${r.obs}</span>
+      <span class="trace-mass">${r.mass}</span>
+      <span class="trace-status">${r.status}</span>`;
+    list.appendChild(row);
+  }
+}
+
+async function loadEvidenceChain(zoneId) {
+  // 拉取指定回收区的证据链 (CA1-CA4 能力的工作台出口)
+  try {
+    S.evidenceChain = await getJSON(
+      `/api/run/${S.runKey}/evidence-chain/${zoneId}`
+    );
+    renderEvidenceChain();
+  } catch (e) {
+    S.evidenceChain = null;
+    renderEvidenceChain();
+    toast(`证据链加载失败: ${e.message}`);
   }
 }
 

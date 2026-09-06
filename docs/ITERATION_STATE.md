@@ -71,7 +71,7 @@
 | AR | 拖伞战役可检测效应量 (MDE) — 把"有统计力"从 n≥20 落成 80% 统计力效应量口径（2026-08-24） | AR1 | done ✅ |
 | AS | 拖伞战役扩样 — 探针定方向 + 6 个 2024 窗口, n=24/54→50/150, MDE 0.533→0.370（2026-08-24） | AS1 | done ✅ |
 | AW | 假阳性矫正 — 虚警可证伪 + 仿真虚警注入 + 贝叶斯/EIG 生产接线（用户方向 2026-08-25） | AW1 AW2 AW3 AW4 | done ✅ |
-| CA | 时空实体图 + 溯源锥×AIS + 跨源证据链 + 轮次归属 — 污染溯源调查平台（用户方向 2026-09-06: "环保界 Palantir"） | CA1 CA2 CA3 CA4 | done ✅ |
+| CA | 时空实体图 + 溯源锥×AIS + 跨源证据链 + 轮次归属 + 调查工作台 — 污染溯源调查平台（用户方向 2026-09-06: "环保界 Palantir"） | CA1 CA2 CA3 CA4 CA5 | done ✅ |
 
 ---
 
@@ -2871,3 +2871,28 @@ CA5 = 调查工作台原型（console 证据链侧栏 + 时间线回放，吃实
   1/2 各 n_sorties=2 (与 trace 原生统计交叉一致).
 - **Evidence**: 全量回归 **1149 passed + 2 skipped** (基线 1140 + CA4 9,
   只增不减)。tests/test_wave_ca4.py 9 项。
+
+### CA5 · 调查工作台原型 — 证据链侧栏 (console) — `done` ✅
+
+- **现状**: 实体图 (CA1-CA4) 只有 CLI, 调查员没有界面; console 有决策轨迹
+  面板但无逐区穿透.
+- **方案 (console 既有模式, 不读图铁律遵守)**:
+  1. API `GET /api/run/{key}/evidence-chain/{zone_id}` — 即时构建 (内存临时
+     SQLite, 不落盘), 复用 EntityGraph.load_run + zone_evidence_chain 全部
+     CA1-CA4 行为; data_gaps 透传前端; 旧版运行 404 / 未知 zone 404 /
+     装载失败 422;
+  2. 前端纯函数 `describeEvidenceChain(chain)` — 缺位如实标注 (归因缺位
+     = "未溯源（该运行未开启 --attribute-source）", 无源构成 = 占位), 多源
+     份额渲染 ("长江口 70% · 苏北口 20% · 未归因 10%");
+  3. EVIDENCE CHAIN 侧栏面板 (回收区下方) — 点击回收区行 → 地图定位 +
+     证据链加载: zone 摘要 + 溯源归因 + 证据源构成 + 逐轮决策 (含 CA4 的
+     n_sorties 轮次架次);
+  4. 状态接线: S.evidenceChain, 新 run 加载复位.
+- **验证 (node 325 断言, 新增 19)**: null/缺键 → null 占位; Z0 标签/坐标/
+  质量/置信格式; 3 轮 + R3 收敛; 逐轮架次透传 (CA4); 归因缺位如实; 带归因
+  多源份额; 旧产物 (无轮次/无源构成) 占位不虚构.
+- **API 冒烟**: 真实 3 轮归档 run zone 0 → 200, 3 轮 (各 2 架次),
+  attribution null, drone 191 观测, data_gaps 透传, 未知 zone 404.
+- **Evidence**: node web_console/test_console_logic.mjs 325 ✓ (306 + 19);
+  全量回归 **1149 passed + 2 skipped** (与 CA4 基线持平 — CA5 纯增量: API +
+  前端, 不动 Python 测试逻辑).

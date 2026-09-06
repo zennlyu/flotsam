@@ -1012,5 +1012,63 @@ console.log("\n[describeEntropyTrend]");
   assert(none.rows[0].tag === "·稳定", "零斜率 → 稳定");
 }
 
+console.log("\n[describeEvidenceChain]");
+{
+  const d = ctx.describeEvidenceChain;
+  // null / 缺关键字段 → null (面板占位, 不虚构)
+  assert(d(null) === null, "null 链 → null");
+  assert(d({}) === null, "缺 zone → null");
+  assert(d({ zone: {} }) === null, "缺 run → null");
+
+  const chain = {
+    zone: { zone_id: 0, lon: 122.2, lat: 31.15, mass_fraction: 0.348,
+            confidence: 0.8, n_cells: 5, drift_km: 6.2, horizon_h: 12 },
+    run: { run_key: "yangtze_20260825T010429Z", region_name: "长江口—杭州湾海域",
+           generated_at: "2026-08-25T01:04:29Z",
+           forcing: { current_source: "hycom", wind_source: "era5" } },
+    rounds: [
+      { round: 1, n_sorties: 2, n_observations: 79, n_detected: 114,
+        mass_covered: 0.4136, converged: false, plateau: false },
+      { round: 2, n_sorties: 2, n_observations: 68, n_detected: 101,
+        mass_covered: 0.835, converged: false, plateau: false },
+      { round: 3, n_sorties: 2, n_observations: 44, n_detected: 76,
+        mass_covered: 0.9778, converged: true, plateau: false },
+    ],
+    attribution: null, // 未开 --attribute-source → 如实缺位
+    observation_sources: { drone: 191, satellite: 0, unattributed: 0, total: 191 },
+  };
+  const r = d(chain);
+  assert(r.zoneLabel === "Z0", "zone 标签 Z0");
+  assert(r.zonePos === "122.20E, 31.15N", "zone 坐标格式");
+  assert(r.mass === "34.8%", "质量占比 34.8%");
+  assert(r.conf === "0.80", "置信度 0.80");
+  assert(r.region === "长江口—杭州湾海域", "区域名透传");
+  assert(r.nRounds === 3, "轮数 3");
+  assert(r.convergedAt === 3, "第 3 轮收敛");
+  assert(r.rounds[0].label === "R1", "轮次标签 R1");
+  assert(r.rounds[0].mass === "41.4%", "轮次质量 41.4%");
+  assert(r.rounds[0].obs === 79, "轮次观测数透传");
+  assert(r.rounds[0].sorties === 2, "轮次架次透传 (CA4 round 归属)");
+  assert(r.attribution === "未溯源（该运行未开启 --attribute-source）", "归因缺位如实标注");
+  assert(r.sources === "无人机 191 · 卫星 0 · 未署名 0", "观测源构成");
+  assert(r.sourcesDrone === 191, "drone 观测计数");
+
+  // 带归因: 主导源 + 份额
+  const withAttr = JSON.parse(JSON.stringify(chain));
+  withAttr.attribution = {
+    dominant_source: "长江口", source_labels: ["长江口", "苏北口"],
+    fractions: [0.7, 0.2], unattributed: 0.1,
+  };
+  const r2 = d(withAttr);
+  assert(r2.attribution === "长江口 70% · 苏北口 20% · 未归因 10%", "多源份额渲染");
+
+  // 旧产物: rounds 空 → 仍可渲染 (占位轮次), sources 缺 → —
+  const old = { zone: chain.zone, run: chain.run, rounds: [],
+    attribution: null, observation_sources: null };
+  const r3 = d(old);
+  assert(r3.nRounds === 0, "无轮次 → 0 (如实)");
+  assert(r3.sources === "观测源未归档（旧版运行）", "无源构成 → 占位");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);
