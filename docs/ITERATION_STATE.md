@@ -2823,6 +2823,7 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 | CB | 发布就绪 + CLI 可达性 + 变更日志 — 打包修复 / 依赖拆分 / GLORYS 接线 / CHANGELOG 补登 | CB1 CB2 CB3 CB4 | done ✅ |
 | CC | 容器部署完整性 — requirements-console 依赖分叉修复 + 防再分叉守卫 | CC1 | done ✅ |
 | CD | 契约文档一致性 — 示例漂移修复 + 防漂移守卫 (全 12 节审计) | CD1 CD2 | done ✅ |
+| AC | 搁浅验证战役 (源解析释放) — AB 翻正路径正式立项 | AC1 | done ✅ (AC2 战役待续) |
 
 ### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
 
@@ -2877,6 +2878,40 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
   pyopencl/dask/tqdm 带 `extra == "gpu"` 条件; Provides-Extra 含 gpu;
   wget 消失.
 - **Evidence**: 全量回归见本波 Evidence 行.
+
+---
+
+## Wave AC — 搁浅验证战役·源解析释放（AB 负结果翻正路径, 正式立项 2026-09-07）
+
+> 按 ITERATION_STATE 探针预注册要求立项: 先写测试、明确以"复现观测
+> 排序"为通过判据、诚实接受可能仍为负结果. 本轮 Docker E2E 候选受阻
+> (daemon 未运行, 不自动启动用户桌面服务 — 如实登记转本项).
+
+### AC1 · 点源释放能力 — 探针临时脚本 → 战役正式 API — `done` ✅
+
+- **缺口**: `beaching_risk_by_beach` 只支持 bbox 均匀释放 (AB 口径);
+  AC 探针 (南海 5 河口各 300 粒加权) 用的点源释放是临时脚本, 战役
+  无正式 API.
+- **实现** (`beaching_validation.py`):
+  1. `_allocate_point_release(points, n)`: 权重比例分配 (n_i =
+     round(w_i/Σw·n), 舍入余数给最大权重源, 总数守恒 assert);
+  2. `release_points=[(lon,lat,w),...]` 与 `release_bbox` **互斥**
+     (同给/都不给 → ValueError); 点源粒子加亚格抖动 (1/10 格距,
+     不改源网格归属 — 无抖动则同格粒子无空间结构);
+  3. meta 记 `release_mode`/`n_point_sources` (审计可辨源口径 —
+     AB 教训: 口径必须自证);
+  4. `campaign_pass_criteria(rho, p)` 预注册判据: **通过 = ρ>0 且
+     p<0.05 (复现观测排序)**; 显著负相关/不显著/无相关一律不通过,
+     诚实接受负结果 (探针两季 ρ=−0.58/−0.53 均为此类).
+- **诚实边界**: 点源须在海中, 落陆由调用方保证 (与探针一致 — 探针
+  曾把释放点偏移到最近海洋格); AC2 正式战役将复用该偏移逻辑.
+- **验证** (tests/test_wave_ac1.py 8 项, 合成场离线): 权重分配
+  (150/75/75 + 余数给最大 + 单源全量) / 互斥三类拒绝 / **搁浅链路**
+  (源 123.8 紧邻 124.5 陆带, 72h@0.3m/s 实测 100/100 beached,
+  账本守恒 — 夹具物理先诊断后定: 48h 只推 0.6 度到不了陆地) /
+  meta 口径记录 / 判据语义四例 (含显著负相关 → 不通过).
+- **Evidence**: 全量回归见本波 Evidence 行; AB 既有搁浅测试回归
+  逐位不变 (bbox 路径未动).
 
 ### CB3 · --currents glorys 接入生产 CLI — ROADMAP 340 闭环 — `done` ✅
 

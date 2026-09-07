@@ -136,10 +136,32 @@ def beaching_risk_by_segment(
     }
 
 
+def _allocate_point_release(
+    points: list[tuple[float, float, float]], n_particles: int
+) -> list[int]:
+    """点源清单 → 逐源粒子数 (AC1: AB 翻正路径 — 逐河口源解析释放).
+
+    n_i = round(w_i/Σw · n_particles), 舍入余数给最大权重源 (并列取先,
+    确定性), 总数守恒 = n_particles. 与 AC 探针 (南海 5 河口加权释放)
+    同一口径.
+    """
+    w = np.array([float(p[2]) for p in points], dtype=np.float64)
+    if not np.all(w > 0):
+        raise ValueError("release_points 权重须 > 0")
+    total = w.sum()
+    n_by = [int(round(wi / total * n_particles)) for wi in w]
+    deficit = n_particles - sum(n_by)
+    if deficit != 0:
+        n_by[int(np.argmax(w))] += deficit
+    assert sum(n_by) == n_particles  # 守恒铁律
+    return n_by
+
+
 def beaching_risk_by_beach(
     field,
-    release_bbox: tuple[float, float, float, float],
     beaches: list[dict],
+    release_bbox: tuple[float, float, float, float] | None = None,
+    release_points: list[tuple[float, float, float]] | None = None,
     duration_h: float = 96.0,
     n_particles: int = 300,
     p_beach: float = 1.0,
@@ -159,7 +181,11 @@ def beaching_risk_by_beach(
 
     Args:
         field: 流场 (CurrentField2D, 含陆地 NaN 掩码)
-        release_bbox: (lon_min, lon_max, lat_min, lat_max) 释放区
+        release_bbox: (lon_min, lon_max, lat_min, lat_max) 释放区 (与
+            release_points 互斥; 两者都不给 → ValueError)
+        release_points: [(lon, lat, weight), ...] 点源清单 (AC1 — 逐河口
+            源解析释放; 粒子按权重分配, 亚格抖动 1/10 格距; 源点须在海中,
+            落陆由调用方保证 — 与 AC 探针口径一致的诚实边界)
         beaches: 海滩列表, 每项 {id, lon, lat}
         其余同 beaching_risk_by_segment (含 AL3 onshore_speed_ms/onshore_band_km)
 
@@ -167,13 +193,46 @@ def beaching_risk_by_beach(
         dict: counts {beach_id: n_beached}, n_beached, n_floating,
               n_exited, n_released, ledger_ok, meta
     """
-    lon_min, lon_max, lat_min, lat_max = release_bbox
+    # AC1: 释放模式互斥 — bbox 均匀 (AB 口径) vs points 逐河口加权 (AC 口径)
+    if release_bbox is not None and release_points is not None:
+        raise ValueError(
+            "release_points 与 release_bbox 互斥 — 逐河口点源 (AC 口径)"
+            "与均匀离岸 (AB 口径) 不能同给, 二选一"
+        )
+    if release_bbox is None and release_points is None:
+        raise ValueError("须给 release_bbox (均匀) 或 release_points (点源) 之一")
     t0 = float(field.time[0])
     rng = np.random.default_rng(seed)
+    if release_bbox is not None:
+        lon_min, lon_max, lat_min, lat_max = release_bbox
+        rlons = rng.uniform(lon_min, lon_max, n_particles)
+        rlats = rng.uniform(lat_min, lat_max, n_particles)
+        release_mode = "bbox"
+        n_sources = 0
+    else:
+        n_by = _allocate_point_release(release_points, n_particles)
+        rlons = np.empty(n_particles)
+        rlats = np.empty(n_particles)
+        i0 = 0
+        dlon = (
+            float(np.abs(np.diff(field.lon).mean())) / 10
+            if len(field.lon) > 1 else 0.01
+        )
+        dlat = (
+            float(np.abs(np.diff(field.lat).mean())) / 10
+            if len(field.lat) > 1 else 0.01
+        )
+        for (slon, slat, _w), ni in zip(release_points, n_by):
+            sl = slice(i0, i0 + ni)
+            rlons[sl] = slon + rng.uniform(-dlon, dlon, ni)
+            rlats[sl] = slat + rng.uniform(-dlat, dlat, ni)
+            i0 += ni
+        release_mode = "points"
+        n_sources = len(release_points)
     p0 = xr.Dataset(
         {
-            "lon": ("p_id", rng.uniform(lon_min, lon_max, n_particles)),
-            "lat": ("p_id", rng.uniform(lat_min, lat_max, n_particles)),
+            "lon": ("p_id", rlons),
+            "lat": ("p_id", rlats),
             "release_date": (
                 "p_id",
                 np.full(n_particles, pd.Timestamp(t0, unit="s").to_datetime64()),
@@ -230,6 +289,8 @@ def beaching_risk_by_beach(
             "n_particles": n_particles,
             "seed": seed,
             "release_bbox": release_bbox,
+            "release_mode": release_mode,
+            "n_point_sources": n_sources,
             "n_beaches": len(beaches),
             "onshore_speed_ms": onshore_speed_ms,
             "onshore_band_km": onshore_band_km,
@@ -247,6 +308,20 @@ def _haversine_km(lon1, lat1, lon2, lat2):
         + np.cos(np.radians(lat1)) * np.cos(np.radians(lat2)) * np.sin(dlo / 2) ** 2
     )
     return 2 * R * np.arcsin(np.sqrt(a))
+
+
+def campaign_pass_criteria(rho: float | None, p: float | None) -> bool:
+    """AC 系战役的预注册通过判据 (AC1 固化语义, AC2 正式战役消费).
+
+    通过 = 模型搁浅计数与观测丰度的 Spearman **正相关且显著**
+    (rho > 0 且 p < 0.05) — 即"复现观测排序". 其余一律不通过, 含:
+    显著负相关 (模型与观测反序 — 诚实负结果, 探针两季均为此类) /
+    正相关不显著 / 无相关. 诚实边界: 战役可能仍为负结果, 负结果同样是
+    可辩护的科学产出 (Wave AB/AC 探针的教训固化).
+    """
+    if rho is None or p is None:
+        return False
+    return bool(rho > 0 and p < 0.05)
 
 
 def run_beaching_validation(
