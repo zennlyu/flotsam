@@ -114,6 +114,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Investigation-platform layer (Wave CA): a spatio-temporal entity graph turns
+  archived runs into a queryable evidence chain — "where did this recovery zone
+  come from" becomes a single graph query, not file-by-file archaeology.** (CA1):
+  `entity_graph.py` (stdlib sqlite3, zero new dependencies) loads a run's
+  existing versioned artifacts (run-manifest / decision-trace / mission-plan /
+  recovery-plan / source-attribution) into a local SQLite property graph —
+  sources, rounds, sorties, zones, attributions and observations become
+  vertices; edges (`EMITTED_BY`, `ROUND_OF`, `SORTIE_OF`, `ZONE_OF`,
+  `ATTRIBUTED_BY`, `OBSERVED_AT`) tie them to the run. Loading is post-hoc and
+  idempotent, zero changes to the pipeline; missing artifacts are recorded as
+  `data_gaps` honestly, never fabricated. New contract `flotsam.entity-model/v1`.
+- **Suspect-transit shortlist: backtracked cone × AIS ship-track intersection —
+  an enforcement-grade investigative lead (not legal evidence)** (CA2):
+  `backtrack_2d_trajectory` exposes the backtrack's per-step time series (same
+  physics, same no-beaching boundary, bitwise-identical endpoints — BQ/BR
+  contracts intact), and `ais_intersect.py` intersects it with caller-provided
+  AIS tracks (`{mmsi, track:[{t,lon,lat}]}`, source-agnostic: GFW /
+  MarineCadastre / commercial exports). Per-ship contact scoring = Gaussian
+  distance weight × speed factor (stationary platforms down-weighted, not
+  zeroed — an anchored vessel can still be a discharger); ships with zero
+  contacts stay off the list, `verdict: no_contact` returned honestly. New
+  contract `flotsam.ais-intersection/v1`. Honest boundaries: the cone has no
+  diffusion term; AIS gaps > `max_gap_h` (default 3 h) are never interpolated
+  across (a ship's continuous presence between fixes is not fabricated);
+  proximity is an investigative lead for human review, not proof of anything.
+- **Cross-source evidence chains: archived observations are loaded into the
+  entity graph and classified by source (drone ≥0 / satellite −100 per the W11
+  adapter / unattributed <0)** (CA3): CA1 had conservatively (and wrongly)
+  treated observations as upload-only inputs — in fact `run_manifest.json`
+  archives every observation; the loader now ingests them directly (a real
+  3-round run loads all 191) and `zone_evidence_chain` reports the
+  observation-source composition ("who gave us this evidence").
+- **Round-level provenance: sorties carry the adaptive-loop round they flew**
+  (CA4): optional `Sortie.round` (None → key omitted, bit-identical old
+  artifacts) stamped by the loop, serialized in mission-plan/v1, consumed by
+  the entity graph (sortie→round edges close the last data gap); new runs
+  stamp `[1,1,2,2]` and the gap disappears.
+- **EVIDENCE CHAIN console panel (CA5) + suspect-transit panel (CA6)**: click a
+  recovery-zone row → map focus + full evidence chain (zone, run, per-round
+  decisions with sortie counts, attribution honestly marked "未溯源" when the
+  run didn't enable `--attribute-source`, observation-source composition);
+  the BACKTRACK panel gains an AIS box — paste tracks, intersect with the
+  backtracked cone, ships render in-line. Verified by node assertions only
+  (no-image rule).
+- **Timeline playback round annotation (CA9)**: observation markers are colored
+  by round/source (r1–r4 band / satellite ring / unattributed gray) and the
+  timeline gains per-round span bars. Round inference
+  (`drone_id // (n_drones/n_rounds) + 1`) was validated to match the decision
+  trace's per-round counts exactly (79/68/44 on the real 3-round run) — an
+  inference, not a guess. Also fixed a real wiring bug: `summary.n_drones` is
+  the *total* fleet, not the per-round count.
+- **Contract read-back for the CA-layer contracts (CA8)**: source-attribution /
+  entity-model / ais-intersection gained strict `*_from_dict` readers (unknown
+  schema / version / missing fields / normalization → ValueError), closing the
+  contracts.md rule that "parsers reject unknown versions" — until now these
+  three had no parser at all, so a future v2 would have been swallowed silently.
+- **Release readiness (CB1–CB3)**: the PyPI preconditions audited and fixed —
+  wheels no longer bundle `tests/` (a stale 3.4 GB `advector-0.1.0/` build
+  residue and a stale `build/lib/` copy were masking every packaging fix; both
+  removed after a full-tree audit showed zero divergence), MANIFEST.in no longer
+  glob-swallows the 2.3 GB ocean-data `.nc` files (sdist build used to time out
+  at 600 s), fonts are packaged (`*.otf` was missing from package_data),
+  dependencies split (pyopencl/dask/tqdm → new `gpu` extra — `import
+  flotsam_pipeline` loads zero ADVECTOR modules, verified and guarded by test;
+  ghost `wget` dependency removed; core deps gained lower bounds), and
+  `--currents glorys` reaches the production CLI (loader was AJ2/AU1-validated
+  but unreachable; ECCO fallback shares the hycom semantics). See
+  `docs/RELEASE_READINESS.md` for the full ready/blocked/decision checklist.
+
 - **BT's evidence-quality annotation now covers the human-in-the-loop offline
   replay path — real crews who fly the plan and upload observations get the same
   weak-zone flag as the simulation paths (capability, default-off)** (Wave BX):

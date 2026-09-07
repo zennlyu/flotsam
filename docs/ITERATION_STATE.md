@@ -2820,7 +2820,7 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 
 | Wave | 主题 | 工作项 | 状态 |
 |---|---|---|---|
-| CB | 发布就绪 + 生产 CLI 可达性 — 打包修复 / 残留清理 / 依赖拆分 / GLORYS 接线 | CB1 CB2 CB3 | done ✅ |
+| CB | 发布就绪 + CLI 可达性 + 变更日志 — 打包修复 / 依赖拆分 / GLORYS 接线 / CHANGELOG 补登 | CB1 CB2 CB3 CB4 | done ✅ |
 
 ### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
 
@@ -2894,6 +2894,22 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
   parser.error 引用 (TestOfflineReplay 抓到, NameError → main 重建实例).
 - **Evidence**: 全量回归见本波 Evidence 行; CLI 冒烟: --help 输出
   --currents {hycom,ecco,glorys}.
+
+### CB4 · CHANGELOG 补登 CA/CB 系 — 用户可见变化对外可读 — `done` ✅
+
+- **自主选取**: ROADMAP 未勾项全部外部依赖; HANDOVER 素材项剩人工录屏.
+  扫描仓库收尾债发现: CHANGELOG Unreleased 停在 Wave BZ — CA 系 10 项 +
+  CB 系 3 项 (13 commits) 的用户可见变化对 Changelog 读者**不可见**, 是
+  CB 系发布就绪的自然补全.
+- **方案**: Keep a Changelog 既有格式 (粗体一句话标题 + Wave 标 +
+  缩进说明 + 诚实边界), Unreleased/Added 段补 9 条目: 实体图/溯源锥×AIS
+  (含"排查线索非执法证据"边界)/跨源证据链/轮次溯源/EVIDENCE CHAIN 面板
+  + AIS 面板/时间线轮次标注 (含接线 bug 与推断-判据精确一致)/契约读回器/
+  发布就绪 CB1-CB3 (残留清除·依赖拆分·GLORYS 接线).
+- **双语约定核查**: CHANGELOG 为单语英文 (仓库现状惯例, README 才双语) —
+  双语一致性要求不适用于本项.
+- **Evidence**: 纯文档 (无代码变更), 基线 **1184 passed + 2 skipped**
+  持平 (本轮开工时与收尾时各跑一次).
 
 **后续候选（2026-09-06 二次更新，CA6/CA8 已完成）**：
 - CA7 = 真实投放-追踪实验提案（docs/FIELD_EXPERIMENT_PROPOSAL.md）× 实体图
