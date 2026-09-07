@@ -337,8 +337,10 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
       + decision trace) after the interrupted campaign had to
       fingerprint the injected rate. `pipeline_output/false_alarm_real.md`,
       `scripts/score_false_alarm_real.py`, 6 new tests.
-- [ ] CMEMS GLORYS12 currents (1/12°) as an alternative high-res source
-      (requires a Copernicus account)
+- [x] CMEMS GLORYS12 currents (1/12°) as an alternative high-res source
+      (requires a Copernicus account) — loaders shipped in `cmems_currents.py`
+      (AJ2), dataset ID migrated + real-credential validated (AU1), wired into
+      the production CLI as `--currents glorys` with ECCO fallback (CB3)
 
 ## Phase 4 — Community & operations (next)
 

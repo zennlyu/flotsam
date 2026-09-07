@@ -567,7 +567,8 @@ def resolve_stokes(
             return None, "off"
 
 
-def main():
+def build_parser():
+    """CLI 参数表 (CB3 提取: 测试与编排器可直接检视 choices/帮助, 不跑管线)."""
     parser = argparse.ArgumentParser(description="Flotsam agentic pipeline demo")
     parser.add_argument(
         "--region",
@@ -587,9 +588,13 @@ def main():
     )
     parser.add_argument(
         "--currents",
-        choices=["hycom", "ecco"],
+        choices=["hycom", "ecco", "glorys"],
         default="hycom",
-        help="流场来源: hycom=1/12°近实时(需网络,有缓存), ecco=1°离线气候态 (默认 hycom)",
+        help=(
+            "流场来源: hycom=1/12°近实时(需网络,有缓存), ecco=1°离线气候态, "
+            "glorys=CMEMS GLORYS12 1/12°再分析(需 copernicusmarine 包+凭据, "
+            "失败降级 ECCO) (默认 hycom)"
+        ),
     )
     parser.add_argument(
         "--stokes",
@@ -832,6 +837,11 @@ def main():
             "人类可读进度行不受影响; 失败时不打印 (非零退出码即信号)."
         ),
     )
+    return parser
+
+
+def main():
+    parser = build_parser()  # 保留实例供 parser.error (usage+exit 语义)
     args = parser.parse_args()
 
     if args.list_regions:
@@ -901,8 +911,8 @@ def main():
             verbose=True,
         )
     except RuntimeError as e:
-        if args.currents == "hycom":
-            print(f"[warn] HYCOM 不可用 ({e}), 降级 ECCO 离线流场")
+        if args.currents in ("hycom", "glorys"):
+            print(f"[warn] {args.currents.upper()} 不可用 ({e}), 降级 ECCO 离线流场")
             field, current_source = load_current_field(source="ecco", bbox=bbox)
         else:
             raise

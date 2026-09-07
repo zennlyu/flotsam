@@ -2820,7 +2820,7 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 
 | Wave | 主题 | 工作项 | 状态 |
 |---|---|---|---|
-| CB | PyPI 发布就绪 — 打包配置修复 + 构建残留清理 + 依赖拆分 + 检查清单 | CB1 CB2 | done ✅ |
+| CB | 发布就绪 + 生产 CLI 可达性 — 打包修复 / 残留清理 / 依赖拆分 / GLORYS 接线 | CB1 CB2 CB3 | done ✅ |
 
 ### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
 
@@ -2875,6 +2875,25 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
   pyopencl/dask/tqdm 带 `extra == "gpu"` 条件; Provides-Extra 含 gpu;
   wget 消失.
 - **Evidence**: 全量回归见本波 Evidence 行.
+
+### CB3 · --currents glorys 接入生产 CLI — ROADMAP 340 闭环 — `done` ✅
+
+- **自主选取**: CB 系发布阻塞清空后转 ROADMAP 未勾项 — GLORYS 项的加载器
+  (AJ2 实现/AU1 真实凭据验证+数据集 ID 迁移) 全部就绪, 唯一缺口是
+  run_pipeline --currents choices 只有 hycom|ecco — 生产 CLI 对 GLORYS
+  **不可达**. 最后一公里纯接线.
+- **方案**: choices 加 glorys + 帮助文本 (需 copernicusmarine 包+凭据,
+  失败降级 ECCO) + 降级链 args.currents in ("hycom","glorys") (同 RuntimeError
+  → ECCO 语义, AU 约定不动加载器); 顺带把 main() 内联 parser 构造提取为
+  **build_parser()** (测试/编排器可检视 choices, 不跑管线; main 保留实例供
+  parser.error 的 usage+exit 语义).
+- **验证**: tests/test_wave_cb3.py 5 项 (离线) — choices 含 glorys 且
+  hycom|ecco 既有不破 (默认仍 hycom) / 帮助文本可发现性 / **降级链桩测**
+  (glorys 抛 RuntimeError → ECCO, current_source 如实记 ecco 不谎报
+  glorys, 调用序列 glorys→ecco) / ecco 失败不静默降级. 修复提取重构的
+  parser.error 引用 (TestOfflineReplay 抓到, NameError → main 重建实例).
+- **Evidence**: 全量回归见本波 Evidence 行; CLI 冒烟: --help 输出
+  --currents {hycom,ecco,glorys}.
 
 **后续候选（2026-09-06 二次更新，CA6/CA8 已完成）**：
 - CA7 = 真实投放-追踪实验提案（docs/FIELD_EXPERIMENT_PROPOSAL.md）× 实体图
