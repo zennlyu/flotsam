@@ -28,6 +28,7 @@
 | OpenCL 依赖 | **已修（CB2）**：pyopencl/dask/tqdm 拆到 `gpu` extras（上游 OpenCL 路线，`pip install flotsam[gpu]`）；审计证据：`import flotsam_pipeline` 加载 0 个 ADVECTOR 模块，守卫测试固化 | done ✅ |
 | `wget` 依赖 | **已修（CB2）**：幽灵依赖删除 — 全仓库零 Python import（上游示例用 shell `wget` 命令，非 Python 包） | done ✅ |
 | 长描述渲染 | `readme = "README.md"` 已配，PyPI 渲染（hero 图相对路径）未实测 | 发布时 |
+| parcels ABI | parcels 3.1.4 wheel 编译于旧 numpy C-ABI（实测：numpy 2.5 下 import 发 ndarray-size-changed 警告；仅 verify extras 路径依赖它）——numpy 再大版本升级时 parcels 路径可能 break，重装 `pip install -U parcels` 或 pin numpy | 后续 Wave |
 | 版本号 | wheel 名 `advector-0.1.0`（上游 _version），与 `flotsam_pipeline.__version__=0.2.0` 双轨 | 用户决策 |
 
 ## 用户决策（非代码）

@@ -11723,7 +11723,9 @@ class TestMultiyearBeachingClimatologyMap:
             m["q_high"], np.quantile(stack, 0.75, axis=0), atol=1e-12
         )
         mean = stack.mean(axis=0)
-        cv_exp = np.where(mean > 0, stack.std(axis=0) / mean, 0.0)
+        # CE1: 安全分母 (与生产 seasonal_fate 同款修法, 逐位等价)
+        _safe = np.where(mean > 0, mean, 1.0)
+        cv_exp = np.where(mean > 0, stack.std(axis=0) / _safe, 0.0)
         np.testing.assert_allclose(m["cv_map"], cv_exp, atol=1e-12)
         # peak_year: 逐年 argmax (平手取最早年); 全零格为 None
         for i in range(stack.shape[1]):

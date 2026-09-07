@@ -790,7 +790,10 @@ def multiyear_beaching_climatology_map(
     stack = np.stack([annual_maps[y] for y in years])  # (ny, nlat, nlon)
     mean_map = stack.mean(axis=0)
     std_map = stack.std(axis=0)  # ddof=0, 与 J1/J2 口径一致
-    cv_map = np.where(mean_map > 0, std_map / mean_map, 0.0)
+    # CE1: 安全分母 — np.where 先算两侧再选, mean=0 时 std/0 触发
+    # invalid-divide 警告 (结果虽被丢弃); 用安全分母保持逐位等价
+    safe_mean = np.where(mean_map > 0, mean_map, 1.0)
+    cv_map = np.where(mean_map > 0, std_map / safe_mean, 0.0)
     q_low = np.quantile(stack, q_lo, axis=0)
     q_high = np.quantile(stack, q_hi, axis=0)
 

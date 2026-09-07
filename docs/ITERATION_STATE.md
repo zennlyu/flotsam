@@ -2823,6 +2823,7 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 | CB | 发布就绪 + CLI 可达性 + 变更日志 — 打包修复 / 依赖拆分 / GLORYS 接线 / CHANGELOG 补登 | CB1 CB2 CB3 CB4 | done ✅ |
 | CC | 容器部署完整性 — requirements-console 依赖分叉修复 + 防再分叉守卫 | CC1 | done ✅ |
 | CD | 契约文档一致性 — 示例漂移修复 + 防漂移守卫 (全 12 节审计) | CD1 CD2 | done ✅ |
+| CE | 警告治理 — 673→0: 全量审计 + 真修 2 处 + 第三方白名单 + 可见性守卫 | CE1 | done ✅ |
 | AC | 搁浅验证战役 (源解析释放) — AB 翻正路径 | AC1-AC6 | done ✅ (战役收官+稳健性+交接同步) |
 
 ### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
@@ -3271,3 +3272,32 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
   空清单往返 / 计数不匹配.
 - **Evidence**: node 340 ✓ (无前端变更); pytest 见下方 (预期 1169 =
   1155 + 14).
+
+
+---
+
+## Wave CE — 警告治理（自主选取 2026-09-07: Docker E2E 仍受阻, 转 673 警告巡检）
+
+### CE1 · 673 警告全量审计 + 治理 — 673 → 0 — `done` ✅
+
+- **审计方法**: `-W always` 展开 → 673 警告 = **11 唯一位置**反复触发
+  (pytest summary 按实例计数); 逐位置定性 (仓库内 vs 第三方).
+- **仓库内真警告 2 处 (真修, 非静默)**:
+  1. `seasonal_fate.py` `np.where(mean>0, std/mean, 0)` — where 先算两侧,
+     mean=0 触发 invalid-divide; 修 = 安全分母 `np.where(mean>0, mean, 1)`,
+     **逐位等价** (数值自证); 测试镜像位 `test_pipeline.py:11726` 同款修
+     (修时引入缩进错误被 pytest 收集期当场抓出后修正);
+  2. timedelta 'generic' unit — 实测定性为 **pandas 2.3 全局 deprecation**
+     (任何 `pd.Timedelta` 构造都触发, 无仓库内修法), 归第三方白名单.
+- **第三方白名单 (pyproject [tool.pytest.ini_options] filterwarnings,
+  每条附审计注记)**: ResourceWarning (matplotlib/dask/pytest 内部句柄) /
+  netCDF4 shape deprecation / pandas 2.3 generic-timedelta /
+  **parcels 3.1.4 ndarray-size-changed (ABI)** — 实测复现: `import
+  parcels` 于 matplotlib 加载后触发; 修复权在上游重编 wheel; 环境风险
+  登记进 RELEASE_READINESS (parcels 仅 verify extras ��径依赖).
+- **治理原则 (守卫固化)**: RuntimeWarning **整类不静默** (数值警告 =
+  潜在 NaN bug 信号), 只 message 精确白名单; 仓库内新警告必须可见.
+  守卫测试 `tests/test_wave_ce1.py` 2 项 — 断言 ignore 列表无
+  `ignore::RuntimeWarning` + 三类已审计类别在册 + divide 可见性实测.
+- **Evidence**: 全量回归见本波 Evidence 行 (预期 1220 = 1218 + 守卫 2,
+  **警告 673 → 0**).
