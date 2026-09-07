@@ -84,6 +84,7 @@
 - **Wave CE** · 警告治理 — [跳转](#wave-ce-警告治理自主选取-2026-09-07-docker-e2e-仍受阻-转-673-警告巡检)
 - **Wave CF** · 单源文档可导航性 — 拆分风险否决, 无损导航目录 + 完整性守卫 — [跳转](#wave-cf-单源文档可导航性自主选取-2026-09-07-docker-仍受阻-转上轮预登记拆分风险评估)
 - **Wave CG** · CI 依赖单源化 — 拆分审计 + -e .[web,test] 对齐 + 守卫 — [跳转](#wave-cg-ci-依赖单源化自主选取-2026-09-07-docker-连续-7-轮受阻-转-parcels-abi-监控候选时发现更根本的分叉)
+- **Wave CH** · verify extras CI 覆盖 — Parcels oracle + ABI 显性化 — [跳转](#wave-ch-verify-extras-ci-覆盖自主选取-2026-09-07-队列尽后-roadmap-7-未勾项全外部依赖-转上轮预登记候选-b)
 
 ## Wave 总览
 
@@ -2888,6 +2889,7 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 | CE | 警告治理 — 673→0: 全量审计 + 真修 2 处 + 第三方白名单 + 可见性守卫 | CE1 | done ✅ |
 | CF | 单源文档可导航性 — 拆分风险否决, 无损导航目录 + 完整性守卫 | CF1 | done ✅ |
 | CG | CI 依赖单源化 — 第三份清单分叉审计 + -e .[web,test] 对齐 + 守卫 | CG1 | done ✅ |
+| CH | verify extras CI job — Parcels oracle 覆盖 + ABI 风险显性化 | CH1 | done ✅ |
 | AC | 搁浅验证战役 (源解析释放) — AB 翻正路径 | AC1-AC6 | done ✅ (战役收官+稳健性+交接同步) |
 
 ### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
@@ -3410,4 +3412,33 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 - **诚实边界**: verify extras (parcels) 仍无 CI job — parcels 3.1.4 的
   ABI 警告 (CE1 定性) 只在本地可见; 上 CI 需权衡装包时间 vs 覆盖价值,
   留候选不本轮强行.
+- **Evidence**: 全量回归见本波 Evidence 行.
+
+---
+
+## Wave CH — verify extras CI 覆盖（自主选取 2026-09-07: 队列尽后 ROADMAP 7 未勾项全外部依赖, 转上轮预登记候选 b）
+
+### CH1 · verify CI job — Parcels oracle 交叉验证路径的 CI 覆盖 — `done` ✅
+
+- **选向**: ROADMAP 7 未勾项定性 — PyPI/社区/合作/OpenCore = 用户决策,
+  两个 Hardware-in-the-loop = 需真实硬件, SCHISM = 需真实输出文件
+  ("no public file located yet"), **全部外部依赖** → 转上轮登记候选:
+  verify extras CI 覆盖.
+- **缺口**: 主 test job 不装 parcels, AJ/AN 的 oracle 交叉验证测试
+  (test_wave_ah/ai/aj/an/ao) 在 CI **全 skip** — 仓库最独立的第三方
+  验证路径 (Parcels MIT, OpenDrift 独立进程) 实际零 CI 覆盖.
+- **实现** (ci.yml 新 job): `pip install -e .[web,test,verify]` (CG1 单源
+  纪律) + pytest 五个 oracle 测试文件 + 样例场; **不设 continue-on-error**
+  (红就是信号 — CE1 定性的 parcels 3.1.4 ABI 警告在本 job 显性化:
+  numpy 大版本升级后 parcels 路径可见地红, 而非静默漂移).
+- **本地验证**: 五个测试文件本地实跑 36+34 passed (parcels 在本地
+  可用 — CI 上从全 skip 变真跑); YAML 可解析, jobs = verify/lint/test.
+- **守卫** (tests/test_wave_ch1.py 5 项): verify job 存在且 YAML 有效 /
+  单源安装命令 (手写清单即失败) / 测试选择覆盖全部 oracle 文件 /
+  无 continue-on-error / 覆盖面清单自反 (文件存在). 守卫开发中自抓
+  正则块边界 bug (\Z 分支让 lazy 匹配抓过头) — 修正后 5 绿.
+- **诚实边界**: verify job 在 CI 首跑前是"纸面验证" (本地等价运行 +
+  YAML 校验, 但 GitHub Actions 环境差异 — pip 解析 parcels 依赖的
+  numpy 版本可能与本地不同, 首跑结果以 CI 为准; ABI 警告若使 job 红,
+  那正是设计的监控目的).
 - **Evidence**: 全量回归见本波 Evidence 行.

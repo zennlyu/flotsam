@@ -6,6 +6,29 @@ on:
   pull_request:
 
 jobs:
+# CH1: verify extras job — Parcels oracle 交叉验证路径的 CI 覆盖.
+  # 主 test job 不装 parcels, AJ/AN 的 oracle 测试全 skip; 本 job 让它们
+  # 真跑. 诚实边界: CE1 定性 parcels 3.1.4 wheel 编译于旧 numpy C-ABI —
+  # 本 job 同时是 ABI 风险的显性监控 (numpy 大版本升级后 parcels 路径
+  # 在此可见地红, 而非静默漂移). continue-onerror 不设 — 红就是信号.
+  verify:
+    name: Pytest (verify extras - Parcels oracle)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install verify extras
+        run: |
+          pip install -e .[web,test,verify] httpx fonttools pypdf
+      - name: Generate synthetic sample current field
+        run: python -m flotsam_pipeline.sample_data
+      - name: Run oracle-covered tests
+        run: pytest tests/test_wave_ah.py tests/test_wave_ai.py tests/test_wave_aj.py tests/test_wave_an.py tests/test_wave_ao.py -q -m "not opencl"
+        env:
+          FLOTSAM_ECCO_NC: simulation_output/sample_currents.nc
+
   lint:
     name: Black format check
     runs-on: ubuntu-latest
