@@ -2823,7 +2823,7 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 | CB | 发布就绪 + CLI 可达性 + 变更日志 — 打包修复 / 依赖拆分 / GLORYS 接线 / CHANGELOG 补登 | CB1 CB2 CB3 CB4 | done ✅ |
 | CC | 容器部署完整性 — requirements-console 依赖分叉修复 + 防再分叉守卫 | CC1 | done ✅ |
 | CD | 契约文档一致性 — 示例漂移修复 + 防漂移守卫 (全 12 节审计) | CD1 CD2 | done ✅ |
-| AC | 搁浅验证战役 (源解析释放) — AB 翻正路径 | AC1 AC2 AC3 | done ✅ (诚实负结果) |
+| AC | 搁浅验证战役 (源解析释放) — AB 翻正路径 | AC1 AC2 AC3 AC4 | done ✅ (跨季节稳健负结果, 战役收官) |
 
 ### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
 
@@ -2963,6 +2963,26 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
   AC1+AC2 共 15 项全绿.
 - **Evidence**: 全量回归见本波 Evidence 行. 战役产物
   `pipeline_output/ac2_point_campaign.json` (不提交, 数字进本登记).
+
+### AC4 · 冬季窗口复跑 + 战役收官 — 跨季节稳健负结果 — `done` ✅
+
+- **动机 (AM 波先例纪律)**: 探针曾以双窗排除"单一 6 月窗口假象";
+  AC3 正式战役的负结果要可引用, 同样需要冬季窗口复跑.
+- **执行**: 2024-01-15 起 336h (同口径: 5 河口加权 1500 粒, 4 源
+  偏移, AB/AL field_bbox, seed=42).
+- **结果**: 搁浅 1240/1500 (83%), **ρ=−0.458, p=0.135, n=12 →
+  pass_criteria=False** — 与夏季窗口 (ρ=−0.483, p=0.112) **同向
+  不显著负**, 跨季节稳健 (与探针 1 月窗 ρ=−0.527/p=0.078 结论一致).
+- **战役收官产物**: `pipeline_output/estuary_beaching_report.md`
+  (双窗表 + **四口径闭环表** AB/AC探针/AL3/AC3/AC4 + 逐海滩计数 +
+  诚实边界 5 条) + `estuary_beaching_figure.png` (双窗散点, 英文标签
+  — Noto subset vocab 缺 8 个用字, 不为图扩字体).
+- **科学结论 (战役最终口径)**: 源解析河口释放无法复现 Southern North
+  Sea 海滩垃圾空间排序; 该海域格局由本地丢弃/历史累积/清理活动主导.
+  翻正路径 = 本地源源解析建模或真实投放-搁浅数据 (FIELD_EXPERIMENT_
+  PROPOSAL). **Wave AC 收官** — AB 负结果→AC 探针→AC1-AC4 正式战役
+  完整闭环, 全程预注册判据, 未调参.
+- **Evidence**: 全量回归见本波 Evidence 行 (无代码变更, AC4 是执行轮).
 
 ### CB3 · --currents glorys 接入生产 CLI — ROADMAP 340 闭环 — `done` ✅
 
