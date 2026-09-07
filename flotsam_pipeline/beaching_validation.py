@@ -136,6 +136,33 @@ def beaching_risk_by_segment(
     }
 
 
+def _nearest_wet_cell(field, lon: float, lat: float, max_deg: float = 1.5):
+    """陆格点 → 最近海格中心 (AC3: 探针口径恢复 — 河口口门点常落陆掩码).
+
+    与 BZ 的 _relocate_dry_sources_to_water 同一思想 (亚格修正): HYCOM
+    1/12° 把河口掩成陆地, 原地释放的粒子会坍缩为点质量 (实测 AC3 首跑
+    4/5 源 U=V=0 → 搁浅仅 3/1500). 半径逐圈外扩找首个海格 (equirectangular
+    距离, 找不到抛 RuntimeError — 调用方如实报错).
+    """
+    for r in np.arange(0.1, max_deg + 1e-9, 0.1):
+        best = None
+        dlon = np.arange(max(0.0, lon - r), min(180.0, lon + r) + 1e-9,
+                         max(float(np.abs(np.diff(field.lon).mean())), 0.01))
+        dlat = np.arange(max(-89.9, lat - r), min(89.9, lat + r) + 1e-9,
+                         max(float(np.abs(np.diff(field.lat).mean())), 0.01))
+        for la in dlat:
+            for lo in dlon:
+                if bool(field.in_ocean_2d(np.array([lo]), np.array([la]))[0]):
+                    d = (lo - lon) ** 2 + (la - lat) ** 2
+                    if best is None or d < best[0]:
+                        best = (d, lo, la)
+        if best is not None:
+            return float(best[1]), float(best[2])
+    raise RuntimeError(
+        f"({lon}, {lat}) 半径 {max_deg}° 内无海格 — 源点远在内陆?"
+    )
+
+
 def _allocate_point_release(
     points: list[tuple[float, float, float]], n_particles: int
 ) -> list[int]:
@@ -209,6 +236,7 @@ def beaching_risk_by_beach(
         rlats = rng.uniform(lat_min, lat_max, n_particles)
         release_mode = "bbox"
         n_sources = 0
+        release_relocated = []
     else:
         n_by = _allocate_point_release(release_points, n_particles)
         rlons = np.empty(n_particles)
@@ -222,13 +250,22 @@ def beaching_risk_by_beach(
             float(np.abs(np.diff(field.lat).mean())) / 10
             if len(field.lat) > 1 else 0.01
         )
+        relocated = []
         for (slon, slat, _w), ni in zip(release_points, n_by):
             sl = slice(i0, i0 + ni)
-            rlons[sl] = slon + rng.uniform(-dlon, dlon, ni)
-            rlats[sl] = slat + rng.uniform(-dlat, dlat, ni)
+            elon, elat = slon, slat
+            if not bool(field.in_ocean_2d(np.array([slon]),
+                                          np.array([slat]))[0]):
+                # AC3 (探针口径恢复): 河口口门点常落陆掩码格 (HYCOM 1/12°
+                # 把河口掩成陆地 — BZ 同款问题), 偏移到最近海格中心
+                elon, elat = _nearest_wet_cell(field, slon, slat)
+                relocated.append((slon, slat, elon, elat))
+            rlons[sl] = elon + rng.uniform(-dlon, dlon, ni)
+            rlats[sl] = elat + rng.uniform(-dlat, dlat, ni)
             i0 += ni
         release_mode = "points"
         n_sources = len(release_points)
+        release_relocated = relocated
     p0 = xr.Dataset(
         {
             "lon": ("p_id", rlons),
@@ -291,6 +328,10 @@ def beaching_risk_by_beach(
             "release_bbox": release_bbox,
             "release_mode": release_mode,
             "n_point_sources": n_sources,
+            "release_relocated": [
+                {"from_lon": a, "from_lat": b, "to_lon": c, "to_lat": d}
+                for a, b, c, d in release_relocated
+            ],
             "n_beaches": len(beaches),
             "onshore_speed_ms": onshore_speed_ms,
             "onshore_band_km": onshore_band_km,

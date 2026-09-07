@@ -178,3 +178,71 @@ class TestCampaignPointMode:
         assert sig.parameters["release_bbox"].default is None
         assert sig.parameters["release_points"].default is None
         assert AB_DEFAULT_RELEASE_BBOX == (3.5, 8.5, 51.2, 55.3)
+
+
+class TestWetCellRelocation:
+    """AC3: 陆格点源偏移 (探针口径恢复 — HYCOM 把河口掩成陆地)."""
+
+    def test_land_point_relocated_to_sea(self):
+        """陆格源 → 最近海格释放; meta 如实记偏移 (审计可辨)."""
+        from flotsam_pipeline.beaching_validation import beaching_risk_by_beach
+
+        field = _synth_field_with_land()
+        # 源 124.9 在陆带 (lon>124.5 NaN) → 偏移到最近海格
+        res = beaching_risk_by_beach(
+            field,
+            release_points=[(124.9, 31.0, 1.0)],
+            beaches=[{"id": "b1", "lon": 124.8, "lat": 31.0}],
+            duration_h=6.0,
+            n_particles=50,
+        )
+        assert res["meta"]["release_mode"] == "points"
+        rec = res["meta"]["release_relocated"]
+        assert len(rec) == 1
+        assert rec[0]["from_lon"] == 124.9
+        # 偏移目标是海格 (in_ocean True)
+        from flotsam_pipeline.numpy_advector import CurrentField2D  # noqa: F401
+        import numpy as np
+
+        assert field.in_ocean_2d(
+            np.array([rec[0]["to_lon"]]), np.array([rec[0]["to_lat"]])
+        )[0]
+
+    def test_sea_point_not_relocated(self):
+        """海格源不偏移 (release_relocated 空)."""
+        from flotsam_pipeline.beaching_validation import beaching_risk_by_beach
+
+        field = _synth_field_with_land()
+        res = beaching_risk_by_beach(
+            field,
+            release_points=[(121.0, 31.0, 1.0)],
+            beaches=[{"id": "b1", "lon": 124.8, "lat": 31.0}],
+            duration_h=6.0,
+            n_particles=30,
+        )
+        assert res["meta"]["release_relocated"] == []
+
+
+def _synth_field_with_land():
+    import numpy as np
+    import pandas as pd
+    import xarray as xr
+
+    lon = np.linspace(120, 125, 51)
+    lat = np.linspace(29, 34, 51)
+    times = pd.date_range("2000-01-01", periods=5, freq="D").values
+    U = np.full((51, 51, 5), 0.25)
+    V = np.full((51, 51, 5), 0.05)
+    land = lon > 124.5  # 东缘陆地
+    U[:, land, :] = np.nan
+    V[:, land, :] = np.nan
+    ds = xr.Dataset(
+        {
+            "U": (("lat", "lon", "time"), U),
+            "V": (("lat", "lon", "time"), V),
+        },
+        coords={"lon": lon, "lat": lat, "time": times},
+    )
+    from flotsam_pipeline.numpy_advector import CurrentField2D
+
+    return CurrentField2D(ds)
