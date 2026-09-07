@@ -328,7 +328,8 @@ def run_beaching_validation(
     field,
     beaches: list[dict],
     observed_items: dict[str, float],
-    release_bbox: tuple[float, float, float, float],
+    release_bbox: tuple[float, float, float, float] | None = None,
+    release_points: list[tuple[float, float, float]] | None = None,
     duration_h: float = 96.0,
     n_particles: int = 300,
     p_beach: float = 1.0,
@@ -359,6 +360,7 @@ def run_beaching_validation(
     risk = beaching_risk_by_beach(
         field,
         release_bbox=release_bbox,
+        release_points=release_points,
         beaches=beaches,
         duration_h=duration_h,
         n_particles=n_particles,
@@ -543,9 +545,28 @@ def _load_field(**kwargs):
     return CurrentField2D(ds)
 
 
+# AC2: 南海域 5 河口清单 — AC 探针的临时脚本坐标正式化.
+# 权重 = Meijer et al. (2021) 河口塑料通量的相对量级 (量级参考, 非精确
+# 排名; Rhine 主导是共识). 坐标 = 河口口门点 (粗于实际羽流, 源解析建模
+# 的下一步精化方向 — 诚实边界: 点坐标是该口径的最大不确定度来源).
+# AB 口径的默认释放区 (战役历史默认, 提为常量供断言/文档引用)
+AB_DEFAULT_RELEASE_BBOX = (3.5, 8.5, 51.2, 55.3)
+
+SOUTHERN_NORTH_SEA_ESTUARIES = [
+    {"name": "Rhine",    "lon": 4.05, "lat": 51.95, "weight": 1.00},
+    {"name": "Scheldt",  "lon": 3.55, "lat": 51.45, "weight": 0.55},
+    {"name": "Ems",      "lon": 7.20, "lat": 53.42, "weight": 0.25},
+    {"name": "Weser",    "lon": 8.20, "lat": 53.55, "weight": 0.35},
+    {"name": "Elbe",     "lon": 8.90, "lat": 53.85, "weight": 0.45},
+]
+
+
 def run_ospar_beaching_campaign(
     region: str = "3. Southern North Sea",
-    release_bbox: tuple[float, float, float, float] = (3.5, 8.5, 51.2, 55.3),
+    release_bbox: tuple[float, float, float, float] | None = None,
+    release_points: list[tuple[float, float, float]] | None = None,
+    # release_bbox=None 且无 release_points → 退回 AB 默认释放区
+    # (3.5, 8.5, 51.2, 55.3) — 旧调用方 (只传区域) 逐位不变
     field_bbox: tuple[float, float, float, float] | None = None,
     start: str = "2024-06-01",
     duration_h: float = 336.0,
@@ -587,6 +608,17 @@ def run_ospar_beaching_campaign(
 
     out: dict = {"error": None, "region": region, "n_beaches": 0}
 
+    # AC2: 都未给 → AB 默认释放区 (旧调用方兼容; 都给 → 互斥 error)
+    if release_bbox is None and release_points is None:
+        release_bbox = AB_DEFAULT_RELEASE_BBOX
+    # AC2: 口径互斥 — 与 beaching_risk_by_beach 同语义, 战役层给可读 error
+    if release_bbox is not None and release_points is not None:
+        out["error"] = (
+            "release_points 与 release_bbox 互斥 — 逐河口点源 (AC 口径) "
+            "与均匀离岸 (AB 口径) 不能同给, 二选一"
+        )
+        return out
+
     # ---- 1. OSPAR 观测 ----
     try:
         kw = {"region": region, "timeout": 90.0}
@@ -601,10 +633,17 @@ def run_ospar_beaching_campaign(
         out["error"] = f"region {region!r} 无 OSPAR 观测"
         return out
 
-    # ---- 2. 流场域 = 释放区 ∪ 海滩, 外扩 0.5° ----
-    lon_min, lon_max, lat_min, lat_max = release_bbox
-    all_lon = [a["lon"] for a in agg.values()] + [lon_min, lon_max]
-    all_lat = [a["lat"] for a in agg.values()] + [lat_min, lat_max]
+    # ---- 2. 流场域 = 释放域 ∪ 海滩, 外扩 0.5° ----
+    # (点源模式: 释放点并入; bbox 模式: 释放区角点并入 — AC2 两种口径同构)
+    if release_bbox is not None:
+        lon_min, lon_max, lat_min, lat_max = release_bbox
+        ext_lon = [lon_min, lon_max]
+        ext_lat = [lat_min, lat_max]
+    else:
+        ext_lon = [p[0] for p in release_points]
+        ext_lat = [p[1] for p in release_points]
+    all_lon = [a["lon"] for a in agg.values()] + ext_lon
+    all_lat = [a["lat"] for a in agg.values()] + ext_lat
     if field_bbox is None:
         m = 0.5
         field_bbox = (
@@ -652,6 +691,7 @@ def run_ospar_beaching_campaign(
         beaches=beaches,
         observed_items=observed,
         release_bbox=release_bbox,
+        release_points=release_points,
         duration_h=duration_h,
         n_particles=n_particles,
         p_beach=p_beach,
@@ -672,6 +712,10 @@ def run_ospar_beaching_campaign(
             "meta": {**res["meta"], "start": start, "field_bbox": field_bbox},
         }
     )
+    # AC2: 预注册判据 (AC1 固化) — 如实记录通过与否, 不预断言
+    _rho = (res.get("score") or {}).get("spearman_rho")
+    _p = (res.get("score") or {}).get("p_value")
+    out["pass_criteria"] = campaign_pass_criteria(_rho, _p)
     if verbose:
         rho = res["score"]["spearman_rho"]
         p = res["score"]["p_value"]

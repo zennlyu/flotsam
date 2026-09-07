@@ -2823,7 +2823,7 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 | CB | 发布就绪 + CLI 可达性 + 变更日志 — 打包修复 / 依赖拆分 / GLORYS 接线 / CHANGELOG 补登 | CB1 CB2 CB3 CB4 | done ✅ |
 | CC | 容器部署完整性 — requirements-console 依赖分叉修复 + 防再分叉守卫 | CC1 | done ✅ |
 | CD | 契约文档一致性 — 示例漂移修复 + 防漂移守卫 (全 12 节审计) | CD1 CD2 | done ✅ |
-| AC | 搁浅验证战役 (源解析释放) — AB 翻正路径正式立项 | AC1 | done ✅ (AC2 战役待续) |
+| AC | 搁浅验证战役 (源解析释放) — AB 翻正路径正式立项 | AC1 AC2 | done ✅ (真实数据战役待执行) |
 
 ### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
 
@@ -2912,6 +2912,30 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
   meta 口径记录 / 判据语义四例 (含显著负相关 → 不通过).
 - **Evidence**: 全量回归见本波 Evidence 行; AB 既有搁浅测试回归
   逐位不变 (bbox 路径未动).
+
+### AC2 · 战役点源口径 + 南海河口清单 — 编排接通 — `done` ✅
+
+- **实现** (`beaching_validation.py`):
+  1. `SOUTHERN_NORTH_SEA_ESTUARIES`: AC 探针的 5 河口 (莱茵/斯海尔德/
+     埃姆斯/威悉/易北) 从临时脚本坐标正式化; 权重 = Meijer 2021 河口
+     通量相对量级 (Rhine 主导共识); 诚实边界 — 河口口门点坐标粗于实际
+     羽流, 是源解析口径的最大不确定度来源;
+  2. `run_ospar_beaching_campaign` 接 `release_points`: 口径互斥 (显式
+     同给 → 可读 error 不下沉 traceback); `run_beaching_validation`
+     透传; 流场域 = 释放点 ∪ 海滩外扩 0.5° (两种口径同构);
+  3. 签名层 `release_bbox=None` 让"只给点源"与"只给区域"可辨, 都未给
+     退回 `AB_DEFAULT_RELEASE_BBOX = (3.5, 8.5, 51.2, 55.3)` (AB 默认
+     提为常量; 旧调用方行为逐位不变);
+  4. `pass_criteria` 键: AC1 判据进入战役结果 (如实记录, 不预断言).
+- **验证** (tests/test_wave_ac2.py 6 项, 桩 OSPAR/合成场离线): 5 河口
+  清单 (Rhine 主导/域内/权重正) / 点源口径 meta release_mode=points +
+  n_point_sources=5 + pass_criteria 键 / bbox 口径回归不变 / 显式同给
+  可读 error / 签名默认语义.
+- **诚实边界**: 真实数据战役 (OSPAR 2024 观测 × HYCOM 336h × 5 源 ×
+  预注册判据) 是下一工作项 — 网络探针 OSPAR WFS 200 已确认可达,
+  HYCOM 北海域缓存无 (需现拉). 判据预注册: ρ>0 且 p<0.05 才通过,
+  显著负相关 = 诚实负结果.
+- **Evidence**: 全量回归见本波 Evidence 行.
 
 ### CB3 · --currents glorys 接入生产 CLI — ROADMAP 340 闭环 — `done` ✅
 
