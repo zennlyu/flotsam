@@ -40,7 +40,7 @@
   "sorties": [
     {"drone_id": 0, "t_start": 1755388800.0, "t_end": 1755392400.0,
      "start_iso": "...", "end_iso": "...", "duration_h": 1.0,
-     "distance_km": 120.0, "target_cells": 5,
+     "distance_km": 120.0, "target_cells": 5, "round": 1,
      "waypoints": [{"lon": 122.0, "lat": 31.5}, ...]}
   ],
   "meta": {"n_rounds": 3, "wind_source": "era5", "current_source": "hycom",
@@ -62,12 +62,14 @@
 ```json
 {
   "schema": "flotsam.observations/v1",
-  "generated_at": "<ISO8601 UTC>",
+  "uploaded_at": "<ISO8601 UTC>",
   "region": "<区域名>",
+  "mission_plan_ref": "<所履行的计划标识, 可选>",
   "n_observations": 3,
   "observations": [
-    {"t": 1755390000.0, "lon": 122.1, "lat": 31.4,
-     "count": 12, "confidence": 0.8}
+    {"t": 1755390000.0, "t_iso": "2025-08-16T23:00:00Z",
+     "lon": 122.1, "lat": 31.4,
+     "count": 12, "confidence": 0.8, "drone_id": 0}
   ]
 }
 ```
@@ -75,6 +77,10 @@
 - 双向 + 严格校验：`observations_to_json` / `observations_from_json`
   （`observation_io.py`）；逐条校验 t/lon/lat/count/confidence
   （数值、有限、范围），布尔拒作数字。
+- `drone_id` 语义（CA3 消费方须知）：≥0 = 无人机（跨轮全局唯一,
+  round = drone_id // perRound + 1）；`SATELLITE_SOURCE_ID`（−100）= 卫星
+  （W11 适配器）；其他负值（含默认 −1）= 未署名。实体图据此做观测源
+  分类（`entity_graph.observation_source`）。
 - 工具：`python -m flotsam_pipeline.observation_io --template/--check/--merge`
   （`--merge` 把多机组批次合并为单批时序上传，逐文件完整校验，
   `--dedupe` 可选剔除完全重复，`meta.merged_from` 溯源）；
@@ -240,10 +246,10 @@
   "n_rounds": 2,
   "termination": "converged | plateau | max_rounds",
   "rounds": [
-    {"round": 0, "n_sorties": 2, "distance_km": 120.5,
+    {"round": 1, "n_sorties": 2, "distance_km": 120.5,
      "n_observations": 12, "n_detected": 8, "mass_covered": 0.4,
      "converged": false, "plateau": false},
-    {"round": 1, "n_sorties": 2, "distance_km": 90.0,
+    {"round": 2, "n_sorties": 2, "distance_km": 90.0,
      "n_observations": 10, "n_detected": 6, "mass_covered": 0.8,
      "converged": true, "plateau": false}
   ],

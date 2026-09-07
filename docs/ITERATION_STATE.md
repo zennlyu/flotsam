@@ -2822,6 +2822,7 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 |---|---|---|---|
 | CB | 发布就绪 + CLI 可达性 + 变更日志 — 打包修复 / 依赖拆分 / GLORYS 接线 / CHANGELOG 补登 | CB1 CB2 CB3 CB4 | done ✅ |
 | CC | 容器部署完整性 — requirements-console 依赖分叉修复 + 防再分叉守卫 | CC1 | done ✅ |
+| CD | 契约文档一致性 — 示例漂移修复 + 防漂移守卫 | CD1 | done ✅ |
 
 ### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
 
@@ -2933,6 +2934,31 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
   超集, 主表核心一个都不能少; 解析器支持 uvicorn[standard] extras 语法) /
   console 专属依赖不破 / 审计链钉住 (seasonal_fate→beaching→scipy 断链
   时提醒重审).
+- **Evidence**: 全量回归见本波 Evidence 行.
+
+---
+
+## Wave CD — 契约文档一致性（自主选取 2026-09-07: 上轮预登记候选 c, 审计先行）
+
+### CD1 · contracts.md 三处示例漂移修复 + 防漂移守卫 — `done` ✅
+
+- **审计发现** (doc 示例 JSON vs 生产序列化器逐契约比对):
+  1. §1 mission-plan sortie 示例缺 `round` (CA4 已入生产, 文档没跟);
+  2. §2 observations 顶层示例用 `generated_at` (生产 = `uploaded_at`),
+     条目缺 `drone_id` (CA3 源分类的基础字段) 与 `t_iso` (生产条目实际
+     携带, 真实上传文件可证);
+  3. §9 decision-trace 示例 round 从 0 起 (生产 adaptive_loop 从 1 起:
+     `range(1, max_rounds+1)`; CA4 sortie round 标与实体图 round 顶点键
+     都消费该编号 — 0 起示例会误导消费方).
+- **修复**: 三处示例对齐生产 (§1 sortie 补 round; §2 uploaded_at +
+  mission_plan_ref + 条目 drone_id/t_iso + drone_id 语义附注 CA3 消费方
+  须知; §9 round 改 1/2 起).
+- **守卫** (tests/test_wave_cd1.py 7 项): §1/§2/§9 示例与生产序列化器
+  关键字段一致性断言 (文档解析 vs plan_to_dict/make_template 产物) +
+  生产侧编号约定钉住 (adaptive_loop `range(1, ...)` 表达式变更时强制
+  重审 §9/§10 联动) — 守卫自反: 生产输出字段 ⊇ 文档示例展示字段.
+- **文档漂移的危害** (修复动机): 契约文档是消费方接口真相 — 按 §2 示例
+  实现的上传方不会带 drone_id, CA3 源分类全退化为 unattributed.
 - **Evidence**: 全量回归见本波 Evidence 行.
 
 **后续候选（2026-09-06 二次更新，CA6/CA8 已完成）**：
