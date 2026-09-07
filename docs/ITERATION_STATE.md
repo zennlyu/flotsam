@@ -2821,6 +2821,7 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 | Wave | 主题 | 工作项 | 状态 |
 |---|---|---|---|
 | CB | 发布就绪 + CLI 可达性 + 变更日志 — 打包修复 / 依赖拆分 / GLORYS 接线 / CHANGELOG 补登 | CB1 CB2 CB3 CB4 | done ✅ |
+| CC | 容器部署完整性 — requirements-console 依赖分叉修复 + 防再分叉守卫 | CC1 | done ✅ |
 
 ### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
 
@@ -2910,6 +2911,29 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
   双语一致性要求不适用于本项.
 - **Evidence**: 纯文档 (无代码变更), 基线 **1184 passed + 2 skipped**
   持平 (本轮开工时与收尾时各跑一次).
+
+---
+
+## Wave CC — 容器部署完整性（自主选取 2026-09-07: RFC 余项全外部依赖后转向部署路径审计）
+
+### CC1 · requirements-console.txt 补 scipy — SEASONAL FATE 容器内修复 — `done` ✅
+
+- **选向过程**: RFC 未实施项全外部依赖 (cdsapi 凭据 / NOTAM 数据源 /
+  GRIB 生态未推荐); console 35 路由测试全覆盖审计通过; Docker 路径
+  审计发现 **requirements-console.txt 缺 scipy**.
+- **审计链 (静默能力债, 非启动 bug)**: console seasonal-fate 端点 →
+  seasonal_fate.py **顶层** `from .beaching import BEACHED` → beaching.py
+  **函数内** `from scipy.ndimage import distance_transform_edt` — 惰性
+  导入使容器能正常启动, 但用户点 SEASONAL FATE / MULTIYEAR FATE 面板
+  时 ImportError. setup.cfg 主表 (CB2) 有 scipy>=1.11, console 清单
+  漏了 = 两份依赖清单分叉.
+- **修复**: requirements-console.txt 补 `scipy>=1.11` (与主表同下限).
+- **验证**: tests/test_wave_cc1.py 4 项 — scipy 在容器清单 / **防分叉
+  守卫** (主表核心依赖必须 ⊆ console 清单 — console 跑完整闭环是管线
+  超集, 主表核心一个都不能少; 解析器支持 uvicorn[standard] extras 语法) /
+  console 专属依赖不破 / 审计链钉住 (seasonal_fate→beaching→scipy 断链
+  时提醒重审).
+- **Evidence**: 全量回归见本波 Evidence 行.
 
 **后续候选（2026-09-06 二次更新，CA6/CA8 已完成）**：
 - CA7 = 真实投放-追踪实验提案（docs/FIELD_EXPERIMENT_PROPOSAL.md）× 实体图
