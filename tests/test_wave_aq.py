@@ -342,12 +342,18 @@ class TestOneStop:
 # 6. 真实端到端 (网络不可达自动 skip, 仿 AI1b)
 # ============================================================
 class TestLiveEndToEnd:
+    # CI1: NOAA THREDDS 滚动保留 ~30 天 (实测 08/03 已删, 留 08/07 起) —
+    # 硬编码 20260803 曾使实况测试 5 周后静默 404-skip. 改动态昨日:
+    # 服务正常时永远落在保留窗口内; 服务不可达仍如实 skip.
     def test_live_ngofs2_advect(self, tmp_path):
+        from datetime import date, timedelta
+
         from flotsam_pipeline.numpy_advector import advect_2d
 
+        ymd = (date.today() - timedelta(days=1)).strftime("%Y%m%d")
         try:
             urls = fcoops.list_coops_field_urls(
-                "NGOFS2", "20260803", cycle="t21z", kind="forecast"
+                "NGOFS2", ymd, cycle="t21z", kind="forecast"
             )
         except Exception as e:  # noqa: BLE001 - 网络/服务不可达 → skip
             pytest.skip(f"CO-OPS 目录不可达: {e}")
@@ -355,7 +361,7 @@ class TestLiveEndToEnd:
         try:
             fld = fcoops.fetch_fvcom_coops_field(
                 "NGOFS2",
-                "20260803",
+                ymd,
                 -91.0,
                 -89.5,
                 28.5,
