@@ -167,7 +167,13 @@
               "n_rounds": 1},
   "hotspots": [{"rank": 1, "lon": 122.1, "lat": 31.4,
                 "density": 0.4, "confidence": 0.8}],
-  "wind_windows": [...], "sorties": [...], "observations": [...]
+  "wind_windows": [{"t_start": 1755388800.0, "t_end": 1755392400.0,
+     "start_iso": "2025-08-17T00:00:00Z", "end_iso": "2025-08-17T01:00:00Z",
+     "max_wind_ms": 12.0}], "sorties": [{"drone_id": 0, "t_start": 1755388800.0, "t_end": 1755392400.0,
+     "duration_h": 1.0, "distance_km": 120.5, "n_waypoints": 4,
+     "n_observations": 12}], "observations": [{"t": 1755390000.0, "t_iso": "2025-08-17T01:00:00Z",
+     "lon": 122.1, "lat": 31.4, "count": 12, "confidence": 0.8,
+     "drone_id": 0}]
 }
 ```
 
@@ -195,18 +201,24 @@
     "mission_plan": ".../mission_plan.json",
     "recovery_plan": ".../recovery_plan.json",
     "decision_trace": ".../decision_trace.json",
-    "prior": ".../prior.nc"
+    "prior": ".../prior.nc",
+    "ensemble": ".../ensemble.nc"
   },
   "summary": {"n_rounds": 5, "n_sorties": 10, "n_observations": 64,
               "total_detected": 240, "total_distance_km": 228.6,
               "total_estimated": 240.0, "coverage_percent": 100.0,
-              "termination": "converged"},
+              "termination": "converged",
+              "assimilator": "bayes", "targeter": "eig"},
   "recovery": {"n_zones": 2, "confirmed_mass_fraction": 0.7}
 }
 ```
 
 - 产物路径相对仓库根、真实存在；`summary` 与 `run_manifest.json`
   交叉一致（单一事实源）。
+- `summary.assimilator` / `summary.targeter`（AX）：该次运行的闭环配置
+  自证（`bayes|heuristic` / `eig|heuristic`），归档可审计；
+  `artifacts.ensemble`：集合不确定产物（`--ensemble` 默认开后常在,
+  离线回放无）。
 - 离线回放模式无 `evolution_nc` 字段；失败路径**不打印**
   （非零退出码即信号）；`--dry-run --json` 不打印摘要。
 

@@ -2822,7 +2822,7 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 |---|---|---|---|
 | CB | 发布就绪 + CLI 可达性 + 变更日志 — 打包修复 / 依赖拆分 / GLORYS 接线 / CHANGELOG 补登 | CB1 CB2 CB3 CB4 | done ✅ |
 | CC | 容器部署完整性 — requirements-console 依赖分叉修复 + 防再分叉守卫 | CC1 | done ✅ |
-| CD | 契约文档一致性 — 示例漂移修复 + 防漂移守卫 | CD1 | done ✅ |
+| CD | 契约文档一致性 — 示例漂移修复 + 防漂移守卫 (全 12 节审计) | CD1 CD2 | done ✅ |
 
 ### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
 
@@ -2959,6 +2959,23 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
   重审 §9/§10 联动) — 守卫自反: 生产输出字段 ⊇ 文档示例展示字段.
 - **文档漂移的危害** (修复动机): 契约文档是消费方接口真相 — 按 §2 示例
   实现的上传方不会带 drone_id, CA3 源分类全退化为 unattributed.
+- **Evidence**: 全量回归见本波 Evidence 行.
+
+### CD2 · 契约节 §4-§8 续审 — §7 run-summary 增量字段 + §6 示例合法化 — `done` ✅
+
+- **续审结论**: §4 recovery-plan / §5 recovery-accounting / §8
+  batch-summary 无漂移; §6 run-manifest 示例含 "[...]" 省略号 (**不是
+  合法 JSON**, 任何按文档示例做解析测试的消费方会炸); §7 run-summary
+  示例缺三个生产字段: `summary.assimilator/targeter` (AX 的闭环配置
+  自证) 与 `artifacts.ensemble` (集合默认开后的产物).
+- **修复**: §7 示例补三字段 + AX/集合字段附注; §6 三处 [...] 补全为
+  单条真实记录 (observations/wind_windows/sorties), 示例整体可
+  `json.loads`.
+- **守卫** (tests/test_wave_cd2.py 6 项): **生产端实跑比对** — fixture
+  离线样例场跑 `run_pipeline --json` (1 秒级), 断言文档示例顶层键 ⊆ 且
+  ⊇ 生产输出顶层键 (双向), summary/artifacts 嵌套块键集一致; 解析器用
+  `json.loads` 真解析第一层 (regex 全键扫描会把嵌套键误判为顶层键 —
+  测试开发中自抓的断言 bug); §5/§6 键集轻量钉住.
 - **Evidence**: 全量回归见本波 Evidence 行.
 
 **后续候选（2026-09-06 二次更新，CA6/CA8 已完成）**：
