@@ -32,10 +32,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      # CG1: 单源安装 — 主表 + web/test extras 全部由 setup.cfg 供给
+      # (此前手写清单是第三份依赖清单, 与主表分叉是 CC1 同模式风险).
+      # CI/测试基建专属 (不在包依赖内): httpx (TestClient) / fonttools+
+      # pypdf (PDF 字体子集测试) — 手写仅限这些.
       - name: Install dependencies
         run: |
-          pip install numpy pandas scipy xarray netcdf4 matplotlib pytest \
-            fastapi httpx fonttools pypdf
+          pip install -e .[web,test] httpx fonttools pypdf
       # 生成 123KB 合成样例流场 (仓库不含任何 forcing 数据; 与 README
       # "No Docker?" 快速路径同源), 供依赖本地 ECCO 对齐场的测试离线使用
       - name: Generate synthetic sample current field

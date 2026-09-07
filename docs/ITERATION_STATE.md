@@ -83,6 +83,7 @@
 - **Wave CD** · 契约文档一致性 — [跳转](#wave-cd-契约文档一致性自主选取-2026-09-07-上轮预登记候选-c-审计先行)
 - **Wave CE** · 警告治理 — [跳转](#wave-ce-警告治理自主选取-2026-09-07-docker-e2e-仍受阻-转-673-警告巡检)
 - **Wave CF** · 单源文档可导航性 — 拆分风险否决, 无损导航目录 + 完整性守卫 — [跳转](#wave-cf-单源文档可导航性自主选取-2026-09-07-docker-仍受阻-转上轮预登记拆分风险评估)
+- **Wave CG** · CI 依赖单源化 — 拆分审计 + -e .[web,test] 对齐 + 守卫 — [跳转](#wave-cg-ci-依赖单源化自主选取-2026-09-07-docker-连续-7-轮受阻-转-parcels-abi-监控候选时发现更根本的分叉)
 
 ## Wave 总览
 
@@ -2886,6 +2887,7 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 | CD | 契约文档一致性 — 示例漂移修复 + 防漂移守卫 (全 12 节审计) | CD1 CD2 | done ✅ |
 | CE | 警告治理 — 673→0: 全量审计 + 真修 2 处 + 第三方白名单 + 可见性守卫 | CE1 | done ✅ |
 | CF | 单源文档可导航性 — 拆分风险否决, 无损导航目录 + 完整性守卫 | CF1 | done ✅ |
+| CG | CI 依赖单源化 — 第三份清单分叉审计 + -e .[web,test] 对齐 + 守卫 | CG1 | done ✅ |
 | AC | 搁浅验证战役 (源解析释放) — AB 翻正路径 | AC1-AC6 | done ✅ (战役收官+稳健性+交接同步) |
 
 ### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
@@ -3381,3 +3383,31 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
   单源关键结构在位 (唯一状态源声明/总览表/两铁律段 — 拆分反转守卫).
 - **Evidence**: 纯文档 + 3 守卫; 基线 **1218 passed + 2 skipped**
   (本轮开工确认, 零警告).
+
+---
+
+## Wave CG — CI 依赖单源化（自主选取 2026-09-07: Docker 连续 7 轮受阻, 转 parcels-ABI-监控候选时发现更根本的分叉）
+
+### CG1 · CI 依赖清单单源化 — 第三份清单分叉审计 — `done` ✅
+
+- **审计发现**: `.github/workflows/ci.yml` 的 test job 用**手写 pip install
+  清单** — 仓库内第三份依赖清单 (① setup.cfg 主表 ② requirements-
+  console.txt). CC1 已证此类分叉的真实危害 (console 缺 scipy → 容器内
+  面板 ImportError); 当前 CI 清单恰好装齐, 但主表新增包不会同步进 CI →
+  "CI 绿本地红"的分叉只是时间问题. 另: web extras 缺 pydantic (console
+  实际需要 — TestClient/API 模型).
+- **修复**: ci.yml test job 改 `pip install -e .[web,test] httpx fonttools
+  pypdf` (主表+extras 单源由 setup.cfg 供给; 手写仅限 CI/测试基建专属
+  工具 — httpx TestClient / fonttools+pypdf 字体子集测试);
+  setup.cfg web extras 补 `pydantic>=2.0` (与 console 清单同下限).
+- **风险验证**: `pip install -e ".[web,test]" --dry-run` 实跑 — extras
+  解析成功 ("Would install ADVECTOR-0.1.0"), PEP 621 dynamic 桥接
+  (CB1) + setup.cfg extras 供给链在真实 pip 下可用.
+- **守卫** (tests/test_wave_cg1.py 5 项): CI 安装命令含 -e .[web,test] /
+  **分叉反转守卫** (CI 内手写主表包名即失败) / extras 数学覆盖 CI 所需
+  (主表 6 包 + web 3 包 + test) / CI 专属工具步骤在位 / CC1 守卫联动
+  (console 清单 ⊇ 主表).
+- **诚实边界**: verify extras (parcels) 仍无 CI job — parcels 3.1.4 的
+  ABI 警告 (CE1 定性) 只在本地可见; 上 CI 需权衡装包时间 vs 覆盖价值,
+  留候选不本轮强行.
+- **Evidence**: 全量回归见本波 Evidence 行.
