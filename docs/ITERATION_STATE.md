@@ -2823,7 +2823,7 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
 | CB | 发布就绪 + CLI 可达性 + 变更日志 — 打包修复 / 依赖拆分 / GLORYS 接线 / CHANGELOG 补登 | CB1 CB2 CB3 CB4 | done ✅ |
 | CC | 容器部署完整性 — requirements-console 依赖分叉修复 + 防再分叉守卫 | CC1 | done ✅ |
 | CD | 契约文档一致性 — 示例漂移修复 + 防漂移守卫 (全 12 节审计) | CD1 CD2 | done ✅ |
-| AC | 搁浅验证战役 (源解析释放) — AB 翻正路径 | AC1 AC2 AC3 AC4 AC5 | done ✅ (战役收官+交接同步) |
+| AC | 搁浅验证战役 (源解析释放) — AB 翻正路径 | AC1-AC6 | done ✅ (战役收官+稳健性+交接同步) |
 
 ### CB1 · 打包修复 + 3.4G 构建残留清除 + RELEASE_READINESS 清单 — `done` ✅
 
@@ -2993,6 +2993,24 @@ Wave AX 补上 (真实 HYCOM/ERA5 注入 15% 虚警, 见下文), 真实海面检
   实测 ρ/p 数字入文) + §5.2 (已完成 → 已完成并两度扩展, 明确"不要
   重走" + 剩余路径 = 本地源源解析建模 / 真实投放-搁浅实验).
 - **Evidence**: 纯文档 (无代码变更), 基线见本波 Evidence 行.
+
+### AC6 · 多种子稳健性 — 排除"种子运气"解释 — `done` ✅
+
+- **动机 (AM 先例)**: 战役负结果可引用前排除最后一类平凡解释 —
+  随机种子运气.
+- **执行**: 2 窗 (2024-06/2024-01) × 3 seed (42/7/13) = 6 战役,
+  全部同口径 (5 河口 1500 粒, AB/AL field_bbox, cache_dir 命中
+  北海域场缓存 — AC3/AC4 未传 cache_dir, 本轮补拉一次后 3.2s 命中,
+  seed42 与 AC3 逐位复现 1041/1500 作缓存正确性自证).
+- **结果**: **逐 seed 完全一致** — Jun ρ=−0.483/p=0.112 ×3,
+  Jan ρ=−0.458/p=0.135 ×3; 搁浅计数差 ≤3 粒 (1041/1040/1043;
+  Jan 1240×3), 不改海滩间排序. Spearman 秩相关对粒子级扰动稳健,
+  负结果不是种子运气.
+- **产物**: `pipeline_output/ac_seed_robustness.json` +
+  estuary_beaching_report.md 补多种子节 (不提交 pipeline_output,
+  数字进本登记).
+- **Evidence**: 纯执行轮 (无代码变更), 基线 **1216 passed + 2 skipped**
+  持平 (开工时确认).
 
 ### CB3 · --currents glorys 接入生产 CLI — ROADMAP 340 闭环 — `done` ✅
 
