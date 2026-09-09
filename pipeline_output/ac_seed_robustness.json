@@ -1,0 +1,50 @@
+[
+ {
+  "window": "Jun",
+  "seed": 42,
+  "rho": -0.4826,
+  "p": 0.112,
+  "n_beached": 1041,
+  "pass": false
+ },
+ {
+  "window": "Jun",
+  "seed": 7,
+  "rho": -0.4826,
+  "p": 0.112,
+  "n_beached": 1040,
+  "pass": false
+ },
+ {
+  "window": "Jun",
+  "seed": 13,
+  "rho": -0.4826,
+  "p": 0.112,
+  "n_beached": 1043,
+  "pass": false
+ },
+ {
+  "window": "Jan",
+  "seed": 42,
+  "rho": -0.4577,
+  "p": 0.1347,
+  "n_beached": 1240,
+  "pass": false
+ },
+ {
+  "window": "Jan",
+  "seed": 7,
+  "rho": -0.4577,
+  "p": 0.1347,
+  "n_beached": 1240,
+  "pass": false
+ },
+ {
+  "window": "Jan",
+  "seed": 13,
+  "rho": -0.4577,
+  "p": 0.1347,
+  "n_beached": 1240,
+  "pass": false
+ }
+]

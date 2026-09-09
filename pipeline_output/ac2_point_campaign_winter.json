@@ -1,0 +1,105 @@
+{
+ "error": null,
+ "region": "3. Southern North Sea",
+ "n_beaches": 12,
+ "counts": {
+  "DE001": 0,
+  "DE002": 202,
+  "DE003": 0,
+  "DE005": 0,
+  "DE006": 0,
+  "DE007": 0,
+  "DE008": 144,
+  "DE009": 0,
+  "NL001": 0,
+  "NL002": 577,
+  "NL003": 317,
+  "NL004": 0
+ },
+ "observed": {
+  "DE001": 225.75,
+  "DE002": 82.66666666666667,
+  "DE003": 133.33333333333334,
+  "DE005": 10.5,
+  "DE006": 201.0,
+  "DE007": 362.5,
+  "DE008": 16.0,
+  "DE009": 68.0,
+  "NL001": 339.75,
+  "NL002": 123.25,
+  "NL003": 56.25,
+  "NL004": 157.75
+ },
+ "n_beached": 1240,
+ "n_floating": 260,
+ "n_exited": 0,
+ "n_released": 1500,
+ "ledger_ok": true,
+ "score": {
+  "spearman_rho": -0.4576505449851551,
+  "p_value": 0.134651695388538,
+  "n_common": 12,
+  "common_segments": [
+   "DE001",
+   "DE002",
+   "DE003",
+   "DE005",
+   "DE006",
+   "DE007",
+   "DE008",
+   "DE009",
+   "NL001",
+   "NL002",
+   "NL003",
+   "NL004"
+  ],
+  "honest_boundary": "OSPAR 计数为调查日垃圾存量 (stock), 非近期海漂搁浅增量; 模型粒子数为均匀离岸代理源, 对照的是空间相对风险排序, 非绝对件数, 非源归因; p 值为 t 近似双尾检验"
+ },
+ "meta": {
+  "p_beach": 1.0,
+  "duration_h": 336.0,
+  "n_particles": 1500,
+  "seed": 42,
+  "release_bbox": null,
+  "release_mode": "points",
+  "n_point_sources": 5,
+  "release_relocated": [
+   {
+    "from_lon": 4.05,
+    "from_lat": 51.95,
+    "to_lon": 4.029998944256756,
+    "to_lat": 52.009999937523084
+   },
+   {
+    "from_lon": 3.55,
+    "from_lat": 51.45,
+    "to_lon": 3.4499999999999997,
+    "to_lat": 51.46999995314231
+   },
+   {
+    "from_lon": 7.2,
+    "from_lat": 53.42,
+    "to_lon": 7.1000000000000005,
+    "to_lat": 53.51999992190385
+   },
+   {
+    "from_lon": 8.2,
+    "from_lat": 53.55,
+    "to_lon": 8.179998944256756,
+    "to_lat": 53.60999993752308
+   }
+  ],
+  "n_beaches": 12,
+  "onshore_speed_ms": 0.0,
+  "onshore_band_km": 0.0,
+  "start": "2024-01-15",
+  "field_bbox": [
+   3.0,
+   9.0,
+   50.7,
+   55.8
+  ]
+ },
+ "pass_criteria": false,
+ "wall_s": 184.1
+}
