@@ -1,6 +1,6 @@
 # Flotsam Roadmap
 
-Where this project is going. Status as of 2026-08.
+Where this project is going. Status as of 2026-09.
 
 **North star**: an agentic full-process system — ocean currents, wind, and
 river discharge predict where plastic goes; a drone swarm is automatically

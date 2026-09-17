@@ -3,8 +3,10 @@
 ocean data/
 # Simulation outputs (NetCDF files can exceed GitHub's 100 MB limit)
 simulation_output/*.nc
+simulation_output/**/*.nc
 simulation_output/*.png
 simulation_output/*.log
+simulation_output/**/*.log
 # HYCOM near-real-time current cache (regenerable, fetched on demand)
 simulation_output/hycom_cache/
 # Open-Meteo forcing archive cache (AY; regenerable, freezes first fetch per window)
@@ -49,3 +51,10 @@ Thumbs.db
 pipeline_output/**/report.pdf
 # Transient staging dirs for in-flight runs (promoted to root only on success)
 pipeline_output/.staging/
+# Pipeline regenerable binaries: all NetCDF (currents/prior/field/evolution/ensemble
+# duplicated per run, ~24MB tracked). Evidence reports (.md/.png/.json) stay tracked.
+pipeline_output/**/*.nc
+# Archived runs: regenerable via run_pipeline/batch_regions. Only the CA-test
+# reference run JSONs are force-kept (see below); everything else untracked.
+pipeline_output/runs/*
+!pipeline_output/runs/yangtze_20260825T010429Z/

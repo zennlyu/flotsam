@@ -11,7 +11,7 @@
 | 包自洽 | `flotsam_pipeline` vendored 内核/风场，无 sys.path hack（N5，`tests/test_pipeline.py::TestPackaging`） |
 | wheel 可构建 | N5 隔离构建冒烟通过；CB1 修复后根配置 `python -m build --wheel` 不含 tests（`tests/test_wave_cb1.py`） |
 | 契约双向 | 12 个版本化契约全部读写成对 + 未知版本严格拒绝（CA8 补齐最后三个读回器） |
-| 测试基线 | 1169 passed + 2 skipped（只增不减纪律，`--ignore=tests/src`） |
+| 测试基线 | 1236 collected（`--ignore=tests/src` 实测；只增不减纪律） |
 | CI | GitHub Actions: pytest（非 OpenCL）+ lint（`.github/`） |
 | 数据文件 | fonts（report_pdf 资源）随包（`[options.package_data]` + wheel 冒烟断言） |
 | 文档 | README 双语 + 契约单一参考（contracts.md）+ CITATION.cff |
