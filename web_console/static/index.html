@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>FLOTSAM · Mission Console</title>
+<title>Flotsam · 塑料会漂向哪里</title>
 <link rel="stylesheet" href="/static/vendor/leaflet.css" />
 <link rel="stylesheet" href="/static/console.css" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -22,26 +22,26 @@
       <circle cx="12" cy="12" r="3.2"/>
     </svg>
     <div class="brand-text">
-      <div class="brand-name">FLOTSAM <span class="brand-sep">//</span> MISSION CONSOLE</div>
-      <div class="brand-sub">区域塑料污染分布场 · AGENTIC PIPELINE</div>
+      <div class="brand-name">Flotsam</div>
+      <div class="brand-sub">塑料会漂向哪里</div>
     </div>
   </div>
   <div class="top-status">
     <div class="status-item" id="status-run">
-      <span class="status-key">RUN</span>
+      <span class="status-key">预报</span>
       <select id="run-select" class="run-select"><option>—</option></select>
     </div>
     <div class="status-item" id="status-region">
-      <span class="status-key">REGION</span>
+      <span class="status-key">海域</span>
       <span class="status-val" id="region-name">—</span>
     </div>
     <div class="status-item" id="status-forcing">
-      <span class="status-key">FORCING</span>
+      <span class="status-key">驱动</span>
       <span class="status-val" id="forcing-badges">—</span>
     </div>
     <div class="top-actions">
-      <button class="upload-btn" id="run-btn" title="用当前配置跑一次软件闭环">▸ 新运行 NEW RUN</button>
-      <button class="upload-btn" id="upload-btn" title="上传已有观测 JSON，不包含飞控">▸ 上传观测 UPLOAD OBS</button>
+      <button class="upload-btn upload-btn-primary" id="run-btn" type="button" title="在本机算一场塑料预报">新运行</button>
+      <button class="upload-btn" id="upload-btn" type="button" title="上传已有观测，不连接飞控">上传观测</button>
     </div>
     <div class="status-item">
       <span class="pulse-dot"></span>
@@ -51,11 +51,11 @@
 </header>
 
 <nav class="cap-bar" aria-label="本控制台能做的事">
-  <span class="cap-note">软件闭环 · 巡测是仿真 · 没有飞控</span>
-  <button type="button" class="cap-jump" data-jump="sec-summary">预测场</button>
-  <button type="button" class="cap-jump" data-jump="sec-layers">图层</button>
-  <button type="button" class="cap-jump" data-jump="sec-evolution">演化</button>
+  <span class="cap-note">先看塑料往哪漂，再用底部时间轴看它怎么走</span>
+  <button type="button" class="cap-jump" data-jump="sec-evolution">流向</button>
+  <button type="button" class="cap-jump" data-jump="sec-summary">这场预报</button>
   <button type="button" class="cap-jump" data-jump="sec-recovery">拦截建议</button>
+  <button type="button" class="cap-jump" data-jump="sec-layers">图层</button>
   <button type="button" class="cap-jump" data-jump="sec-report">报告</button>
 </nav>
 
@@ -66,69 +66,65 @@
   <div class="map-wrap">
     <div id="map"></div>
     <!-- 蓝图图框标注 -->
-    <div class="map-frame-label tl" id="frame-label-tl">DISTRIBUTION FIELD · POSTERIOR</div>
-    <div class="map-frame-label br" id="frame-label-br">GRID <span id="grid-dims">—</span> · CELL <span id="cell-size">—</span></div>
-    <div class="cursor-readout" id="cursor-readout">—</div>
+    <div class="flow-card" id="flow-card">
+      <div class="flow-kicker">塑料会往哪漂</div>
+      <p class="flow-sentence" id="flow-sentence">正在读取这场预报。</p>
+      <button type="button" class="upload-btn" id="flow-jump">看质量最集中的去向</button>
+    </div>
+    <div class="map-frame-label br" id="frame-label-br">网格 <span id="grid-dims">—</span> · 格子 <span id="cell-size">—</span></div>
+    <div class="cursor-readout" id="cursor-readout" hidden>—</div>
     <div class="map-empty" id="map-empty" hidden>
-      <div class="map-empty-kicker">NO RUN YET</div>
-      <p>还没有一次运行。新运行会在本机走完：预测 → 仿真巡测 → 同化 → 报告 → 拦截点建议。</p>
-      <button type="button" class="upload-btn" id="empty-run-btn">▸ 新运行 NEW RUN</button>
+      <div class="map-empty-kicker">还没有预报</div>
+      <p>还没有一场预报。新运行会算出塑料往哪漂，以及它随时间怎么走。</p>
+      <button type="button" class="upload-btn upload-btn-primary" id="empty-run-btn">新运行</button>
     </div>
   </div>
 
   <!-- 右侧遥测面板 -->
   <aside class="telemetry">
 
+    <section class="tl-section" id="sec-evolution">
+      <div class="tl-head">随时间怎么走</div>
+      <p class="section-lead">底部时间轴往前拨。青色色块是这一时刻塑料更可能在的地方。</p>
+      <label class="layer-toggle"><input type="checkbox" id="evo-toggle" /><span class="lt-line"></span>显示预报序列，而不是同化后的分布</label>
+    </section>
+
     <section class="tl-section" id="sec-summary">
-      <div class="tl-head"><span class="tl-marker"></span>MISSION SUMMARY <span class="tl-cn">任务摘要</span></div>
+      <div class="tl-head">这场预报</div>
       <div class="stat-grid" id="stat-grid">
-        <div class="stat"><div class="stat-val" id="st-total">—</div><div class="stat-key">EST. TOTAL · 估计总量</div></div>
-        <div class="stat"><div class="stat-val" id="st-coverage">—</div><div class="stat-key">COVERAGE · 观测覆盖</div></div>
-        <div class="stat"><div class="stat-val" id="st-sorties">—</div><div class="stat-key">SORTIES · 架次</div></div>
-        <div class="stat"><div class="stat-val" id="st-distance">—</div><div class="stat-key">FLIGHT · 总航程 km</div></div>
-        <div class="stat"><div class="stat-val" id="st-obs">—</div><div class="stat-key">OBSERVATIONS · 观测</div></div>
-        <div class="stat"><div class="stat-val" id="st-rounds">—</div><div class="stat-key">ROUNDS · 自适应轮数</div></div>
+        <div class="stat"><div class="stat-val" id="st-total">—</div><div class="stat-key">估计总量</div></div>
+        <div class="stat"><div class="stat-val" id="st-coverage">—</div><div class="stat-key">观测覆盖</div></div>
+        <div class="stat"><div class="stat-val" id="st-obs">—</div><div class="stat-key">观测条数</div></div>
+        <div class="stat"><div class="stat-val" id="st-rounds">—</div><div class="stat-key">同化轮数</div></div>
       </div>
     </section>
 
     <section class="tl-section" id="sec-layers">
-      <div class="tl-head"><span class="tl-marker"></span>LAYERS <span class="tl-cn">图层</span></div>
+      <div class="tl-head">图层</div>
       <div class="layer-toggles" id="layer-toggles">
-        <label class="layer-toggle"><input type="checkbox" data-layer="density" checked /><span class="lt-line"></span>密度等值线 DENSITY</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="confidence" /><span class="lt-line"></span>置信度 CONFIDENCE</label>
-        <label class="layer-toggle" id="ensemble-toggle-row" style="display:none"><input type="checkbox" data-layer="ensemble" /><span class="lt-line"></span>集合离散度 ENSEMBLE SPREAD</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="tracks" checked /><span class="lt-line"></span>航迹 TRACKS</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="observations" checked /><span class="lt-line"></span>观测点 OBSERVATIONS</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="hotspots" checked /><span class="lt-line"></span>热点 HOTSPOTS</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="recovery" checked /><span class="lt-line"></span>回收区 RECOVERY</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="sources" checked /><span class="lt-line"></span>释放源 SOURCES</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="grid" checked /><span class="lt-line"></span>经纬网格 GRATICULE</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="density" checked /><span class="lt-line"></span>塑料概率</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="confidence" /><span class="lt-line"></span>置信度</label>
+        <label class="layer-toggle" id="ensemble-toggle-row" style="display:none"><input type="checkbox" data-layer="ensemble" /><span class="lt-line"></span>集合离散度</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="hotspots" /><span class="lt-line"></span>高密度点</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="recovery" checked /><span class="lt-line"></span>拦截区</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="sources" checked /><span class="lt-line"></span>释放源</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="tracks" /><span class="lt-line"></span>仿真航迹</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="observations" /><span class="lt-line"></span>观测点</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="grid" /><span class="lt-line"></span>经纬网</label>
       </div>
     </section>
 
-    <section class="tl-section" id="sec-evolution">
-      <div class="tl-head"><span class="tl-marker"></span>FORECAST EVOLUTION <span class="tl-cn">时间演化</span></div>
-      <div class="evo-controls">
-        <label class="layer-toggle"><input type="checkbox" id="evo-toggle" /><span class="lt-line"></span>启用预测演化（替代后验密度）</label>
-        <div class="evo-slider-row">
-          <button class="evo-play-btn" id="evo-play" title="播放/暂停演化帧" disabled>
-            <svg id="evo-icon-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-            <svg id="evo-icon-pause" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
-          </button>
-          <input type="range" id="evo-slider" min="0" max="0" value="0" step="1" disabled />
-          <span class="evo-readout" id="evo-readout">t+—h</span>
-        </div>
-        <div class="evo-speed-row">
-          <span class="evo-speed-label">速度</span>
-          <button class="evo-speed-btn" data-evospeed="0.5">0.5×</button>
-          <button class="evo-speed-btn speed-active" data-evospeed="1">1×</button>
-          <button class="evo-speed-btn" data-evospeed="2">2×</button>
-        </div>
-      </div>
+    <section class="tl-section" id="sec-recovery">
+      <div class="tl-head">拦截建议</div>
+      <div class="recovery-summary" id="recovery-summary"></div>
+      <div class="recovery-list" id="recovery-list"></div>
     </section>
+
+    <details class="more-analysis" id="survey-fold">
+      <summary>仿真巡测和其他分析</summary>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>COMPARE <span class="tl-cn">多运行对比</span></div>
+      <div class="tl-head">两次预报对比</div>
       <div class="compare-controls">
         <div class="compare-row">
           <span class="compare-tag">A</span>
@@ -145,45 +141,64 @@
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>HOTSPOTS <span class="tl-cn">热点区域</span></div>
+      <div class="tl-head">高密度位置</div>
       <div class="hotspot-list" id="hotspot-list"></div>
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>SORTIES <span class="tl-cn">出击架次</span></div>
+      <div class="tl-head">仿真巡测</div>
+      <p class="section-lead">这些数字来自软件仿真器，不是真实飞行。</p>
+      <div class="stat-grid stat-grid-quiet">
+        <div class="stat"><div class="stat-val" id="st-sorties">—</div><div class="stat-key">仿真架次</div></div>
+        <div class="stat"><div class="stat-val" id="st-distance">—</div><div class="stat-key">仿真航程 km</div></div>
+      </div>
       <div class="sortie-table-wrap">
         <table class="sortie-table" id="sortie-table">
-          <thead><tr><th>DRONE</th><th>DIST km</th><th>DUR h</th><th>OBS</th></tr></thead>
+          <thead><tr><th>仿真器</th><th>距离 km</th><th>时长 h</th><th>观测</th></tr></thead>
           <tbody></tbody>
         </table>
+      </div>
+      <div class="survey-timeline">
+        <button class="play-btn" id="play-btn" type="button" title="播放仿真巡测">
+          <svg id="icon-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          <svg id="icon-pause" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+        </button>
+        <div class="tl-time">
+          <div class="tl-time-main" id="tl-clock">T+00:00</div>
+          <div class="tl-time-sub" id="tl-date">巡测时间</div>
+        </div>
+        <div class="tl-slider-wrap">
+          <input type="range" id="tl-slider" min="0" max="1000" value="0" step="1" />
+          <div class="tl-rounds" id="tl-rounds"></div>
+          <div class="tl-ticks" id="tl-ticks"></div>
+        </div>
+        <div class="tl-speed">
+          <button class="speed-btn" type="button" data-speed="1">1×</button>
+          <button class="speed-btn speed-active" type="button" data-speed="8">8×</button>
+          <button class="speed-btn" type="button" data-speed="32">32×</button>
+        </div>
       </div>
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>WIND WINDOW <span class="tl-cn">风窗口</span></div>
+      <div class="tl-head">风</div>
       <div class="wind-list" id="wind-list"></div>
     </section>
 
-    <section class="tl-section" id="sec-recovery">
-      <div class="tl-head"><span class="tl-marker"></span>PASSIVE RECOVERY <span class="tl-cn">拦截建议</span></div>
-      <div class="recovery-summary" id="recovery-summary"></div>
-      <div class="recovery-list" id="recovery-list"></div>
-    </section>
-
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>EVIDENCE CHAIN <span class="tl-cn">证据链调查</span></div>
-      <div class="trace-summary" id="evidence-summary">选择一个回收区查看证据链</div>
+      <div class="tl-head">这条建议从哪来</div>
+      <div class="trace-summary" id="evidence-summary">点一条拦截建议，看它从哪来</div>
       <div class="trace-list" id="evidence-list"></div>
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>DECISION TRACE <span class="tl-cn">决策轨迹</span></div>
+      <div class="tl-head">巡测为什么停</div>
       <div class="trace-summary" id="trace-summary"></div>
       <div class="trace-list" id="trace-list"></div>
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>BACKTRACK <span class="tl-cn">反向溯源</span></div>
+      <div class="tl-head">往回追</div>
       <div class="bt-controls">
         <label class="layer-toggle"><input type="checkbox" id="bt-pick-toggle" /><span class="lt-line"></span>点选观测点（在地图上点击添加）</label>
         <div class="bt-params">
@@ -197,31 +212,31 @@
           </label>
         </div>
         <div class="bt-actions">
-          <button class="compare-btn" id="bt-run" disabled>▸ 反向溯源 BACKTRACK</button>
-          <button class="compare-btn compare-btn-ghost" id="bt-clear" style="display:none">清除 CLEAR</button>
+          <button class="compare-btn" id="bt-run" type="button" disabled>往回追</button>
+          <button class="compare-btn compare-btn-ghost" id="bt-clear" type="button" style="display:none">清除</button>
         </div>
         <div class="bt-status" id="bt-status"></div>
       </div>
       <div class="bt-attribution" id="bt-attribution"></div>
 
       <div class="bt-controls">
-        <label class="layer-toggle" style="cursor:default"><span class="lt-line"></span>嫌疑过路船 AIS INTERSECT（CA6 · 排查线索，非执法证据）</label>
+        <label class="layer-toggle" style="cursor:default"><span class="lt-line"></span>过路船只是排查线索，不是执法证据</label>
         <textarea class="upload-input ais-textarea" id="ais-input" rows="3"
           placeholder='AIS 船迹 JSON（调用方提供，数据源无关）：[{"mmsi": 412556688, "track": [{"t": 1420812000, "lon": 122.2, "lat": 31.1}, ...]}, ...]'></textarea>
         <div class="bt-actions">
-          <button class="compare-btn" id="ais-run" disabled>▸ 锥×船迹相交 AIS INTERSECT</button>
+          <button class="compare-btn" id="ais-run" disabled>锥×船迹相交</button>
         </div>
         <div class="ais-result" id="ais-result"></div>
       </div>
     </section>
 
     <details class="more-analysis">
-      <summary>更多归趋分析 <span class="tl-cn">MORE FATE</span></summary>
+      <summary>更长时段的归趋</summary>
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>SEASONAL FATE <span class="tl-cn">季节归趋</span></div>
+      <div class="tl-head">季节归趋</div>
       <div class="bt-controls">
         <div class="bt-actions">
-          <button class="compare-btn" id="sf-run">▸ 季节归趋 SEASONAL FATE</button>
+          <button class="compare-btn" id="sf-run">季节归趋</button>
         </div>
         <div class="bt-status" id="sf-status"></div>
       </div>
@@ -229,10 +244,10 @@
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>MULTIYEAR FATE <span class="tl-cn">多年归趋气候态</span></div>
+      <div class="tl-head">多年归趋气候态</div>
       <div class="bt-controls">
         <div class="bt-actions">
-          <button class="compare-btn" id="my-run">▸ 多年归趋 MULTIYEAR FATE</button>
+          <button class="compare-btn" id="my-run">多年归趋</button>
         </div>
         <div class="bt-status" id="my-status"></div>
       </div>
@@ -240,10 +255,10 @@
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>MULTIYEAR ENSEMBLE <span class="tl-cn">多年集合方差分解</span></div>
+      <div class="tl-head">多年集合方差分解</div>
       <div class="bt-controls">
         <div class="bt-actions">
-          <button class="compare-btn" id="me-run">▸ 方差分解 VARIANCE DECOMP</button>
+          <button class="compare-btn" id="me-run">方差分解</button>
         </div>
         <div class="bt-status" id="me-status"></div>
       </div>
@@ -251,10 +266,10 @@
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>TREND FATE <span class="tl-cn">年代际趋势情景</span></div>
+      <div class="tl-head">年代际趋势情景</div>
       <div class="bt-controls">
         <div class="bt-actions">
-          <button class="compare-btn" id="tf-run">▸ 趋势情景 TREND SCENARIO</button>
+          <button class="compare-btn" id="tf-run">趋势情景</button>
         </div>
         <div class="bt-status" id="tf-status"></div>
       </div>
@@ -262,10 +277,10 @@
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>TREND SLOPE MAP <span class="tl-cn">趋势斜率图</span></div>
+      <div class="tl-head">趋势斜率图</div>
       <div class="bt-controls">
         <div class="bt-actions">
-          <button class="compare-btn" id="ts-run">▸ 趋势斜率图 TREND SLOPE</button>
+          <button class="compare-btn" id="ts-run">趋势斜率图</button>
         </div>
         <div class="bt-status" id="ts-status"></div>
       </div>
@@ -273,10 +288,10 @@
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>TREND FLUX SLOPE <span class="tl-cn">趋势岸段通量斜率</span></div>
+      <div class="tl-head">趋势岸段通量斜率</div>
       <div class="bt-controls">
         <div class="bt-actions">
-          <button class="compare-btn" id="tfs-run">▸ 岸段通量趋势 FLUX TREND</button>
+          <button class="compare-btn" id="tfs-run">岸段通量趋势</button>
         </div>
         <div class="bt-status" id="tfs-status"></div>
       </div>
@@ -284,10 +299,10 @@
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>TREND BASIN SLOPE <span class="tl-cn">趋势跨盆地输运斜率</span></div>
+      <div class="tl-head">趋势跨盆地输运斜率</div>
       <div class="bt-controls">
         <div class="bt-actions">
-          <button class="compare-btn" id="tbs-run">▸ 跨盆地输运趋势 BASIN TREND</button>
+          <button class="compare-btn" id="tbs-run">跨盆地输运趋势</button>
         </div>
         <div class="bt-status" id="tbs-status"></div>
       </div>
@@ -295,10 +310,10 @@
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>RETURN PERIOD RISK <span class="tl-cn">重现期风险</span></div>
+      <div class="tl-head">重现期风险</div>
       <div class="bt-controls">
         <div class="bt-actions">
-          <button class="compare-btn" id="rpr-run">▸ 重现期风险 RETURN LEVEL</button>
+          <button class="compare-btn" id="rpr-run">重现期风险</button>
         </div>
         <div class="bt-status" id="rpr-status"></div>
       </div>
@@ -306,10 +321,10 @@
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>TRANSPORT ENTROPY <span class="tl-cn">输运路径熵</span></div>
+      <div class="tl-head">输运路径熵</div>
       <div class="bt-controls">
         <div class="bt-actions">
-          <button class="compare-btn" id="te-run">▸ 输运路径熵 PATH ENTROPY</button>
+          <button class="compare-btn" id="te-run">输运路径熵</button>
         </div>
         <div class="bt-status" id="te-status"></div>
       </div>
@@ -317,54 +332,52 @@
     </section>
 
     <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>ENTROPY TREND <span class="tl-cn">年际熵变率</span></div>
+      <div class="tl-head">年际熵变率</div>
       <div class="bt-controls">
         <div class="bt-actions">
-          <button class="compare-btn" id="et-run">▸ 可预测性漂移 ENTROPY TREND</button>
+          <button class="compare-btn" id="et-run">可预测性漂移</button>
         </div>
         <div class="bt-status" id="et-status"></div>
       </div>
       <div class="bt-attribution" id="et-body"></div>
     </section>
     </details>
+    </details>
 
     <section class="tl-section tl-foot-actions" id="sec-report">
-      <a class="bp-link" id="report-link" href="#" target="_blank" rel="noopener">▸ 污染报告 MARKDOWN REPORT</a>
-      <a class="bp-link" id="report-pdf-link" href="#" target="_blank" rel="noopener">▸ 汇报 PDF REPORT PDF</a>
-      <a class="bp-link" id="briefing-link" href="#" target="_blank" rel="noopener">▸ 任务简报 MISSION BRIEF</a>
-      <a class="bp-link" id="plan-link" href="#" target="_blank" rel="noopener">▸ 任务计划 JSON MISSION PLAN</a>
-      <a class="bp-link" id="recovery-link" href="#" target="_blank" rel="noopener">▸ 回收规划 JSON RECOVERY PLAN</a>
-      <a class="bp-link" id="trace-link" href="#" target="_blank" rel="noopener">▸ 决策轨迹 JSON DECISION TRACE</a>
+      <a class="bp-link" id="report-link" href="#" target="_blank" rel="noopener">污染报告</a>
+      <a class="bp-link" id="report-pdf-link" href="#" target="_blank" rel="noopener">PDF</a>
+      <a class="bp-link" id="briefing-link" href="#" target="_blank" rel="noopener">任务简报</a>
+      <a class="bp-link" id="plan-link" href="#" target="_blank" rel="noopener">任务文件</a>
+      <a class="bp-link" id="recovery-link" href="#" target="_blank" rel="noopener">拦截建议文件</a>
+      <a class="bp-link" id="trace-link" href="#" target="_blank" rel="noopener">决策记录</a>
     </section>
 
   </aside>
 </main>
 
 <!-- ═══ 底部时间轴 ═══ -->
-<footer class="timeline">
-  <button class="play-btn" id="play-btn" title="播放/暂停">
-    <svg id="icon-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-    <svg id="icon-pause" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+<footer class="timeline" aria-label="预报时间">
+  <div class="tl-forecast-label">预测时间</div>
+  <button class="play-btn" id="evo-play" type="button" title="播放塑料随时间的移动" disabled>
+    <svg id="evo-icon-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+    <svg id="evo-icon-pause" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
   </button>
   <div class="tl-time">
-    <div class="tl-time-main" id="tl-clock">T+00:00</div>
-    <div class="tl-time-sub" id="tl-date">—</div>
+    <div class="tl-time-main" id="evo-human">现在</div>
+    <div class="tl-time-sub">预报 <span id="evo-readout">t+—h</span></div>
   </div>
   <div class="tl-slider-wrap">
-    <input type="range" id="tl-slider" min="0" max="1000" value="0" step="1" />
-    <div class="tl-rounds" id="tl-rounds"></div>
-    <div class="tl-ticks" id="tl-ticks"></div>
+    <input type="range" id="evo-slider" min="0" max="0" value="0" step="1" disabled />
   </div>
   <div class="tl-speed">
-    <button class="speed-btn" data-speed="1">1×</button>
-    <button class="speed-btn speed-active" data-speed="8">8×</button>
-    <button class="speed-btn" data-speed="32">32×</button>
+    <button class="evo-speed-btn" type="button" data-evospeed="0.5">0.5×</button>
+    <button class="evo-speed-btn speed-active" type="button" data-evospeed="1">1×</button>
+    <button class="evo-speed-btn" type="button" data-evospeed="2">2×</button>
   </div>
   <div class="tl-legend">
-    <span class="legend-item"><span class="legend-swatch sw-contour"></span>密度等值线</span>
-    <span class="legend-item"><span class="legend-swatch sw-track"></span>航迹</span>
-    <span class="legend-item"><span class="legend-swatch sw-obs"></span>观测</span>
-    <span class="legend-item"><span class="legend-swatch sw-hot"></span>热点</span>
+    <span class="legend-item" id="legend-path"><span class="legend-swatch sw-path"></span>预测路径</span>
+    <span class="legend-item"><span class="legend-swatch sw-contour"></span>塑料概率</span>
   </div>
 </footer>
 
@@ -372,7 +385,7 @@
 <div class="upload-overlay" id="upload-overlay" style="display:none">
   <div class="upload-modal">
     <div class="upload-head">
-      <span class="upload-title">▸ 上传观测 UPLOAD OBSERVATIONS</span>
+      <span class="upload-title">上传观测</span>
       <button class="upload-close" id="upload-close" title="关闭">✕</button>
     </div>
     <div class="upload-body">
@@ -386,9 +399,9 @@
         placeholder="2026-08-17T06:00:00Z, 122.10, 31.05, 12, 0.8"></textarea>
       <div class="upload-status" id="upload-status"></div>
       <div class="upload-actions">
-        <button class="upload-act" id="upload-download-template">下载模板 TEMPLATE</button>
-        <button class="upload-act" id="upload-replay-btn">回放观测 REPLAY OBS</button>
-        <button class="upload-act primary" id="upload-submit">校验并归档 VALIDATE &amp; ARCHIVE</button>
+        <button class="upload-act" id="upload-download-template">下载模板</button>
+        <button class="upload-act" id="upload-replay-btn">回放观测</button>
+        <button class="upload-act primary" id="upload-submit">校验并归档</button>
       </div>
       <div class="upload-note">
         回放 = 对归档先验同化已上传观测（离线模式，后台子进程，数秒级）；
@@ -403,7 +416,7 @@
 <div class="upload-overlay" id="run-overlay" style="display:none">
   <div class="upload-modal">
     <div class="upload-head">
-      <span class="upload-title">▸ 新运行 NEW PIPELINE RUN</span>
+      <span class="upload-title">新运行</span>
       <button class="upload-close" id="run-close" title="关闭">✕</button>
     </div>
     <div class="upload-body">
@@ -414,25 +427,25 @@
       </div>
       <div class="run-params">
         <label class="run-param">
-          <span class="run-param-key">REGION 区域</span>
+          <span class="run-param-key">海域</span>
           <select class="upload-input run-select-input" id="run-region"></select>
         </label>
         <label class="run-param">
-          <span class="run-param-key">DURATION 预测时长 (h, 6-120)</span>
+          <span class="run-param-key">预测时长（小时，6–120）</span>
           <input class="upload-input" id="run-duration" type="number" value="48" min="6" max="120" step="6" />
         </label>
         <label class="run-param">
-          <span class="run-param-key">SURVEYORS 仿真器数量 (1-10)</span>
+          <span class="run-param-key">仿真器数量（1–10）</span>
           <input class="upload-input" id="run-drones" type="number" value="2" min="1" max="10" step="1" />
         </label>
         <label class="run-param">
-          <span class="run-param-key">ROUNDS 最大轮数 (1-10)</span>
+          <span class="run-param-key">最多轮数（1–10）</span>
           <input class="upload-input" id="run-rounds" type="number" value="5" min="1" max="10" step="1" />
         </label>
       </div>
       <div class="upload-status" id="run-status"></div>
       <div class="upload-actions">
-        <button class="upload-act primary" id="run-start">启动运行 START RUN</button>
+        <button class="upload-act primary" id="run-start">开始计算</button>
       </div>
       <div class="upload-note">
         与回放共享单任务槽（都改写 latest 布局，串行执行）。等价终端命令：

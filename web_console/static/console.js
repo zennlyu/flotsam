@@ -46,12 +46,12 @@ const S = {
   visible: {
     density: true,
     confidence: false,
-    tracks: true,
-    observations: true,
-    hotspots: true,
+    tracks: false,
+    observations: false,
+    hotspots: false,
     recovery: true,
     sources: true,
-    grid: true,
+    grid: false,
     compare: true,
     ensemble: false,
   },
@@ -66,6 +66,9 @@ const S = {
   droneMarkers: [],
   flownLines: [],
   obsMarkers: [],
+  driftPts: null,
+  driftLayer: null,
+  driftNow: null,
 };
 
 const BASE_RATE = 60; // 1× = 60 仿真秒 / 真实秒
@@ -95,6 +98,19 @@ function fmtClock(tUnix, t0) {
   const h = Math.floor(dt / 3600);
   const m = Math.floor((dt % 3600) / 60);
   return `T+${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function sourceName(s) {
+  const known = { hycom: "HYCOM", era5: "ERA5", glorys: "GLORYS", ecco: "ECCO" };
+  const key = String(s || "").toLowerCase();
+  return known[key] || s;
+}
+
+function runLabel(r) {
+  const name = (r && r.region) || "未命名海域";
+  const m = String((r && r.key) || "").match(/(\d{4})(\d{2})(\d{2})/);
+  if (!m) return name;
+  return `${name} · ${Number(m[2])}月${Number(m[3])}日`;
 }
 
 function fmtUTC(tUnix) {
@@ -178,6 +194,10 @@ const ContourLayer = L.Layer.extend({
     this._levels = segmentsByLevel; // [{level, segs, major}]
     if (this._map) this._redraw();
   },
+  setWash(lon, lat, values) {
+    this._wash = lon && lat && values ? { lon, lat, values } : null;
+    if (this._map) this._redraw();
+  },
   setAlpha(a) {
     // 整体透明度倍率 (演化帧间淡入淡出用); 不触发重算, 仅重绘
     this._alphaScale = a;
@@ -186,10 +206,24 @@ const ContourLayer = L.Layer.extend({
   onAdd(map) {
     this._map = map;
     this._canvas = L.DomUtil.create("canvas", "leaflet-contour-layer");
-    this._canvas.style.position = "absolute";
-    this._canvas.style.zIndex = 350; // 瓦片(200)之上, 矢量(400)之下
     this._canvas.style.pointerEvents = "none";
-    map.getContainer().appendChild(this._canvas);
+    // 地图整层是 z-index 400 的层叠上下文. 画布若挂在容器上且 z 低于 400, 会被瓦片完全盖住.
+    let parent = null;
+    if (map.getPane && map.createPane) {
+      parent = map.getPane("plastic");
+      if (!parent) {
+        parent = map.createPane("plastic");
+        parent.style.zIndex = "350";
+        parent.style.pointerEvents = "none";
+      }
+      this._inPane = true;
+    } else {
+      this._canvas.style.position = "absolute";
+      this._canvas.style.zIndex = "450";
+      parent = map.getContainer();
+      this._inPane = false;
+    }
+    parent.appendChild(this._canvas);
     map.on("move zoom viewreset resize", this._redraw, this);
     this._redraw();
   },
@@ -203,12 +237,16 @@ const ContourLayer = L.Layer.extend({
     const canvas = this._canvas;
     if (canvas.width !== size.x) canvas.width = size.x;
     if (canvas.height !== size.y) canvas.height = size.y;
+    if (this._inPane && map.containerPointToLayerPoint && L.DomUtil.setPosition) {
+      L.DomUtil.setPosition(canvas, map.containerPointToLayerPoint([0, 0]));
+    }
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, size.x, size.y);
-    if (!this._levels) return;
-
     const opts = this.options;
     const alphaScale = this._alphaScale != null ? this._alphaScale : 1;
+    this._paintWash(ctx, map, size, alphaScale);
+    // 有色块时不再叠等值线. 一两格的场会画出菱形线框, 看起来像选中框.
+    if (!this._levels || this._wash) return;
     const margin = 80;
     for (const { segs, major } of this._levels) {
       ctx.beginPath();
@@ -226,6 +264,39 @@ const ContourLayer = L.Layer.extend({
         ctx.lineTo(b.x, b.y);
       }
       ctx.stroke();
+    }
+  },
+  _paintWash(ctx, map, size, alphaScale) {
+    const wash = this._wash;
+    if (!wash) return;
+    const { lon, lat, values } = wash;
+    let vmax = 0;
+    for (const row of values) for (const v of row) if (v > vmax) vmax = v;
+    if (!(vmax > 0)) return;
+    const nlat = Math.min(lat.length, values.length);
+    const nlon = lon.length;
+    ctx.setLineDash([]);
+    for (let iy = 0; iy < nlat; iy++) {
+      const row = values[iy];
+      const nx = Math.min(nlon, row.length);
+      for (let ix = 0; ix < nx; ix++) {
+        const v = row[ix];
+        if (!(v > vmax * 0.12)) continue;
+        const t = Math.pow(v / vmax, 0.35);
+        const p = map.latLngToContainerPoint([lat[iy], lon[ix]]);
+        const q = map.latLngToContainerPoint([
+          lat[Math.min(iy + 1, nlat - 1)],
+          lon[Math.min(ix + 1, nlon - 1)],
+        ]);
+        const cell = Math.max(8, Math.hypot(q.x - p.x, q.y - p.y));
+        const r = Math.max(22, cell * 0.72);
+        if (p.x + r < 0 || p.y + r < 0 || p.x - r > size.x || p.y - r > size.y) continue;
+        ctx.globalAlpha = Math.min(0.88, 0.4 + 0.5 * t) * alphaScale;
+        ctx.fillStyle = "#7aebf5";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
   },
@@ -250,7 +321,8 @@ async function loadRuns() {
   for (const r of runs) {
     const opt = document.createElement("option");
     opt.value = r.key;
-    opt.textContent = `${r.key} · ${r.region}`;
+    opt.textContent = runLabel(r);
+    opt.title = r.key;
     sel.appendChild(opt);
   }
   sel.value = runs[0].key;
@@ -341,11 +413,12 @@ async function loadRun(key) {
     S.aisResult = null; // 新运行 → AIS 相交复位
     S.evolution = evolution;
     S.ensemble = ensemble;
-    S.evoEnabled = false;
+    S.driftPts = null;
+    S.evoEnabled = !!(evolution && Array.isArray(evolution.prob) && evolution.prob.length > 1);
     S.evoFrame = 0;
     S.evoCache = null; // 新运行的演化数据不同, 清空等值线缓存
     renderAll();
-    toast(`RUN ${key} 已加载`);
+    toast("这场预报已载入");
   } catch (e) {
     toast(`加载失败: ${e.message}`);
   }
@@ -355,6 +428,7 @@ async function loadRun(key) {
 // 渲染
 // ------------------------------------------------------------
 function renderAll() {
+  S.driftPts = driftTrack(S.evolution);
   renderHeader();
   renderStats();
   renderHotspots();
@@ -364,8 +438,138 @@ function renderAll() {
   renderDecisionTrace();
   renderEvidenceChain(); // CA5: 无选中区时显示占位提示
   renderEvolutionControls();
+  renderFlowCard();
   renderMapLayers();
   initTimeline();
+}
+
+// 质量超过该帧峰值 2% 的格子: 质心 + 包络. 路径用质心, 视野用包络.
+function massCentroid(lon, lat, values) {
+  let vmax = 0;
+  for (const row of values) for (const v of row) if (v > vmax) vmax = v;
+  if (!(vmax > 0)) return null;
+  const thr = vmax * 0.02;
+  let wsum = 0, lonSum = 0, latSum = 0;
+  let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+  const nlat = Math.min(lat.length, values.length);
+  for (let iy = 0; iy < nlat; iy++) {
+    const row = values[iy];
+    const nlon = Math.min(lon.length, row.length);
+    for (let ix = 0; ix < nlon; ix++) {
+      const v = row[ix];
+      if (!(v > thr)) continue;
+      wsum += v;
+      lonSum += v * lon[ix];
+      latSum += v * lat[iy];
+      if (lon[ix] < minLon) minLon = lon[ix];
+      if (lon[ix] > maxLon) maxLon = lon[ix];
+      if (lat[iy] < minLat) minLat = lat[iy];
+      if (lat[iy] > maxLat) maxLat = lat[iy];
+    }
+  }
+  if (!(wsum > 0)) return null;
+  return { lon: lonSum / wsum, lat: latSum / wsum, minLon, maxLon, minLat, maxLat };
+}
+
+function driftTrack(evo) {
+  if (!evo || !Array.isArray(evo.prob)) return [];
+  const times = evo.time_h || [];
+  const pts = [];
+  for (let i = 0; i < evo.prob.length; i++) {
+    const c = massCentroid(evo.lon, evo.lat, evo.prob[i]);
+    if (!c) continue;
+    c.t = times[i] != null ? Number(times[i]) : i;
+    c.frame = i;
+    pts.push(c);
+  }
+  return pts;
+}
+
+function haversineKm(a, b) {
+  const R = 6371;
+  const dLat = (b.lat - a.lat) * Math.PI / 180;
+  const dLon = (b.lon - a.lon) * Math.PI / 180;
+  const la1 = a.lat * Math.PI / 180;
+  const la2 = b.lat * Math.PI / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function bearingDeg(a, b) {
+  const φ1 = a.lat * Math.PI / 180;
+  const φ2 = b.lat * Math.PI / 180;
+  const Δλ = (b.lon - a.lon) * Math.PI / 180;
+  const y = Math.sin(Δλ) * Math.cos(φ2);
+  const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+
+function compass8(deg) {
+  const names = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"];
+  return names[Math.round(deg / 45) % 8];
+}
+
+function hotCells(lon, lat, values, frac) {
+  let vmax = 0;
+  for (const row of values) for (const v of row) if (v > vmax) vmax = v;
+  if (!(vmax > 0) || !lon || !lat) return [];
+  const thr = vmax * frac;
+  const cells = [];
+  const nlat = Math.min(lat.length, values.length);
+  for (let iy = 0; iy < nlat; iy++) {
+    const row = values[iy];
+    const nlon = Math.min(lon.length, row.length);
+    for (let ix = 0; ix < nlon; ix++) {
+      if (row[ix] > thr) cells.push({ lon: lon[ix], lat: lat[iy], v: row[ix] });
+    }
+  }
+  cells.sort((a, b) => b.v - a.v);
+  return cells;
+}
+
+// 两团相距很远、而且到预报结束都还在: 质心会落在中间的空海上, 不能画成一条漂移路径.
+function splitField(evo) {
+  if (!evo || !evo.prob || evo.prob.length < 2) return null;
+  const first = hotCells(evo.lon, evo.lat, evo.prob[0], 0.4);
+  const last = hotCells(evo.lon, evo.lat, evo.prob[evo.prob.length - 1], 0.4);
+  if (first.length < 2 || last.length < 2) return null;
+  const apart = haversineKm(first[0], first[1]);
+  const still = haversineKm(last[0], last[1]);
+  if (apart < 30 || still < 30) return null;
+  return { apart, first, last };
+}
+
+function driftPhrase(pts) {
+  const split = splitField(S.evolution);
+  const km = pts && pts.length >= 2 ? haversineKm(pts[0], pts[pts.length - 1]) : 0;
+  if (split) {
+    return `塑料集中在相距约 ${split.apart.toFixed(0)} 公里的两处，到预报结束两处都还在。质量中心约移动 ${km.toFixed(0)} 公里。`;
+  }
+  if (!pts || pts.length < 2) return "";
+  if (km < 8) return `质量中心只移动了约 ${Math.max(km, 0).toFixed(0)} 公里。`;
+  const dir = compass8(bearingDeg(pts[0], pts[pts.length - 1]));
+  return `质量中心向${dir}约 ${km.toFixed(0)} 公里。`;
+}
+
+function renderFlowCard() {
+  const el = $("flow-sentence");
+  if (!el || !S.manifest) return;
+  const region = (S.manifest.region && S.manifest.region.name) || "这块海";
+  const times = (S.evolution && S.evolution.time_h) || [];
+  const start = times.length ? Number(times[0]) : null;
+  const end = times.length ? Number(times[times.length - 1]) : null;
+  const horizon = start != null && end != null
+    ? `预报从 ${start.toFixed(0)} 小时到 ${end.toFixed(0)} 小时。`
+    : "这场运行没有随时间变化的预报。";
+  const move = driftPhrase(S.driftPts);
+  const lead = move ? `${region}。${move}` : `${region}的塑料会随洋流移动。`;
+  let where = "";
+  const zones = (S.recovery && S.recovery.zones) || [];
+  if (zones.length) {
+    const z = zones.slice().sort((a, b) => Number(b.mass_fraction) - Number(a.mass_fraction))[0];
+    where = `质量最集中的一处约占 ${(Number(z.mass_fraction) * 100).toFixed(0)}%。`;
+  }
+  el.textContent = `${lead}${horizon}${where}`;
 }
 
 function renderHeader() {
@@ -373,10 +577,10 @@ function renderHeader() {
   $("region-name").textContent = (m.region && m.region.name) || "—";
   const f = m.forcing || {};
   const badges = [];
-  if (f.current_source) badges.push(f.current_source.toUpperCase());
-  if (f.wind_source) badges.push(`WIND:${f.wind_source.toUpperCase()}`);
-  if (f.stokes_source && f.stokes_source !== "off") badges.push("STOKES");
-  if (f.river_source && f.river_source !== "static") badges.push("RIVER:DYN");
+  if (f.current_source) badges.push(`流 ${sourceName(f.current_source)}`);
+  if (f.wind_source) badges.push(`风 ${sourceName(f.wind_source)}`);
+  if (f.stokes_source && f.stokes_source !== "off") badges.push("斯托克斯漂移");
+  if (f.river_source && f.river_source !== "static") badges.push("河流");
   $("forcing-badges").textContent = badges.length ? badges.join(" · ") : "—";
   $("report-link").href = `/api/run/${S.runKey}/report`;
   $("report-pdf-link").href = `/api/run/${S.runKey}/report.pdf`;
@@ -423,7 +627,7 @@ function renderSorties() {
   for (const s of S.manifest.sorties || []) {
     const tr = document.createElement("tr");
     const obs = s.n_observations != null ? s.n_observations : "—";
-    tr.innerHTML = `<td>UAV-${String(s.drone_id).padStart(2, "0")}</td>
+    tr.innerHTML = `<td>仿真器 ${Number(s.drone_id) + 1}</td>
       <td>${s.distance_km.toFixed(1)}</td>
       <td>${s.duration_h.toFixed(2)}</td>
       <td>${obs}</td>`;
@@ -454,13 +658,13 @@ function renderRecovery() {
   list.innerHTML = "";
   const rec = S.recovery;
   if (!rec || !(rec.zones || []).length) {
-    summary.innerHTML = "无回收规划（旧版运行或无已确认回收区）";
+    summary.innerHTML = "这场运行没有拦截建议";
     return;
   }
   const conf = rec.confirmed_mass_fraction;
   summary.innerHTML =
-    `已确认质量 <b>${(conf * 100).toFixed(1)}%</b> · 回收区 <b>${rec.n_zones}</b> · ` +
-    `拦截点前向平流 <b>${(rec.meta && rec.meta.horizon_h) || 0}h</b>`;
+    `已确认质量 <b>${(conf * 100).toFixed(1)}%</b> · 拦截区 <b>${rec.n_zones}</b> · ` +
+    `向前看 <b>${(rec.meta && rec.meta.horizon_h) || 0} 小时</b>`;
   for (const z of rec.zones) {
     const row = document.createElement("div");
     row.className = "recovery-row";
@@ -1552,8 +1756,11 @@ function renderEvolutionControls() {
     slider.max = 0;
     playBtn.disabled = true;
     readout.textContent = "无演化数据";
+    const human = $("evo-human");
+    if (human) human.textContent = "没有预报";
     return;
   }
+  toggle.checked = !!S.evoEnabled;
   toggle.disabled = false;
   slider.max = nFrames - 1;
   slider.value = S.evoFrame;
@@ -1575,11 +1782,127 @@ function updateEvoReadout() {
     const t0 = times[f0], t1 = times[(f0 + 1) % n];
     const t = t0 + (t1 - t0) * frac;
     $("evo-readout").textContent = `t+${t.toFixed(0)}h`;
+    setForecastClock(t);
+  } else {
+    const f = Math.min(S.evoFrame, evo.prob.length - 1);
+    const t = times[f];
+    $("evo-readout").textContent = t != null ? `t+${t.toFixed(0)}h` : `帧 ${f + 1}/${evo.prob.length}`;
+    setForecastClock(t);
+  }
+  placeDriftNow();
+}
+
+function driftLatLngAt(pos) {
+  const pts = S.driftPts;
+  if (!pts || !pts.length || !Number.isFinite(pos)) return null;
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  if (pos <= first.frame) return [first.lat, first.lon];
+  if (pos >= last.frame) return [last.lat, last.lon];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (a.frame <= pos && pos <= b.frame) {
+      const span = b.frame - a.frame || 1;
+      const f = (pos - a.frame) / span;
+      return [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
+    }
+  }
+  return [last.lat, last.lon];
+}
+
+function placeDriftNow() {
+  if (!S.driftNow) return;
+  const pos = S.evoPlaying ? S.evoPos : S.evoFrame;
+  const ll = driftLatLngAt(pos);
+  if (ll) S.driftNow.setLatLng(ll);
+}
+
+function renderDriftPath() {
+  if (S.driftLayer && S.map) {
+    S.map.removeLayer(S.driftLayer);
+  }
+  S.driftLayer = null;
+  S.driftNow = null;
+  const pts = S.driftPts || [];
+  if (!S.map || pts.length < 1 || splitField(S.evolution)) {
+    syncPathLegend();
     return;
   }
-  const f = Math.min(S.evoFrame, evo.prob.length - 1);
-  const t = times[f];
-  $("evo-readout").textContent = t != null ? `t+${t.toFixed(0)}h` : `帧 ${f + 1}/${evo.prob.length}`;
+  const moved = pts.length >= 2 ? haversineKm(pts[0], pts[pts.length - 1]) : 0;
+  if (moved < 8) {
+    syncPathLegend();
+    return;
+  }
+  const group = L.layerGroup();
+  if (pts.length >= 2) {
+    group.addLayer(L.polyline(pts.map((p) => [p.lat, p.lon]), {
+      color: "#7aebf5",
+      weight: 3,
+      opacity: 0.95,
+      interactive: false,
+    }));
+    const prev = pts[pts.length - 2];
+    const last = pts[pts.length - 1];
+    if (haversineKm(pts[0], last) >= 3) {
+      const deg = bearingDeg(prev, last);
+      group.addLayer(L.marker([last.lat, last.lon], {
+        interactive: false,
+        icon: L.divIcon({
+          className: "drift-arrow-wrap",
+          html: `<span class="drift-arrow" style="transform:rotate(${deg.toFixed(0)}deg)"></span>`,
+          iconSize: [14, 14],
+          iconAnchor: [7, 7],
+        }),
+      }));
+    }
+    group.addLayer(L.marker([last.lat, last.lon], {
+      interactive: false,
+      icon: L.divIcon({
+        className: "drift-tag",
+        html: `<span>${Number(last.t).toFixed(0)} 小时</span>`,
+        iconSize: [64, 20],
+        iconAnchor: [32, -6],
+      }),
+    }));
+  }
+  const start = pts[0];
+  group.addLayer(L.marker([start.lat, start.lon], {
+    interactive: false,
+    icon: L.divIcon({
+      className: "drift-tag",
+      html: `<span>${Number(start.t).toFixed(0)} 小时</span>`,
+      iconSize: [64, 20],
+      iconAnchor: [32, 26],
+    }),
+  }));
+  S.driftNow = L.marker([start.lat, start.lon], {
+    interactive: false,
+    zIndexOffset: 800,
+    icon: L.divIcon({
+      className: "drift-now",
+      html: '<span class="drift-now-dot"></span>',
+      iconSize: [16, 16],
+      iconAnchor: [8, 8],
+    }),
+  });
+  group.addLayer(S.driftNow);
+  group.addTo(S.map);
+  S.driftLayer = group;
+  placeDriftNow();
+  syncPathLegend();
+}
+
+function syncPathLegend() {
+  const legend = $("legend-path");
+  if (legend) legend.hidden = !S.driftLayer;
+}
+
+function setForecastClock(hours) {
+  const human = $("evo-human");
+  if (!human || hours == null || Number.isNaN(Number(hours))) return;
+  const h = Number(hours);
+  human.textContent = h < 0.5 ? "现在" : `${h.toFixed(0)} 小时后`;
 }
 
 // 演化帧自动播放: rAF 驱动帧间淡入淡出 (cross-dissolve)
@@ -1606,8 +1929,8 @@ function evoFrameLevels(f) {
 function ensureEvoLayers() {
   if (Array.isArray(S.layers.density)) return;
   clearLayerGroup("density");
-  const out = new ContourLayer({ color: "#ffffff", width: 1.0, alpha: 0.85 });
-  const inn = new ContourLayer({ color: "#ffffff", width: 1.0, alpha: 0.85 });
+  const out = new ContourLayer({ color: "#7aebf5", width: 1.4, alpha: 0.95 });
+  const inn = new ContourLayer({ color: "#7aebf5", width: 1.4, alpha: 0.95 });
   out.addTo(S.map);
   inn.addTo(S.map);
   S.layers.density = [out, inn];
@@ -1645,8 +1968,10 @@ function evoStep(now) {
   const f1 = (f0 + 1) % nFrames;
   const [outL, inL] = S.layers.density;
   outL.setData(evoFrameLevels(f0));
+  outL.setWash(S.evolution.lon, S.evolution.lat, S.evolution.prob[f0]);
   outL.setAlpha(1 - frac);
   inL.setData(evoFrameLevels(f1));
+  inL.setWash(S.evolution.lon, S.evolution.lat, S.evolution.prob[f1]);
   inL.setAlpha(frac);
 
   $("evo-slider").value = f0;
@@ -1697,7 +2022,8 @@ function populateCompareSelects(runs) {
     for (const r of opts) {
       const o = document.createElement("option");
       o.value = r.key;
-      o.textContent = r.key;
+      o.textContent = runLabel(r);
+      o.title = r.key;
       sel.appendChild(o);
     }
     if (prev && opts.some((r) => r.key === prev)) sel.value = prev;
@@ -1928,7 +2254,20 @@ function initMap() {
     zoomControl: true,
     attributionControl: true,
     worldCopyJump: true,
+    zoomSnap: 0.25,
+    zoomDelta: 0.5,
   }).setView([31.2, 122.5], 7);
+
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("resize", () => {
+      if (!S.map || !S.field) return;
+      clearTimeout(S._refitTimer);
+      S._refitTimer = setTimeout(() => {
+        S.map.invalidateSize();
+        fitPlasticView(S.map, S.field);
+      }, 80);
+    });
+  }
 
   // 暗色底图 (Esri Dark Gray). Carto 无密钥时整图盖 "API KEY REQUIRED".
   // 无网络时瓦片失败, 地图底色仍是海军蓝.
@@ -1948,7 +2287,9 @@ function initMap() {
       const d = sampleField(S.field, lng, lat);
       if (d) txt += ` · ρ ${d.density.toExponential(2)} · conf ${d.confidence.toFixed(2)}`;
     }
-    $("cursor-readout").textContent = txt;
+    const readout = $("cursor-readout");
+    readout.hidden = false;
+    readout.textContent = txt;
   });
 
   // 反向溯源点选 (W18): 拾取模式下点击地图添加观测点
@@ -2002,8 +2343,9 @@ function renderDensityContours() {
     segs: contourSegments(lons, lats, values, lv),
     major: i % 2 === 1,
   }));
-  S.layers.density = new ContourLayer({ color: "#ffffff", width: 1.0, alpha: 0.85 });
+  S.layers.density = new ContourLayer({ color: "#7aebf5", width: 1.4, alpha: 0.95 });
   S.layers.density.setData(levelsData);
+  S.layers.density.setWash(lons, lats, values);
   S.layers.density.addTo(S.map);
 }
 
@@ -2012,15 +2354,17 @@ function renderMapLayers() {
   const field = S.field;
   const plan = S.plan;
 
-  // ---- 视野: 区域 bbox 或场范围 ----
-  const bbox = (S.manifest.region && S.manifest.region.bbox) || null;
-  if (bbox) {
-    m.fitBounds([[bbox[2], bbox[0]], [bbox[3], bbox[1]]], { padding: [30, 30] });
-  } else {
-    m.fitBounds([
-      [field.lat[0], field.lon[0]],
-      [field.lat[field.lat.length - 1], field.lon[field.lon.length - 1]],
-    ], { padding: [30, 30] });
+  // ---- 视野: 塑料团包络; 没有演化帧时退回区域 bbox ----
+  if (!fitPlasticView(m, field)) {
+    const bbox = (S.manifest.region && S.manifest.region.bbox) || null;
+    if (bbox) {
+      m.fitBounds([[bbox[2], bbox[0]], [bbox[3], bbox[1]]], { padding: [30, 30], animate: false });
+    } else {
+      m.fitBounds([
+        [field.lat[0], field.lon[0]],
+        [field.lat[field.lat.length - 1], field.lon[field.lon.length - 1]],
+      ], { padding: [30, 30], animate: false });
+    }
   }
 
   // ---- 网格标注 ----
@@ -2100,6 +2444,24 @@ function renderMapLayers() {
     const flown = L.polyline([], { color: "#ffffff", weight: 1.4, interactive: false });
     trackGroup.addLayer(flown);
     S.flownLines.push({ droneId: s.drone_id, sortie: s, line: flown });
+  }
+  // 起飞点属于仿真巡测，跟航迹一起开关，避免盖住塑料流向。
+  const bases = new Set();
+  for (const s of plan.sorties || []) {
+    if (s.waypoints && s.waypoints.length) {
+      const w0 = s.waypoints[0];
+      bases.add(`${w0.lon.toFixed(4)},${w0.lat.toFixed(4)}`);
+    }
+  }
+  for (const b of bases) {
+    const [lon, lat] = b.split(",").map(Number);
+    const icon = L.divIcon({
+      className: "",
+      html: '<div class="base-marker"></div><div class="base-label">起点</div>',
+      iconSize: [14, 14],
+      iconAnchor: [7, 7],
+    });
+    trackGroup.addLayer(L.marker([lat, lon], { icon, interactive: false }));
   }
   S.layers.tracks = trackGroup.addTo(m);
 
@@ -2190,27 +2552,74 @@ function renderMapLayers() {
     });
     srcGroup.addLayer(L.marker([src.lat, src.lon], { icon, interactive: false }));
   }
-  // 基地 (从航迹首点推断 — 每架次首航点即基地)
-  const bases = new Set();
-  for (const s of plan.sorties || []) {
-    if (s.waypoints && s.waypoints.length) {
-      const w0 = s.waypoints[0];
-      bases.add(`${w0.lon.toFixed(4)},${w0.lat.toFixed(4)}`);
-    }
-  }
-  for (const b of bases) {
-    const [lon, lat] = b.split(",").map(Number);
-    const icon = L.divIcon({
-      className: "",
-      html: '<div class="base-marker"></div><div class="base-label">BASE</div>',
-      iconSize: [14, 14],
-      iconAnchor: [7, 7],
-    });
-    srcGroup.addLayer(L.marker([lat, lon], { icon, interactive: false }));
-  }
   S.layers.sources = srcGroup.addTo(m);
 
+  renderDriftPath();
   applyVisibility();
+}
+
+function fitPlasticView(m, field) {
+  const evo = S.evolution;
+  const lon = (evo && evo.lon) || (field && field.lon) || [];
+  const lat = (evo && evo.lat) || (field && field.lat) || [];
+  if (lon.length < 2 || lat.length < 2) return false;
+  const box = coreBounds(evo, 0.2);
+  if (!box) return false;
+  const dlon = Math.abs(lon[1] - lon[0]);
+  const dlat = Math.abs(lat[1] - lat[0]);
+  const latSpan = Math.max(box.maxLat - box.minLat + dlat * 2, dlat * 4);
+  const lonSpan = Math.max(box.maxLon - box.minLon + dlon * 2, dlon * 4);
+  const latMid = (box.minLat + box.maxLat) / 2;
+  const lonMid = (box.minLon + box.maxLon) / 2;
+  const size = m.getSize ? m.getSize() : { x: 800, y: 600 };
+  const leftPad = size.x >= 900 ? 400 : 12;
+  const rightPad = 28;
+  const topPad = size.x >= 900 ? 16 : 96;
+  const bottomPad = 36;
+  const availW = Math.max(160, size.x - leftPad - rightPad);
+  const availH = Math.max(160, size.y - topPad - bottomPad);
+  const cos = Math.max(0.2, Math.cos(latMid * Math.PI / 180));
+  const mPerPx = Math.max(
+    (latSpan * 111320) / (availH * 0.9),
+    (lonSpan * 111320 * cos) / (availW * 0.9)
+  );
+  let z = Math.log2((156543.03392 * cos) / mPerPx);
+  z = Math.max(6, Math.min(12, Math.round(z * 4) / 4));
+  m.setView([latMid, lonMid], z, { animate: false });
+  if (typeof m.panBy === "function") {
+    const dx = (leftPad - rightPad) / 2;
+    const dy = (topPad - bottomPad) / 2;
+    m.panBy([-dx, -dy], { animate: false });
+  }
+  return true;
+}
+
+function coreBounds(evo, frac) {
+  if (!evo || !evo.prob) return null;
+  let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity, n = 0;
+  for (const values of evo.prob) {
+    for (const c of hotCells(evo.lon, evo.lat, values, frac)) {
+      n += 1;
+      if (c.lon < minLon) minLon = c.lon;
+      if (c.lon > maxLon) maxLon = c.lon;
+      if (c.lat < minLat) minLat = c.lat;
+      if (c.lat > maxLat) maxLat = c.lat;
+    }
+  }
+  if (!n) return null;
+  return { minLon, maxLon, minLat, maxLat };
+}
+
+function syncDroneMarkers() {
+  if (!S.map || !S.droneMarkers) return;
+  for (const dm of S.droneMarkers) {
+    if (!dm.marker || !S.map.hasLayer) continue;
+    if (S.visible.tracks) {
+      if (!S.map.hasLayer(dm.marker)) dm.marker.addTo(S.map);
+    } else if (S.map.hasLayer(dm.marker)) {
+      S.map.removeLayer(dm.marker);
+    }
+  }
 }
 
 function applyVisibility() {
@@ -2224,6 +2633,14 @@ function applyVisibility() {
       } else if (S.map.hasLayer(ly)) {
         S.map.removeLayer(ly);
       }
+    }
+  }
+  syncDroneMarkers();
+  if (S.driftLayer && S.map && S.map.hasLayer) {
+    if (S.visible.density) {
+      if (!S.map.hasLayer(S.driftLayer)) S.driftLayer.addTo(S.map);
+    } else if (S.map.hasLayer(S.driftLayer)) {
+      S.map.removeLayer(S.driftLayer);
     }
   }
 }
@@ -2274,7 +2691,9 @@ function initTimeline() {
   }
 
   // 无人机标记
-  for (const mk of S.droneMarkers) S.map.removeLayer(mk.marker);
+  for (const mk of S.droneMarkers) {
+    if (S.map.hasLayer(mk.marker)) S.map.removeLayer(mk.marker);
+  }
   S.droneMarkers = sorties.map((s) => {
     const icon = L.divIcon({
       className: "",
@@ -2285,11 +2704,11 @@ function initTimeline() {
       iconAnchor: [8, 8],
     });
     const marker = L.marker([0, 0], { icon, interactive: false, zIndexOffset: 1000 });
-    marker.addTo(S.map);
     return { sortie: s, marker };
   });
 
   renderFrame();
+  syncDroneMarkers();
 }
 
 // 沿航点按 t_arrive 插值位置; 返回 {lat, lon, heading, active, done}
@@ -2396,11 +2815,14 @@ function stopPlayback() {
 function setMapEmpty(on) {
   const el = $("map-empty");
   if (el) el.hidden = !on;
+  const card = $("flow-card");
+  if (card) card.hidden = on;
 }
 
 function bindControls() {
   document.querySelectorAll(".cap-jump").forEach((btn) => {
     btn.onclick = () => {
+      document.querySelectorAll(".cap-jump").forEach((b) => b.classList.toggle("is-current", b === btn));
       const target = $(btn.dataset.jump);
       if (target && target.scrollIntoView) {
         target.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -2409,6 +2831,15 @@ function bindControls() {
   });
   const emptyRun = $("empty-run-btn");
   if (emptyRun) emptyRun.onclick = () => { openRunModal(); loadRunRegions(); };
+  const flowJump = $("flow-jump");
+  if (flowJump) flowJump.onclick = () => {
+    const zones = (S.recovery && S.recovery.zones) || [];
+    if (!zones.length || !S.map) return;
+    const z = zones.slice().sort((a, b) => Number(b.mass_fraction) - Number(a.mass_fraction))[0];
+    S.map.setView([z.lat, z.lon], Math.max(S.map.getZoom(), 8), { animate: true });
+    const target = $("sec-recovery");
+    if (target && target.scrollIntoView) target.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
 
   $("play-btn").onclick = () => (S.playing ? stopPlayback() : startPlayback());
 
