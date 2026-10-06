@@ -11,6 +11,19 @@ Outside observations enter only as [`flotsam.observations/v1`](docs/contracts.md
 JSON. Seas and datasets already scored: [docs/VALIDATION.md](docs/VALIDATION.md).
 What this software does next: [docs/TECHNICAL_ROUTE.md](docs/TECHNICAL_ROUTE.md).
 
+## Capabilities
+
+These are the things a clone of this repository can do. Survey aircraft and
+recovery hardware are not among them.
+
+| Capability | What you get | Boundary |
+|---|---|---|
+| Drift prediction | 2D NumPy kernel (no GPU) and the upstream OpenCL 2D/3D model. Forcing: HYCOM, ERA5 wind, Stokes drift, river runoff, or an offline sample field. | Scored skill is for 24–48 h. By 72 h the two largest drifter samples are near zero. |
+| Software loop | Mission Console at `http://localhost:8300`: probability field, simulated survey tracks, assimilation, report, intercept-siting advice. One command: `docker compose up --build`. | The survey is `DroneSimulator`. There is no flight controller. |
+| Observations in | Upload `flotsam.observations/v1` JSON (CSV lines or the contract) and replay it onto the archived prior. | The file is data. This repo does not include a camera or a detector. |
+| Reports out | Markdown, CF NetCDF, PDF, mission-plan JSON, recovery-plan JSON, decision trace. | Recovery output is siting advice. Nothing deploys a boom. |
+| Scores on record | 75 NOAA GDP drifters on HYCOM, OSPAR North Sea beaches, analytic cases, Parcels and OpenDrift implementation checks. | Numbers, seas, and null results: [docs/VALIDATION.md](docs/VALIDATION.md). |
+
 ![Flotsam hero — drift probability field, survey tracks, and recovery siting for the Yangtze Estuary demo run](docs/assets/hero.png)
 
 <p align="center">

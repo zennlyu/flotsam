@@ -242,9 +242,11 @@ async function loadRuns() {
     const opt = document.createElement("option");
     opt.textContent = "无运行输出";
     sel.appendChild(opt);
-    toast("尚无管线运行输出 — 先跑 python -m flotsam_pipeline.run_pipeline");
+    setMapEmpty(true);
+    toast("尚无运行 — 点「新运行」走完软件闭环");
     return;
   }
+  setMapEmpty(false);
   for (const r of runs) {
     const opt = document.createElement("option");
     opt.value = r.key;
@@ -1928,12 +1930,15 @@ function initMap() {
     worldCopyJump: true,
   }).setView([31.2, 122.5], 7);
 
-  // 暗色底图 (Carto Dark Matter) — 无网络时退回纯蓝底
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
-    subdomains: "abcd",
-    maxZoom: 19,
-  }).addTo(S.map);
+  // 暗色底图 (Esri Dark Gray). Carto 无密钥时整图盖 "API KEY REQUIRED".
+  // 无网络时瓦片失败, 地图底色仍是海军蓝.
+  L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    {
+      attribution: "&copy; Esri, HERE, Garmin, OpenStreetMap contributors",
+      maxZoom: 16,
+    }
+  ).addTo(S.map);
 
   // 光标读数
   S.map.on("mousemove", (e) => {
@@ -2388,7 +2393,23 @@ function stopPlayback() {
 // ------------------------------------------------------------
 // 事件绑定 + 启动
 // ------------------------------------------------------------
+function setMapEmpty(on) {
+  const el = $("map-empty");
+  if (el) el.hidden = !on;
+}
+
 function bindControls() {
+  document.querySelectorAll(".cap-jump").forEach((btn) => {
+    btn.onclick = () => {
+      const target = $(btn.dataset.jump);
+      if (target && target.scrollIntoView) {
+        target.scrollIntoView({ block: "start", behavior: "smooth" });
+      }
+    };
+  });
+  const emptyRun = $("empty-run-btn");
+  if (emptyRun) emptyRun.onclick = () => { openRunModal(); loadRunRegions(); };
+
   $("play-btn").onclick = () => (S.playing ? stopPlayback() : startPlayback());
 
   document.querySelectorAll(".speed-btn").forEach((btn) => {

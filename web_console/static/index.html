@@ -39,11 +39,9 @@
       <span class="status-key">FORCING</span>
       <span class="status-val" id="forcing-badges">—</span>
     </div>
-    <div class="status-item">
-      <button class="upload-btn" id="run-btn" title="触发一次完整管线运行">▸ 新运行 NEW RUN</button>
-    </div>
-    <div class="status-item">
-      <button class="upload-btn" id="upload-btn" title="上传机组观测 (模式 3)">▸ 上传观测 UPLOAD OBS</button>
+    <div class="top-actions">
+      <button class="upload-btn" id="run-btn" title="用当前配置跑一次软件闭环">▸ 新运行 NEW RUN</button>
+      <button class="upload-btn" id="upload-btn" title="上传已有观测 JSON，不包含飞控">▸ 上传观测 UPLOAD OBS</button>
     </div>
     <div class="status-item">
       <span class="pulse-dot"></span>
@@ -51,6 +49,15 @@
     </div>
   </div>
 </header>
+
+<nav class="cap-bar" aria-label="本控制台能做的事">
+  <span class="cap-note">软件闭环 · 巡测是仿真 · 没有飞控</span>
+  <button type="button" class="cap-jump" data-jump="sec-summary">预测场</button>
+  <button type="button" class="cap-jump" data-jump="sec-layers">图层</button>
+  <button type="button" class="cap-jump" data-jump="sec-evolution">演化</button>
+  <button type="button" class="cap-jump" data-jump="sec-recovery">拦截建议</button>
+  <button type="button" class="cap-jump" data-jump="sec-report">报告</button>
+</nav>
 
 <!-- ═══ 主区 ═══ -->
 <main class="main">
@@ -62,12 +69,17 @@
     <div class="map-frame-label tl" id="frame-label-tl">DISTRIBUTION FIELD · POSTERIOR</div>
     <div class="map-frame-label br" id="frame-label-br">GRID <span id="grid-dims">—</span> · CELL <span id="cell-size">—</span></div>
     <div class="cursor-readout" id="cursor-readout">—</div>
+    <div class="map-empty" id="map-empty" hidden>
+      <div class="map-empty-kicker">NO RUN YET</div>
+      <p>还没有一次运行。新运行会在本机走完：预测 → 仿真巡测 → 同化 → 报告 → 拦截点建议。</p>
+      <button type="button" class="upload-btn" id="empty-run-btn">▸ 新运行 NEW RUN</button>
+    </div>
   </div>
 
   <!-- 右侧遥测面板 -->
   <aside class="telemetry">
 
-    <section class="tl-section">
+    <section class="tl-section" id="sec-summary">
       <div class="tl-head"><span class="tl-marker"></span>MISSION SUMMARY <span class="tl-cn">任务摘要</span></div>
       <div class="stat-grid" id="stat-grid">
         <div class="stat"><div class="stat-val" id="st-total">—</div><div class="stat-key">EST. TOTAL · 估计总量</div></div>
@@ -79,7 +91,7 @@
       </div>
     </section>
 
-    <section class="tl-section">
+    <section class="tl-section" id="sec-layers">
       <div class="tl-head"><span class="tl-marker"></span>LAYERS <span class="tl-cn">图层</span></div>
       <div class="layer-toggles" id="layer-toggles">
         <label class="layer-toggle"><input type="checkbox" data-layer="density" checked /><span class="lt-line"></span>密度等值线 DENSITY</label>
@@ -94,7 +106,7 @@
       </div>
     </section>
 
-    <section class="tl-section">
+    <section class="tl-section" id="sec-evolution">
       <div class="tl-head"><span class="tl-marker"></span>FORECAST EVOLUTION <span class="tl-cn">时间演化</span></div>
       <div class="evo-controls">
         <label class="layer-toggle"><input type="checkbox" id="evo-toggle" /><span class="lt-line"></span>启用预测演化（替代后验密度）</label>
@@ -152,8 +164,8 @@
       <div class="wind-list" id="wind-list"></div>
     </section>
 
-    <section class="tl-section">
-      <div class="tl-head"><span class="tl-marker"></span>PASSIVE RECOVERY <span class="tl-cn">被动回收</span></div>
+    <section class="tl-section" id="sec-recovery">
+      <div class="tl-head"><span class="tl-marker"></span>PASSIVE RECOVERY <span class="tl-cn">拦截建议</span></div>
       <div class="recovery-summary" id="recovery-summary"></div>
       <div class="recovery-list" id="recovery-list"></div>
     </section>
@@ -203,6 +215,8 @@
       </div>
     </section>
 
+    <details class="more-analysis">
+      <summary>更多归趋分析 <span class="tl-cn">MORE FATE</span></summary>
     <section class="tl-section">
       <div class="tl-head"><span class="tl-marker"></span>SEASONAL FATE <span class="tl-cn">季节归趋</span></div>
       <div class="bt-controls">
@@ -312,11 +326,12 @@
       </div>
       <div class="bt-attribution" id="et-body"></div>
     </section>
+    </details>
 
-    <section class="tl-section tl-foot-actions">
+    <section class="tl-section tl-foot-actions" id="sec-report">
       <a class="bp-link" id="report-link" href="#" target="_blank" rel="noopener">▸ 污染报告 MARKDOWN REPORT</a>
       <a class="bp-link" id="report-pdf-link" href="#" target="_blank" rel="noopener">▸ 汇报 PDF REPORT PDF</a>
-      <a class="bp-link" id="briefing-link" href="#" target="_blank" rel="noopener">▸ 飞行简报 FLIGHT BRIEFING</a>
+      <a class="bp-link" id="briefing-link" href="#" target="_blank" rel="noopener">▸ 任务简报 MISSION BRIEF</a>
       <a class="bp-link" id="plan-link" href="#" target="_blank" rel="noopener">▸ 任务计划 JSON MISSION PLAN</a>
       <a class="bp-link" id="recovery-link" href="#" target="_blank" rel="noopener">▸ 回收规划 JSON RECOVERY PLAN</a>
       <a class="bp-link" id="trace-link" href="#" target="_blank" rel="noopener">▸ 决策轨迹 JSON DECISION TRACE</a>
@@ -365,7 +380,7 @@
         每行一条观测：<span class="upload-hint-code">时间ISO, 经度, 纬度, 数量, 置信度</span>
         （示例 <span class="upload-hint-code">2026-08-17T06:00:00Z, 122.10, 31.05, 12, 0.8</span>）；
         或直接粘贴 <span class="upload-hint-code">flotsam.observations/v1</span> JSON。
-        空行 = 无发现飞行（合法）。
+        空行 = 无发现观测（合法）。
       </div>
       <textarea class="upload-input" id="upload-input" spellcheck="false"
         placeholder="2026-08-17T06:00:00Z, 122.10, 31.05, 12, 0.8"></textarea>
@@ -393,9 +408,9 @@
     </div>
     <div class="upload-body">
       <div class="upload-hint">
-        触发一次完整 agentic 闭环：预测 → 巡航 → 同化 → 报告 → 回收规划。
-        后台子进程执行，完成后自动加载新运行。冷启动需拉取 HYCOM/ERA5
-        （网络），缓存命中时秒级完成。
+        在本机走完软件闭环：预测 → 仿真巡测 → 同化 → 报告 → 拦截点建议。
+        巡测由 DroneSimulator 完成，不会连接飞控。完成后自动加载新运行。
+        冷启动需拉取 HYCOM/ERA5（网络），缓存命中时秒级完成。
       </div>
       <div class="run-params">
         <label class="run-param">
@@ -407,7 +422,7 @@
           <input class="upload-input" id="run-duration" type="number" value="48" min="6" max="120" step="6" />
         </label>
         <label class="run-param">
-          <span class="run-param-key">DRONES 无人机数 (1-10)</span>
+          <span class="run-param-key">SURVEYORS 仿真器数量 (1-10)</span>
           <input class="upload-input" id="run-drones" type="number" value="2" min="1" max="10" step="1" />
         </label>
         <label class="run-param">

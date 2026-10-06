@@ -16,6 +16,18 @@ Flotsam 是一个海洋垃圾输运模拟项目，基于 The Ocean Cleanup 的
 已验证的海域和数据集：[docs/VALIDATION.md](docs/VALIDATION.md)。
 之后的技术路线：[docs/TECHNICAL_ROUTE.md](docs/TECHNICAL_ROUTE.md)。
 
+## 主要能力
+
+克隆这个仓库之后，能做的是下面五件事。飞控和打捞装置不在其中。
+
+| 能力 | 你得到什么 | 边界 |
+|---|---|---|
+| 漂移预测 | 无需 GPU 的 2D NumPy 内核，以及上游 OpenCL 2D/3D。强迫场可以是 HYCOM、ERA5 风、Stokes、河流，或离线样例场。 | 已评分的窗口是 24–48 小时。72 小时上，样本最大的两个海域技巧接近 0。 |
+| 软件闭环 | 任务控制台 `http://localhost:8300`：概率场、仿真航迹、同化、报告、拦截点建议。一条命令：`docker compose up --build`。 | 巡测是 `DroneSimulator`。没有飞控。 |
+| 观测进入 | 上传 `flotsam.observations/v1`（CSV 行或契约 JSON），对归档先验回放。 | 这是数据文件。仓库里没有相机，也没有检测模型。 |
+| 报告离开 | Markdown、CF NetCDF、PDF、任务 JSON、拦截建议 JSON、决策轨迹。 | 拦截输出是选址建议，不会去布放拦网。 |
+| 已记录的评分 | 75 条 NOAA GDP 浮标 × HYCOM、OSPAR 北海海滩、解析解、Parcels 与 OpenDrift 的实现对照。 | 数字、海域和负结果见 [docs/VALIDATION.md](docs/VALIDATION.md)。 |
+
 ---
 
 ## 它能做什么
