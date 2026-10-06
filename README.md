@@ -1,6 +1,15 @@
 # Flotsam
 
+<!-- SPDX-License-Identifier: MIT -->
+
 **Predict where marine debris drifts.**
+
+This repository is the drift-prediction **software**. It does not include
+flight control, onboard vision, airspace procedures, or recovery-hardware
+controllers. Survey tracks inside the repo come from a software simulator.
+Outside observations enter only as [`flotsam.observations/v1`](docs/contracts.md)
+JSON. Seas and datasets already scored: [docs/VALIDATION.md](docs/VALIDATION.md).
+What this software does next: [docs/TECHNICAL_ROUTE.md](docs/TECHNICAL_ROUTE.md).
 
 ![Flotsam hero — drift probability field, survey tracks, and recovery siting for the Yangtze Estuary demo run](docs/assets/hero.png)
 
@@ -19,18 +28,19 @@ The Ocean Cleanup. It extends the original GPU-accelerated model with a
 prediction can run — and be experimented with — on any machine.
 
 On top of the drift kernel, Flotsam ships a complete **agentic cleanup
-pipeline**: predict a drift-probability field → plan and (simulate) a
-drone-swarm survey → assimilate observations (Bayesian log-odds) → produce a
+pipeline**: predict a drift-probability field → plan a simulated survey →
+assimilate observations (Bayesian log-odds) → produce a
 pollution report → plan passive recovery — plus backtracking / source
 attribution, seasonal drift maps, and long-horizon fate statistics. Three
 properties set it apart:
 
-- **Closed loop** — the only open-source stack that goes from "where will it
-  drift" all the way to "where should we intercept and recover it", with a
-  human-in-the-loop observation upload path for real crews.
-- **Verifiable** — every physics/statistics module is validated against
-  analytic solutions, and the prediction stack is scored against real NOAA
-  drifter trajectories (1236 tests, honest skill numbers reported).
+- **Closed loop in software** — drift forecast, simulated survey, assimilation,
+  report, and intercept-siting advice, plus a JSON observation upload path.
+  The survey step is `DroneSimulator`. No flight controller ships in this repo.
+- **Verifiable** — physics modules are checked against analytic solutions, and
+  the prediction stack is scored against NOAA drifter trajectories. Skill
+  numbers and the seas they cover are in
+  [docs/VALIDATION.md](docs/VALIDATION.md).
 - **Low barrier** — pure NumPy (no GPU), free zero-registration data sources
   that degrade gracefully offline, and a one-command Docker deploy with a
   bundled sample field.
@@ -62,7 +72,7 @@ the ocean over days to years. It supports:
 | Web demo | — | **+ FastAPI + Leaflet**: click a point on the map, watch 500 particles drift |
 | Data pipeline | Sample data downloader | **+ ECCO alignment pipeline** (time-interpolated 2D current fields) |
 | Wind forcing | Requires downloaded wind fields | **+ climatological wind approximation** for quick demos |
-| Agentic pipeline | — | **+ predict → drone-swarm survey → assimilate → report → passive recovery plan**, multi-round adaptive, any registered estuary |
+| Agentic pipeline | — | **+ predict → simulated survey → assimilate → report → intercept-siting advice**, multi-round adaptive, any registered estuary. No flight controller |
 | Data assimilation | — | **+ Bayesian log-odds assimilation + EIG target selection + proper scoring (CRPS/Brier/reliability)** |
 | Long-horizon fate | — | **+ probabilistic beaching (mass-conserving), seasonal/monsoon drift maps, multi-month fate & basin-transport statistics, per-class (windage) fate** |
 | Multi-scale | — | **+ one-way coarse→fine nesting, multi-class windage particles, ensemble spread** |
@@ -141,12 +151,11 @@ source/config file specifications.
 
 ### Option C: Agentic pipeline (prediction → drone survey → report)
 
-The full closed loop: HYCOM 1/12° near-real-time currents + ERA5 wind +
-wave Stokes drift + precipitation-driven river input → 48 h drift
-probability field → multi-round adaptive drone-swarm survey (simulated;
-real-hardware `SurveyExecutor` interface reserved, with the mode-2
-translation layer pre-built in `hardware_adapter.py` — a concrete driver
-implements one method, `fly_mission`) → observation
+The software loop: HYCOM 1/12° near-real-time currents + ERA5 wind +
+wave Stokes drift + precipitation-driven river input → drift
+probability field → multi-round adaptive survey **simulated** by
+`DroneSimulator` (this repository has no flight controller and no onboard
+vision) → observation
 assimilation → regional pollution distribution report (markdown + NetCDF +
 mission-plan JSON) → **passive recovery plan** (confirmed zones →
 down-current intercept points, `recovery_plan.json` — a two-way versioned
@@ -702,7 +711,7 @@ time-interpolated by `web_demo/run_pipeline.py`.
 
 ```bash
 # Flotsam agentic pipeline + console (NumPy kernel, no GPU, no network)
-python -m pytest tests/ -q --ignore=tests/src     # 1236 tests
+python -m pytest tests/ -q --ignore=tests/src     # portable suite; OpenCL tests live under tests/src
 
 # Upstream ADVECT kernel tests
 pip install -e ".[test]"
@@ -715,12 +724,17 @@ solutions (EIG curve shape, FTLE strain/rotation, beaching mass conservation,
 nesting boundary consistency, seasonal monsoon reversal, ensemble round-trip),
 plus end-to-end console endpoint tests.
 
-## Roadmap
+## Validation and route
 
-See [ROADMAP.md](ROADMAP.md) — highlights: real wind/wave forcing (ERA5,
-Stokes drift), coastal high-resolution models, a public drift-prediction
-benchmark, and (the longer-term vision) drone-survey integration for debris
-detection.
+Seas, datasets, and skill numbers already on record:
+[docs/VALIDATION.md](docs/VALIDATION.md).
+
+What this software repository will do next, and what it will not take
+(flight control, onboard vision, recovery hardware):
+[docs/TECHNICAL_ROUTE.md](docs/TECHNICAL_ROUTE.md).
+
+[ROADMAP.md](ROADMAP.md) is the historical checklist. Where it disagrees
+with `TECHNICAL_ROUTE.md`, the route document wins.
 
 ## Contributing
 
@@ -780,8 +794,9 @@ Allen & Plourde 1999 (USCG leeway database); Breivik et al. 2011 (leeway
 method); Novelli et al. 2017 (measured windage of floating plastic items).
 The Stokes-from-wind fallback ratio (~1.4%) sits inside the band reported by
 Rascle & Ardhuin (2013). All borrowed constants are declared with ranges and
-provenance in code, and remain engineering priors until closed by the field
-experiment (`docs/FIELD_EXPERIMENT_PROPOSAL.md`).
+provenance in code, and remain engineering priors. GDP drifters are not
+plastic; see [docs/VALIDATION.md](docs/VALIDATION.md) and
+[docs/TECHNICAL_ROUTE.md](docs/TECHNICAL_ROUTE.md).
 
 ## Lineage & credits
 

@@ -65,14 +65,6 @@ from .decision_trace import (
     trace_to_json,
 )
 from .flight_briefing import briefing_from_plan_json, render_briefing
-from .hardware_adapter import (
-    WAYPOINTS_SCHEMA,
-    HardwareSurveyExecutor,
-    detections_to_observations,
-    validate_executor,
-    waypoints_from_dict,
-    waypoints_to_dict,
-)
 from .hycom_currents import (
     fetch_hycom_currents,
     fetch_hycom_historical,
@@ -140,7 +132,6 @@ __all__ = [
     "DroneSimulator",
     "DroneSpec",
     "GroundTruthField",
-    "HardwareSurveyExecutor",
     "MissionPlan",
     "OBSERVATIONS_SCHEMA",
     "Observation",
@@ -160,7 +151,6 @@ __all__ = [
     "Sortie",
     "SurveyExecutor",
     "SurveyReport",
-    "WAYPOINTS_SCHEMA",
     "ValidationResult",
     "Waypoint",
     "WindWindow",
@@ -170,7 +160,6 @@ __all__ = [
     "accounting_to_dict",
     "accounting_to_json",
     "briefing_from_plan_json",
-    "detections_to_observations",
     "dynamic_release_times",
     "fetch_gdp_drifters",
     "fetch_hycom_currents",
@@ -214,10 +203,7 @@ __all__ = [
     "trace_to_dict",
     "trace_to_json",
     "validate_against_drifters",
-    "validate_executor",
     "validate_region",
-    "waypoints_from_dict",
-    "waypoints_to_dict",
 ]
 
 __version__ = "0.2.0"

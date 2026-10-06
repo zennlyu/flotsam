@@ -2,9 +2,9 @@
 windage_field_experiment — 真实投放实验 windage 差分拟合 (Wave AE)
 ==================================================================
 
-闭合 Wave AA 留下的"浮标 ≠ 塑料"缺口 (见 docs/FIELD_EXPERIMENT_PROPOSAL.md
-§3.2): 同址同刻布放**参照浮标** (有效 windage≈0, 测 v_current) 与**待标定
-物体**, 两者差分即风漂项:
+闭合 "浮标 ≠ 塑料" 的计算缺口 (见 docs/TECHNICAL_ROUTE.md): 若已有同址
+同刻的**参照浮标**轨迹 (有效 windage≈0, 测 v_current) 与**待标定物体**
+轨迹, 两者差分即风漂项. 本模块只拟合已有 GPS, 不包含投放或飞控:
 
     v_obj − v_drifter ≈ w · v_wind
     ⇒  w ≈ [(v_obj − v_drifter) · v̂_wind] / |v_wind|
@@ -18,7 +18,7 @@ windage_field_experiment — 真实投放实验 windage 差分拟合 (Wave AE)
 - `fit_windage_campaign`: 多物体 × 多投放组的批量拟合, 逐类别聚合
   (中位 + 四分位), 输出可直接回填 particle_classes.py 的修正值
 
-输入契约 (实验 GPS 回流, 见提案 §3.3):
+输入契约 (已有 GPS 轨迹):
 - 轨迹为等间隔定位点序列 [(t_unix, lon, lat), ...]; 速度用相邻点
   中心差分 (m/s), 首尾点用单侧差分
 - 风场为 fn(lat, lon, t_unix) -> (u_ms, v_ms) (与 advect_2d 的

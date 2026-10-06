@@ -1,6 +1,14 @@
 # Flotsam Roadmap
 
-Where this project is going. Status as of 2026-09.
+> **2026-10-06.** This file is the historical checklist. The open-source
+> scope and the forward route are [docs/TECHNICAL_ROUTE.md](docs/TECHNICAL_ROUTE.md).
+> Seas and datasets already scored are [docs/VALIDATION.md](docs/VALIDATION.md).
+> Flight control, onboard vision, and recovery-hardware control are not in
+> this repository. Where a checkbox below mentions a hardware adapter, that
+> module was removed from the open-source tree.
+
+Where this project is going. Checklist status as of 2026-09, except the
+scope note above.
 
 **North star**: an agentic full-process system — ocean currents, wind, and
 river discharge predict where plastic goes; a drone swarm is automatically
@@ -356,17 +364,12 @@ The five-layer loop: **predict → plan → survey → assimilate → report**
 - [ ] Community hackathon / issue sprint: "generate a drift probability map
       for your own city's estuary"
 - [ ] Pilot collaboration with a university lab or NGO
-- [x] **Hardware adapter translation layer** (`hardware_adapter.py`, RFC 0002
-      mode 2): the two seams every real flight-control adapter must cross,
-      pre-built and tested — outbound `waypoints_to_dict` (plan →
-      `flotsam.waypoints/v1` wire format, dual timestamps + fleet params) and
-      inbound `detections_to_observations` (raw onboard detections → validated
-      `Observation`s, same rules as `observation_io`). Abstract
-      `HardwareSurveyExecutor` implements the full `SurveyExecutor` protocol;
-      a concrete driver implements only `fly_mission`. No concrete driver /
-      no fabricated hardware capability (needs real hardware).
-- [ ] Hardware-in-the-loop: a real `SurveyExecutor` adapter (flight control +
-      onboard vision detections) — subclass `HardwareSurveyExecutor.fly_mission`
+- [x] **Hardware adapter removed from this open-source tree** (2026-10-06).
+      Flight control and onboard vision are outside this repository. In-repo
+      survey is `DroneSimulator`. External observations use
+      `flotsam.observations/v1`.
+- [ ] Hardware-in-the-loop — out of scope for this repository. Do not add a
+      flight controller or an onboard vision model here.
 - [x] **Recovery contract stack** (`recovery.py`, north-star stage 4): made
       the recovery stage symmetric with the survey stage's contract stack —
       `recovery_plan.json` is now a **two-way** versioned contract

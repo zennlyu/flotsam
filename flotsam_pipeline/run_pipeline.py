@@ -1300,7 +1300,7 @@ def main():
             f"密度 {h['density']:.4f} 置信 {h['confidence']:.2f}"
         )
 
-    # ---- 6. 任务计划 JSON 导出 (真实飞控 / 人工机组接口, RFC 0002) ----
+    # ---- 6. 任务计划 JSON 导出 (任务文件 / 观测回放, RFC 0002 模式 3) ----
     plan_path = out_dir / "mission_plan.json"
     plan_to_json(plan, plan_path, region_name=region.name)
     print(f"[6] 任务计划 JSON: {plan_path}")

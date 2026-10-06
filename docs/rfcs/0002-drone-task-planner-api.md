@@ -1,9 +1,10 @@
 # RFC 0002: Drone Task Planner API
 
-- **Status**: Accepted
-- **Date**: 2026-08-16
+- **Status**: Accepted for the software modes (simulation and uploaded observations)
+- **Date**: 2026-08-16; scope cut 2026-10-06
 - **Author**: Zenn
 - **Implementation**: `flotsam_pipeline/mission_planner.py`, `flotsam_pipeline/drone_simulator.py`, `flotsam_pipeline/observation_io.py`
+- **Not in this repository**: flight control, onboard vision, and the old mode-2 hardware adapter
 
 ## Summary
 
@@ -16,21 +17,16 @@ hardware never touches the planner, assimilation, or reporting layers.
 ## Motivation
 
 The agentic pipeline (`predict → plan → survey → assimilate → report`) must
-work in three modes with identical planner code:
+work in the two software modes with identical planner code:
 
-1. **Simulation** (now): `DroneSimulator` samples a synthetic ground-truth
+1. **Simulation** (shipped): `DroneSimulator` samples a synthetic ground-truth
    field along planned tracks.
-2. **Hardware-in-the-loop** (adapter layer ready, no hardware yet): a real
-   flight-control adapter executes sorties and returns detections from
-   onboard vision models. `hardware_adapter.py` provides the translation
-   layer (see below); a concrete driver is the remaining work.
-3. **Human-in-the-loop** (implemented): a planner emits a plan
-   (`mission_plan.json`), a human crew flies it, and observations are
-   uploaded afterwards as a versioned JSON contract
-   (`flotsam.observations/v1`, see `observation_io.py`). `ReplayExecutor`
+2. **Uploaded observations** (shipped): a planner emits a plan
+   (`mission_plan.json`). Observations that already exist are uploaded as
+   `flotsam.observations/v1` (see `observation_io.py`). `ReplayExecutor`
    replays that batch into `run_adaptive_loop`, so assimilation and
-   reporting are agnostic to whether observations came from simulation or a
-   real flight.
+   reporting are agnostic to whether observations came from the simulator
+   or from the JSON file. This repository does not fly aircraft.
 
 Without a fixed contract, each mode would fork the planner. With one, the
 planner is tested once against the protocol and every executor is a drop-in.
@@ -188,36 +184,12 @@ The modal's "回放观测 REPLAY OBS" button starts the job and polls every
 replay is network-free and seconds-fast, so it is safe to run from the
 console; the terminal command remains available and is shown in the modal.
 
-### Hardware adapter translation layer (mode 2)
+### Flight control and onboard vision
 
-Mode 2 (hardware-in-the-loop) is promised as "a single class implementing
-one method." Every real adapter still has to cross **two translation seams**;
-`hardware_adapter.py` standardizes both so a real flight controller
-(MavLink / DJI Cloud API / in-house) implements only one method:
-
-- **Seam 1 (outbound)** — `waypoints_to_dict(plan, spec, region)` turns a
-  `MissionPlan` into a flight-controller wire format
-  (`flotsam.waypoints/v1`): per-sortie lon/lat/ETA waypoints with dual
-  unix + ISO-8601 timestamps plus the fleet parameters a controller needs
-  (cruise speed, swath, base). `waypoints_from_dict` round-trips it with
-  schema/structure validation.
-- **Seam 2 (inbound)** — `detections_to_observations(raw)` validates raw
-  onboard-vision detections with the **same** rules as
-  `observation_io._validate_observation`, so hardware observations enter
-  assimilation under exactly the same boundary constraints as simulated or
-  human-uploaded ones.
-- `HardwareSurveyExecutor` (abstract) implements the full `SurveyExecutor`
-  protocol; a subclass implements only `fly_mission(waypoints) -> list[dict]`
-  (send the wire format to the controller, return raw detections). The base
-  class does both translations. `validate_executor` runtime-checks the
-  protocol before handing an executor to `run_adaptive_loop`.
-
-Honest boundary: the module contains **no concrete driver and fabricates no
-hardware capability** — `fly_mission` is abstract and must be implemented by
-a real adapter. With no real drone today, the loop still runs via
-`DroneSimulator` (mode 1) or `ReplayExecutor` (mode 3); this module only
-pre-standardizes and tests the translation code a future hardware adapter
-will need.
+Not in this open-source release. The hardware-adapter module was removed.
+Do not add a flight controller, a camera driver, or a detection model to
+this repository. Observations that already exist enter through
+`flotsam.observations/v1`.
 
 ### Planner guarantees (invariants)
 
@@ -257,23 +229,19 @@ rounds) without changing the executor interface.
 
 **Positive**
 
-- Real-hardware integration is a single class implementing one method
-  (`HardwareSurveyExecutor.fly_mission`; the outbound/inbound translation
-  seams are pre-built and tested in `hardware_adapter.py`).
-- Planner invariants are unit-testable without any hardware
+- Planner invariants are unit-testable with the software simulator
   (`tests/test_pipeline.py::TestMissionPlanner`).
 - The same `MissionPlan` can be serialized (JSON/NetCDF) for human crews.
 
 **Negative / accepted trade-offs**
 
 - Waypoint timing assumes constant cruise speed and ignores loiter, turn
-  time, and battery discharge curves — acceptable for survey planning, not
-  for flight control. Real adapters must re-time waypoints themselves.
-- No inter-sortie deconfliction (airspace separation) yet; sorties are
-  treated as independent. Multi-drone deconfliction is a future RFC.
-- `p_detect` is a scalar in `DroneSpec`; real vision models produce
-  per-image, per-class probabilities. The `Observation.confidence` field is
-  the escape hatch for richer models.
+  time, and battery discharge curves. The plan is a survey sketch for the
+  simulator and for people reading the briefing. It is not a flight-control
+  command.
+- Sorties are independent. This repository does not model airspace.
+- `p_detect` is a scalar used by the simulator. This repository does not
+  include a vision model.
 
 ## Future work (not in this RFC)
 
@@ -285,11 +253,6 @@ rounds) without changing the executor interface.
   `observation_io.py` (schema `flotsam.observations/v1`) +
   `ReplayExecutor` (one-shot replay into `run_adaptive_loop`) +
   `run_pipeline.py --observations`.
-- Airspace / NOTAM constraints as planner inputs.
-- ~~Hardware adapter translation layer (mode 2)~~ — **implemented** in
-  `hardware_adapter.py` (outbound `flotsam.waypoints/v1` wire format +
-  inbound detection validation + abstract `HardwareSurveyExecutor`). A
-  concrete flight-controller driver remains future work (needs hardware).
 - ~~`MissionPlan` JSON schema for external consumers~~ — **implemented** in
   `plan_io.py` (schema `flotsam.mission-plan/v1`, versioned round-trip,
   dual unix + ISO-8601 timestamps).

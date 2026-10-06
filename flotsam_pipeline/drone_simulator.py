@@ -7,8 +7,8 @@ ground-truth 塑料粒子, 按检测概率抽样生成 Observation.
 `DroneSpec.p_false_alarm > 0` 时同时按虚警概率注入与真检出不可区分
 的误报观测 (闭环假阳性稳健性试验, AW; 默认 0 = 不注入).
 
-真实硬件接入点: 实现 SurveyExecutor 协议即可替换本层
-(MavLink / DJI Cloud API / 自研飞控), 上下游接口不变.
+本仓库的巡测只有这个软件仿真器, 以及回放已上传观测的
+`ReplayExecutor`. 飞控、机载视觉不在本开源版本里.
 
 设计参考: docs/agentic_pipeline_architecture.md §2.③
 """
@@ -24,14 +24,15 @@ from .models import DroneSpec, MissionPlan, Observation, Sortie
 
 @runtime_checkable
 class SurveyExecutor(Protocol):
-    """巡航执行器协议 — 真实硬件接入时实现此接口.
+    """巡航执行器协议 — 本仓库只提供下面两种实现.
 
-    RFC 0002 的三种模式都实现本协议, 上下游 (规划/同化/报告) 不感知差异:
+    上下游 (规划/同化/报告) 不感知差异:
 
     - **仿真**: `DroneSimulator` (沿航线对 ground truth 采样)
-    - **硬件接入**: 真实飞控适配器 (MavLink / DJI Cloud API / 自研)
-    - **人工机组 (human-in-the-loop)**: `ReplayExecutor` (回放人工/外部
-      平台飞行后上传的观测, 见 observation_io.py)
+    - **已上传观测**: `ReplayExecutor` (回放 `flotsam.observations/v1`,
+      见 observation_io.py)
+
+    飞控与机载视觉不在本开源版本中.
 
     `run_adaptive_loop` 依赖 `execute_plan`; 单架次消费者用 `execute`.
     """

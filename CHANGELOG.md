@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Flight-control translation layer (`flotsam_pipeline/hardware_adapter.py`)
+  and the field-experiment partnership proposal. This open-source tree is
+  the drift software only. See `docs/TECHNICAL_ROUTE.md` and
+  `docs/VALIDATION.md`.
+
 ### Fixed
 
 - **Offline-ecco priors no longer collapse to point masses on land — a source

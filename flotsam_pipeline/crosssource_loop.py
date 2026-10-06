@@ -20,7 +20,7 @@ crosssource_loop — 跨源闭环实验 (AV): GLORYS 当真相, HYCOM 当预测
 诚实边界 (禁止过度解读):
 - GLORYS 是独立**模型**, 不是现实 — 本实验回答的是"当真相与预测的分歧
   达到两家业务系统间分歧量级时, 闭环能否收敛", 不是真实海况验证;
-- 真实闭合仍以投放-追踪实验为准 (FIELD_EXPERIMENT_PROPOSAL);
+- 这不是对真实海面塑料的验证; 路线见 docs/TECHNICAL_ROUTE.md;
 - 单窗口单区域结果不外推。
 """
 

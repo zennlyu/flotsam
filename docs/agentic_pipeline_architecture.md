@@ -82,8 +82,8 @@ v0.2 行为供对比。
 - 沿航段以巡航速度推进，每个 dt 采样一次
 - 检测模型：航迹两侧幅宽内的 ground-truth 粒子，按检测概率 p_detect 抽样
 - 风影响：超抗风上限的时段标记为 `degraded`（观测质量下降）
-- **真实硬件接入点**：实现 `SurveyExecutor` 协议即可替换本层
-  （MavLink / DJI Cloud API / 自研飞控），接口不变
+- **本仓库只有仿真**：`DroneSimulator` 与回放已上传 JSON 的 `ReplayExecutor`。
+  飞控与机载视觉不在本开源版本中（见 `docs/TECHNICAL_ROUTE.md`）
 
 ### ④ assimilation — 观测同化
 
@@ -147,20 +147,20 @@ RecoveryAccounting: zones: [{zone_id, deployed, recovered_mass, note}],
 ```
 
 所有契约定义在 `flotsam_pipeline/models.py`，各层只依赖契约不依赖彼此实现。
-JSON 线格式契约（9 个 `flotsam.*/v1` schema 的形状/方向/校验/版本约定）
-汇总于 `docs/contracts.md`。
+JSON 线格式契约汇总于 `docs/contracts.md`。
+飞控航点格式不在其中。
 
-## 4. Open Core 边界（对齐 docs/open_source_strategy.md §3）
+## 4. 开源边界（对齐 docs/open_source_strategy.md）
 
-| 层 | v0.2 开源内容 | 未来闭源层 |
+| 层 | 本仓库 | 不在本仓库 |
 |---|---|---|
-| ① 概率场 | 全部（科学内核） | 本地高分辨率标定 |
-| ② 规划 | 贪心算法基础版 | 生产级调度（空域审批、多机冲突消解、SLA） |
-| ③ 巡航 | 仿真器 + SurveyExecutor 协议 | 实飞部署、飞控对接实现 |
-| ④ 同化 | 核密度同化基础版 | 高级数据同化（EnKF 等） |
-| ⑤ 报告 | markdown + NetCDF 生成 | 客户控制台、ESG 核算 |
-| ⑥ 自适应循环 | 信息增益贪心 + 质量收敛判据 | 生产级多轮调度（跨天任务、充电/维护约束） |
-| ⑦ 被动回收 | 回收区识别 + 下游拦截点规划 + 核算契约（`flotsam.recovery-accounting/v1`） | 真实拦截装置控制、ESG 报告 |
+| ① 概率场 | 科学内核与强迫场读取 | 本地业务标定服务 |
+| ② 规划 | 贪心任务规划，产出 JSON | 空域审批、运营调度 |
+| ③ 巡航 | 软件仿真器 + 观测 JSON 回放 | 飞控、机载视觉 |
+| ④ 同化 | 贝叶斯 / 核密度同化 | — |
+| ⑤ 报告 | markdown、NetCDF、PDF、控制台 | 客户 SLA |
+| ⑥ 自适应循环 | 仿真多轮 | 跨天飞行运营 |
+| ⑦ 被动回收 | 选址建议与核算 JSON 契约 | 打捞装置控制 |
 
 ## 5. 目录结构
 
@@ -196,7 +196,7 @@ tests/
 - 本管线 = ROADMAP Phase 2 的"河流输入"（多源释放）+ Phase 4 的
   "无人机任务规划"前哨 + Wow Demo 第 1/3 条（48h 概率图 + 蜂群风窗口调度）
 - 已完成（v0.2.x–v0.3）：ERA5 真实风接入（风漂 + 风窗口 + 观测降级，离线回退）、
-  MissionPlan JSON 导出（真实飞控/人工机组接口）、峰值归一同化（多轮自适应
+  MissionPlan JSON 导出（任务文件与观测回放）、峰值归一同化（多轮自适应
   真正生效）、中文地图渲染、**HYCOM 1/12° 近实时流场**（替代 ECCO 1°，
   分析 + 8 天预报）、ERA5 近期时间窗自动走 Forecast API、自适应循环平台期检测、
   **Stokes 漂移**（Open-Meteo Marine）、**河流动态输入**（降水→径流→分批释放）、

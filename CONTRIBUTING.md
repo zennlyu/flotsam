@@ -8,10 +8,13 @@ there is plenty of meaningful work to do.
 
 - **Physics**: ERA5 wind integration, Stokes drift, river discharge sources
 - **Numerics**: validation cases for the NumPy kernel, advection scheme tests
-- **Data**: plastic detection datasets, forcing-data adapters
-- **Frontend**: trajectory animation, probability heatmaps, time scrubbing
-- **Docs**: translations (EN ⇄ ZH), tutorials, API documentation
-- **Robotics** (later phase): task planner interfaces for drone surveys
+- **Data**: forcing-data adapters for public ocean datasets
+- **Frontend**: trajectory animation, probability contours, time scrubbing
+- **Docs**: translations (EN ⇄ ZH), tutorials, keeping VALIDATION.md honest
+
+Flight control, onboard vision, detection models, and airspace procedures
+are outside this repository. Please do not open pull requests that add them.
+The forward route is [docs/TECHNICAL_ROUTE.md](docs/TECHNICAL_ROUTE.md).
 
 Issues labeled `good first issue` are scoped for newcomers.
 

@@ -9,6 +9,13 @@ Flotsam 是一个海洋垃圾输运模拟项目，基于 The Ocean Cleanup 的
 
 > 🇬🇧 English documentation: [README.md](README.md)
 
+本仓库是漂移预测**软件**。不含飞控、机载视觉、空域流程或打捞装置控制。
+仓库内的巡测来自软件仿真器。外部观测只按
+[`flotsam.observations/v1`](docs/contracts.md) 进入。
+
+已验证的海域和数据集：[docs/VALIDATION.md](docs/VALIDATION.md)。
+之后的技术路线：[docs/TECHNICAL_ROUTE.md](docs/TECHNICAL_ROUTE.md)。
+
 ---
 
 ## 它能做什么
@@ -30,7 +37,7 @@ Flotsam 是一个海洋垃圾输运模拟项目，基于 The Ocean Cleanup 的
 | Web 演示 | 无 | **+ FastAPI + Leaflet**：在地图上点一下，看 500 个粒子漂移 |
 | 数据管线 | 样例数据下载器 | **+ ECCO 对齐管线**（时间插值的 2D 流场） |
 | 风场驱动 | 需要下载真实风场 | **+ 气候态风近似**，快速演示用 |
-| Agentic 管线 | 无 | **+ 预测 → 无人机群巡航 → 同化 → 报告 → 被动回收规划**，多轮自适应，任意注册河口 |
+| Agentic 管线 | 无 | **+ 预测 → 仿真巡测 → 同化 → 报告 → 拦截点建议**，多轮自适应，任意注册河口。不含飞控 |
 | 数据同化 | 无 | **+ 贝叶斯对数几率同化 + EIG 目标选择 + 概率评分（CRPS/Brier/可靠性）** |
 | 长时程归趋 | 无 | **+ 概率搁浅（质量守恒）、季节/季风漂移图、跨月归趋与跨盆地输运统计** |
 | 多尺度 | 无 | **+ 粗→细单向嵌套、多类别 windage 粒子、集合离散度** |
@@ -146,11 +153,16 @@ pytest                     # 完整套件（需要可用的 OpenCL 运行时）
 应变/旋转、搁浅质量守恒、嵌套边界一致性、季节季风反转、集合往返一致），
 外加端到端控制台端点测试。
 
-## 路线图
+## 验证与路线
 
-见 [ROADMAP.md](ROADMAP.md) —— 要点：真实风场/波浪驱动（ERA5、Stokes 漂移）、
-近岸高分辨率模型、公开的漂移预测 benchmark，以及（更长期的愿景）用于垃圾
-检测的无人机巡查集成。
+已经对照过的海域、数据集和技巧数字见
+[docs/VALIDATION.md](docs/VALIDATION.md)。
+
+这个软件仓库接下来做什么、以及不接收什么（飞控、机载视觉、打捞装置），见
+[docs/TECHNICAL_ROUTE.md](docs/TECHNICAL_ROUTE.md)。
+
+[ROADMAP.md](ROADMAP.md) 是历史清单。它和 `TECHNICAL_ROUTE.md` 不一致时，
+以路线文档为准。
 
 ## 参与贡献
 
@@ -175,8 +187,9 @@ Flotsam 借鉴了多个不同许可证的开源项目。下表逐项记录"借�
 （USCG leeway 数据库）；Breivik et al. 2011（leeway 方法）；Novelli et al.
 2017（漂浮塑料风漂实测）。风查表 Stokes 降级比值（~1.4%）落在 Rascle &
 Ardhuin (2013) 报告的全球比值带内。所有借用常数在代码内声明区间与溯源，
-且均为工程先验——最终以真实投放实验闭合
-（[FIELD_EXPERIMENT_PROPOSAL.md](docs/FIELD_EXPERIMENT_PROPOSAL.md)）。
+且均为工程先验。GDP 浮标不是塑料，见
+[docs/VALIDATION.md](docs/VALIDATION.md) 与
+[docs/TECHNICAL_ROUTE.md](docs/TECHNICAL_ROUTE.md)。
 
 ### 内核独立后端交叉验证（与 Parcels 对照）
 

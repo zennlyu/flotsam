@@ -9,9 +9,9 @@
 
 | 契约 | 方向 | 载体 | 定义模块 |
 |---|---|---|---|
-| `flotsam.mission-plan/v1` | 出站（规划 → 机组/飞控） | `mission_plan.json` | `plan_io.py` |
-| `flotsam.observations/v1` | 入站（机组/外部 → 同化层） | 上传 JSON | `observation_io.py` |
-| `flotsam.waypoints/v1` | 出站（规划 → 硬件适配器） | 航点线格式 | `hardware_adapter.py` |
+| `flotsam.mission-plan/v1` | 出站（规划 → 任务文件 / 回放） | `mission_plan.json` | `plan_io.py` |
+| `flotsam.observations/v1` | 入站（外部记录 → 同化层） | 上传 JSON | `observation_io.py` |
+| `flotsam.waypoints/v1` | 不在本开源版本 | — | 飞控航点格式已移除 |
 | `flotsam.recovery-plan/v1` | 出站（定位 → 回收执行器） | `recovery_plan.json` | `recovery.py` |
 | `flotsam.recovery-accounting/v1` | 入站（回收执行器 → 汇报） | 核算 JSON | `recovery.py` |
 | `flotsam.decision-trace/v1` | 出站（自适应循环 → 编排器复盘） | `decision_trace.json` | `decision_trace.py` |
@@ -24,7 +24,8 @@
 
 ## 1. flotsam.mission-plan/v1（任务计划）
 
-规划层产物，供真实飞控 / 人工机组（RFC 0002）消费。
+规划层产物，供阅读、归档和观测回放（RFC 0002 模式 1 与模式 3）。
+本仓库不包含飞控。这份 JSON 不是飞控指令。
 
 ```json
 {
@@ -88,16 +89,11 @@
 - 消费：`run_pipeline --observations`（在线回放）或
   `--prior <prior.nc> --observations`（离线回放）。
 
-## 3. flotsam.waypoints/v1（硬件航点线格式）
+## 3. 飞控与机载视觉（不在本版本）
 
-规划 → 硬件适配器的翻译层出站格式（RFC 0002 模式 2）。
-
-- 定义：`hardware_adapter.py` `WAYPOINTS_SCHEMA` +
-  `waypoints_to_dict` / `waypoints_from_dict`。
-- 入站侧：`detections_to_observations` 把硬件检出翻译为
-  `flotsam.observations/v1`（含校验）。
-- 抽象基类 `HardwareSurveyExecutor.fly_mission` —— 真实适配器只需
-  实现这一个方法；仓库内无具体驱动（不虚构硬件能力）。
+本开源版本不包含飞控驱动、机载视觉、航点上传格式 `flotsam.waypoints/v1`。
+观测进入本软件的路径是上一节的 `flotsam.observations/v1`。
+仓库内的巡测只有软件仿真器 `DroneSimulator`。
 
 ## 4. flotsam.recovery-plan/v1（被动回收计划）
 

@@ -1,0 +1,14 @@
+Flotsam is a derivative of ADVECT V1.0 by The Ocean Cleanup
+(https://github.com/TheOceanCleanupAlgorithms/ADVECTOR),
+copyright (c) 2021 Boyan Slat, MIT License.
+
+Flotsam additions are copyright (c) 2026 Zenn, MIT License.
+
+This repository is the drift-prediction software. It does not include
+flight-control software, onboard vision or detection models, airspace
+procedures, or recovery-hardware controllers.
+
+Noto Sans SC subset under flotsam_pipeline/fonts/ is licensed under the
+SIL Open Font License 1.1. See flotsam_pipeline/fonts/OFL.txt.
+OpenDrift (GPL-2.0) is never imported. Cross-validation, when run, invokes
+it as a separate process outside this package.

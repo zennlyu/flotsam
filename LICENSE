@@ -1,11 +1,7 @@
 MIT License
 
 Copyright (c) 2021 Boyan Slat
-Modifications copyright (c) 2026 Zenn (Flotsam project)
-
-This project (Flotsam) is a derivative work of ADVECT V1.0 by The Ocean
-Cleanup (https://github.com/TheOceanCleanupAlgorithms/ADVECTOR), extended
-with a GPU-free NumPy kernel, a web demo, and additional documentation.
+Copyright (c) 2026 Zenn (Flotsam project)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
