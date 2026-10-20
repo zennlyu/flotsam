@@ -1253,6 +1253,7 @@ class TestGdpDrifterFetch:
         assert ">=" not in url and "<=" not in url  # 无原始操作符
         assert "(" not in url.split("?")[1]  # 约束无括号
         assert "time%3E%3D1700000000" in url  # 秒, 非天
+        assert "latitude%3C%3D33.5000" in url  # 0.5° 边界不能被收成整数
 
     def test_parses_iso_time_and_groups_tracks(self, monkeypatch):
         """ISO-8601 时间解析 + 按 ID 分组为轨迹."""

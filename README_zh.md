@@ -14,7 +14,12 @@ Flotsam 是一个海洋垃圾输运模拟项目，基于 The Ocean Cleanup 的
 [`flotsam.observations/v1`](docs/contracts.md) 进入。
 
 已验证的海域和数据集：[docs/VALIDATION.md](docs/VALIDATION.md)。
+每项能力处在哪一级（已对照观测 / 只核对过实现 / 只是能跑）：[docs/CAPABILITY_AUDIT.md](docs/CAPABILITY_AUDIT.md)。
 之后的技术路线：[docs/TECHNICAL_ROUTE.md](docs/TECHNICAL_ROUTE.md)。
+
+![任务控制台 — 拦截步骤：已确认的塑料团、建议的被动拦截点、其中一条建议的证据链](docs/assets/console.png)
+
+<sub>任务控制台，第 03 步「拦截」。强迫场是真实的 HYCOM + ERA5；巡测观测是仿真的。</sub>
 
 ## 主要能力
 
@@ -153,7 +158,7 @@ Web 演示使用 ECCO 2015 年表面流（EVEL/NVEL），由 `web_demo/run_pipel
 
 ```bash
 # Flotsam agentic 管线 + 控制台（NumPy 内核，无 GPU、无网络）
-python -m pytest tests/ -q --ignore=tests/src     # 485 项测试
+python -m pytest tests/ -q --ignore=tests/src     # 约 1200 项测试
 
 # 上游 ADVECT 内核测试
 pip install -e ".[test]"

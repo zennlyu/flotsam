@@ -146,6 +146,8 @@ def _list_runs() -> list[dict]:
                         "layout": "runs",
                     }
                 )
+    # 目录名以区域键开头, 按名字排会把 yellow_* 永远排在最前. 按生成时间排.
+    runs.sort(key=lambda r: (r["generated_at"], r["key"]), reverse=True)
     if (PIPELINE_OUTPUT / "distribution_field.nc").exists():
         runs.append(
             {
@@ -525,8 +527,10 @@ async def run_ais_intersect(key: str, request: Request):
     if not isinstance(ais, list):
         raise HTTPException(422, "ais 须为船迹数组 [{mmsi, track:[{t,lon,lat}]}]")
     for i, rec in enumerate(ais):
-        if not isinstance(rec, dict) or "mmsi" not in rec or not isinstance(
-            rec.get("track"), list
+        if (
+            not isinstance(rec, dict)
+            or "mmsi" not in rec
+            or not isinstance(rec.get("track"), list)
         ):
             raise HTTPException(
                 422,
@@ -552,9 +556,7 @@ async def run_ais_intersect(key: str, request: Request):
     traj = backtrack_2d_trajectory(
         field, lons, lats, t_end, duration_h=duration_h, dt_s=3600.0
     )
-    res = intersect_ais_with_cone(
-        ais, traj, proximity_km=proximity_km
-    )
+    res = intersect_ais_with_cone(ais, traj, proximity_km=proximity_km)
     return intersection_to_dict(res)
 
 
@@ -2423,4 +2425,6 @@ async def citizen_page():
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8300)
+    # 控制台没有登录, 而且能启动管线子进程、写归档. 默认只听本机;
+    # 容器里由 Dockerfile 设 FLOTSAM_HOST=0.0.0.0 (端口映射需要).
+    uvicorn.run(app, host=os.environ.get("FLOTSAM_HOST", "127.0.0.1"), port=8300)

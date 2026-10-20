@@ -22,6 +22,7 @@ RUN python -m flotsam_pipeline.sample_data
 # 离线模式: 控制台 "新运行" 用合成流场 + 气候态风, 不触网
 ENV FLOTSAM_OFFLINE=1 \
     FLOTSAM_ECCO_NC=/app/simulation_output/sample_currents.nc \
+    FLOTSAM_HOST=0.0.0.0 \
     PYTHONUNBUFFERED=1
 
 EXPOSE 8300

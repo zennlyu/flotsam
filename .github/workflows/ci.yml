@@ -70,3 +70,6 @@ jobs:
         run: pytest -q -m "not opencl"
         env:
           FLOTSAM_ECCO_NC: simulation_output/sample_currents.nc
+      # 控制台前端的纯逻辑断言 (vm 沙箱, 不需要浏览器). runner 自带 node.
+      - name: Run console frontend logic tests
+        run: node web_console/test_console_logic.mjs

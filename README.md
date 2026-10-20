@@ -26,6 +26,10 @@ recovery hardware are not among them.
 
 ![Flotsam hero — drift probability field, survey tracks, and recovery siting for the Yangtze Estuary demo run](docs/assets/hero.png)
 
+![Mission Console — intercept step: confirmed plastic patches, suggested passive intercept points, and the evidence chain for one of them](docs/assets/console.png)
+
+<sub>Mission Console, step 03 Intercept. Real HYCOM + ERA5 forcing; the survey observations are simulated.</sub>
+
 <p align="center">
   <img src="docs/assets/demo_evolution.gif" alt="48-hour drift probability field evolution with recovery zones appearing at the end" width="640">
   <br>

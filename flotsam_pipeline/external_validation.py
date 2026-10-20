@@ -293,7 +293,10 @@ def fetch_gdp_drifters(
         ("time", ">=", start_unix),
         ("time", "<=", end_unix),
     ]:
-        q += f"&{var}{urllib.parse.quote(op, safe='')}{val:.0f}"
+        # time 是 unix 秒, 取整. 经纬度必须保留小数: .0f 会把 20.5 收成 20,
+        # 河口注册框的 0.5° 边界会被放大半度.
+        rendered = f"{val:.0f}" if var == "time" else f"{val:.4f}"
+        q += f"&{var}{urllib.parse.quote(op, safe='')}{rendered}"
     full_url = f"{url}?{q}"
     try:
         req = urllib.request.Request(

@@ -27,6 +27,7 @@ const S = {
   evoLastTick: -1,
   evoCache: null, // 帧号 → 等值线层级数据缓存 (播放期间复用)
   evoSpeed: 1, // 播放速度倍率 (0.5× / 1× / 2×)
+  mode: "forecast", // 左轨当前步骤 (MODES 的键)
   // 反向溯源 (W18)
   btPoints: [], // 用户点选的观测点 [{lon, lat}]
   btPicking: false,
@@ -107,10 +108,10 @@ function sourceName(s) {
 }
 
 function runLabel(r) {
-  const name = (r && r.region) || "未命名海域";
-  const m = String((r && r.key) || "").match(/(\d{4})(\d{2})(\d{2})/);
+  const name = (r && r.region) || "未命名区域";
+  const m = String((r && r.key) || "").match(/(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})/);
   if (!m) return name;
-  return `${name} · ${Number(m[2])}月${Number(m[3])}日`;
+  return `${name} · ${Number(m[2])}月${Number(m[3])}日 ${m[4]}:${m[5]}Z`;
 }
 
 function fmtUTC(tUnix) {
@@ -244,16 +245,22 @@ const ContourLayer = L.Layer.extend({
     ctx.clearRect(0, 0, size.x, size.y);
     const opts = this.options;
     const alphaScale = this._alphaScale != null ? this._alphaScale : 1;
-    this._paintWash(ctx, map, size, alphaScale);
-    // 有色块时不再叠等值线. 一两格的场会画出菱形线框, 看起来像选中框.
-    if (!this._levels || this._wash) return;
+    // 有概率场: 画平滑色场 + 它自己的等值线 (在加密后的场上求, 一两格的场也不会出菱形框).
+    if (this._wash) {
+      this._paintField(ctx, map, size, alphaScale);
+      return;
+    }
+    if (!this._levels) return;
+    this._strokeLevels(ctx, map, size, this._levels, opts.color, opts.width, opts.alpha * alphaScale, opts.dash);
+  },
+  _strokeLevels(ctx, map, size, levels, color, width, alpha, dash) {
     const margin = 80;
-    for (const { segs, major } of this._levels) {
+    for (const { segs, major } of levels) {
       ctx.beginPath();
-      ctx.strokeStyle = opts.color;
-      ctx.lineWidth = major ? opts.width * 1.4 : opts.width;
-      ctx.globalAlpha = (major ? opts.alpha : opts.alpha * 0.55) * alphaScale;
-      if (opts.dash) ctx.setLineDash(opts.dash); else ctx.setLineDash([]);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = major ? width * 1.4 : width;
+      ctx.globalAlpha = major ? alpha : alpha * 0.55;
+      ctx.setLineDash(dash || []);
       for (const s of segs) {
         const a = map.latLngToContainerPoint([s[1], s[0]]);
         const b = map.latLngToContainerPoint([s[3], s[2]]);
@@ -265,42 +272,150 @@ const ContourLayer = L.Layer.extend({
       }
       ctx.stroke();
     }
-  },
-  _paintWash(ctx, map, size, alphaScale) {
-    const wash = this._wash;
-    if (!wash) return;
-    const { lon, lat, values } = wash;
-    let vmax = 0;
-    for (const row of values) for (const v of row) if (v > vmax) vmax = v;
-    if (!(vmax > 0)) return;
-    const nlat = Math.min(lat.length, values.length);
-    const nlon = lon.length;
-    ctx.setLineDash([]);
-    for (let iy = 0; iy < nlat; iy++) {
-      const row = values[iy];
-      const nx = Math.min(nlon, row.length);
-      for (let ix = 0; ix < nx; ix++) {
-        const v = row[ix];
-        if (!(v > vmax * 0.12)) continue;
-        const t = Math.pow(v / vmax, 0.35);
-        const p = map.latLngToContainerPoint([lat[iy], lon[ix]]);
-        const q = map.latLngToContainerPoint([
-          lat[Math.min(iy + 1, nlat - 1)],
-          lon[Math.min(ix + 1, nlon - 1)],
-        ]);
-        const cell = Math.max(8, Math.hypot(q.x - p.x, q.y - p.y));
-        const r = Math.max(22, cell * 0.72);
-        if (p.x + r < 0 || p.y + r < 0 || p.x - r > size.x || p.y - r > size.y) continue;
-        ctx.globalAlpha = Math.min(0.88, 0.4 + 0.5 * t) * alphaScale;
-        ctx.fillStyle = "#7aebf5";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
     ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
+  },
+  _paintField(ctx, map, size, alphaScale) {
+    const wash = this._wash;
+    const fine = refineField(wash.lon, wash.lat, wash.values);
+    if (!fine) return;
+    const nw = map.latLngToContainerPoint([fine.latMax, fine.lonMin]);
+    const se = map.latLngToContainerPoint([fine.latMin, fine.lonMax]);
+    const w = se.x - nw.x, h = se.y - nw.y;
+    if (!(w > 1 && h > 1)) return;
+    if (nw.x > size.x || nw.y > size.y || se.x < 0 || se.y < 0) return;
+    const raster = fieldRaster(fine);
+    if (raster) {
+      ctx.globalAlpha = alphaScale;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(raster, nw.x, nw.y, w, h);
+      ctx.globalAlpha = 1;
+    }
+    this._strokeLevels(ctx, map, size, fine.isolines, "#bff4fb", 1, 0.5 * alphaScale, null);
   },
 });
+
+// ------------------------------------------------------------
+// 概率场加密 + 着色 (ContourLayer 的色场用)
+// ------------------------------------------------------------
+// 粗网格 (约 10 km 一格) 直接画会是马赛克. 这里双线性加密, 行按墨卡托 y
+// 等距重采样 (这样整张图一次 drawImage 就和底图对齐), 再求三条等值线.
+// 结果按 values 数组缓存: 播放时每帧只算一次.
+const FIELD_UPSAMPLE = 6;
+const FIELD_FLOOR = 0.04; // 低于峰值 4% 不着色
+const FIELD_RAMP = [
+  // [相对峰值, r, g, b, alpha]
+  [0.0, 14, 92, 120, 0.0],
+  [0.12, 18, 122, 152, 0.42],
+  [0.4, 30, 176, 206, 0.66],
+  [0.72, 63, 216, 240, 0.82],
+  [1.0, 236, 253, 255, 0.94],
+];
+const _fineCache = typeof WeakMap === "function" ? new WeakMap() : null;
+
+function mercY(latDeg) {
+  const φ = latDeg * Math.PI / 180;
+  return Math.log(Math.tan(Math.PI / 4 + φ / 2));
+}
+
+function mercLat(y) {
+  return (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI;
+}
+
+function rampColor(t) {
+  const r = FIELD_RAMP;
+  if (t <= r[0][0]) return r[0].slice(1);
+  for (let i = 1; i < r.length; i++) {
+    if (t <= r[i][0]) {
+      const a = r[i - 1], b = r[i];
+      const f = (t - a[0]) / (b[0] - a[0]);
+      return [1, 2, 3, 4].map((k) => a[k] + (b[k] - a[k]) * f);
+    }
+  }
+  return r[r.length - 1].slice(1);
+}
+
+// 返回 {lon[], lat[] (升序, 墨卡托等距), values[][] (0..1, 相对峰值), isolines, 边界}
+function refineField(lon, lat, values) {
+  if (!lon || !lat || !values || lon.length < 2 || lat.length < 2) return null;
+  if (_fineCache && _fineCache.has(values)) return _fineCache.get(values);
+  const nlat = Math.min(lat.length, values.length), nlon = lon.length;
+  let vmax = 0;
+  for (let iy = 0; iy < nlat; iy++) for (const v of values[iy]) if (v > vmax) vmax = v;
+  let out = null;
+  if (vmax > 0 && nlat >= 2) {
+    const up = FIELD_UPSAMPLE;
+    const W = (nlon - 1) * up + 1, H = (nlat - 1) * up + 1;
+    const asc = lat[nlat - 1] >= lat[0];
+    const latMin = asc ? lat[0] : lat[nlat - 1], latMax = asc ? lat[nlat - 1] : lat[0];
+    const y0 = mercY(latMin), y1 = mercY(latMax);
+    const fLon = [], fLat = [], fVal = [];
+    for (let i = 0; i < W; i++) fLon.push(lon[0] + ((lon[nlon - 1] - lon[0]) * i) / (W - 1));
+    for (let j = 0; j < H; j++) {
+      const la = mercLat(y0 + ((y1 - y0) * j) / (H - 1));
+      fLat.push(la);
+      // 该纬度在原网格里的分数行号 (原网格纬度等距)
+      let fy = ((la - lat[0]) / (lat[nlat - 1] - lat[0])) * (nlat - 1);
+      fy = Math.max(0, Math.min(nlat - 1, fy));
+      const r0 = Math.min(Math.floor(fy), nlat - 2), ty = fy - r0;
+      const rowA = values[r0], rowB = values[r0 + 1];
+      const row = new Array(W);
+      for (let i = 0; i < W; i++) {
+        const fx = i / up;
+        const c0 = Math.min(Math.floor(fx), nlon - 2), tx = fx - c0;
+        const v = (rowA[c0] || 0) * (1 - tx) * (1 - ty) + (rowA[c0 + 1] || 0) * tx * (1 - ty) +
+          (rowB[c0] || 0) * (1 - tx) * ty + (rowB[c0 + 1] || 0) * tx * ty;
+        row[i] = v / vmax;
+      }
+      fVal.push(row);
+    }
+    out = {
+      lon: fLon, lat: fLat, values: fVal,
+      lonMin: fLon[0], lonMax: fLon[W - 1], latMin, latMax,
+      isolines: [0.15, 0.4, 0.75].map((lv, i) => ({
+        level: lv,
+        segs: contourSegments(fLon, fLat, fVal, lv),
+        major: i === 2,
+      })),
+      raster: undefined,
+    };
+  }
+  if (_fineCache) _fineCache.set(values, out);
+  return out;
+}
+
+// 加密场 → 离屏画布 (一像素一格, 北在上). 没有 canvas 的环境 (测试桩) 返回 null.
+function fieldRaster(fine) {
+  if (fine.raster !== undefined) return fine.raster;
+  fine.raster = null;
+  if (typeof document === "undefined" || !document.createElement) return null;
+  const cv = document.createElement("canvas");
+  if (!cv || typeof cv.getContext !== "function") return null;
+  const H = fine.values.length, W = fine.values[0].length;
+  cv.width = W;
+  cv.height = H;
+  const cx = cv.getContext("2d");
+  if (!cx || !cx.createImageData) return null;
+  const img = cx.createImageData(W, H);
+  for (let j = 0; j < H; j++) {
+    const row = fine.values[H - 1 - j]; // 画布第 0 行 = 最北
+    for (let i = 0; i < W; i++) {
+      const t = row[i];
+      if (!(t > FIELD_FLOOR)) continue;
+      // 0.6 次幂: 把外围的低概率区提亮, 不然只看得见核心
+      const c = rampColor(Math.pow(t, 0.6));
+      const k = (j * W + i) * 4;
+      img.data[k] = c[0];
+      img.data[k + 1] = c[1];
+      img.data[k + 2] = c[2];
+      img.data[k + 3] = c[3] * 255;
+    }
+  }
+  cx.putImageData(img, 0, 0);
+  fine.raster = cv;
+  return cv;
+}
 
 // ------------------------------------------------------------
 // 数据加载
@@ -325,10 +440,21 @@ async function loadRuns() {
     opt.title = r.key;
     sel.appendChild(opt);
   }
-  sel.value = runs[0].key;
+  const wanted = urlParam("run");
+  const first = runs.some((r) => r.key === wanted) ? wanted : runs[0].key;
+  sel.value = first;
   sel.onchange = () => loadRun(sel.value);
   populateCompareSelects(runs);
-  await loadRun(runs[0].key);
+  await loadRun(first);
+  const frame = Number(urlParam("frame"));
+  const nFrames = S.evolution && S.evolution.prob ? S.evolution.prob.length : 0;
+  if (S.evoEnabled && Number.isInteger(frame) && frame > 0 && frame < nFrames) {
+    S.evoFrame = frame;
+    S.evoPos = frame;
+    $("evo-slider").value = frame;
+    updateEvoReadout();
+    renderDensityContours();
+  }
 }
 
 function synthesizeManifest(plan, field) {
@@ -439,8 +565,13 @@ function renderAll() {
   renderEvidenceChain(); // CA5: 无选中区时显示占位提示
   renderEvolutionControls();
   renderFlowCard();
+  renderForecastKpis();
+  renderSources();
+  renderEvidence();
+  renderEvoTicks();
   renderMapLayers();
   initTimeline();
+  setMode(S.mode || "forecast");
 }
 
 // 质量超过该帧峰值 2% 的格子: 质心 + 包络. 路径用质心, 视野用包络.
@@ -670,7 +801,7 @@ function renderRecovery() {
     row.className = "recovery-row";
     row.innerHTML = `
       <span class="recovery-id">R${z.zone_id}</span>
-      <span class="recovery-coord">${fmtLon(z.lon)} ${fmtLat(z.lat)} → ${fmtLon(z.intercept_lon)}</span>
+      <span class="recovery-coord">${fmtLon(z.intercept_lon)} ${fmtLat(z.intercept_lat)}<small>塑料团顺流 ${Number(z.drift_km || 0).toFixed(1)} km 到这里</small></span>
       <span class="recovery-mass">${(z.mass_fraction * 100).toFixed(1)}%</span>`;
     row.onclick = () => {
       S.map.setView([z.lat, z.lon], Math.max(S.map.getZoom(), 8), { animate: true });
@@ -1902,6 +2033,8 @@ function setForecastClock(hours) {
   const human = $("evo-human");
   if (!human || hours == null || Number.isNaN(Number(hours))) return;
   const h = Number(hours);
+  // 预报序列关着时, 地图上是同化后的分布, 不是某个预报时刻
+  if (!S.evoEnabled) { human.textContent = "同化后分布"; return; }
   human.textContent = h < 0.5 ? "现在" : `${h.toFixed(0)} 小时后`;
 }
 
@@ -2122,6 +2255,7 @@ function setBtPicking(on) {
   S.btPicking = on;
   $("bt-pick-toggle").checked = on;
   S.map.getContainer().style.cursor = on ? "crosshair" : "";
+  if (document.body && document.body.classList) document.body.classList.toggle("is-picking", !!on);
 }
 
 function addBtPoint(lon, lat) {
@@ -2572,10 +2706,10 @@ function fitPlasticView(m, field) {
   const latMid = (box.minLat + box.maxLat) / 2;
   const lonMid = (box.minLon + box.maxLon) / 2;
   const size = m.getSize ? m.getSize() : { x: 800, y: 600 };
-  const leftPad = size.x >= 900 ? 400 : 12;
+  const leftPad = size.x >= 900 ? 380 : 12;
   const rightPad = 28;
-  const topPad = size.x >= 900 ? 16 : 96;
-  const bottomPad = 36;
+  const topPad = size.x >= 900 ? 24 : 96;
+  const bottomPad = 110;
   const availW = Math.max(160, size.x - leftPad - rightPad);
   const availH = Math.max(160, size.y - topPad - bottomPad);
   const cos = Math.max(0.2, Math.cos(latMid * Math.PI / 180));
@@ -2820,25 +2954,23 @@ function setMapEmpty(on) {
 }
 
 function bindControls() {
-  document.querySelectorAll(".cap-jump").forEach((btn) => {
-    btn.onclick = () => {
-      document.querySelectorAll(".cap-jump").forEach((b) => b.classList.toggle("is-current", b === btn));
-      const target = $(btn.dataset.jump);
-      if (target && target.scrollIntoView) {
-        target.scrollIntoView({ block: "start", behavior: "smooth" });
-      }
-    };
+  document.querySelectorAll(".rail-step").forEach((btn) => {
+    btn.onclick = () => setMode(btn.dataset.mode);
   });
+  document.querySelectorAll(".next-step").forEach((btn) => {
+    btn.onclick = () => setMode(btn.dataset.goto);
+  });
+  const chip = $("evidence-chip");
+  if (chip) chip.onclick = () => setMode("report");
   const emptyRun = $("empty-run-btn");
   if (emptyRun) emptyRun.onclick = () => { openRunModal(); loadRunRegions(); };
   const flowJump = $("flow-jump");
   if (flowJump) flowJump.onclick = () => {
+    setMode("intercept");
     const zones = (S.recovery && S.recovery.zones) || [];
     if (!zones.length || !S.map) return;
     const z = zones.slice().sort((a, b) => Number(b.mass_fraction) - Number(a.mass_fraction))[0];
     S.map.setView([z.lat, z.lon], Math.max(S.map.getZoom(), 8), { animate: true });
-    const target = $("sec-recovery");
-    if (target && target.scrollIntoView) target.scrollIntoView({ block: "start", behavior: "smooth" });
   };
 
   $("play-btn").onclick = () => (S.playing ? stopPlayback() : startPlayback());
@@ -3227,6 +3359,208 @@ async function startPipelineRun() {
   }
 }
 
+// ------------------------------------------------------------
+// 工作流模式: 左轨六步. 每一步只露出它需要的面板和图层.
+// ------------------------------------------------------------
+// evo: true = 逐时预报序列; false = 同化观测之后的分布
+const MODES = {
+  forecast: { kicker: "01 · 预测 FORECAST", evo: true,
+    layers: { density: true, sources: true, confidence: false, hotspots: false, recovery: false, tracks: false, observations: false } },
+  verify: { kicker: "02 · 核实 VERIFY", evo: false,
+    layers: { density: true, sources: false, confidence: true, hotspots: false, recovery: false, tracks: true, observations: true } },
+  intercept: { kicker: "03 · 拦截 INTERCEPT", evo: false,
+    layers: { density: true, sources: true, confidence: false, hotspots: false, recovery: true, tracks: false, observations: false } },
+  trace: { kicker: "04 · 溯源 TRACE", evo: false,
+    layers: { density: true, sources: true, confidence: false, hotspots: false, recovery: false, tracks: false, observations: false } },
+  outlook: { kicker: "05 · 归趋 OUTLOOK", evo: true, layers: null },
+  report: { kicker: "06 · 报告 REPORT", evo: null, layers: null },
+};
+
+function setEvoEnabled(on) {
+  const has = !!(S.evolution && Array.isArray(S.evolution.prob) && S.evolution.prob.length);
+  const next = !!on && has;
+  if (S.evoEnabled === next) return;
+  S.evoEnabled = next;
+  if (!next) stopEvoPlayback();
+  $("evo-toggle").checked = next;
+  $("evo-slider").disabled = !next;
+  updateEvoReadout();
+  if (S.field && S.map) renderDensityContours();
+}
+
+function setMode(mode) {
+  const cfg = MODES[mode];
+  if (!cfg) return;
+  const prev = S.mode;
+  S.mode = mode;
+  if (document.body && document.body.dataset) document.body.dataset.mode = mode;
+  document.querySelectorAll(".rail-step").forEach((b) =>
+    b.classList.toggle("is-current", b.dataset.mode === mode)
+  );
+  document.querySelectorAll(".pane").forEach((p) => { p.hidden = p.dataset.pane !== mode; });
+  const kicker = $("mode-kicker");
+  if (kicker) kicker.textContent = cfg.kicker;
+
+  // 离开核实 → 停巡测回放; 离开溯源 → 关拾取 (不然地图点击一直在加点)
+  if (prev === "verify" && mode !== "verify") stopPlayback();
+  if (S.map) setBtPicking(mode === "trace");
+
+  if (cfg.layers) {
+    Object.assign(S.visible, cfg.layers);
+    document.querySelectorAll("#layer-toggles input").forEach((cb) => {
+      if (cb.dataset.layer in cfg.layers) cb.checked = !!cfg.layers[cb.dataset.layer];
+    });
+  }
+  if (!S.field) return;
+  if (cfg.evo != null) setEvoEnabled(cfg.evo);
+  applyVisibility();
+}
+
+// 预测面板的四个数
+function renderForecastKpis() {
+  const put = (id, html) => { const el = $(id); if (el) el.innerHTML = html; };
+  const times = (S.evolution && S.evolution.time_h) || [];
+  put("kp-horizon", times.length ? `${Number(times[times.length - 1]).toFixed(0)}<small>h</small>` : "—");
+  const pts = S.driftPts || [];
+  const split = splitField(S.evolution);
+  if (pts.length >= 2) {
+    const km = haversineKm(pts[0], pts[pts.length - 1]);
+    put("kp-drift", `${km.toFixed(0)}<small>km</small>`);
+    put("kp-bearing", split ? "分两团" : km < 8 ? "原地" : `向${compass8(bearingDeg(pts[0], pts[pts.length - 1]))}`);
+  } else {
+    put("kp-drift", "—");
+    put("kp-bearing", "—");
+  }
+  put("kp-sources", String((S.manifest.sources || []).length || "—"));
+}
+
+function renderSources() {
+  const list = $("src-list");
+  if (!list) return;
+  list.innerHTML = "";
+  const srcs = S.manifest.sources || [];
+  const total = srcs.reduce((a, x) => a + (Number(x.strength) || 0), 0);
+  for (const src of srcs) {
+    const share = total > 0 ? (Number(src.strength) || 0) / total : 0;
+    const row = document.createElement("div");
+    row.className = "src-row";
+    row.innerHTML = `<span class="src-name">${src.label}</span>
+      <span class="src-bar"><i style="width:${(share * 100).toFixed(0)}%"></i></span>
+      <span class="src-pct">${(share * 100).toFixed(0)}%</span>`;
+    list.appendChild(row);
+  }
+  if (!srcs.length) list.innerHTML = '<div class="note">这场运行没有记录释放源。</div>';
+  const note = $("flux-note");
+  if (!note) return;
+  const flux = (S.manifest.region && S.manifest.region.flux) || null;
+  if (!flux || !flux.river) { note.innerHTML = ""; return; }
+  const parts = [];
+  if (flux.meijer_2021_t_yr != null) parts.push(`Meijer 2021 <b>${Math.round(flux.meijer_2021_t_yr).toLocaleString()} t/年</b>`);
+  else if (flux.meijer_2021_rank != null) parts.push(`Meijer 2021 全球第 <b>${flux.meijer_2021_rank}</b>`);
+  if (flux.lebreton_2017_t_yr != null) parts.push(`Lebreton 2017 <b>${Math.round(flux.lebreton_2017_t_yr).toLocaleString()} t/年</b>`);
+  note.innerHTML = parts.length
+    ? `${flux.river} 入海塑料量的文献估计：${parts.join("；")}。两套口径差别很大，这里只作量级参考。`
+    : "";
+}
+
+// 这场预报能信多少. 判断依据全部来自运行清单; 评分事实见 docs/VALIDATION.md.
+const SCORED_HORIZON_H = 48;
+
+function evidenceFacts(manifest, trace, evolution) {
+  const f = (manifest && manifest.forcing) || {};
+  const cur = String(f.current_source || "").toLowerCase();
+  const wind = String(f.wind_source || "").toLowerCase();
+  const realForcing = (cur === "hycom" || cur === "glorys") && wind !== "climate";
+  const uploaded = wind === "offline-replay" || !!(trace && trace.mode && trace.mode !== "simulation");
+  const times = (evolution && evolution.time_h) || [];
+  const horizon = times.length ? Number(times[times.length - 1]) : null;
+  const rows = [
+    realForcing
+      ? { tone: "ok", title: "真实强迫场", body: `洋流 ${sourceName(cur)}，风 ${sourceName(wind) || "—"}。` }
+      : { tone: "warn", title: "演示强迫场", body: "洋流或风来自样例场/气候态，不是这一天的真实海况。只用来看流程。" },
+    uploaded
+      ? { tone: "ok", title: "同化了上传的观测", body: "观测来自你上传的文件，按 flotsam.observations/v1 进入。" }
+      : { tone: "warn", title: "巡测是软件仿真", body: "“真值”是从先验概率场采样出来的，不是海面上真的看到的塑料。" },
+    { tone: "warn", title: "这个区域没有技巧评分",
+      body: "有评分的是另外 6 个海域的 75 条 NOAA GDP 浮标：24 小时中位技巧 0.225。注册河口是演示配置。" },
+  ];
+  if (horizon != null) {
+    rows.push(horizon <= SCORED_HORIZON_H
+      ? { tone: "ok", title: `预报 ${horizon.toFixed(0)} 小时，在已评分窗口内`, body: "浮标对照覆盖 24–48 小时。" }
+      : { tone: "warn", title: `预报 ${horizon.toFixed(0)} 小时，${SCORED_HORIZON_H} 小时之后是外推`,
+          body: "样本最大的两个海域，72 小时中位技巧接近 0。" });
+  }
+  const level = !realForcing ? "demo" : uploaded ? "observed" : "real";
+  const label = !realForcing
+    ? (uploaded ? "演示强迫 · 上传观测" : "演示数据 DEMO")
+    : (uploaded ? "真实强迫 · 上传观测" : "真实强迫 · 仿真观测");
+  return { level, label, rows };
+}
+
+function renderEvidence() {
+  const ev = evidenceFacts(S.manifest, S.trace, S.evolution);
+  const chip = $("evidence-chip");
+  if (chip) {
+    if (chip.dataset) chip.dataset.level = ev.level;
+    const txt = $("evidence-chip-text");
+    if (txt) txt.textContent = ev.label;
+  }
+  const box = $("evidence-detail");
+  if (!box) return;
+  box.innerHTML = ev.rows
+    .map((r) => `<div class="evidence-row" data-tone="${r.tone}"><i></i><div><b>${r.title}</b><span>${r.body}</span></div></div>`)
+    .join("");
+}
+
+// 预报时间轴刻度 + 已评分/外推分段. 滑杆按帧号等距, 所以位置也按帧号算.
+function evoTickLayout(times, scoredH) {
+  const n = times.length;
+  if (n < 2) return { ticks: [], scoredFrac: 1 };
+  const step = Math.max(1, Math.ceil(n / 9));
+  const ticks = [];
+  for (let i = 0; i < n; i += step) ticks.push({ frac: i / (n - 1), label: `${Number(times[i]).toFixed(0)}h` });
+  if (ticks[ticks.length - 1].frac < 1) {
+    // 末帧一定要有刻度; 和前一个挤在一起就替换掉它
+    if (1 - ticks[ticks.length - 1].frac < step / (n - 1) / 2) ticks.pop();
+    ticks.push({ frac: 1, label: `${Number(times[n - 1]).toFixed(0)}h` });
+  }
+  let scoredFrac = 1;
+  if (Number(times[n - 1]) > scoredH) {
+    scoredFrac = 0;
+    for (let i = 0; i < n - 1; i++) {
+      const a = Number(times[i]), b = Number(times[i + 1]);
+      if (a <= scoredH && scoredH < b) { scoredFrac = (i + (scoredH - a) / (b - a)) / (n - 1); break; }
+    }
+  }
+  return { ticks, scoredFrac };
+}
+
+function renderEvoTicks() {
+  const ticksEl = $("evo-ticks"), band = $("evo-band");
+  if (!ticksEl || !band) return;
+  const times = (S.evolution && S.evolution.time_h) || [];
+  const { ticks, scoredFrac } = evoTickLayout(times, SCORED_HORIZON_H);
+  ticksEl.innerHTML = ticks
+    .map((t) => `<span class="evo-tick" style="left:${(t.frac * 100).toFixed(2)}%">${t.label}</span>`)
+    .join("");
+  if (!ticks.length) { band.innerHTML = ""; return; }
+  const pct = (scoredFrac * 100).toFixed(2);
+  band.innerHTML = scoredFrac >= 1
+    ? `<div class="evo-band-seg scored" style="left:0;width:100%"><span>已评分窗口 ≤${SCORED_HORIZON_H}H</span></div>`
+    : `<div class="evo-band-seg scored" style="left:0;width:${pct}%"><span>${scoredFrac > 0.2 ? `已评分窗口 ≤${SCORED_HORIZON_H}H` : ""}</span></div>` +
+      `<div class="evo-band-seg extrap" style="left:${pct}%;width:${(100 - scoredFrac * 100).toFixed(2)}%"><span>外推 EXTRAPOLATED</span></div>`;
+}
+
+// 地址栏参数: ?run=<运行键>&mode=<步骤>&frame=<预报帧号> — 让一个链接指向一个具体画面
+function urlParam(name) {
+  try {
+    const loc = typeof window !== "undefined" && window.location;
+    return loc && loc.search ? new URLSearchParams(loc.search).get(name) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function main() {
   initMap();
   bindControls();
@@ -3236,6 +3570,7 @@ async function main() {
   } catch {
     $("conn-state").textContent = "LINK LOST";
   }
+  setMode(MODES[urlParam("mode")] ? urlParam("mode") : "forecast");
   await loadRuns();
 }
 

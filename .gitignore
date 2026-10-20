@@ -58,3 +58,6 @@ pipeline_output/**/*.nc
 # reference run JSONs are force-kept (see below); everything else untracked.
 pipeline_output/runs/*
 !pipeline_output/runs/yangtze_20260825T010429Z/
+
+# Local agent state
+.workbuddy-ai/

@@ -1153,5 +1153,73 @@ console.log("\n[timelineRoundSpans CA9]");
   assert(o[0].left === 0 && o[0].right === 1, "无 round 覆盖全轴");
 }
 
+console.log("\n[refineField 概率场加密]");
+{
+  const lon = [121, 122, 123], lat = [30, 31, 32];
+  const vals = [[0, 0, 0], [0, 4, 0], [0, 0, 0]];
+  const fine = ctx.refineField(lon, lat, vals);
+  assert(fine.values.length === 13 && fine.values[0].length === 13, "3×3 加密 6 倍 → 13×13");
+  let vmax = 0, at = null;
+  fine.values.forEach((row, j) => row.forEach((v, i) => { if (v > vmax) { vmax = v; at = [i, j]; } }));
+  // 行按墨卡托重采样后不一定正好落在 31°N 上, 峰略低于 1
+  assert(vmax > 0.98 && vmax <= 1, `值按峰值归一 (峰 ${vmax.toFixed(4)} ≈ 1)`);
+  assert(Math.abs(fine.lon[at[0]] - 122) < 1e-9, "峰的经度不变 (122°E)");
+  assert(Math.abs(fine.lat[at[1]] - 31) < 0.1, "峰的纬度在一个细格内 (31°N)");
+  assert(Math.abs(fine.lat[0] - 30) < 1e-9 && Math.abs(fine.lat[12] - 32) < 1e-9, "纬度边界保持 30–32");
+  // 墨卡托等距: 高纬一侧的纬度步长更小
+  assert(fine.lat[1] - fine.lat[0] > fine.lat[12] - fine.lat[11], "行按墨卡托 y 等距 (北侧纬度步长更小)");
+  assert(fine.isolines.length === 3 && fine.isolines[1].segs.length > 0, "三条等值线, 40% 那条有线段");
+  assert(ctx.refineField(lon, lat, vals) === fine, "同一 values 数组命中缓存");
+  assert(ctx.refineField(lon, lat, [[0, 0, 0], [0, 0, 0], [0, 0, 0]]) === null, "全零场 → null (不画)");
+  // 纬度降序的网格也要得到同样的边界
+  const flip = ctx.refineField(lon, [32, 31, 30], [[0, 0, 0], [0, 4, 0], [0, 0, 0]]);
+  assert(flip.latMin === 30 && flip.latMax === 32, "纬度降序网格: 边界仍是 30–32");
+}
+
+console.log("\n[evidenceFacts 证据等级]");
+{
+  const f = ctx.evidenceFacts;
+  const evo48 = { time_h: [6, 48] }, evo72 = { time_h: [6, 72] };
+  const real = f({ forcing: { current_source: "hycom", wind_source: "era5" } }, { mode: "simulation" }, evo48);
+  assert(real.level === "real", "HYCOM+ERA5 + 仿真巡测 → real");
+  assert(real.rows[0].tone === "ok" && real.rows[1].tone === "warn", "强迫场 ok, 观测 warn (仿真)");
+  assert(real.rows[2].tone === "warn", "区域评分一行始终 warn (注册河口没有技巧评分)");
+  assert(real.rows[3].tone === "ok", "48 h 在已评分窗口内");
+  const demo = f({ forcing: { current_source: "ecco", wind_source: "climate" } }, null, evo48);
+  assert(demo.level === "demo" && demo.rows[0].tone === "warn", "样例流场 + 气候态风 → demo");
+  const clim = f({ forcing: { current_source: "hycom", wind_source: "climate" } }, null, evo48);
+  assert(clim.level === "demo", "真实洋流 + 气候态风 仍算 demo");
+  const obs = f({ forcing: { current_source: "hycom", wind_source: "era5" } }, { mode: "replay" }, evo48);
+  assert(obs.level === "observed" && obs.rows[1].tone === "ok", "回放上传观测 → observed");
+  const long = f({ forcing: { current_source: "hycom", wind_source: "era5" } }, null, evo72);
+  assert(long.rows[3].tone === "warn", "72 h → 外推警告");
+  assert(f({}, null, null).rows.length === 3, "没有预报序列 → 不写时长那一行");
+}
+
+console.log("\n[evoTickLayout 时间轴刻度]");
+{
+  const f = ctx.evoTickLayout;
+  assert(f([6], 48).ticks.length === 0, "单帧 → 无刻度");
+  const a = f([6, 12, 18, 24, 30, 36, 42, 48], 48);
+  assert(a.ticks.length === 8 && a.ticks[0].frac === 0 && a.ticks[7].frac === 1, "8 帧 → 8 个刻度, 首尾 0/1");
+  assert(a.scoredFrac === 1, "末帧 48 h → 全程在已评分窗口");
+  const b = f([0, 24, 48, 72, 96], 48);
+  assert(Math.abs(b.scoredFrac - 0.5) < 1e-9, "0–96 h: 48 h 落在帧轴中点");
+  const c = f([0, 36, 72], 48);
+  assert(Math.abs(c.scoredFrac - (1 + 12 / 36) / 2) < 1e-9, "48 h 落在两帧之间时按帧内线性插值");
+  const d = f(Array.from({ length: 40 }, (_, i) => i * 3), 48);
+  assert(d.ticks.length <= 10 && d.ticks[d.ticks.length - 1].frac === 1, "40 帧抽稀到 ≤10 个刻度, 末帧保留");
+  assert(f([60, 72], 48).scoredFrac === 0, "整段都超过 48 h → 已评分段长度 0");
+}
+
+console.log("\n[runLabel]");
+{
+  const a = ctx.runLabel({ key: "yangtze_20260907T143034Z", region: "长江口" });
+  const b = ctx.runLabel({ key: "yangtze_20260907T140349Z", region: "长江口" });
+  assert(a === "长江口 · 9月7日 14:30Z", `带时分: ${a}`);
+  assert(a !== b, "同一天的两场运行标签不同");
+  assert(ctx.runLabel({ key: "latest", region: "旧布局" }) === "旧布局", "无时间戳的键 → 只有区域名");
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);
