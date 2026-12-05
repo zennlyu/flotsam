@@ -63,5 +63,7 @@ Two compatibility details were discovered by the pinned digest in
    as E-36 under "Needs a product decision".
 
 Verification: the digest guard (`test_wave_bv`) and the oracle separation tests
-are green; full portable suite green (1272 passed / 5 skipped, 1277 collected);
-tree reproduces the baseline waypoints and observation set byte for byte.
+are green; full portable suite green twice at this commit (1277 collected, 0
+failed; 1273 passed / 4 skipped and 1272 / 5 - the skipped set depends on
+network reachability of OSPAR/OpenDrift). A rebuilt tree reproduces the baseline
+waypoints and observation set byte for byte.
