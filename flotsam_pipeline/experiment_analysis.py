@@ -37,6 +37,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .contracts import require_schema
 from .particle_classes import DEFAULT_CLASSES
 from .recovery_records import (
     SCHEMA as RECOVERY_SCHEMA,
@@ -65,8 +66,7 @@ def make_package_template(experiment_id: str = "exp-001") -> dict:
 def load_experiment_package(path: str | Path) -> dict:
     """读取并校验实验包 (schema + 必填键)."""
     d = json.loads(Path(path).read_text("utf-8"))
-    if d.get("schema") != SCHEMA:
-        raise ValueError(f"schema 须为 {SCHEMA}, 得到 {d.get('schema')!r}")
+    require_schema(d, SCHEMA, "实验包")
     for key in ("tracks", "recovery_records"):
         if key not in d:
             raise ValueError(f"实验包缺少必填键 {key!r}")

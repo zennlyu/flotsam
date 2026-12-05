@@ -46,6 +46,9 @@ ESPC_BEST_URL = (
 GLBY008_URL = "https://tds.hycom.org/thredds/dodsC/GLBy0.08/expt_93.0"
 DEFAULT_TIMEOUT_S = 60.0
 
+# 归档 NetCDF 流的契约标识 (唯一来源; 之前是内联字面量, 消费方无从引用).
+CURRENTS_SCHEMA = "flotsam.currents/v1"
+
 
 def _decode_hycom_time(time_var) -> np.ndarray:
     """手工解码 HYCOM 时间轴 → unix seconds.
@@ -448,7 +451,7 @@ def save_current_field_nc(field, path: str | Path, region_name: str = "") -> Non
             "time": time_dt,
         },
         attrs={
-            "schema": "flotsam.currents/v1",
+            "schema": CURRENTS_SCHEMA,
             "region": region_name,
             "interpolation": field.interpolation,
         },

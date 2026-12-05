@@ -28,6 +28,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from .contracts import require_schema
 from .models import Observation
 
 SCHEMA = "flotsam.observations/v1"
@@ -148,13 +149,7 @@ def observations_from_dict(d: dict) -> list[Observation]:
     校验 schema 版本与每条观测的边界 (见 _validate_observation).
     空观测列表合法 (一次"无发现"的飞行), 返回 [].
     """
-    schema = d.get("schema", "")
-    if not schema.startswith("flotsam.observations/"):
-        raise ValueError(f"未知的观测 schema: {schema!r}")
-    version = schema.split("/", 1)[1]
-    if version != "v1":
-        raise ValueError(f"不支持的观测 schema 版本: {version} (本模块支持 v1)")
-
+    require_schema(d, SCHEMA, "观测")
     raw = d.get("observations", [])
     if not isinstance(raw, list):
         raise ValueError(f"observations 须为列表, 实为 {type(raw).__name__}")

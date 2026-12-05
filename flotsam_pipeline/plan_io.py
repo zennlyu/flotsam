@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from .contracts import require_schema
 from .models import MissionPlan, Sortie, Waypoint, WindWindow
 
 SCHEMA = "flotsam.mission-plan/v1"
@@ -89,13 +90,7 @@ def plan_to_json(plan: MissionPlan, path: str | Path | None = None, **kwargs) ->
 
 def plan_from_dict(d: dict) -> MissionPlan:
     """dict (schema v1) → MissionPlan. 只依赖 unix 时间字段."""
-    schema = d.get("schema", "")
-    if not schema.startswith("flotsam.mission-plan/"):
-        raise ValueError(f"未知的计划 schema: {schema!r}")
-    version = schema.split("/", 1)[1]
-    if version != "v1":
-        raise ValueError(f"不支持的计划 schema 版本: {version} (本模块支持 v1)")
-
+    require_schema(d, SCHEMA, "计划")
     windows = [
         WindWindow(
             t_start=float(w["t_start"]),

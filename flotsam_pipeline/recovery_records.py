@@ -30,6 +30,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .contracts import require_schema
+
 SCHEMA = "flotsam.recovery-records/v1"
 
 # 回收方式 (提案 §3.4)
@@ -107,8 +109,7 @@ def records_from_json(text: str | Path) -> list[RecoveryRecord]:
     """JSON → RecoveryRecord 列表 (校验 schema 与字段)."""
     raw = Path(text).read_text("utf-8") if isinstance(text, Path) else text
     d = json.loads(raw)
-    if d.get("schema") != SCHEMA:
-        raise ValueError(f"schema 须为 {SCHEMA}, 得到 {d.get('schema')!r}")
+    require_schema(d, SCHEMA, "回收记录")
     out = []
     for i, r in enumerate(d.get("records", [])):
         try:

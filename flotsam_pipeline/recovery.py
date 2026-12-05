@@ -40,6 +40,7 @@ from typing import Protocol, runtime_checkable
 import numpy as np
 import pandas as pd
 
+from .contracts import require_schema
 from .mission_planner import haversine_km
 from .models import DistributionField
 from .transport import advect_particles, last_finite, sample_density
@@ -958,13 +959,7 @@ def _validate_zone(z: dict, idx: int) -> RecoveryZone:
 
 def recovery_from_dict(d: dict) -> RecoveryPlan:
     """dict (schema v1) → RecoveryPlan, 逐区校验 (见 _validate_zone)."""
-    schema = d.get("schema", "")
-    if not schema.startswith("flotsam.recovery-plan/"):
-        raise ValueError(f"未知的回收规划 schema: {schema!r}")
-    version = schema.split("/", 1)[1]
-    if version != "v1":
-        raise ValueError(f"不支持的回收规划 schema 版本: {version} (本模块支持 v1)")
-
+    require_schema(d, RECOVERY_SCHEMA, "回收规划")
     raw = d.get("zones", [])
     if not isinstance(raw, list):
         raise ValueError(f"zones 须为列表, 实为 {type(raw).__name__}")
@@ -1052,13 +1047,7 @@ def _validate_zone_accounting(z: dict, idx: int) -> ZoneAccounting:
 
 def accounting_from_dict(d: dict) -> RecoveryAccounting:
     """dict (schema v1) → RecoveryAccounting, 逐区校验."""
-    schema = d.get("schema", "")
-    if not schema.startswith("flotsam.recovery-accounting/"):
-        raise ValueError(f"未知的回收核算 schema: {schema!r}")
-    version = schema.split("/", 1)[1]
-    if version != "v1":
-        raise ValueError(f"不支持的回收核算 schema 版本: {version} (本模块支持 v1)")
-
+    require_schema(d, ACCOUNTING_SCHEMA, "回收核算")
     raw = d.get("zones", [])
     if not isinstance(raw, list):
         raise ValueError(f"zones 须为列表, 实为 {type(raw).__name__}")

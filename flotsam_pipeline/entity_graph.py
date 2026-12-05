@@ -41,6 +41,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .contracts import require_schema
+
 ENTITY_MODEL_SCHEMA = "flotsam.entity-model/v1"
 
 # 边类型: 单一参考 (docs/contracts.md §10)
@@ -499,12 +501,7 @@ def entity_model_from_dict(d: dict) -> EntityModel:
     key / n_vertices 与实际不一致 → ValueError, 不猜测. (消费方:
     工作台离线载入导出图 / 跨工具交换.)
     """
-    schema = d.get("schema", "")
-    if not schema.startswith("flotsam.entity-model/"):
-        raise ValueError(f"未知的实体模型 schema: {schema!r}")
-    version = schema.split("/", 1)[1]
-    if version != "v1":
-        raise ValueError(f"不支持的实体模型版本: {version} (本模块支持 v1)")
+    require_schema(d, ENTITY_MODEL_SCHEMA, "实体模型")
     vertices = d.get("vertices")
     edges = d.get("edges")
     if not isinstance(vertices, list) or not isinstance(edges, list):
@@ -519,7 +516,7 @@ def entity_model_from_dict(d: dict) -> EntityModel:
     if int(n_e) != len(edges):
         raise ValueError(f"n_edges={n_e} 与实际边数 {len(edges)} 不一致")
     return EntityModel(
-        schema=schema,
+        schema=ENTITY_MODEL_SCHEMA,
         n_vertices=len(vertices),
         n_edges=len(edges),
         vertices=list(vertices),

@@ -31,6 +31,7 @@
 
 from __future__ import annotations
 
+from .contracts import require_schema
 from .geo import haversine_km as _haversine_km
 
 from dataclasses import dataclass, field as dc_field
@@ -475,12 +476,7 @@ def attribution_from_dict(d: dict | None) -> SourceAttribution | None:
     """
     if d is None:
         return None
-    schema = d.get("schema", "")
-    if not schema.startswith("flotsam.source-attribution/"):
-        raise ValueError(f"未知的源归因 schema: {schema!r}")
-    version = schema.split("/", 1)[1]
-    if version != "v1":
-        raise ValueError(f"不支持的源归因 schema 版本: {version} (本模块支持 v1)")
+    require_schema(d, SOURCE_ATTRIBUTION_SCHEMA, "源归因")
     try:
         labels = [str(x) for x in d["source_labels"]]
         fractions = [float(x) for x in d["fractions"]]

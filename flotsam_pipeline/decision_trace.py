@@ -21,6 +21,8 @@ import math
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from .contracts import require_schema
+
 DECISION_TRACE_SCHEMA = "flotsam.decision-trace/v1"
 
 # 循环停止原因 (termination)
@@ -161,11 +163,7 @@ def _validate_round_trace(z: dict, idx: int) -> RoundTrace:
 
 
 def trace_from_dict(d: dict) -> DecisionTrace:
-    schema = d.get("schema", "")
-    if schema != DECISION_TRACE_SCHEMA:
-        raise ValueError(
-            f"未知决策轨迹契约 schema: {schema!r} (期望 {DECISION_TRACE_SCHEMA})"
-        )
+    require_schema(d, DECISION_TRACE_SCHEMA, "决策轨迹")
     raw_rounds = d.get("rounds")
     if not isinstance(raw_rounds, list):
         raise ValueError("rounds 须为列表")

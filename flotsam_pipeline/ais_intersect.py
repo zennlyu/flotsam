@@ -36,6 +36,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .contracts import require_schema
 from .backtrack import BacktrackTrajectory, _haversine_km
 
 AIS_INTERSECTION_SCHEMA = "flotsam.ais-intersection/v1"
@@ -216,12 +217,7 @@ def intersection_from_dict(d: dict) -> AisIntersection:
     船记录缺关键字段 → ValueError, 不猜测. (消费方: 历史相交结果
     复盘 / 工作台离线载入.)
     """
-    schema = d.get("schema", "")
-    if not schema.startswith("flotsam.ais-intersection/"):
-        raise ValueError(f"未知的相交结果 schema: {schema!r}")
-    version = schema.split("/", 1)[1]
-    if version != "v1":
-        raise ValueError(f"不支持的相交结果版本: {version} (本模块支持 v1)")
+    require_schema(d, AIS_INTERSECTION_SCHEMA, "相交结果")
     verdict = d.get("verdict")
     if verdict not in ("contact", "no_contact"):
         raise ValueError(f"verdict 须为 contact|no_contact, 得到 {verdict!r}")
