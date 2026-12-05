@@ -1245,5 +1245,17 @@ console.log("\n[panel skeleton: 归趋/趋势面板共用标记]");
 }
 
 
+console.log("\n[analysis panel wiring]");
+{
+  // 十个分析面板的按钮都由 wireAnalysisPanels() 按注册表绑定
+  const keys = ["sf", "my", "me", "tf", "ts", "tfs", "tbs", "rpr", "te", "et"];
+  const wired = keys.filter((k) => typeof getEl(`${k}-run`).onclick === "function");
+  assert(wired.length === 10, `十个分析面板按钮已绑定 (${wired.length})`);
+  assert(
+    keys.every((k) => getEl(`${k}-status`) && getEl(`${k}-body`)),
+    "每个面板都有状态与正文元素"
+  );
+}
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);

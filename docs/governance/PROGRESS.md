@@ -166,3 +166,23 @@ the emitted markup (head/row/bar/extra/note/summary/conserved).
 Remaining for E-20: the ten near-identical `index.html` panel blocks and an
 optional declarative `PAYLOAD_SPECS` table.
 
+
+### Batch 11 - one registry for the analysis panels (E-20, closing)
+
+After batch 10 the markup and the fetch lifecycle were shared, but each panel's
+button was still wired by hand (`$("sf-run").onclick = runSeasonalFate`) and the
+same id was written in three places (button wiring, `runPanel` call, body id).
+
+`ANALYSIS_PANELS` is now a ten-row table (`key`, `path`, `busy`) and
+`wireAnalysisPanels()` binds every button by convention (`<key>-run`,
+`<key>-status`); the ten `runX` functions are gone. Adding a panel is one table
+row plus one `renderX`. Key→renderer mapping is an explicit map so a missing
+renderer is visible in one place.
+
+`console.js` 3473 -> 3414 lines. The mjs suite gained a wiring section
+(all ten buttons bound, every panel has its status + body elements).
+
+Deliberately rejected: generating the ten `index.html` blocks from JS. They are
+4 declarative lines each and hold the panel titles; moving them into JS would
+make the page skeleton depend on script and move content, not remove it.
+

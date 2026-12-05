@@ -100,6 +100,20 @@ function panelSummary(html) { return `<div class="sf-summary">${html}</div>`; }
 function panelConserved(text) { return `<div class="sf-conserved">${text}</div>`; }
 function panelNote(note) { return note ? `<div class="sf-note">诚实边界: ${note}</div>` : ""; }
 
+// 面板键 → 渲染函数 (载荷 → 面板正文).
+const PANEL_RENDERERS = {
+  sf: renderSeasonalFate,
+  my: renderMultiyearFate,
+  me: renderMultiyearEnsemble,
+  tf: renderTrendFate,
+  ts: renderTrendSlopeMap,
+  tfs: renderTrendFluxSlope,
+  tbs: renderTrendBasinSlope,
+  rpr: renderReturnPeriodRisk,
+  te: renderTransportEntropy,
+  et: renderEntropyTrend,
+};
+
 /** 面板写入: html 为空/缺数据时显示占位文案. */
 function fillPanel(bodyId, emptyText, html) {
   const el = $(bodyId);
@@ -107,7 +121,33 @@ function fillPanel(bodyId, emptyText, html) {
   el.innerHTML = html || emptyText;
 }
 
-/** 按需计算面板: 取数 → 状态提示 → 渲染. 十个 runX 的唯一差异是这几个参数. */
+// 分析面板注册表: 每个面板一行 (id 前缀 = 按钮/状态/正文的公共前缀)
+// — 加一个面板只需要这里加一行 + 一个 renderX (见 renderPanel 骨架).
+const ANALYSIS_PANELS = [
+  { key: "sf", path: "seasonal-fate", busy: "季节归趋计算中（按需 ~1s）…" },
+  { key: "my", path: "multiyear-fate", busy: "多年归趋计算中（按需 ~数秒）…" },
+  { key: "me", path: "multiyear-ensemble", busy: "多年集合计算中（成员×年×月，按需 ~数秒）…" },
+  { key: "tf", path: "trend-fate", busy: "趋势情景计算中（按需 ~数秒）…" },
+  { key: "ts", path: "trend-slope-map", busy: "趋势斜率图计算中（按需 ~数秒）…" },
+  { key: "tfs", path: "trend-flux-slope", busy: "趋势岸段通量计算中（按需 ~数秒）…" },
+  { key: "tbs", path: "trend-basin-slope", busy: "趋势跨盆地输运计算中（按需 ~数秒）…" },
+  { key: "rpr", path: "return-period-risk", busy: "重现期风险计算中（按需 ~数秒）…" },
+  { key: "te", path: "transport-entropy", busy: "输运路径熵计算中（按需 ~数秒）…" },
+  { key: "et", path: "entropy-trend", busy: "年际熵变率计算中（按需 ~数秒）…" },
+];
+
+/** 按注册表绑定计算按钮 (十个面板同一套 wiring). */
+function wireAnalysisPanels() {
+  for (const spec of ANALYSIS_PANELS) {
+    const btn = $(`${spec.key}-run`);
+    if (btn) {
+      btn.onclick = () =>
+        runPanel({ ...spec, btn: `${spec.key}-run`, status: `${spec.key}-status`, render: PANEL_RENDERERS[spec.key] });
+    }
+  }
+}
+
+/** 按需计算面板: 取数 → 状态提示 → 渲染. 面板之间的差异全在 ANALYSIS_PANELS 里. */
 async function runPanel({ btn, status, path, render, busy }) {
   if (!S.runKey) return;
   const b = $(btn);
@@ -1190,15 +1230,6 @@ function describeSeasonalFate(sf) {
   };
 }
 
-function runSeasonalFate() {
-  return runPanel({
-    btn: "sf-run",
-    status: "sf-status",
-    path: "seasonal-fate",
-    render: renderSeasonalFate,
-    busy: "季节归趋计算中（按需 ~1s）…",
-  });
-}
 
 function renderSeasonalFate(j) {
   const d = describeSeasonalFate(j);
@@ -1260,15 +1291,6 @@ function describeMultiyearFate(my) {
   };
 }
 
-function runMultiyearFate() {
-  return runPanel({
-    btn: "my-run",
-    status: "my-status",
-    path: "multiyear-fate",
-    render: renderMultiyearFate,
-    busy: "多年归趋计算中（按需 ~数秒）…",
-  });
-}
 
 function renderMultiyearFate(j) {
   const d = describeMultiyearFate(j);
@@ -1330,15 +1352,6 @@ function describeMultiyearEnsemble(e) {
   };
 }
 
-function runMultiyearEnsemble() {
-  return runPanel({
-    btn: "me-run",
-    status: "me-status",
-    path: "multiyear-ensemble",
-    render: renderMultiyearEnsemble,
-    busy: "多年集合计算中（成员×年×月，按需 ~数秒）…",
-  });
-}
 
 function renderMultiyearEnsemble(j) {
   const d = describeMultiyearEnsemble(j);
@@ -1394,15 +1407,6 @@ function describeTrendFate(t) {
   };
 }
 
-function runTrendFate() {
-  return runPanel({
-    btn: "tf-run",
-    status: "tf-status",
-    path: "trend-fate",
-    render: renderTrendFate,
-    busy: "趋势情景计算中（按需 ~数秒）…",
-  });
-}
 
 function renderTrendFate(j) {
   const d = describeTrendFate(j);
@@ -1442,15 +1446,6 @@ function describeTrendSlopeMap(s) {
   };
 }
 
-function runTrendSlopeMap() {
-  return runPanel({
-    btn: "ts-run",
-    status: "ts-status",
-    path: "trend-slope-map",
-    render: renderTrendSlopeMap,
-    busy: "趋势斜率图计算中（按需 ~数秒）…",
-  });
-}
 
 function renderTrendSlopeMap(j) {
   const d = describeTrendSlopeMap(j);
@@ -1496,15 +1491,6 @@ function describeTrendFluxSlope(f) {
   };
 }
 
-function runTrendFluxSlope() {
-  return runPanel({
-    btn: "tfs-run",
-    status: "tfs-status",
-    path: "trend-flux-slope",
-    render: renderTrendFluxSlope,
-    busy: "趋势岸段通量计算中（按需 ~数秒）…",
-  });
-}
 
 function renderTrendFluxSlope(j) {
   const d = describeTrendFluxSlope(j);
@@ -1561,15 +1547,6 @@ function describeTrendBasinSlope(f) {
   };
 }
 
-function runTrendBasinSlope() {
-  return runPanel({
-    btn: "tbs-run",
-    status: "tbs-status",
-    path: "trend-basin-slope",
-    render: renderTrendBasinSlope,
-    busy: "趋势跨盆地输运计算中（按需 ~数秒）…",
-  });
-}
 
 function renderTrendBasinSlope(j) {
   const d = describeTrendBasinSlope(j);
@@ -1630,15 +1607,6 @@ function describeReturnPeriodRisk(f) {
   };
 }
 
-function runReturnPeriodRisk() {
-  return runPanel({
-    btn: "rpr-run",
-    status: "rpr-status",
-    path: "return-period-risk",
-    render: renderReturnPeriodRisk,
-    busy: "重现期风险计算中（按需 ~数秒）…",
-  });
-}
 
 function renderReturnPeriodRisk(j) {
   const d = describeReturnPeriodRisk(j);
@@ -1693,15 +1661,6 @@ function describeTransportEntropy(f) {
   };
 }
 
-function runTransportEntropy() {
-  return runPanel({
-    btn: "te-run",
-    status: "te-status",
-    path: "transport-entropy",
-    render: renderTransportEntropy,
-    busy: "输运路径熵计算中（按需 ~数秒）…",
-  });
-}
 
 function renderTransportEntropy(j) {
   const d = describeTransportEntropy(j);
@@ -1751,15 +1710,6 @@ function describeEntropyTrend(f) {
   };
 }
 
-function runEntropyTrend() {
-  return runPanel({
-    btn: "et-run",
-    status: "et-status",
-    path: "entropy-trend",
-    render: renderEntropyTrend,
-    busy: "年际熵变率计算中（按需 ~数秒）…",
-  });
-}
 
 function renderEntropyTrend(j) {
   const d = describeEntropyTrend(j);
@@ -2932,17 +2882,8 @@ function bindControls() {
   $("bt-clear").onclick = clearBt;
   // 嫌疑过路船 (CA6): 同一批点选观测点 → 溯源锥 × AIS
   $("ais-run").onclick = runAisIntersect;
+  wireAnalysisPanels();
   // 季节归趋 (G5)
-  $("sf-run").onclick = runSeasonalFate;
-  $("my-run").onclick = runMultiyearFate;
-  $("me-run").onclick = runMultiyearEnsemble;
-  $("tf-run").onclick = runTrendFate;
-  $("ts-run").onclick = runTrendSlopeMap;
-  $("tfs-run").onclick = runTrendFluxSlope;
-  $("tbs-run").onclick = runTrendBasinSlope;
-  $("rpr-run").onclick = runReturnPeriodRisk;
-  $("te-run").onclick = runTransportEntropy;
-  $("et-run").onclick = runEntropyTrend;
 }
 
 // ------------------------------------------------------------
