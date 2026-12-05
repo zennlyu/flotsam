@@ -27,8 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Declared, guarded window divergence** (E-13): the two campaign registries
   (`validation_campaign.CAMPAIGNS`, `drogue_campaign.DROGUE_WINDOWS`) shared
   regions with silently different windows — `us_east_shelf` is 30 days in the
-  validation campaign (the only window that yields the published n=11 drifters)
-  and 14 days in the drogue campaign (0 drifters there). Both values are kept;
+  validation campaign (the window the published n=11 drifter sample came from)
+  and 14 days in the drogue campaign (which reports 0 drifters there). Both
+  values are kept;
   the difference is now explicit and machine-checked in
   `tests/test_validation.py::TestCampaignWindowConsistency`.
 - **Root run products are no longer version-controlled** (E-32):

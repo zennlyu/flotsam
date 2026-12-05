@@ -97,9 +97,9 @@ CAMPAIGNS: dict[str, Campaign] = {
         start="2024-07-01",
         days=14,
     ),
-    # 30 天是**实证选择**: 14 天窗口在该区域取不到浮标, 30 天才到 n=11
-    # (docs/VALIDATION.md 的 0.313 技巧来自这批). drogue_campaign 的同名区域
-    # 仍是 14 天快窗 (那里 0 条浮标) — 差异由
+    # 30 天是已发布样本的来源: docs/VALIDATION.md 的 n=11 / 0.313 技巧出自
+    # 这个窗口. drogue_campaign 的同名区域仍是 14 天快窗 (其报告记 0 条浮标)
+    # — 差异由
     # tests/test_validation.py::TestCampaignWindowConsistency 显式登记, 不许静默漂移.
     "us_east_shelf": Campaign(
         key="us_east_shelf",
