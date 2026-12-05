@@ -135,6 +135,14 @@ generalised, follow the existing pattern and keep the payload schema-versioned.
 `resolve_stokes`, add the cache key through `forcing_cache`, and let
 `run_pipeline` record the source string in `plan.meta`/`run_manifest`.
 
+**Touching the PDF reports.** Both builders share `report_pdf.blueprint_rc()`
+(palette + page geometry + font policy) and import the same palette. Note that
+`font_subset.collect_vocab()` scans **every** CJK character in
+`report_pdf.py` and `regions.py` to check that the bundled Noto subset still
+covers the report vocabulary — so new Chinese prose in those two files (even in
+comments) fails a CI guard unless the subset is rebuilt. Write such prose in
+ASCII, or rebuild the subset with `python -m flotsam_pipeline.font_subset --rebuild`.
+
 **A new versioned contract.** Define the constant in the module that owns the
 domain, add `*_to_dict`/`*_from_dict` + schema validation next to it, register
 it in this table and in `docs/contracts.md`. The architecture test will refuse

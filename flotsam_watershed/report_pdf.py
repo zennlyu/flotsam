@@ -40,35 +40,15 @@ from flotsam_pipeline.report_pdf import (
     PAGE_W,
     PANEL,
     _register_bundled_cjk,
+    blueprint_rc,
 )
 
 RED = "#ff5c6c"
 
 
 def _watershed_rc() -> dict:
-    """流域 PDF 专用 rcParams: 为 sans 与 monospace 同时配置 CJK 回退链, 零缺字警告."""
-    sans = ["Arial Unicode MS", "PingFang SC", "Heiti TC", "Songti SC"]
-    bundled = _register_bundled_cjk()
-    if bundled:
-        sans.append(bundled)
-    sans.append("DejaVu Sans")
-    mono_chain = [MONO, "Arial Unicode MS", "PingFang SC", "Heiti TC", "Songti SC"]
-    if bundled:
-        mono_chain.append(bundled)
-    return {
-        "figure.facecolor": BG,
-        "axes.facecolor": BG,
-        "axes.edgecolor": LINE,
-        "axes.labelcolor": INK,
-        "text.color": INK,
-        "xtick.color": INK_DIM,
-        "ytick.color": INK_DIM,
-        "grid.color": GRID,
-        "font.family": "sans-serif",
-        "font.sans-serif": sans,
-        "font.monospace": mono_chain,
-        "pdf.fonttype": 42,
-    }
+    """流域 PDF rcParams: 共用 blueprint_rc, 额外为 monospace 配 CJK 回退链."""
+    return blueprint_rc(mono=True, bundled_first=False)
 
 
 def _header(fig, page_num: str, label: str, title: str, subtitle: str) -> None:

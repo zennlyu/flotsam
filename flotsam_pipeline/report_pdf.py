@@ -76,13 +76,27 @@ def _register_bundled_cjk() -> str | None:
 PAGE_W, PAGE_H = 11.69, 8.27
 
 
-def _rc() -> dict:
-    """渲染期 rcParams (作用域内生效, 不污染全局)."""
+def blueprint_rc(*, mono: bool = False, bundled_first: bool = True) -> dict:
+    """Blueprint-style PDF rcParams: the single source for both report builders.
+
+    NOTE: this file's CJK characters are what the bundled font subset is measured
+    against (font_subset.collect_vocab scans it), so keep new prose here in ASCII.
+
+    Args:
+        mono: also give monospace a CJK fallback chain (watershed KPI labels).
+        bundled_first: whether the bundled Noto subset is preferred. The ocean
+            report prefers it for cross-platform consistency; the watershed
+            report's vocabulary exceeds the subset, so it must prefer system
+            fonts or matplotlib warns about missing glyphs.
+    """
     sans = list(CJK_FALLBACK)
     bundled = _register_bundled_cjk()
     if bundled:
-        sans.insert(0, bundled)  # 打包字体优先 → 跨平台一致渲染
-    return {
+        if bundled_first:
+            sans.insert(0, bundled)  # 打包字体优先 → 跨平台一致渲染
+        else:
+            sans.append(bundled)
+    cfg = {
         "figure.facecolor": BG,
         "axes.facecolor": BG,
         "axes.edgecolor": LINE,
@@ -95,6 +109,14 @@ def _rc() -> dict:
         "font.sans-serif": sans,
         "pdf.fonttype": 42,  # TrueType 嵌入, 便于后续编辑
     }
+    if mono:
+        cfg["font.monospace"] = [MONO, *sans]
+    return cfg
+
+
+def _rc() -> dict:
+    """渲染期 rcParams (作用域内生效, 不污染全局)."""
+    return blueprint_rc()
 
 
 def _load_run_data(run_dir: Path) -> dict:
@@ -874,7 +896,11 @@ def render_run_pdf(
     region_name = (data["manifest"].get("region") or {}).get("name", "—")
 
     # CJK 字形由回退字体渲染; 主字体缺字形的 UserWarning 是噪声, 抑制
-    with warnings.catch_warnings(), plt.rc_context(_rc()), PdfPages(out_path) as pdf:
+    with (
+        warnings.catch_warnings(),
+        plt.rc_context(blueprint_rc()),
+        PdfPages(out_path) as pdf,
+    ):
         warnings.filterwarnings("ignore", message="Glyph .* missing")
 
         # 页面序列: 摘要 → 分布场 → 演化 → 被动回收 (按数据可用性裁剪,

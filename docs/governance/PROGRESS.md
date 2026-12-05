@@ -382,3 +382,27 @@ commit. `experiment_analysis` stays - it is a real orchestrator with a CLI.
 `ensemble.py` 569 -> 772 lines, `seasonal.py` 312 -> 544; two modules fewer and no
 private-name import across a module boundary. Ratchet pins both.
 
+
+### Batch 21 - one blueprint style contract for both PDF reports (E-41)
+
+The ocean and watershed PDF generators each built their own matplotlib
+`rcParams` dict from the same palette (which the watershed module already
+imported from the ocean one). Any new key - a title colour, an axis tick
+setting - had to be added twice, and the two had already drifted in font
+policy.
+
+`report_pdf.blueprint_rc(mono=, bundled_first=)` is now the single builder. The
+two genuine differences became explicit parameters: whether monospace gets a CJK
+fallback chain, and whether the bundled Noto *subset* is preferred (the ocean
+report prefers it for cross-platform consistency; the watershed vocabulary
+exceeds the subset, so it must prefer system fonts or matplotlib emits
+missing-glyph warnings).
+
+Both PDF suites (13 ocean + 6 watershed cases, including the zero-warning test)
+pass with the shared builder.
+
+Learned the hard way and written into ARCHITECTURE.md:
+`font_subset.collect_vocab()` scans *every* CJK character in `report_pdf.py`,
+so new Chinese prose there - even in a comment - fails the bundled-font coverage
+guard unless the subset is rebuilt. The new docstrings are ASCII for that reason.
+

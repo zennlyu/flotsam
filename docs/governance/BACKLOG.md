@@ -52,6 +52,8 @@ behavioural equivalence come first.
 | E-34 | Historical naming: 56 tests named after internal 'waves' (test_wave_xx), no mapping to behaviour | ls tests/test_wave_*.py | todo |
 | E-35 | Modules with no production caller (test-only): prob_validation, seasonal_validation, experiment_analysis - merge targets, not deletions | grep across web_console/, scripts/, run_pipeline.py | done (batch 20: prob_validation -> ensemble, seasonal_validation -> seasonal; experiment_analysis stays - it is a real orchestrator with a CLI) |
 
+| E-41 | Two `rcParams` builders (`report_pdf._rc` / `watershed.report_pdf._watershed_rc`) held the same blueprint style dict; any new matplotlib key had to be added twice | flotsam_pipeline/report_pdf.py:79, flotsam_watershed/report_pdf.py:48 (pre-refactor) | done (batch 21: `report_pdf.blueprint_rc(mono=, bundled_first=)`; the font-preference axis is explicit and documented) |
+
 ## Needs a product decision (do not act unilaterally)
 
 1. E-13 - which 'days' value is correct for us_east_shelf (30 or 14)?

@@ -59,7 +59,8 @@ SIZE_CEILINGS = {
     "flotsam_pipeline/recovery.py": 1082,
     "flotsam_pipeline/validation_campaign.py": 1016,
     "flotsam_pipeline/drogue_campaign.py": 983,
-    "flotsam_pipeline/report_pdf.py": 904,
+    # 904 -> 930: blueprint_rc 的字体策略参数与说明 (E-41); 之后只许降.
+    "flotsam_pipeline/report_pdf.py": 930,
     # 879: 一次性重排 (black 26.1 把长调用展开) 抬了 5 行; 之后只许降.
     "flotsam_pipeline/beaching_validation.py": 879,
     "flotsam_watershed/geo_importer.py": 988,
