@@ -1,0 +1,61 @@
+# Entropy backlog
+
+Task pool for the architecture-hardening pass. Each item is a *measured* finding
+(file:line evidence), not a suspicion. Status: todo / in-progress / done
+(see PROGRESS.md for the commit) / blocked:decision.
+
+Priority is payoff/risk: items that delete duplicated logic with provable
+behavioural equivalence come first.
+
+## Kernel, tables and contracts
+
+| id | finding | evidence | status |
+|---|---|---|---|
+| E-01 | Drift kernel + both wind providers existed twice (package copy + web_demo copy), held together by a byte-identical guard | web_demo/numpy_advector.py 646 L, web_demo/web/wind_era5.py 221 L, wind_climate.py 123 L, guard tests/test_pipeline.py:9468 | done (7b360ae) |
+| E-02 | Great-circle distance implemented 9x, in TWO argument orders, with TWO Earth radii (6371.0 vs 6371.0088); 5 of 9 omit the clip(0,1) so antipodal pairs yield NaN | mission_planner.py:33, external_validation.py:87, drone_simulator.py:265, recovery_siting.py:199, backtrack.py:273, ensemble.py:344, beaching_validation.py:342, beaching_trajectory_validation.py:149, windage_field_experiment.py:199 | in-progress |
+| E-03 | capture_fraction and interception_hit_rate are BYTE-IDENTICAL bodies (30 L) - the statistical kernel exists twice | recovery.py:521-543 vs recovery_validation.py:55-85 | todo |
+| E-04 | Deterministic point-set advection over a CurrentField2D implemented 3x (differ only in return shape) | recovery.py:382, recovery_siting.py:45, recovery_validation.py:88 | todo |
+| E-05 | Posterior-density -> particle ensemble sampling implemented 2x (same rng.choice + divmod + jitter) | recovery.py:449 vs drone_simulator.py:70 | todo |
+| E-06 | Spearman average-rank transform 2x (different algorithms) and correlation-with-undefined-guard 4x with TWO different fallbacks (0.0 vs NaN) | beaching_validation.py:428,548; recovery_validation.py:1099,1166; source_crossval.py:117; seasonal_validation.py:198 | todo |
+| E-07 | OSPAR campaign orchestration copied verbatim (~65 L, incl. the same monkeypatch seams) | beaching_validation.py:663-727 vs onshore_sweep.py:193-254 | todo |
+| E-08 | Grow-bbox-from-track-extent + fetch-HYCOM-archive copied 3x with identical magic numbers | validation_campaign.py:184, drogue_campaign.py:462, drogue_windage.py:260 | todo |
+| E-09 | Schema-check idiom split: startswith(name+'/') + version!='v1' (8x) vs exact != SCHEMA (3x) - same discipline, two upgrade semantics. Also flotsam.currents/v1 is an inline literal with no constant | plan_io.py:92, decision_trace.py:165, recovery_records.py:110, experiment_analysis.py:68, hycom_currents.py:198 | todo |
+| E-10 | Markdown report scaffold re-implemented in 15 renderers (41 hand-written table separators); the missing-value placeholder drifts between em-dash, 'nan' and float('nan') | external_validation.py:427, drogue_campaign.py:782, recovery_validation.py:1587, seasonal_fate.py:619, ... | todo |
+| E-11 | _MASKED_HONEST_BOUNDARY duplicated, differs only by backend name | oracle_crossval.py:439 vs opendrift_crossval.py:348 | todo |
+| E-12 | Naming drift for one concept: KM_PER_DEG / M_PER_DEG_LAT / inline 111.32; REPO_ROOT two spellings; hit_rate / hit_rates / prior_hit_box70 / coverage_{level} | models.py:70, recovery_siting.py:42, vrp_planner.py:37, seasonal_validation.py:38, ensemble.py:453 | todo |
+| E-13 | Campaign window registry drift: us_east_shelf days=30 in one registry, days=14 in the other - a LIVE inconsistency, not just duplication | validation_campaign.py:105 vs drogue_campaign.py:308 | blocked:decision |
+
+## Console / web layer
+
+| id | finding | evidence | status |
+|---|---|---|---|
+| E-20 | Ten analysis panels = ten hand-written describeX/renderX/runX triples (766 JS L, 21% of the file) + 10 identical HTML blocks + a 510-L Python preamble copy - one responsibility implemented 30x | console.js:1105-1870, index.html:348-387, app.py:588-1818 | todo |
+| E-21 | Fate endpoint preamble (404 checks, month parsing, source list, six kwargs) duplicated across 10 routes; two of them are 53/54 lines identical | app.py:1246-1299 vs app.py:1377-1430 | todo |
+| E-22 | Contour level-building .map() block copied 7x with different 'major' rules | console.js:376,2052,2214,2224,2475,2515,2533 | todo |
+| E-23 | Imperative modal/status layer: 21 .style.display sites, 14 hand-typed className = 'upload-status ...' | console.js:3119-3357, watershed.js:814-1119 | todo |
+| E-24 | Map-layer registry declared in 4 places (S.layers, S.visible, MODES, index.html) and already drifted (compare has no toggle; grid/ensemble missing from every MODES.layers) | console.js:35-58,3366; index.html:92-100 | todo |
+| E-25 | JS keeps oracle copies of Python rules that have drifted: observation validation, -100 satellite sentinel, drone->round formula, 48 h scored horizon | console.js:996,3049,3467,2611 vs observation_io.py:106, satellite_io.py:46, adaptive_loop.py:276 | todo |
+| E-26 | Dead code / zombie data: describeReplayStatus (no DOM caller), 5 orphan ids in watershed.html, unused payload fields, synthesizeManifest as a second copy of the run-manifest shape | console.js:3229, watershed.html:209-269, app.py:145-152,460 | todo |
+| E-27 | Run-directory scanner duplicated between the two routers | app.py:135-164 vs watershed_routes.py:96-145 | todo |
+
+## Tooling, tests, repo
+
+| id | finding | evidence | status |
+|---|---|---|---|
+| E-30 | CI lint is not reproducible: 'pip install black' is unpinned - black 26.1 wants to reformat 52 files today, so the lint job cannot be green | .github/workflows/ci.yml:37 | todo |
+| E-31 | tests/test_pipeline.py is a 15.3k-line monolith (49% of the test suite); sys.path bootstraps repeated in 24 test files | tests/test_pipeline.py; grep -l 'sys.path.insert' tests/*.py | todo |
+| E-32 | pipeline_output/*.{json,md,png} are tracked AND rewritten by every run - generated artifacts churn every commit and can serve stale truth | git status after any pipeline run | todo |
+| E-33 | Three version tracks coexist: ADVECTOR 0.1.0 (distribution), flotsam_pipeline 0.2.0, flotsam_watershed 0.1.0 | setup.cfg, flotsam_pipeline/__init__.py:209, flotsam_watershed/__init__.py:112 | blocked:decision |
+| E-34 | Historical naming: 56 tests named after internal 'waves' (test_wave_xx), no mapping to behaviour | ls tests/test_wave_*.py | todo |
+| E-35 | Modules with no production caller (test-only): prob_validation, seasonal_validation, experiment_analysis - merge targets, not deletions | grep across web_console/, scripts/, run_pipeline.py | todo |
+
+## Needs a product decision (do not act unilaterally)
+
+1. E-13 - which 'days' value is correct for us_east_shelf (30 or 14)?
+2. E-33 - one version track: rename the distribution, align versions, or keep
+   the three tracks deliberately (the PyPI name 'flotsam' is taken).
+3. web_demo/ - keep as a minimal demo (current state: de-duplicated, imports
+   the package) or remove it once the console covers the same story.
+4. E-32 - are the root pipeline_output/ artifacts part of the published
+   contract (docs link to them), or should only pipeline_output/runs/<ref>/
+   stay tracked?

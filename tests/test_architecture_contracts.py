@@ -1,0 +1,220 @@
+"""Architecture contracts — machine-enforceable invariants of the codebase.
+
+These tests exist so that the architectural rules written down in
+docs/governance/ARCHITECTURE.md cannot silently erode. Every invariant here
+was measured on the repository before it was frozen; if one of them fails, the
+change reintroduced entropy that the governance pass removed, or the rule needs
+a deliberate, reviewed amendment (edit the constant, not the assertion).
+
+Rules encoded:
+  1. The internal import graph is acyclic.
+  2. models.py (both packages) is a pure data contract with no intra-package
+     imports — every layer may depend on it, it depends on nothing.
+  3. Dependencies point downward: the science packages never import the web
+     layer, scripts or tests.
+  4. Every versioned JSON schema value has exactly one definition.
+  5. flotsam_watershed depends on flotsam_pipeline through a frozen module
+     surface (currently 5 modules) — new edges are a design decision.
+  6. Oversized modules may only shrink (ratchet).
+"""
+
+from __future__ import annotations
+
+import ast
+import collections
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+PIPELINE = REPO_ROOT / "flotsam_pipeline"
+WATERSHED = REPO_ROOT / "flotsam_watershed"
+
+SCIENCE_PACKAGES = ("flotsam_pipeline", "flotsam_watershed")
+WEB_LAYER = ("web_console", "web_demo", "scripts", "tests")
+
+# Invariant 5: the pipeline modules the watershed package is allowed to import.
+# Adding an entry means "the watershed layer now needs that capability" — make
+# it a deliberate, documented decision (see docs/governance/ADR).
+WATERSHED_PIPELINE_SURFACE = {
+    "flotsam_pipeline.models",
+    "flotsam_pipeline.numpy_advector",
+    "flotsam_pipeline.beaching",
+    "flotsam_pipeline.eig_planner",
+    "flotsam_pipeline.report_pdf",
+}
+
+# Invariant 6: line-count ceilings. These may only DECREASE. Raising a ceiling
+# re-opens the god-module problem this governance pass is closing; split the
+# file instead.
+SIZE_CEILINGS = {
+    "flotsam_pipeline/seasonal_fate.py": 2354,
+    "flotsam_pipeline/recovery_validation.py": 2190,
+    "flotsam_pipeline/run_pipeline.py": 1455,
+    "flotsam_pipeline/recovery.py": 1162,
+    "flotsam_pipeline/validation_campaign.py": 1016,
+    "flotsam_pipeline/drogue_campaign.py": 983,
+    "flotsam_pipeline/report_pdf.py": 904,
+    "flotsam_pipeline/beaching_validation.py": 884,
+    "flotsam_watershed/geo_importer.py": 988,
+    "flotsam_watershed/run_sandbox.py": 898,
+    "flotsam_watershed/autonomy_bridge.py": 803,
+    "web_console/app.py": 2434,
+    "web_console/static/console.js": 3577,
+    "web_console/static/watershed.js": 1149,
+    "tests/test_pipeline.py": 15278,
+}
+
+
+def _module_paths():
+    for pkg in SCIENCE_PACKAGES:
+        for path in (REPO_ROOT / pkg).rglob("*.py"):
+            if "__pycache__" in path.parts:
+                continue
+            yield path
+
+
+def _module_name(path: Path) -> str:
+    rel = path.relative_to(REPO_ROOT).with_suffix("")
+    parts = list(rel.parts)
+    if parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+def _internal_imports(path: Path) -> set[str]:
+    """Absolute internal module names imported by *path* (relative resolved)."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    own = _module_name(path).split(".")
+    package_parts = own[:-1] if path.name != "__init__.py" else own
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                found.add(alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = package_parts[: len(package_parts) - (node.level - 1)]
+                target = ".".join(base + ([node.module] if node.module else []))
+                found.add(target)
+            elif node.module:
+                found.add(node.module)
+    return found
+
+
+def _is_internal(name: str) -> bool:
+    return name.split(".")[0] in SCIENCE_PACKAGES
+
+
+def test_import_graph_is_acyclic():
+    """Invariant 1: no import cycles inside the science packages."""
+    graph: dict[str, set[str]] = {}
+    known = {_module_name(p) for p in _module_paths()}
+    for path in _module_paths():
+        mod = _module_name(path)
+        edges = set()
+        for name in _internal_imports(path):
+            candidate = name
+            while candidate and candidate not in known:
+                candidate = candidate.rsplit(".", 1)[0] if "." in candidate else ""
+            if candidate and candidate != mod:
+                edges.add(candidate)
+        graph[mod] = edges
+
+    WHITE, GREY, BLACK = 0, 1, 2
+    color = collections.defaultdict(int)
+    cycles: list[list[str]] = []
+
+    def visit(node: str, stack: list[str]) -> None:
+        color[node] = GREY
+        stack.append(node)
+        for nxt in sorted(graph.get(node, ())):
+            if color[nxt] == GREY:
+                cycles.append(stack[stack.index(nxt) :] + [nxt])
+            elif color[nxt] == WHITE:
+                visit(nxt, stack)
+        stack.pop()
+        color[node] = BLACK
+
+    for node in sorted(graph):
+        if color[node] == WHITE:
+            visit(node, [])
+    assert not cycles, f"import cycle(s) detected: {cycles}"
+
+
+def test_models_is_a_pure_contract():
+    """Invariant 2: models.py depends on nothing inside its own package."""
+    for pkg in SCIENCE_PACKAGES:
+        path = REPO_ROOT / pkg / "models.py"
+        internal = {n for n in _internal_imports(path) if _is_internal(n)}
+        assert not internal, (
+            f"{pkg}/models.py must stay a pure data contract, "
+            f"but imports {sorted(internal)}"
+        )
+
+
+def test_science_packages_never_import_the_web_layer():
+    """Invariant 3: dependencies point downward."""
+    offenders = []
+    for path in _module_paths():
+        for name in _internal_imports(path):
+            if name.split(".")[0] in WEB_LAYER:
+                offenders.append(f"{_module_name(path)} -> {name}")
+    assert not offenders, f"science packages must not import the web layer: {offenders}"
+
+
+def test_every_schema_value_is_defined_once():
+    """Invariant 4: one definition per versioned JSON schema."""
+    seen: dict[str, list[str]] = collections.defaultdict(list)
+    for pkg in SCIENCE_PACKAGES + ("web_console",):
+        for path in (REPO_ROOT / pkg).rglob("*.py"):
+            if "__pycache__" in path.parts:
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in tree.body:
+                if not isinstance(node, ast.Assign):
+                    continue
+                if not (
+                    isinstance(node.value, ast.Constant)
+                    and isinstance(node.value.value, str)
+                ):
+                    continue
+                if not node.value.value.startswith("flotsam."):
+                    continue
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id.isupper():
+                        seen[node.value.value].append(
+                            f"{path.relative_to(REPO_ROOT)}:{target.id}"
+                        )
+    duplicates = {k: v for k, v in seen.items() if len(v) > 1}
+    assert not duplicates, f"schema value defined in more than one place: {duplicates}"
+
+
+def test_watershed_pipeline_dependency_surface():
+    """Invariant 5: the watershed -> pipeline surface stays frozen."""
+    edges = set()
+    for path in WATERSHED.rglob("*.py"):
+        if "__pycache__" in path.parts:
+            continue
+        for name in _internal_imports(path):
+            if name.startswith("flotsam_pipeline"):
+                edges.add(name)
+    unexpected = edges - WATERSHED_PIPELINE_SURFACE
+    assert not unexpected, (
+        "flotsam_watershed imports pipeline modules outside the frozen surface: "
+        f"{sorted(unexpected)} — amend WATERSHED_PIPELINE_SURFACE deliberately"
+    )
+
+
+def test_module_size_ratchet():
+    """Invariant 6: oversized modules may only shrink."""
+    over = []
+    for rel, ceiling in SIZE_CEILINGS.items():
+        path = REPO_ROOT / rel
+        if not path.exists():
+            continue
+        lines = len(path.read_text(encoding="utf-8").splitlines())
+        if lines > ceiling:
+            over.append(f"{rel}: {lines} > {ceiling}")
+    assert not over, (
+        "module grew past its size ceiling (split it, or lower the ceiling "
+        f"once you do): {over}"
+    )
