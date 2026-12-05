@@ -536,3 +536,16 @@ value; three mjs assertions pin `scoredHorizonH()` for a shipped value, a missin
 field, and a missing manifest (the function takes an optional manifest because
 the vm sandbox cannot see the const `S`).
 
+
+### 收敛 (round 16)
+
+全部高价值治理任务已闭环，其余事项要么需要产品决策、要么是纯观感 churn。
+逐项证据写在 `docs/governance/AUDIT.md`（基线 → 现在的实测对比、七项属性的
+落点、验证命令、残余的诚实说明）。
+
+最终验证：全量 **1304 passed / 4 skipped / 0 failed**；导入环 0；重复实现 0 组；
+16 个 schema 值各 1 处定义；6 条架构不变式 + 3 个领域守卫全绿；
+`black --check` 174 文件通过。
+
+待产品决策（未擅自实施）：E-36 / E-13 / E-33 / E-47 / E-32。
+
