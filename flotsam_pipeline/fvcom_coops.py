@@ -48,7 +48,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .unstructured_io import UnstructuredVelocity
+from .unstructured_io import UnstructuredVelocity, to_float64
 
 # NOAA CO-OPS THREDDS 根
 COOPS_THREDDS = "https://opendap.co-ops.nos.noaa.gov/thredds"
@@ -142,16 +142,6 @@ def _norm_lon(lon: np.ndarray) -> np.ndarray:
     return ((np.asarray(lon, dtype=np.float64) + 180.0) % 360.0) - 180.0
 
 
-def _filled(a) -> np.ndarray:
-    """masked array → NaN 填充的 float64 ndarray.
-
-    须先判 isMaskedArray 再 asarray — np.asarray 会剥掉 mask。
-    """
-    if np.ma.isMaskedArray(a):
-        a = np.ma.filled(a, np.nan)
-    return np.asarray(a).astype(np.float64)
-
-
 # ============================================================
 # 主抓取: OpenDAP bbox 子集 → UnstructuredVelocity
 # ============================================================
@@ -216,8 +206,8 @@ def fetch_fvcom_coops(
             raise RuntimeError(f"FVCOM OpenDAP 打开失败 {u_url}: {e}") from e
         try:
             if lonc is None:
-                lonc = _norm_lon(_filled(d.variables["lonc"][:]))
-                latc = _filled(d.variables["latc"][:])
+                lonc = _norm_lon(to_float64(d.variables["lonc"][:]))
+                latc = to_float64(d.variables["latc"][:])
                 mask = (
                     (lonc >= lon_min)
                     & (lonc <= lon_max)
@@ -232,8 +222,8 @@ def fetch_fvcom_coops(
                     )
                 idx = np.where(mask)[0]
             # 表层 siglay=0, 单时刻 time=0; 整层读后内存裁剪 (strided 慢)
-            u = _filled(d.variables["u"][0, 0, :])[idx]
-            v = _filled(d.variables["v"][0, 0, :])[idx]
+            u = to_float64(d.variables["u"][0, 0, :])[idx]
+            v = to_float64(d.variables["v"][0, 0, :])[idx]
             t_unix = _decode_fvcom_time(d.variables["time"])[0]
         finally:
             d.close()
@@ -288,11 +278,11 @@ def _load_cached(path: Path) -> UnstructuredVelocity:
 
     with nc.Dataset(path) as d:
         return UnstructuredVelocity(
-            lon=_filled(d.variables["lon"][:]),
-            lat=_filled(d.variables["lat"][:]),
-            time=_filled(d.variables["time"][:]),
-            u=_filled(d.variables["u"][:]),
-            v=_filled(d.variables["v"][:]),
+            lon=to_float64(d.variables["lon"][:]),
+            lat=to_float64(d.variables["lat"][:]),
+            time=to_float64(d.variables["time"][:]),
+            u=to_float64(d.variables["u"][:]),
+            v=to_float64(d.variables["v"][:]),
             meta={"source": "fvcom_coops", "cached": True},
         )
 

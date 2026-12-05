@@ -66,9 +66,10 @@ from flotsam_pipeline.plan_io import (  # noqa: E402
 from flotsam_pipeline.wind import get_wind_uv_fn  # noqa: E402
 
 
-from tests.pipeline_helpers import (
+from tests.pipeline_helpers import (  # noqa: E402
     START,
-    START_S,  # noqa: E402
+    START_S,
+    coast_field,
     make_current_field,
     make_prob_field,
 )
@@ -1831,27 +1832,18 @@ class TestFateStats:
             run_long_term_fate(field, p0, t0, horizon_days=0.001, dt_s=6 * 3600)
 
 
-class TestClassFate:
-    """逐类长期搁浅归趋: 物理排序 + 加权期望 + 逐类守恒."""
+class CoastFieldMixin:
+    """合成海岸流场 (lon>123 为陆地, U 常量东向流) — 四个归趋测试类共用.
+
+    这四个类原先各写一份 _coast_field (逐字相同), 改一处实验设置要改四处.
+    """
 
     def _coast_field(self, u_const=0.05):
-        """合成海岸: 东侧 lon>123 陆地, 弱东向流."""
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
+        return coast_field(u_const)
+
+
+class TestClassFate(CoastFieldMixin):
+    """逐类长期搁浅归趋: 物理排序 + 加权期望 + 逐类守恒."""
 
     def _particles(self, field, n=80):
         t0 = float(field.time[0])
@@ -2072,27 +2064,8 @@ class TestClassFate:
         assert 0.0 <= cf.overall_beached_fraction_final <= 1.0
 
 
-class TestDynamicBasins:
+class TestDynamicBasins(CoastFieldMixin):
     """fate map: 逐格示踪 → 三态归趋盆地 + 份额 + 动力学输运."""
-
-    def _coast_field(self, u_const=0.05):
-        """合成海岸: 东侧 lon>123 陆地, 东向流."""
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def test_fate_map_structure_and_fractions(self):
         """归趋图: 形状正确, 陆地 -1, 三态份额和 = 1, 混合归趋."""
@@ -2237,26 +2210,12 @@ class TestDynamicBasins:
         assert sum(res["dest_counts"].values()) == 0
 
 
-class TestEnsembleSeasonalFate:
+class TestEnsembleSeasonalFate(CoastFieldMixin):
     """G4: 集合化季节归趋 (G1 × W3) — 搁浅份额的参数不确定性区间."""
 
     def _coast_field(self, u_const=0.0):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
+        """本类只测风驱动 (无背景流), 默认 u_const=0 (与其余三类的 0.05 不同)."""
+        return coast_field(u_const)
 
     def _sources(self):
         from flotsam_pipeline.models import ReleaseSource
@@ -2403,26 +2362,12 @@ class TestEnsembleSeasonalFate:
         assert "parameter" in ens["meta"]["honest_boundary"]
 
 
-class TestEnsembleMultiyearFate:
+class TestEnsembleMultiyearFate(CoastFieldMixin):
     """N1: 多年集合预报 + 年际/参数方差分解 (G4 × J1)."""
 
     def _coast_field(self, u_const=0.0):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
+        """本类只测风驱动 (无背景流), 默认 u_const=0 (与其余三类的 0.05 不同)."""
+        return coast_field(u_const)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource

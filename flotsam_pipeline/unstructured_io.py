@@ -44,7 +44,7 @@ import pandas as pd
 import xarray as xr
 
 
-def _to_float64(a) -> np.ndarray:
+def to_float64(a) -> np.ndarray:
     """任意数组 → float64 ndarray; netCDF4 masked array → NaN 填充.
 
     真实模型输出 (netCDF4-python 读 FVCOM/SCHISM) 常返回 masked array
@@ -71,11 +71,11 @@ class UnstructuredVelocity:
 
     def __post_init__(self):
         # 归一 masked array / dtype (真实 netCDF4 输出常见)
-        self.lon = _to_float64(self.lon)
-        self.lat = _to_float64(self.lat)
-        self.time = _to_float64(self.time)
-        self.u = _to_float64(self.u)
-        self.v = _to_float64(self.v)
+        self.lon = to_float64(self.lon)
+        self.lat = to_float64(self.lat)
+        self.time = to_float64(self.time)
+        self.u = to_float64(self.u)
+        self.v = to_float64(self.v)
         n = len(self.lon)
         if len(self.lat) != n:
             raise ValueError("lon/lat 长度不一致")

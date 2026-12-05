@@ -57,6 +57,8 @@ behavioural equivalence come first.
 
 | E-41 | Two `rcParams` builders (`report_pdf._rc` / `watershed.report_pdf._watershed_rc`) held the same blueprint style dict; any new matplotlib key had to be added twice | flotsam_pipeline/report_pdf.py:79, flotsam_watershed/report_pdf.py:48 (pre-refactor) | done (batch 21: `report_pdf.blueprint_rc(mono=, bundled_first=)`; the font-preference axis is explicit and documented) |
 
+| E-44 | `_to_float64` (unstructured_io) and `_filled` (fvcom_coops) were the same 12-line masked→NaN conversion; test files also carried 5 identical `_coast_field` fixtures in one module | unstructured_io.py:47, fvcom_coops.py:145, test_analysis_planners.py:1837/2078/2243/2409 (pre-refactor) | done (batch 24: `unstructured_io.to_float64` public + shared `pipeline_helpers.coast_field`; per-class defaults preserved explicitly) |
+
 ## Needs a product decision (do not act unilaterally)
 
 1. E-13 - which 'days' value is correct for us_east_shelf (30 or 14)?

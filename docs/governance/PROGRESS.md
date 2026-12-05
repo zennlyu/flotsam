@@ -451,3 +451,26 @@ gone. Both advection wrappers are deleted - call sites call transport directly.
 `wind_era5.py` 221 -> 183, `stokes_drift.py` 255 -> 219, `recovery.py`
 1082 -> 1049, `recovery_validation.py` 2124 -> 2085; ceilings lowered.
 
+
+### Batch 24 - one masked-array conversion, one coast-field fixture (E-44)
+
+Two more survivors from the duplicate scan:
+
+1. `unstructured_io._to_float64` and `fvcom_coops._filled` were the same 12-line
+   "masked array → NaN-filled float64" conversion - the exact trap the docstring
+   warns about (`np.asarray` strips the mask). `unstructured_io.to_float64` is
+   now public and `fvcom_coops` imports it.
+2. `tests/test_analysis_planners.py` (assembled from the old monolith) carried
+   **five** identical `_coast_field` fixtures, one per test class. A single
+   `CoastFieldMixin` plus `pipeline_helpers.coast_field()` replaced them.
+
+The fixture merge exposed a trap worth recording: two of the four classes
+defaulted to `u_const=0.0` while the other two used `0.05`, and a body-only
+duplicate scan cannot see a differing *default*. The suite caught it (a
+wind-driven ensemble test collapsed to zero spread); the fix shares the builder
+but keeps each class's default explicit.
+
+`test_wave_aq.py`'s two unit tests for that helper now call `fcoops.to_float64`.
+
+`test_analysis_planners.py` 2597 -> 2542, `fvcom_coops.py` 338 -> 328.
+

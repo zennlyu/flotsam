@@ -61,13 +61,13 @@ class TestPureFunctions:
 
     def test_filled_masked_to_nan(self):
         data = np.ma.masked_array([1.0, 2.0, 3.0], mask=[False, True, False])
-        out = fcoops._filled(data)
+        out = fcoops.to_float64(data)
         assert out.dtype == np.float64
         assert np.isnan(out[1])
         assert out[0] == 1.0 and out[2] == 3.0
 
     def test_filled_plain_passthrough(self):
-        out = fcoops._filled(np.array([1, 2, 3]))
+        out = fcoops.to_float64(np.array([1, 2, 3]))
         assert out.dtype == np.float64
         np.testing.assert_array_equal(out, [1.0, 2.0, 3.0])
 

@@ -171,3 +171,28 @@ def _sample_observations():
             t=START_S + 5400, lon=122.8, lat=31.5, count=8, confidence=1.0, drone_id=0
         ),
     ]
+
+
+def coast_field(u_const: float = 0.05, n_periods: int = 3):
+    """合成海岸流场: lon>123 视为陆地 (NaN), 其余为常量东向流.
+
+    四个归趋测试类 (class_fate / dynamic_basins / fate_stats / …) 原先各写
+    一份完全相同的 _coast_field; 改为共用这一个. 陆地格用 NaN 表达
+    ("最近格是陆地" 的内核语义), 不是 0 值.
+    """
+    lon = np.linspace(120, 125, 51)
+    lat = np.linspace(29, 34, 51)
+    u = np.full((len(lat), len(lon)), u_const)
+    v = np.zeros_like(u)
+    land = lon > 123.0
+    u[:, land] = np.nan
+    v[:, land] = np.nan
+    times = pd.date_range("2000-01-01", periods=n_periods, freq="D").values
+    ds = xr.Dataset(
+        {
+            "U": (["lat", "lon", "time"], np.repeat(u[:, :, None], n_periods, axis=2)),
+            "V": (["lat", "lon", "time"], np.repeat(v[:, :, None], n_periods, axis=2)),
+        },
+        coords={"lon": lon, "lat": lat, "time": times},
+    )
+    return CurrentField2D(ds)
