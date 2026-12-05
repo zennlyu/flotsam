@@ -329,7 +329,7 @@ class TestSeasonalValidation:
 
     def test_increments_recover_uniform_velocity(self):
         """解析基准: 0.5 m/s 东向轨迹 → 增量 u_ms ≈ 0.5."""
-        from flotsam_pipeline.seasonal_validation import drifter_velocity_increments
+        from flotsam_pipeline.seasonal import drifter_velocity_increments
 
         t0 = np.datetime64("2015-01-10").astype("datetime64[s]").astype(np.float64)
         tr = self._track(122.0, 30.0, u_ms=0.5, v_ms=0.0, t_start=t0)
@@ -340,7 +340,7 @@ class TestSeasonalValidation:
 
     def test_increments_gap_and_band_filtering(self):
         """间隙段 (dt>max_dt_h) 丢弃; 纬度带过滤生效."""
-        from flotsam_pipeline.seasonal_validation import drifter_velocity_increments
+        from flotsam_pipeline.seasonal import drifter_velocity_increments
 
         t0 = np.datetime64("2015-01-10").astype("datetime64[s]").astype(np.float64)
         tr = self._track(122.0, 30.0, u_ms=0.1, v_ms=0.0, t_start=t0, n=10)
@@ -354,8 +354,8 @@ class TestSeasonalValidation:
 
     def test_seasonal_mean_velocity(self):
         """冬季西向 / 夏季东向轨迹 → 季节均值符号正确."""
-        from flotsam_pipeline.seasonal_validation import seasonal_mean_velocity
-        from flotsam_pipeline.seasonal_validation import drifter_velocity_increments
+        from flotsam_pipeline.seasonal import seasonal_mean_velocity
+        from flotsam_pipeline.seasonal import drifter_velocity_increments
 
         tw = np.datetime64("2015-01-10").astype("datetime64[s]").astype(np.float64)
         ts = np.datetime64("2015-07-10").astype("datetime64[s]").astype(np.float64)
@@ -374,7 +374,7 @@ class TestSeasonalValidation:
 
     def test_model_anomaly_winter_negative_summer_positive(self):
         """季风带中心: 冬季 u 风异常为负 (偏东→西), 夏季为正."""
-        from flotsam_pipeline.seasonal_validation import model_seasonal_u_anomaly
+        from flotsam_pipeline.seasonal import model_seasonal_u_anomaly
 
         anom = model_seasonal_u_anomaly(lat=25.0, lon=122.0, year=2015)
         assert anom["winter"] < -0.9  # s≈+1, m=1 → −s·m ≈ −1
@@ -385,7 +385,7 @@ class TestSeasonalValidation:
 
     def test_reversal_skill_perfect_shape(self):
         """观测异常 = 模型形状 × 常数 + 偏移 → 相关 = 1."""
-        from flotsam_pipeline.seasonal_validation import (
+        from flotsam_pipeline.seasonal import (
             model_seasonal_u_anomaly,
             seasonal_reversal_skill,
         )
@@ -400,7 +400,7 @@ class TestSeasonalValidation:
         assert skill["n_seasons"] == 4
 
     def test_reversal_skill_insufficient_seasons_raises(self):
-        from flotsam_pipeline.seasonal_validation import seasonal_reversal_skill
+        from flotsam_pipeline.seasonal import seasonal_reversal_skill
 
         with pytest.raises(ValueError):
             seasonal_reversal_skill(
@@ -410,7 +410,7 @@ class TestSeasonalValidation:
 
     def test_validate_end_to_end_synthetic(self):
         """端到端 (合成): 季节速度跟随季风形状 + 背景流 → 高相关."""
-        from flotsam_pipeline.seasonal_validation import (
+        from flotsam_pipeline.seasonal import (
             model_seasonal_u_anomaly,
             validate_seasonal_against_drifters,
         )
@@ -446,7 +446,7 @@ class TestSeasonalValidation:
         与参数化季风的冬负夏正形状一致 (相关 >0.5, 符号一致 ≥50%).
         """
         from flotsam_pipeline.external_validation import fetch_gdp_drifters
-        from flotsam_pipeline.seasonal_validation import (
+        from flotsam_pipeline.seasonal import (
             validate_seasonal_against_drifters,
         )
 

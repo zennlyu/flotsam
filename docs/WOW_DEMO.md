@@ -64,7 +64,7 @@ python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
 - 季节/季风漂移图（`seasonal.py`）+ 长期归趋/跨盆地输运（`fate_stats.py`）
 - 多尺度嵌套（`nesting.py`）+ 多类别 windage（`particle_classes.py`）
 - FTLE/LCS 回收选址（`recovery_siting.py`）
-- 真实浮标季节反转验证（`seasonal_validation.py`，r=0.58）+ ML 代理模型（`emulator.py`，~100× 加速）
+- 真实浮标季节反转验证（`seasonal.py` 的 `seasonal_reversal_skill`，r=0.58）+ ML 代理模型（`emulator.py`，~100× 加速）
 
 ## 素材缺口（发布前补齐）
 

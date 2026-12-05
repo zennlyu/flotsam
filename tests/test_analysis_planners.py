@@ -791,7 +791,7 @@ class TestProbValidation:
 
     def test_brier_perfect_and_climatology(self):
         """Brier: 完美=0; 气候态预报 = base×(1−base)."""
-        from flotsam_pipeline.prob_validation import brier_score
+        from flotsam_pipeline.ensemble import brier_score
 
         assert brier_score(np.array([1.0, 0.0]), np.array([1, 0])) == 0.0
         o = np.array([1, 1, 0, 0])
@@ -806,7 +806,7 @@ class TestProbValidation:
 
     def test_brier_skill_score(self):
         """BSS: 完美=1, 气候态=0, 比气候态差<0."""
-        from flotsam_pipeline.prob_validation import brier_skill_score
+        from flotsam_pipeline.ensemble import brier_skill_score
 
         o = np.array([1, 1, 0, 0])
         assert brier_skill_score(np.array([1.0, 1.0, 0.0, 0.0]), o) == pytest.approx(
@@ -818,7 +818,7 @@ class TestProbValidation:
 
     def test_reliability_calibrated_vs_overconfident(self):
         """校准预报 dev≈0; 系统性过自信 dev 显著 (>0.3)."""
-        from flotsam_pipeline.prob_validation import reliability_deviation
+        from flotsam_pipeline.ensemble import reliability_deviation
 
         rng = np.random.default_rng(0)
         # 完美校准: 观测按预报概率发生
@@ -832,7 +832,7 @@ class TestProbValidation:
 
     def test_reliability_bins_structure(self):
         """reliability_bins: 分箱结构完整, 计数总和 = 样本数."""
-        from flotsam_pipeline.prob_validation import reliability_bins
+        from flotsam_pipeline.ensemble import reliability_bins
 
         rng = np.random.default_rng(1)
         p = rng.uniform(0, 1, 500)
@@ -847,7 +847,7 @@ class TestProbValidation:
 
     def test_crps_sample_properties(self):
         """样本型 CRPS: 点质量在观测处=0; 偏移 d → d; 非负."""
-        from flotsam_pipeline.prob_validation import crps_ensemble_sample
+        from flotsam_pipeline.ensemble import crps_ensemble_sample
 
         assert crps_ensemble_sample(np.array([5.0, 5.0, 5.0]), 5.0) == pytest.approx(
             0.0
@@ -861,7 +861,7 @@ class TestProbValidation:
 
     def test_score_probabilistic_field_point_mass(self):
         """点质量恰在观测: CRPS=0, skill=1; 配真值时 Brier=0, BSS=1."""
-        from flotsam_pipeline.prob_validation import score_probabilistic_field
+        from flotsam_pipeline.ensemble import score_probabilistic_field
 
         lon = np.linspace(0, 2, 21)
         lat = np.linspace(0, 2, 21)
@@ -884,7 +884,7 @@ class TestProbValidation:
 
     def test_score_probabilistic_field_beats_climatology(self):
         """有信息的预报 CRPS < 气候态 (skill > 0)."""
-        from flotsam_pipeline.prob_validation import score_probabilistic_field
+        from flotsam_pipeline.ensemble import score_probabilistic_field
 
         lon = np.linspace(0, 2, 21)
         lat = np.linspace(0, 2, 21)
@@ -896,7 +896,7 @@ class TestProbValidation:
 
     def test_score_probabilistic_field_validation(self):
         """空观测 / 全零场 / 形状不一致 抛错."""
-        from flotsam_pipeline.prob_validation import score_probabilistic_field
+        from flotsam_pipeline.ensemble import score_probabilistic_field
 
         lon = np.linspace(0, 2, 5)
         lat = np.linspace(0, 2, 5)

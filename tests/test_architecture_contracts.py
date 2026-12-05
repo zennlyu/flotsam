@@ -47,6 +47,10 @@ WATERSHED_PIPELINE_SURFACE = {
 # file instead.
 SIZE_CEILINGS = {
     # E-40: seasonal_fate 拆成三个模块 (情景/气候态 + 空间产品 + 输运/熵)
+    # E-35/E-40: 验证逻辑并入被验证的模块 (prob_validation -> ensemble,
+    # seasonal_validation -> seasonal)
+    "flotsam_pipeline/ensemble.py": 772,
+    "flotsam_pipeline/seasonal.py": 544,
     "flotsam_pipeline/seasonal_fate.py": 1275,
     "flotsam_pipeline/seasonal_fate_transport.py": 713,
     "flotsam_pipeline/seasonal_fate_maps.py": 424,

@@ -50,7 +50,7 @@ behavioural equivalence come first.
 | E-32 | pipeline_output/*.{json,md,png} are tracked AND rewritten by every run - generated artifacts churn every commit and can serve stale truth | git status after any pipeline run | todo |
 | E-33 | Three version tracks coexist: ADVECTOR 0.1.0 (distribution), flotsam_pipeline 0.2.0, flotsam_watershed 0.1.0 | setup.cfg, flotsam_pipeline/__init__.py:209, flotsam_watershed/__init__.py:112 | blocked:decision |
 | E-34 | Historical naming: 56 tests named after internal 'waves' (test_wave_xx), no mapping to behaviour | ls tests/test_wave_*.py | todo |
-| E-35 | Modules with no production caller (test-only): prob_validation, seasonal_validation, experiment_analysis - merge targets, not deletions | grep across web_console/, scripts/, run_pipeline.py | todo |
+| E-35 | Modules with no production caller (test-only): prob_validation, seasonal_validation, experiment_analysis - merge targets, not deletions | grep across web_console/, scripts/, run_pipeline.py | done (batch 20: prob_validation -> ensemble, seasonal_validation -> seasonal; experiment_analysis stays - it is a real orchestrator with a CLI) |
 
 ## Needs a product decision (do not act unilaterally)
 

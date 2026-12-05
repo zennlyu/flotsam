@@ -364,3 +364,21 @@ inside `_demo`). Every importer was migrated in the same commit: 51 import
 statements in `tests/test_seasonal_fate.py` and 4 in `web_console/app.py` now
 name the module that owns the function.
 
+
+### Batch 20 - validation code merged into the module it validates (E-35)
+
+Two modules had no production caller - only their own tests: `prob_validation`
+(proper scoring rules) and `seasonal_validation` (monsoon signal vs real drifter
+observations). The former scored `ensemble.crps_grid` while importing it through
+a *private* name (`from .ensemble import _haversine_km, crps_grid`): a module
+boundary pointing the wrong way.
+
+`prob_validation` now lives in `ensemble.py` (the module whose probability
+forecasts it scores), `seasonal_validation` in `seasonal.py` (next to
+`seasonal_factor` and the drifter-density validation it complements). Both
+deleted; the 17 test import statements that named them were migrated in the same
+commit. `experiment_analysis` stays - it is a real orchestrator with a CLI.
+
+`ensemble.py` 569 -> 772 lines, `seasonal.py` 312 -> 544; two modules fewer and no
+private-name import across a module boundary. Ratchet pins both.
+
