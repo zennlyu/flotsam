@@ -1410,3 +1410,46 @@ class TestPackaging:
         )
         assert r.returncode == 0, r.stderr
         assert "IMPORT_OK" in r.stdout
+
+
+class TestVersionSingleSource:
+    """发行版版本只有一个权威 (E-33).
+
+    此前三条轨并存: wheel 取 vendored 上游 ADVECTOR._version (0.1.0),
+    flotsam_pipeline 是 0.2.0, flotsam_watershed 是 0.1.0 — 同一个 wheel
+    三个号. 现在 pyproject 的 dynamic attr 指向 flotsam_pipeline._version,
+    两个产品包都从那里取; ADVECTOR 保留上游快照号并注明它不是发行版版本.
+    """
+
+    def test_packages_report_one_version(self):
+        import flotsam_pipeline
+        import flotsam_watershed
+
+        assert flotsam_pipeline.__version__ == flotsam_watershed.__version__
+
+    def test_pyproject_reads_the_version_module(self):
+        import tomllib
+
+        d = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        attr = d["tool"]["setuptools"]["dynamic"]["version"]["attr"]
+        assert attr == "flotsam_pipeline._version.__version__"
+
+    def test_installed_metadata_matches_when_available(self):
+        from importlib.metadata import PackageNotFoundError, version
+
+        import flotsam_pipeline
+
+        try:
+            dist_version = version("ADVECTOR")
+        except PackageNotFoundError:
+            return  # 未安装 (纯源码树) — 由 pyproject 断言覆盖
+        assert dist_version == flotsam_pipeline.__version__
+
+    def test_vendored_snapshot_is_not_the_product_version(self):
+        from ADVECTOR._version import __version__ as upstream
+
+        import flotsam_pipeline
+
+        # vendored 快照号允许与产品版本不同, 但不得被当成产品版本使用
+        assert upstream == "0.1.0"
+        assert flotsam_pipeline.__version__ != upstream

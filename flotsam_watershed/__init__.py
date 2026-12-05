@@ -109,7 +109,8 @@ from .watershed_simulator import (
     WatershedSurveyExecutor,
 )
 
-__version__ = "0.1.0"
+# 与 flotsam_pipeline 同一个发行版 -> 同号; 将来独立发布再拆 (E-33)
+from flotsam_pipeline._version import __version__ as __version__  # noqa: E402
 
 __all__ = [
     "__version__",

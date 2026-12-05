@@ -44,7 +44,9 @@ packages = [
 include-package-data = true
 
 [tool.setuptools.dynamic]
-version = { attr = "ADVECTOR._version.__version__" }
+# 版本唯一权威 = flotsam_pipeline/_version.py (E-33). 此前指向 ADVECTOR 上游
+# 快照的 0.1.0, 与实际产品 (flotsam_pipeline) 是两条轨.
+version = { attr = "flotsam_pipeline._version.__version__" }
 
 [tool.black]
 # 与 CI lint job 的固定版本配套 (black==26.1.0). 行宽/目标版本在这里显式化,

@@ -43,6 +43,9 @@ WATERSHED_PIPELINE_SURFACE = {
     "flotsam_pipeline.beaching",
     "flotsam_pipeline.eig_planner",
     "flotsam_pipeline.report_pdf",
+    # E-33: 版本常量. 两个产品包同一个发行版 → 同号, 这是唯一的数据边,
+    # 不含任何行为/类型依赖 (改动见 flotsam_pipeline/_version.py).
+    "flotsam_pipeline._version",
 }
 
 # Invariant 6: line-count ceilings. These may only DECREASE. Raising a ceiling
@@ -77,7 +80,8 @@ SIZE_CEILINGS = {
     # 3535 -> 3505: 删掉前端自带的一份 run-manifest 形状 (E-26)
     # 3505 -> 3514: scoredHorizonH() 读服务端下发的已评分时长 (E-25); 之后只许降.
     "web_console/static/console.js": 3514,
-    "web_console/static/watershed.js": 1156,
+    # 1156 -> 1169: 连接态/校准失败态接真实请求结果 (E-47)
+    "web_console/static/watershed.js": 1169,
     # E-31: the 15.3k-line test monolith was split by domain; these are its parts.
     "tests/test_seasonal_fate.py": 2999,
     "tests/test_console_api.py": 3069,
@@ -85,7 +89,7 @@ SIZE_CEILINGS = {
     "tests/test_pipeline_core.py": 1764,
     # 1397 -> 1410: 打包守卫改为按相对路径排除 + 排除自身 + 扫描量断言
     # (此前在 .worktrees/ 检出里静默失效, 整个重构期间没执行过)
-    "tests/test_cli.py": 1412,
+    "tests/test_cli.py": 1455,
     "tests/test_beaching.py": 1120,
     "tests/test_recovery.py": 1058,
     "tests/test_forcing.py": 984,

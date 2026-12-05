@@ -206,4 +206,5 @@ __all__ = [
     "validate_region",
 ]
 
-__version__ = "0.2.0"
+# 版本唯一权威见 flotsam_pipeline/_version.py (pyproject 也从那里读)
+from ._version import __version__ as __version__  # noqa: E402
