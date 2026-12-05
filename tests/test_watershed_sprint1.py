@@ -93,8 +93,10 @@ class TestArchitectureBoundaries:
     def test_one_way_dependency_pipeline_never_imports_watershed(self):
         """严格单向依赖: flotsam_pipeline 中不允许出现 flotsam_watershed 导入."""
         pipeline_dir = REPO_ROOT / "flotsam_pipeline"
+        modules = sorted(pipeline_dir.glob("*.py"))
+        assert len(modules) > 50, f"只扫到 {len(modules)} 个模块 — 扫描根不对?"
         offenders = []
-        for py in pipeline_dir.glob("*.py"):
+        for py in modules:
             if "flotsam_watershed" in py.read_text(encoding="utf-8"):
                 offenders.append(py.name)
         assert offenders == []
@@ -109,7 +111,9 @@ class TestArchitectureBoundaries:
             "import ortools",
             "from osgeo",
         )
-        for py in ws_dir.glob("*.py"):
+        modules = sorted(ws_dir.glob("*.py"))
+        assert len(modules) > 10, f"只扫到 {len(modules)} 个模块 — 扫描根不对?"
+        for py in modules:
             text = py.read_text(encoding="utf-8")
             for bad in forbidden:
                 assert bad not in text, f"{py.name} unexpectedly contains {bad!r}"

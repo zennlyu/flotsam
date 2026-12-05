@@ -82,7 +82,7 @@ SIZE_CEILINGS = {
     "tests/test_pipeline_core.py": 1764,
     # 1397 -> 1410: 打包守卫改为按相对路径排除 + 排除自身 + 扫描量断言
     # (此前在 .worktrees/ 检出里静默失效, 整个重构期间没执行过)
-    "tests/test_cli.py": 1410,
+    "tests/test_cli.py": 1412,
     "tests/test_beaching.py": 1120,
     "tests/test_recovery.py": 1058,
     "tests/test_forcing.py": 984,
@@ -133,6 +133,9 @@ def test_import_graph_is_acyclic():
     """Invariant 1: no import cycles inside the science packages."""
     graph: dict[str, set[str]] = {}
     known = {_module_name(p) for p in _module_paths()}
+    # 非空断言: 扫描范围若塌成空集, "无环" 会变成永远成立的假绿
+    # (打包守卫就这样静默失效过一次, 见 test_cli.py 的同名教训).
+    assert len(known) > 90, f"导入图只收到 {len(known)} 个模块 — 扫描根不对?"
     for path in _module_paths():
         mod = _module_name(path)
         edges = set()

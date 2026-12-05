@@ -1374,8 +1374,10 @@ class TestPackaging:
 
     def test_no_sys_path_hack_into_web_demo(self):
         """包内任何模块不得再向 sys.path 注入 web_demo (打包不兼容)."""
+        modules = sorted(self.PKG_DIR.glob("*.py"))
+        assert len(modules) > 50, f"只扫到 {len(modules)} 个模块 — 扫描根不对?"
         offenders = []
-        for py in self.PKG_DIR.glob("*.py"):
+        for py in modules:
             text = py.read_text(encoding="utf-8")
             if "sys.path.insert" in text and "web_demo" in text:
                 offenders.append(py.name)

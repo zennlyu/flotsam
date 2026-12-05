@@ -80,9 +80,13 @@ class TestNoHardcodedDatesInLiveTests:
     def test_repo_live_classes_are_dynamic(self):
         """全库实况类当前无未豁免的硬编码日期 (CI1 修复保持)."""
         offenders = []
-        for path in sorted(TESTS_DIR.glob("test_*.py")):
-            if path.name == "test_wave_cj1.py":
-                continue  # 守卫自身内嵌负样本字符串, 非真实况测试
+        files = [
+            p
+            for p in sorted(TESTS_DIR.glob("test_*.py"))
+            if p.name != "test_wave_cj1.py"  # 守卫自身内嵌负样本字符串, 非真实况测试
+        ]
+        assert len(files) > 50, f"只扫到 {len(files)} 个测试文件 — 扫描根不对?"
+        for path in files:
             src = path.read_text()
             for name, body in _live_classes(src):
                 for lit, exempt in _date_literals_with_exempt(body):
