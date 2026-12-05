@@ -59,6 +59,18 @@ pipeline_output/**/*.nc
 pipeline_output/runs/*
 !pipeline_output/runs/yangtze_20260825T010429Z/
 
+# Root-level RUN PRODUCTS (E-32): every `python -m flotsam_pipeline.run_pipeline`
+# rewrites these six in place, so tracking them means the working tree is dirty
+# after any run and the committed copy silently drifts from the code that made it.
+# Curated evidence (/*_report.md, /*_figure.png, campaign JSONs, runs/) stays
+# tracked: those are published results, not rerun output.
+/pipeline_output/decision_trace.json
+/pipeline_output/mission_plan.json
+/pipeline_output/recovery_plan.json
+/pipeline_output/run_manifest.json
+/pipeline_output/pollution_report.md
+/pipeline_output/distribution_map.png
+
 # Local agent state
 .workbuddy-ai/
 

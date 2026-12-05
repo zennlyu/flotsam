@@ -7,8 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`mission_planner.cluster_targets` mis-ordered its seed selection: the second
+  point's longitude and latitude reached `haversine_km` swapped** (E-36). The bug
+  had been preserved bit-for-bit through an earlier refactor because fixing it
+  moves published numbers; it is fixed now, and the twin digest pinned in
+  `tests/test_wave_bv.py` was regenerated deliberately: recovery zones 2
+  (unchanged), detections 23 → 22, overlap70 0.209 (unchanged) on the synthetic
+  offset scenario.
+
+### Changed
+
+- **One version authority** (E-33): `pyproject.toml` now reads its version from
+  `flotsam_pipeline/_version.py`; `flotsam_pipeline` and `flotsam_watershed`
+  report that same number (one wheel, one track). The vendored snapshot
+  `ADVECTOR/_version.py` (0.1.0) stays as upstream lineage and is documented as
+  *not* the product version.
+- **Declared, guarded window divergence** (E-13): the two campaign registries
+  (`validation_campaign.CAMPAIGNS`, `drogue_campaign.DROGUE_WINDOWS`) shared
+  regions with silently different windows — `us_east_shelf` is 30 days in the
+  validation campaign (the only window that yields the published n=11 drifters)
+  and 14 days in the drogue campaign (0 drifters there). Both values are kept;
+  the difference is now explicit and machine-checked in
+  `tests/test_validation.py::TestCampaignWindowConsistency`.
+- **Root run products are no longer version-controlled** (E-32):
+  `decision_trace.json`, `mission_plan.json`, `recovery_plan.json`,
+  `run_manifest.json`, `pollution_report.md` and `distribution_map.png` are
+  rewritten by every `run_pipeline` invocation, so tracking them left the working
+  tree dirty after any run and let the committed copy drift from the code that
+  produced it. Curated evidence (`*_report.md`, `*_figure.png`, campaign JSONs,
+  `pipeline_output/runs/`) is still tracked.
+
 ### Removed
 
+- The dead, hard-coded maturity chip in the watershed console
+  (`ws-maturity-chip`, "B/C · 物理守恒已核对"): a static claim with no handler,
+  duplicating the live `/api/watershed/calibration-check` badge that already
+  reports the real self-check. The header connection state now stays silent until
+  a request actually succeeds or fails (E-47).
 - Flight-control translation layer (`flotsam_pipeline/hardware_adapter.py`)
   and the field-experiment partnership proposal. This open-source tree is
   the drift software only. See `docs/TECHNICAL_ROUTE.md` and
