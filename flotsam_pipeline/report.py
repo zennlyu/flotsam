@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .external_validation import SCORED_HORIZON_H
 from .models import (
     DistributionField,
     MissionPlan,
@@ -327,6 +328,9 @@ def _write_manifest(
             "total_distance_km": float(plan.total_distance_km),
             "coverage_percent": float(coverage),
             "n_rounds": plan_meta.get("n_rounds"),
+            # 时长的权威在 external_validation.SCORED_HORIZON_H (控制台读它,
+            # 不再自带一份 48 的硬编码)
+            "scored_horizon_h": float(SCORED_HORIZON_H),
         },
         "hotspots": hotspots,
         "wind_windows": [

@@ -517,3 +517,22 @@ zero groups**, down from 16 when this pass began.
 
 `pipeline_helpers.py` 198 -> 298 lines; the eleven wave files shrink by ~180.
 
+
+### Batch 27 - the scored horizon has one owner (E-25)
+
+The "we scored skill out to 48 h" claim existed as a bare `const
+SCORED_HORIZON_H = 48` inside `console.js`, with the same number restated in
+README prose and `index.html`, and nothing tying the console's wording
+("已评分窗口 ≤48H", "48 小时之后是外推") to the validation work behind it.
+
+`external_validation.SCORED_HORIZON_H = 48.0` is now the authority (documented as
+the longest horizon with drifter-validated skill). `report._write_manifest` ships
+it as `summary.scored_horizon_h`, and `console.js` reads
+`scoredHorizonH(manifest)` with a 48 fallback for archives written before the
+field existed. Changing the number is now a one-line edit in Python.
+
+Tests: `test_manifest_provenance` asserts the manifest carries the authority's
+value; three mjs assertions pin `scoredHorizonH()` for a shipped value, a missing
+field, and a missing manifest (the function takes an optional manifest because
+the vm sandbox cannot see the const `S`).
+

@@ -72,7 +72,8 @@ SIZE_CEILINGS = {
     # 3506 -> 3535: 模态/状态行/图标 helper (E-23) 替掉 35 处手写 style/className.
     # 两次都是"声明 + 封装"换掉会漂移的重复, 之后只许降.
     # 3535 -> 3505: 删掉前端自带的一份 run-manifest 形状 (E-26)
-    "web_console/static/console.js": 3505,
+    # 3505 -> 3514: scoredHorizonH() 读服务端下发的已评分时长 (E-25); 之后只许降.
+    "web_console/static/console.js": 3514,
     "web_console/static/watershed.js": 1156,
     # E-31: the 15.3k-line test monolith was split by domain; these are its parts.
     "tests/test_seasonal_fate.py": 2999,

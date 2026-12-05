@@ -3392,7 +3392,16 @@ function renderSources() {
 }
 
 // 这场预报能信多少. 判断依据全部来自运行清单; 评分事实见 docs/VALIDATION.md.
-const SCORED_HORIZON_H = 48;
+// 已评分时长上限的权威是 flotsam_pipeline.external_validation.SCORED_HORIZON_H;
+// 它经 run_manifest.summary.scored_horizon_h 下发. 这里的常量只给"旧归档没这个
+// 字段"时兜底 — 不要在这里改数字, 要改就改 Python 侧那一个.
+const SCORED_HORIZON_FALLBACK_H = 48;
+
+function scoredHorizonH(manifest) {
+  const m = manifest || S.manifest;
+  const shipped = Number(((m && m.summary) || {}).scored_horizon_h);
+  return shipped > 0 ? shipped : SCORED_HORIZON_FALLBACK_H;
+}
 
 function evidenceFacts(manifest, trace, evolution) {
   const f = (manifest && manifest.forcing) || {};
@@ -3413,9 +3422,9 @@ function evidenceFacts(manifest, trace, evolution) {
       body: "有评分的是另外 6 个海域的 75 条 NOAA GDP 浮标：24 小时中位技巧 0.225。注册河口是演示配置。" },
   ];
   if (horizon != null) {
-    rows.push(horizon <= SCORED_HORIZON_H
+    rows.push(horizon <= scoredHorizonH()
       ? { tone: "ok", title: `预报 ${horizon.toFixed(0)} 小时，在已评分窗口内`, body: "浮标对照覆盖 24–48 小时。" }
-      : { tone: "warn", title: `预报 ${horizon.toFixed(0)} 小时，${SCORED_HORIZON_H} 小时之后是外推`,
+      : { tone: "warn", title: `预报 ${horizon.toFixed(0)} 小时，${scoredHorizonH()} 小时之后是外推`,
           body: "样本最大的两个海域，72 小时中位技巧接近 0。" });
   }
   const level = !realForcing ? "demo" : uploaded ? "observed" : "real";
@@ -3467,15 +3476,15 @@ function renderEvoTicks() {
   const ticksEl = $("evo-ticks"), band = $("evo-band");
   if (!ticksEl || !band) return;
   const times = (S.evolution && S.evolution.time_h) || [];
-  const { ticks, scoredFrac } = evoTickLayout(times, SCORED_HORIZON_H);
+  const { ticks, scoredFrac } = evoTickLayout(times, scoredHorizonH());
   ticksEl.innerHTML = ticks
     .map((t) => `<span class="evo-tick" style="left:${(t.frac * 100).toFixed(2)}%">${t.label}</span>`)
     .join("");
   if (!ticks.length) { band.innerHTML = ""; return; }
   const pct = (scoredFrac * 100).toFixed(2);
   band.innerHTML = scoredFrac >= 1
-    ? `<div class="evo-band-seg scored" style="left:0;width:100%"><span>已评分窗口 ≤${SCORED_HORIZON_H}H</span></div>`
-    : `<div class="evo-band-seg scored" style="left:0;width:${pct}%"><span>${scoredFrac > 0.2 ? `已评分窗口 ≤${SCORED_HORIZON_H}H` : ""}</span></div>` +
+    ? `<div class="evo-band-seg scored" style="left:0;width:100%"><span>已评分窗口 ≤${scoredHorizonH()}H</span></div>`
+    : `<div class="evo-band-seg scored" style="left:0;width:${pct}%"><span>${scoredFrac > 0.2 ? `已评分窗口 ≤${scoredHorizonH()}H` : ""}</span></div>` +
       `<div class="evo-band-seg extrap" style="left:${pct}%;width:${(100 - scoredFrac * 100).toFixed(2)}%"><span>外推 EXTRAPOLATED</span></div>`;
 }
 

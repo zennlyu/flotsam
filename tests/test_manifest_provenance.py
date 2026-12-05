@@ -96,3 +96,12 @@ def test_satellite_observation_round_is_null(tmp_path):
     row = _manifest(tmp_path, obs)["observations"][0]
     assert row["source"] == "satellite"
     assert row["round"] is None
+
+
+def test_manifest_ships_scored_horizon(tmp_path):
+    """已评分时长上限由 Python 单一下发, 控制台不再自带 48 的硬编码 (E-25)."""
+    from flotsam_pipeline.external_validation import SCORED_HORIZON_H
+
+    m = _manifest(tmp_path, [])
+    assert m["summary"]["scored_horizon_h"] == SCORED_HORIZON_H
+    assert SCORED_HORIZON_H == 48.0

@@ -36,6 +36,11 @@ from .numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 
 AOML_ERDDAP = "https://erddap.aoml.noaa.gov/gdp/erddap/tabledap/drifter_6hour_qc.json"
 
+# 已评分时长上限 (h): 漂移预报技巧对照真实浮标的最长 horizon.
+# 权威在此一处: 控制台的"已评分窗口 ≤48H"、报告里"48h 之后是外推"的措辞、
+# 以及 run_manifest 下发的 scored_horizon_h 都从这里取值, 不再各自硬编码.
+SCORED_HORIZON_H = 48.0
+
 
 # ============================================================
 # 数据契约

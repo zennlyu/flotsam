@@ -1350,5 +1350,14 @@ console.log("\n[ui helpers: 模态/状态行/图标]");
   assert(getEl("icon-play").style.display === "block", "停止: play 图标显示");
   assert(getEl("icon-pause").style.display === "none", "停止: pause 图标隐藏");
 }
+
+
+console.log("\n[scoredHorizonH: 权威在服务端]");
+{
+  const f = ctx.scoredHorizonH;
+  assert(f({ summary: { scored_horizon_h: 72 } }) === 72, "读清单下发的上限");
+  assert(f({ summary: {} }) === 48, "旧归档无字段 → 兜底 48");
+  assert(f(null) === 48, "无清单 → 兜底 48");
+}
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);
