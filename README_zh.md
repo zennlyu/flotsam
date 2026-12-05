@@ -63,7 +63,7 @@ Flotsam 是一个海洋垃圾输运模拟项目，基于 The Ocean Cleanup 的
 | 部署 | 无 | **+ 一条命令 Docker 部署**，内置合成样例流场（无网络、无 GPU） |
 | 文档 | 仅英文 | 英文 + 中文 |
 
-NumPy 内核（`web_demo/numpy_advector.py`）是对 OpenCL 2D 内核的忠实向量化
+NumPy 内核（`flotsam_pipeline/numpy_advector.py`）是对 OpenCL 2D 内核的忠实向量化
 移植：相同的 Taylor-2 平流格式、相同的涡旋扩散、相同的无搁浅边界处理。
 
 ## 快速开始
@@ -133,8 +133,7 @@ ADVECTOR_examples_2D                   # 或 ADVECTOR_examples_3D
 │   ├── examples/          #   ECCO 示例 + 样例数据下载器
 │   └── io_tools/          #   NetCDF 读写工具
 ├── INTEGRATOR/            # 上游工具：由 U/V 流场积分推导垂直速度 W
-├── web_demo/              # ★ Flotsam 新增
-│   ├── numpy_advector.py  #   2D 内核的无 GPU NumPy 移植
+├── web_demo/              # ★ 最小独立演示（导入包内实现）
 │   ├── run_pipeline.py    #   ECCO → 对齐 2D 流场 → 轨迹
 │   └── web/               #   FastAPI 后端 + Leaflet 前端
 ├── documentation/         # 上游 NetCDF 格式规范

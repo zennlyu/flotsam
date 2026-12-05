@@ -13,9 +13,8 @@ import pytest
 import xarray as xr
 
 REPO_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 
-from numpy_advector import CurrentField2D, advect_2d  # noqa: E402
+from flotsam_pipeline.numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 
 from flotsam_pipeline.assimilation import assimilate  # noqa: E402
 from flotsam_pipeline.bayes_assimilation import (  # noqa: E402
@@ -1093,9 +1092,9 @@ class TestReproducibility:
         import subprocess
 
         code = (
-            "import sys; sys.path.insert(0,'web_demo')\n"
+            "import sys\n"
             "import numpy as np, pandas as pd, xarray as xr\n"
-            "from numpy_advector import CurrentField2D\n"
+            "from flotsam_pipeline.numpy_advector import CurrentField2D\n"
             "from flotsam_pipeline.models import ReleaseSource\n"
             "from flotsam_pipeline.probability_field import build_probability_field\n"
             "lon=np.linspace(120,125,51); lat=np.linspace(29,34,51)\n"
@@ -9429,14 +9428,24 @@ class TestDynamicBasins:
 # N5 · 打包自洽性 (flotsam_pipeline 可独立安装, 不依赖 web_demo)
 # ============================================================
 class TestPackaging:
-    """N5: flotsam_pipeline 自洽性回归 — 内核/风场已 vendored 进包.
+    """N5: flotsam_pipeline 自洽性回归 — 内核/风场全仓库只有包内一份.
 
     背景: 打包 (pip install) 的包不能靠 sys.path hack 引用仓库内 web_demo/
-    的模块. N5 把 numpy_advector / wind_climate / wind_era5 复制进包并改为
-    相对导入. 这组测试固化"包自洽"这一不变量, 防止回退到 sys.path hack.
+    的模块. 历史形态是"web_demo 是源, 包内是 vendored 副本", 用"逐字节一致"
+    守卫强行对齐 — 那等于承认两份事实源. 现在 web_demo 直接导入包, 守卫改为
+    单一事实源检查: 仓库内不得再出现第二份内核/风场实现.
     """
 
     PKG_DIR = REPO_ROOT / "flotsam_pipeline"
+
+    # 内核/风场的权威定义符号 — 只允许出现在包目录内
+    KERNEL_SYMBOLS = (
+        "def advect_2d(",
+        "class CurrentField2D",
+        "def taylor2_displacement_2d(",
+        "def climate_wind_u_v(",
+        "def make_era5_wind_fn(",
+    )
 
     def test_vendored_kernel_importable_from_package(self):
         """包内 numpy_advector 可直接相对导入, 暴露内核公共 API."""
@@ -9465,26 +9474,26 @@ class TestPackaging:
         assert callable(climate_wind_u_v)
         assert callable(make_era5_wind_fn)
 
-    def test_vendored_kernel_matches_web_demo_source(self):
-        """防漂移: 包内内核与 web_demo 原始副本逐字节一致.
+    def test_single_kernel_and_wind_implementation(self):
+        """单一事实源: 包外不得再出现内核/风场实现的第二份副本.
 
-        诚实边界: 这是"单一事实源仍在 web_demo"的过渡期守卫. 一旦 web_demo
-        内核演进, 需同步更新包内副本 (或反过来以包内为源). 测试失败 =
-        两份副本已分叉, 必须人工裁决.
+        防回归 — web_demo/ 曾是内核的原始实现并靠副本同步; 任何人重新
+        "复制一份" (而非导入 flotsam_pipeline) 都会让此测试变红.
         """
-        vendored = (self.PKG_DIR / "numpy_advector.py").read_bytes()
-        original = (REPO_ROOT / "web_demo" / "numpy_advector.py").read_bytes()
-        assert vendored == original, (
-            "flotsam_pipeline/numpy_advector.py 与 web_demo/numpy_advector.py "
-            "已分叉 — 请同步两份副本"
+        excluded_dirs = {".git", ".venv", "build", "__pycache__", ".worktrees"}
+        offenders = []
+        for py in REPO_ROOT.rglob("*.py"):
+            if excluded_dirs & set(py.parts):
+                continue
+            if py.parent == self.PKG_DIR or self.PKG_DIR in py.parents:
+                continue
+            text = py.read_text(encoding="utf-8", errors="ignore")
+            hits = [sym for sym in self.KERNEL_SYMBOLS if sym in text]
+            if hits:
+                offenders.append(f"{py.relative_to(REPO_ROOT)}: {hits}")
+        assert not offenders, (
+            "内核/风场出现第二份实现 (应导入 flotsam_pipeline): " + str(offenders)
         )
-
-    def test_vendored_wind_matches_web_demo_source(self):
-        """防漂移: 包内风场模块与 web_demo/web 原始副本逐字节一致."""
-        for name in ("wind_climate.py", "wind_era5.py"):
-            vendored = (self.PKG_DIR / name).read_bytes()
-            original = (REPO_ROOT / "web_demo" / "web" / name).read_bytes()
-            assert vendored == original, f"{name} 与 web_demo/web 副本已分叉"
 
     def test_no_sys_path_hack_into_web_demo(self):
         """包内任何模块不得再向 sys.path 注入 web_demo (打包不兼容)."""

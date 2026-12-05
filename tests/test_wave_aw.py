@@ -33,10 +33,9 @@ import pytest
 import xarray as xr
 
 REPO_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 sys.path.insert(0, str(REPO_ROOT))
 
-from numpy_advector import CurrentField2D  # noqa: E402
+from flotsam_pipeline.numpy_advector import CurrentField2D  # noqa: E402
 
 from flotsam_pipeline.assimilation import assimilate  # noqa: E402
 from flotsam_pipeline.bayes_assimilation import (  # noqa: E402

@@ -3,7 +3,7 @@
 - **Status**: Accepted (retroactive — documents the shipped v0.1+ design)
 - **Date**: 2026-08-16
 - **Author**: Zenn
-- **Implementation**: `web_demo/web/wind_era5.py`, `web_demo/web/wind_climate.py`
+- **Implementation**: `flotsam_pipeline/wind_era5.py`, `flotsam_pipeline/wind_climate.py`
 
 ## Summary
 
@@ -37,8 +37,8 @@ accept and ignore it — this keeps the kernel call site uniform:
 
 | Provider | Module | Source | Registration | License note |
 |---|---|---|---|---|
-| Climatological | `wind_climate.py` | analytic trade/westerly/polar model | none | — |
-| ERA5 | `wind_era5.py` | Open-Meteo Archive API (0.25°, hourly) | none | **non-commercial free tier only** |
+| Climatological | `flotsam_pipeline/wind_climate.py` | analytic trade/westerly/polar model | none | — |
+| ERA5 | `flotsam_pipeline/wind_era5.py` | Open-Meteo Archive API (0.25°, hourly) | none | **non-commercial free tier only** |
 
 `fetch_era5_wind(lat, lon, start_unix, end_unix, radius_deg, step_deg)`
 downloads a small grid around the release point once, then

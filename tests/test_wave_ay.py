@@ -81,8 +81,8 @@ class TestCacheRoundTrip:
 # ============================================================
 class TestCacheHitAvoidsNetwork:
     def test_era5_wind_cache_hit(self, tmp_path, monkeypatch):
-        """风缓存上移到包内 wind.py (vendored wind_era5.py 须与 web_demo 逐字节
-        一致) — 故经 get_wind_uv_fn 验证缓存命中不触网."""
+        """风缓存上移到包内 wind.py (wind_era5.py 是唯一实现, 无副本) —
+        故经 get_wind_uv_fn 验证缓存命中不触网."""
         import urllib.request
 
         from flotsam_pipeline.wind import get_wind_uv_fn

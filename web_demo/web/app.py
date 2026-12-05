@@ -25,17 +25,18 @@ import pandas as pd
 import xarray as xr
 from pydantic import BaseModel, Field
 
-# 让脚本可以直接 `python app.py` 运行: 把 web_demo 目录加入 sys.path
-# (numpy_advector 与 app.py 同级目录的父级)
+# 让脚本可以直接 `python app.py` 运行: 把仓库根加入 sys.path, 以便导入
+# flotsam_pipeline (内核与风场的唯一权威实现) — 本目录不再持有副本.
 import sys
 
 WEB_DIR = Path(__file__).parent
 WEB_DEMO_DIR = WEB_DIR.parent
-sys.path.insert(0, str(WEB_DEMO_DIR))
+PROJECT_ROOT = WEB_DEMO_DIR.parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
-from numpy_advector import CurrentField2D, advect_2d  # noqa: E402
-from wind_climate import climate_wind_u_v  # noqa: E402
-from wind_era5 import make_era5_wind_fn  # noqa: E402
+from flotsam_pipeline.numpy_advector import CurrentField2D, advect_2d  # noqa: E402
+from flotsam_pipeline.wind_climate import climate_wind_u_v  # noqa: E402
+from flotsam_pipeline.wind_era5 import make_era5_wind_fn  # noqa: E402
 
 from fastapi import FastAPI, HTTPException  # noqa: E402
 from fastapi.responses import FileResponse  # noqa: E402

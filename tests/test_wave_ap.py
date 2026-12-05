@@ -24,9 +24,8 @@ import pytest
 import xarray as xr
 
 REPO_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 
-from numpy_advector import CurrentField2D  # noqa: E402
+from flotsam_pipeline.numpy_advector import CurrentField2D  # noqa: E402
 
 import flotsam_pipeline.unstructured_io as uio  # noqa: E402
 
@@ -304,8 +303,8 @@ class TestLoadAndOneStop:
         """一站式: 非结构 → CurrentField2D → advect_2d 平流不崩."""
         from flotsam_pipeline.numpy_advector import (
             CurrentField2D as PipelineField,
+            advect_2d,
         )
-        from numpy_advector import advect_2d
 
         uv = _unstructured_linear(nt=25)
         field = uio.unstructured_to_current_field(uv, resolution_deg=0.05)

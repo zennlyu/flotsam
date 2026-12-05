@@ -98,7 +98,7 @@ the ocean over days to years. It supports:
 | Deployment | — | **+ one-command Docker deploy** with a bundled synthetic sample field (no network, no GPU) |
 | Docs | English only | English + 中文 |
 
-The NumPy kernel (`web_demo/numpy_advector.py`) is a faithful vectorized port
+The NumPy kernel (`flotsam_pipeline/numpy_advector.py`) is a faithful vectorized port
 of the OpenCL 2D kernel: same Taylor-2 advection scheme, same eddy diffusion,
 same no-beaching boundary handling.
 
@@ -694,14 +694,15 @@ this strengthens the source-term dominance conclusion. Report:
 │   ├── examples/          #   ECCO examples + sample data downloader
 │   └── io_tools/          #   NetCDF readers/writers
 ├── INTEGRATOR/            # Upstream tool: derive vertical velocity W from U/V
-├── web_demo/              # ★ Flotsam additions
-│   ├── numpy_advector.py  #   GPU-free NumPy port of the 2D kernel
+├── web_demo/              # ★ Minimal standalone demo (imports the package)
 │   ├── run_pipeline.py    #   ECCO → aligned 2D current field → trajectory
 │   └── web/               #   FastAPI backend + Leaflet frontend
 ├── web_console/           # ★ Mission Console (blueprint-style distribution viewer)
 │   ├── app.py             #   FastAPI REST over pipeline_output
 │   └── static/            #   Leaflet + canvas contour line-art frontend
-├── flotsam_pipeline/      # ★ Agentic pipeline (predict → plan → survey → report)
+├── flotsam_pipeline/      # ★ Agentic pipeline + the ONLY drift kernel & wind impls
+│   │                      #   (numpy_advector / wind_era5 / wind_climate)
+│   │                      #   (predict → plan → survey → report)
 │   │                      #   + Bayesian assimilation / EIG planner / ensemble /
 │   │                      #   beaching / seasonal / fate stats / nesting /
 │   │                      #   particle classes / per-class fate / satellite & citizen adapters /

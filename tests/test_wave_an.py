@@ -21,9 +21,8 @@ import pytest
 import xarray as xr
 
 REPO_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 
-from numpy_advector import CurrentField2D  # noqa: E402
+from flotsam_pipeline.numpy_advector import CurrentField2D  # noqa: E402
 
 import flotsam_pipeline.opendrift_crossval as odc  # noqa: E402
 

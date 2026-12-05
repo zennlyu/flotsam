@@ -26,14 +26,17 @@ Open http://localhost:8000.
 
 ## Files
 
+The drift kernel and the wind fields are **not** duplicated here: this demo
+imports `flotsam_pipeline.numpy_advector`, `flotsam_pipeline.wind_climate` and
+`flotsam_pipeline.wind_era5`, which are the only implementations in the repo.
+Run the demo with the repository root importable (it inserts the repo root on
+`sys.path` itself), or install the package (`pip install -e .`).
+
 | File | Purpose |
 |---|---|
-| `numpy_advector.py` | GPU-free NumPy port of the ADVECT 2D kernel (Taylor-2 advection, eddy diffusion, no-beaching boundaries) |
 | `run_pipeline.py` | End-to-end pipeline: ECCO EVEL/NVEL → time-aligned 2D current field → single-particle verification plot |
 | `verify_numpy_advector.py` | Correctness checks for the NumPy kernel (rotating-field test + real-data end-to-end) |
 | `web/app.py` | FastAPI backend: `POST /simulate` (500 particles × 19 days), `GET /api/data_info`, static frontend hosting |
-| `web/wind_climate.py` | Analytic climatological wind approximation (trade winds / westerlies / polar easterlies) — no wind-field download needed for demos |
-| `web/wind_era5.py` | **Real ERA5 wind** via Open-Meteo Archive API (zero-registration). Bilinear space + linear time interpolation over a small grid around the release point |
 | `web/static/` | Leaflet map + Canvas trajectory animation (vanilla JS) |
 
 ## Wind forcing: climate vs ERA5

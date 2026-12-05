@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-# NumPy 平流内核 (vendored 进包, N5: 原 web_demo/numpy_advector.py 的包内副本)
+# NumPy 平流内核 (全仓库唯一实现)
 from .numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 
 from .models import ProbabilityField, ReleaseSource  # noqa: E402

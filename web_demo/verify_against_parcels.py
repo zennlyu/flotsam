@@ -29,9 +29,9 @@ import pandas as pd
 import xarray as xr
 
 WEB_DEMO_DIR = Path(__file__).parent
-sys.path.insert(0, str(WEB_DEMO_DIR))
+sys.path.insert(0, str(WEB_DEMO_DIR.parent))  # 仓库根 → flotsam_pipeline
 
-from numpy_advector import CurrentField2D, advect_2d  # noqa: E402
+from flotsam_pipeline.numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 
 try:
     from parcels import AdvectionRK4, FieldSet, JITParticle, ParticleSet

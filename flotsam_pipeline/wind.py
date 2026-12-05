@@ -12,7 +12,8 @@ wind — 管线风场接入 (ERA5 优先, 气候态回退)
 1. ERA5 真实再分析风 (Open-Meteo, 零注册) — 需网络
 2. 气候态解析风 (wind_climate) — 零依赖永不失败, 网络不可用时自动降级
 
-两个实现已 vendored 进包 (wind_climate / wind_era5), 签名一致可互换.
+两个实现都在包内 (wind_climate / wind_era5), 签名一致可互换 —— 它们是
+全仓库唯一实现, web_demo 与本包其余模块都从这里导入.
 设计参考: docs/rfcs/0001-weather-data-api.md
 """
 
@@ -20,7 +21,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-# 风场实现 (vendored 进包, N5: 原 web_demo/web/{wind_climate,wind_era5}.py 的包内副本)
+# 风场实现 (全仓库唯一实现; web_demo/web/ 不再持有副本)
 from .wind_climate import climate_wind_u_v  # noqa: E402
 
 
@@ -68,9 +69,9 @@ def get_wind_uv_fn(
 def _era5_fn_cached(lat, lon, t_start, t_end, cache_dir=None, use_cache=True):
     """ERA5 风函数 + 归档缓存 (AY).
 
-    缓存逻辑放在包内 wind.py 而非 vendored 的 wind_era5.py — 后者须与
-    web_demo/web 副本逐字节一致 (防漂移测试), 且独立 web 环境无 forcing_cache
-    可用。同窗口命中缓存则不触网, 逐位复现; 未命中则实时拉取并归档。
+    缓存逻辑放在 wind.py 而非 wind_era5.py: 后者只负责"拉一个网格",
+    缓存/归档是同窗口可复现的策略, 属于接入层. 同窗口命中缓存则不触网,
+    逐位复现; 未命中则实时拉取并归档。
     """
     from .wind_era5 import Era5WindGrid, fetch_era5_wind
 

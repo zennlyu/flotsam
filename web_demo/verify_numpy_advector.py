@@ -16,7 +16,7 @@ import xarray as xr
 # 让脚本能找到模块
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from web_demo.numpy_advector import (
+from flotsam_pipeline.numpy_advector import (
     CurrentField2D,
     XorshiftRNG,
     advect_2d,

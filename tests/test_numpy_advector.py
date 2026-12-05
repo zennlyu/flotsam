@@ -15,9 +15,9 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "web_demo"))
+sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from numpy_advector import (  # noqa: E402
+from flotsam_pipeline.numpy_advector import (  # noqa: E402
     CurrentField2D,
     XorshiftRNG,
     advect_2d,
