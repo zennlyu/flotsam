@@ -105,14 +105,13 @@ class TestGlorysFallbackSemantics:
         monkeypatch.setattr(rp, "load_current_field", fake_load)
 
         # 生产分支逻辑: args.currents == glorys 失败 → 降级 ecco
-        args = _parser().parse_args(
-            ["--region", "yangtze", "--currents", "glorys"]
-        )
+        args = _parser().parse_args(["--region", "yangtze", "--currents", "glorys"])
         field = None
         current_source = None
         try:
             field, current_source = rp.load_current_field(
-                source=args.currents, bbox=(121, 123, 30, 32),
+                source=args.currents,
+                bbox=(121, 123, 30, 32),
             )
         except RuntimeError as e:
             # 与 run_pipeline 生产代码同款降级分支
@@ -130,8 +129,6 @@ class TestGlorysFallbackSemantics:
         """ecco 自身失败不静默降级 (除 hycom/glorys 外无更低一级)."""
         from flotsam_pipeline.run_pipeline import build_parser
 
-        args = build_parser().parse_args(
-            ["--region", "yangtze", "--currents", "ecco"]
-        )
+        args = build_parser().parse_args(["--region", "yangtze", "--currents", "ecco"])
         # 生产代码分支: 非 hycom/glorys 的失败 → raise (无 fallback)
         assert args.currents not in ("hycom", "glorys")

@@ -46,12 +46,12 @@ class ShipContact:
     """单船接触结果 — 供排序与人工排查."""
 
     mmsi: int
-    n_contacts: int                 # 窗口内落在接触半径的轨迹步数
-    proximity_score: float           # Σ 距离权重 × 航速因子
-    min_distance_km: float           # 最近接触距离 (无接触 = inf)
-    mean_speed_ms: float             # 窗口内对地速度均值 (AIS 差分)
-    first_contact_t: float | None    # 首次接触时刻 (无接触 None)
-    last_contact_t: float | None     # 末次接触时刻
+    n_contacts: int  # 窗口内落在接触半径的轨迹步数
+    proximity_score: float  # Σ 距离权重 × 航速因子
+    min_distance_km: float  # 最近接触距离 (无接触 = inf)
+    mean_speed_ms: float  # 窗口内对地速度均值 (AIS 差分)
+    first_contact_t: float | None  # 首次接触时刻 (无接触 None)
+    last_contact_t: float | None  # 末次接触时刻
 
     def to_dict(self) -> dict:
         return {
@@ -132,9 +132,7 @@ def intersect_ais_with_cone(
         mmsi = int(rec["mmsi"])
         track = sorted(rec.get("track", []), key=lambda p: p["t"])
         # 窗口内记录
-        in_win = [
-            p for p in track if t_lo - gap_s <= p["t"] <= t_hi + gap_s
-        ]
+        in_win = [p for p in track if t_lo - gap_s <= p["t"] <= t_hi + gap_s]
         if len(in_win) < 1:
             continue
 
@@ -256,6 +254,7 @@ def intersection_from_dict(d: dict) -> AisIntersection:
 # ============================================================
 # CLI — 轨迹锥 JSON + AIS JSON → 相交清单 (离线, 零网络)
 # ============================================================
+
 
 def _traj_from_json(path: Path):
     """从 JSON 读回锥轨迹 (times/lons/lats 列表 → BacktrackTrajectory).

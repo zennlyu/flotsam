@@ -38,11 +38,13 @@ class TestVerifyCIJob:
 
     def test_verify_installs_extras_single_source(self):
         s = CI.read_text()
-        m = re.search(r"verify:.*?runs-on:.*?steps:.*?run: \|\n(.+?)\n\s+- name", s, re.S)
-        assert m, "verify job 的 install 步骤未找到"
-        assert "-e .[web,test,verify]" in m.group(1), (
-            "verify job 应单源安装 [web,test,verify] (CG1 纪律), 手写包清单即分叉"
+        m = re.search(
+            r"verify:.*?runs-on:.*?steps:.*?run: \|\n(.+?)\n\s+- name", s, re.S
         )
+        assert m, "verify job 的 install 步骤未找到"
+        assert "-e .[web,test,verify]" in m.group(
+            1
+        ), "verify job 应单源安装 [web,test,verify] (CG1 纪律), 手写包清单即分叉"
 
     def test_verify_selects_all_oracle_test_files(self):
         s = CI.read_text()
@@ -62,9 +64,9 @@ class TestVerifyCIJob:
         m = re.search(r"^  verify:\n(?:.*\n)*?(?=^  \w+:|$)", text, re.M)
         assert m, "verify job 块未找到"
         block = m.group(0)
-        assert "continue-on-error" not in block, (
-            "verify job 设了 continue-on-error — parcels ABI 风险被静默化"
-        )
+        assert (
+            "continue-on-error" not in block
+        ), "verify job 设了 continue-on-error — parcels ABI 风险被静默化"
 
     def test_oracle_files_exist(self):
         """覆盖面清单自反: 所列测试文件真实存在 (防清单自身漂移)."""

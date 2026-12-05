@@ -233,9 +233,7 @@ def _run_offline_replay(args, staging_root: Path, root_dir: Path, t0: float) -> 
             p_false_alarm=_rp_fa if _rp_fa > 0 else 0.05,
         )
     else:
-        dist = assimilate(
-            pf, observations, alpha=2.0, swath_width_m=spec.swath_width_m
-        )
+        dist = assimilate(pf, observations, alpha=2.0, swath_width_m=spec.swath_width_m)
     total_detected = sum(o.count for o in observations)
     print(
         f"[2-4] 离线同化: {len(observations)} 次观测, 累计检出 {total_detected} 处聚集"
@@ -420,9 +418,7 @@ def _dry_run_preview(args, region) -> None:
         if args.sim_false_alarm > 0
         else ""
     )
-    print(
-        f"[同化] assimilator={args.assimilator}, targeter={args.targeter}{fa_note}"
-    )
+    print(f"[同化] assimilator={args.assimilator}, targeter={args.targeter}{fa_note}")
 
     # ---- 输入文件本地校验 (不拉网络) ----
     if args.observations:
@@ -855,9 +851,7 @@ def main():
     bbox = region.bbox
 
     if not (0.0 <= args.sim_false_alarm < 1.0):
-        parser.error(
-            f"--sim-false-alarm 须 ∈ [0,1), 得到 {args.sim_false_alarm}"
-        )
+        parser.error(f"--sim-false-alarm 须 ∈ [0,1), 得到 {args.sim_false_alarm}")
 
     if args.check:
         from .preflight import preflight_region
@@ -1162,11 +1156,7 @@ def main():
     # 与预测同物理 (同流场/windage/风场). 仅生产默认配置 (bayes+eig) 启用 —
     # heuristic A/B 对照臂保持旧行为, 与历史波次可比; 回放模式只跑 1 轮无需.
     explore_fn = None
-    if (
-        not args.observations
-        and args.assimilator == "bayes"
-        and args.targeter == "eig"
-    ):
+    if not args.observations and args.assimilator == "bayes" and args.targeter == "eig":
         from .exploration import make_source_hypothesis_explorer
 
         explore_fn = make_source_hypothesis_explorer(
@@ -1201,7 +1191,11 @@ def main():
     # 回放模式只跑 1 轮: 上传观测是一次性批次, 无后续观测可重规划
     print(
         f"[2-4] 闭环配置: 同化器={args.assimilator} 目标选择={args.targeter}"
-        + (f" 仿真虚警注入 p_fa={args.sim_false_alarm}" if args.sim_false_alarm > 0 else "")
+        + (
+            f" 仿真虚警注入 p_fa={args.sim_false_alarm}"
+            if args.sim_false_alarm > 0
+            else ""
+        )
     )
     result = run_adaptive_loop(
         pf,
@@ -1322,9 +1316,7 @@ def main():
         # BT 证据质量标注: 仅在仿真建模了虚警 (sim_false_alarm>0) 时附每区
         # 证据强度 (相对虚警地板) — 无虚警则无地板, 不附 (逐位不变). 标注非
         # 过滤, 供专业用户人工降权贴在地板上的弱区 (BS 负结果: 稀疏真区也贴).
-        evidence_observations=(
-            observations if spec.p_false_alarm > 0 else None
-        ),
+        evidence_observations=(observations if spec.p_false_alarm > 0 else None),
         evidence_plans=list(result.plans) if spec.p_false_alarm > 0 else None,
         evidence_p_fa=spec.p_false_alarm if spec.p_false_alarm > 0 else None,
         evidence_sample_interval_s=30.0,

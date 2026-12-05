@@ -107,9 +107,7 @@ class TestLoopConfigRecorded:
         manifest = json.loads((root / "run_manifest.json").read_text())
         assert manifest["loop_config"] == cfg
 
-    def test_full_run_records_heuristic_false_alarm_config(
-        self, tmp_path, monkeypatch
-    ):
+    def test_full_run_records_heuristic_false_alarm_config(self, tmp_path, monkeypatch):
         """A/B 开关 + 虚警注入率如实记录 (战役复盘的关键三元组)."""
         root = _run_offline_pipeline(
             tmp_path,
@@ -231,9 +229,7 @@ class TestFalseAlarmFingerprint:
         if not sample_nc.exists():
             generate_sample_data(sample_nc, verbose=False)
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
-        field, _ = load_current_field(
-            source="ecco", bbox=(121.0, 125.0, 29.5, 33.0)
-        )
+        field, _ = load_current_field(source="ecco", bbox=(121.0, 125.0, 29.5, 33.0))
         src = ReleaseSource(lon=122.3, lat=31.2, n_particles=300, label="长江口")
         pf = build_probability_field(
             field,

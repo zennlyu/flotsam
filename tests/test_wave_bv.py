@@ -153,9 +153,7 @@ class TestResidualFalseZoneFieldRobust:
         n_false = 0
         for z in zones:
             c = (z["lon"], z["lat"])
-            near = int(
-                sum(1 for i in range(len(tl)) if _km(c, (tl[i], ta[i])) <= 25.0)
-            )
+            near = int(sum(1 for i in range(len(tl)) if _km(c, (tl[i], ta[i])) <= 25.0))
             n_false += near < 50  # BN 判据: <50 真值粒子/25km = 假区
         assert n_false >= 1, (
             "合成样例场下应复现残留假区 (item6 叙述的场口径一致性); "

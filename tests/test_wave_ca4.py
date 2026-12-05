@@ -40,15 +40,24 @@ class TestSortieRoundField:
         """旧构造 (不传 round) → None, 逐位不变."""
         from flotsam_pipeline.models import Sortie, Waypoint
 
-        s = Sortie(drone_id=0, waypoints=[Waypoint(122.0, 31.0, 1.0e9)],
-                   t_start=1.0e9, t_end=1.0e9 + 3600)
+        s = Sortie(
+            drone_id=0,
+            waypoints=[Waypoint(122.0, 31.0, 1.0e9)],
+            t_start=1.0e9,
+            t_end=1.0e9 + 3600,
+        )
         assert s.round is None
 
     def test_round_field_set(self):
         from flotsam_pipeline.models import Sortie, Waypoint
 
-        s = Sortie(drone_id=0, waypoints=[Waypoint(122.0, 31.0, 1.0e9)],
-                   t_start=1.0e9, t_end=1.0e9 + 3600, round=2)
+        s = Sortie(
+            drone_id=0,
+            waypoints=[Waypoint(122.0, 31.0, 1.0e9)],
+            t_start=1.0e9,
+            t_end=1.0e9 + 3600,
+            round=2,
+        )
         assert s.round == 2
 
 
@@ -58,9 +67,15 @@ class TestPlanIoRound:
 
         return MissionPlan(
             sorties=[
-                Sortie(drone_id=0, waypoints=[Waypoint(122.0, 31.0, 1.0e9)],
-                       t_start=1.0e9, t_end=1.0e9 + 3600,
-                       target_cells=[(1, 2)], distance_km=10.0, round=r),
+                Sortie(
+                    drone_id=0,
+                    waypoints=[Waypoint(122.0, 31.0, 1.0e9)],
+                    t_start=1.0e9,
+                    t_end=1.0e9 + 3600,
+                    target_cells=[(1, 2)],
+                    distance_km=10.0,
+                    round=r,
+                ),
             ],
             wind_windows=[],
         )
@@ -93,13 +108,26 @@ class TestPlanIoRound:
             "n_sorties": 1,
             "total_distance_km": 10.0,
             "wind_windows": [],
-            "sorties": [{
-                "drone_id": 0, "t_start": 1.0e9, "t_end": 1.0e9 + 3600,
-                "start_iso": "a", "end_iso": "b", "duration_h": 1.0,
-                "distance_km": 10.0, "target_cells": [[1, 2]],
-                "waypoints": [{"lon": 122.0, "lat": 31.0, "t_arrive": 1.0e9,
-                               "t_arrive_iso": "c"}],
-            }],
+            "sorties": [
+                {
+                    "drone_id": 0,
+                    "t_start": 1.0e9,
+                    "t_end": 1.0e9 + 3600,
+                    "start_iso": "a",
+                    "end_iso": "b",
+                    "duration_h": 1.0,
+                    "distance_km": 10.0,
+                    "target_cells": [[1, 2]],
+                    "waypoints": [
+                        {
+                            "lon": 122.0,
+                            "lat": 31.0,
+                            "t_arrive": 1.0e9,
+                            "t_arrive_iso": "c",
+                        }
+                    ],
+                }
+            ],
             "meta": {},
         }
         plan = plan_from_dict(old)
@@ -118,24 +146,31 @@ class TestAdaptiveLoopRoundStamping:
         field = make_current_field()
         src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="src")
         pf = build_probability_field(
-            field, [src], duration_h=48.0, grid_res_deg=0.2,
+            field,
+            [src],
+            duration_h=48.0,
+            grid_res_deg=0.2,
             bbox=(121.0, 124.5, 30.0, 33.5),
         )
         spec = DroneSpec(n_drones=2, range_km=150.0, base_lon=121.8, base_lat=31.3)
         gt = GroundTruthField.from_probability_field(pf, n_particles=2000, seed=7)
         sim = DroneSimulator(gt, spec, sample_interval_s=30.0, seed=11)
         result = run_adaptive_loop(
-            pf, spec, executor=sim, t_start=START_S,
-            max_rounds=2, mass_target=0.99,  # 高门槛逼出多轮
+            pf,
+            spec,
+            executor=sim,
+            t_start=START_S,
+            max_rounds=2,
+            mass_target=0.99,  # 高门槛逼出多轮
         )
         assert result.n_rounds >= 1
         # 逐轮检查: 第 r 轮 plan 的所有 sortie round == r
         for r_idx, plan in enumerate(result.plans, start=1):
             assert plan.sorties, f"round {r_idx} 应有 sortie"
             for s in plan.sorties:
-                assert s.round == r_idx, (
-                    f"round {r_idx} 的 sortie round={s.round} 应等于 {r_idx}"
-                )
+                assert (
+                    s.round == r_idx
+                ), f"round {r_idx} 的 sortie round={s.round} 应等于 {r_idx}"
 
 
 class TestEntityGraphRoundEdge:
@@ -148,9 +183,7 @@ class TestEntityGraphRoundEdge:
         mp = json.loads((rundir / "mission_plan.json").read_text())
         mp["sorties"][0]["round"] = 1
         mp["sorties"][1]["round"] = 2
-        (rundir / "mission_plan.json").write_text(
-            json.dumps(mp, ensure_ascii=False)
-        )
+        (rundir / "mission_plan.json").write_text(json.dumps(mp, ensure_ascii=False))
         g = EntityGraph(tmp_path / "graph.db")
         report = g.load_run(rundir, region_key="yangtze")
         assert report["status"] == "ok"

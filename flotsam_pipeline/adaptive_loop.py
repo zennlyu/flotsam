@@ -318,9 +318,7 @@ def run_adaptive_loop(
         # 裸计数判据失效; dominance 判据对虚警免疫 (虚警成不了优势簇).
         zero_detect = sum(o.count for o in new_obs) == 0
         if explore_false_alarm_robust and explore_fn is not None and not zero_detect:
-            dominance, _ = confirmation_dominance(
-                dist, conf_target, cluster_radius_km
-            )
+            dominance, _ = confirmation_dominance(dist, conf_target, cluster_radius_km)
             explore_next = bool(plan.sorties) and dominance < dominance_min
         else:
             explore_next = bool(plan.sorties) and zero_detect
@@ -366,8 +364,8 @@ def _plan_from_targets(
     # 空转. 预先滤除; 全部滤除 → 空计划 → 循环以零观测停止 (AW).
     def _dist_to_base_km(yi, xi):
         dlat = (dist.lat[yi] - spec.base_lat) * 111.32
-        dlon = (dist.lon[xi] - spec.base_lon) * 111.32 * np.cos(
-            np.deg2rad(dist.lat[yi])
+        dlon = (
+            (dist.lon[xi] - spec.base_lon) * 111.32 * np.cos(np.deg2rad(dist.lat[yi]))
         )
         return float(np.hypot(dlat, dlon))
 

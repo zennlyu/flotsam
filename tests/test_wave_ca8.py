@@ -59,8 +59,9 @@ class TestAttributionFromDict:
         )
 
         d = self._sample()
-        core = {k: v for k, v in d.items()
-                if k not in ("duration_h", "t_end", "transport")}
+        core = {
+            k: v for k, v in d.items() if k not in ("duration_h", "t_end", "transport")
+        }
         attr = attribution_from_dict(d)
         assert attribution_to_dict(attr) == core
         # 上下文键被 from_dict 容忍 (不报错), 但不进本体
@@ -101,10 +102,16 @@ class TestEntityModelFromDict:
             "n_vertices": 2,
             "n_edges": 1,
             "vertices": [
-                {"kind": "run", "key": "run1",
-                 "data": {"run_key": "run1", "region_name": "长江口"}},
-                {"kind": "zone", "key": "run1#z0",
-                 "data": {"zone_id": 0, "lon": 122.0, "lat": 31.0}},
+                {
+                    "kind": "run",
+                    "key": "run1",
+                    "data": {"run_key": "run1", "region_name": "长江口"},
+                },
+                {
+                    "kind": "zone",
+                    "key": "run1#z0",
+                    "data": {"zone_id": 0, "lon": 122.0, "lat": 31.0},
+                },
             ],
             "edges": [
                 {"kind": "ZONE_OF", "src": 2, "dst": 1},
@@ -163,11 +170,15 @@ class TestIntersectionFromDict:
             "proximity_km": 5.0,
             "t_window": [1420761600.0, 1420848000.0],
             "ships": [
-                {"mmsi": 412556688, "n_contacts": 7,
-                 "proximity_score": 0.691, "min_distance_km": 0.58,
-                 "mean_speed_ms": 0.32,
-                 "first_contact_t": 1420812000.0,
-                 "last_contact_t": 1420833600.0},
+                {
+                    "mmsi": 412556688,
+                    "n_contacts": 7,
+                    "proximity_score": 0.691,
+                    "min_distance_km": 0.58,
+                    "mean_speed_ms": 0.32,
+                    "first_contact_t": 1420812000.0,
+                    "last_contact_t": 1420833600.0,
+                },
             ],
         }
 
@@ -208,10 +219,16 @@ class TestIntersectionFromDict:
     def test_no_contact_empty_roundtrip(self):
         from flotsam_pipeline.ais_intersect import intersection_from_dict
 
-        res = intersection_from_dict({
-            "schema": "flotsam.ais-intersection/v1",
-            "verdict": "no_contact", "n_ships_input": 3, "n_ships": 0,
-            "proximity_km": 5.0, "t_window": [0.0, 1.0], "ships": [],
-        })
+        res = intersection_from_dict(
+            {
+                "schema": "flotsam.ais-intersection/v1",
+                "verdict": "no_contact",
+                "n_ships_input": 3,
+                "n_ships": 0,
+                "proximity_km": 5.0,
+                "t_window": [0.0, 1.0],
+                "ships": [],
+            }
+        )
         assert res.verdict == "no_contact"
         assert res.ships == []

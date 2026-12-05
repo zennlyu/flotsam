@@ -92,9 +92,17 @@ class TestBMFixEndToEnd:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         common = dict(
-            region_key="yangtze", duration_h=24.0, rounds=3, n_drones=4,
-            horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=50,
-            truth_source_offset_deg=(0.3, -0.2), seed=1, verbose=False,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=3,
+            n_drones=4,
+            horizon_h=12.0,
+            radii_km=(10.0,),
+            n_truth=8000,
+            n_random=50,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=1,
+            verbose=False,
             sensor_false_alarm=0.05,
         )
         broken = run_twin_experiment(false_alarm_robust_explore=False, **common)
@@ -118,9 +126,7 @@ class TestBMFixEndToEnd:
             f"随机P95 {h['random_p95']:.3f}"
         )
 
-    def test_fix_does_not_alter_clean_baseline(
-        self, tmp_path, monkeypatch, capsys
-    ):
+    def test_fix_does_not_alter_clean_baseline(self, tmp_path, monkeypatch, capsys):
         """无虚警 (p_fa=0.0) 下开关两侧逐位一致 — 严格超集, 不误伤."""
         from flotsam_pipeline.recovery_validation import run_twin_experiment
         from flotsam_pipeline.sample_data import generate_sample_data
@@ -130,9 +136,17 @@ class TestBMFixEndToEnd:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         common = dict(
-            region_key="yangtze", duration_h=24.0, rounds=3, n_drones=4,
-            horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=20,
-            truth_source_offset_deg=(0.3, -0.2), seed=1, verbose=False,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=3,
+            n_drones=4,
+            horizon_h=12.0,
+            radii_km=(10.0,),
+            n_truth=8000,
+            n_random=20,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=1,
+            verbose=False,
             sensor_false_alarm=0.0,
         )
         off = run_twin_experiment(false_alarm_robust_explore=False, **common)
@@ -142,6 +156,5 @@ class TestBMFixEndToEnd:
         assert on["n_observations"] == off["n_observations"]
         assert on["n_explored_rounds"] == off["n_explored_rounds"]
         assert (
-            on["hit_rates"]["R=10.0km"]["plan"]
-            == off["hit_rates"]["R=10.0km"]["plan"]
+            on["hit_rates"]["R=10.0km"]["plan"] == off["hit_rates"]["R=10.0km"]["plan"]
         )

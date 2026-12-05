@@ -50,9 +50,9 @@ class TestDependencySplit:
         cfg = _parsed_setup_cfg()
         deps = [d.lower() for d in cfg["options"]["install_requires"]]
         for heavy in ("pyopencl", "dask", "tqdm"):
-            assert not any(d.startswith(heavy) for d in deps), (
-                f"{heavy} 应拆到 gpu extras, 不在主表: {deps}"
-            )
+            assert not any(
+                d.startswith(heavy) for d in deps
+            ), f"{heavy} 应拆到 gpu extras, 不在主表: {deps}"
 
     def test_wget_ghost_dep_removed(self):
         """wget 全仓库零 Python import (只在上游示例 shell 命令里出现),
@@ -62,7 +62,10 @@ class TestDependencySplit:
         assert not any(d.startswith("wget") for d in deps)
         # 反证: 上游示例确实用 shell wget (不是 Python 包), 依赖删掉不影响它
         upstream = (
-            REPO_ROOT / "ADVECTOR" / "examples" / "data_downloaders"
+            REPO_ROOT
+            / "ADVECTOR"
+            / "examples"
+            / "data_downloaders"
             / "download_and_process_currents.py"
         )
         assert '"wget"' in upstream.read_text()  # shell 命令字符串
@@ -70,8 +73,10 @@ class TestDependencySplit:
     def test_core_deps_have_lower_bounds(self):
         """核心依赖有版本下限 (长期可装性): numpy/pandas/scipy/xarray."""
         cfg = _parsed_setup_cfg()
-        deps = {d.split(">")[0].split("<")[0].strip().lower():
-                d for d in cfg["options"]["install_requires"]}
+        deps = {
+            d.split(">")[0].split("<")[0].strip().lower(): d
+            for d in cfg["options"]["install_requires"]
+        }
         for core in ("numpy", "pandas", "scipy", "xarray"):
             assert core in deps, f"核心依赖 {core} 缺失"
             assert ">=" in deps[core], f"{core} 无版本下限: {deps[core]}"
@@ -106,8 +111,7 @@ class TestImportChainNoHeavyDeps:
 
         loaded = set(sys.modules) - before
         leaked = [
-            m for m in loaded
-            if m.split(".")[0] in ("pyopencl", "dask", "wget", "tqdm")
+            m for m in loaded if m.split(".")[0] in ("pyopencl", "dask", "wget", "tqdm")
         ]
         assert not leaked, (
             f"flotsam_pipeline 导入链加载了 gpu 栈模块: {leaked} — "

@@ -66,7 +66,8 @@ class TestSetupCfgExcludesTests:
         # 指令行不再有 global-include (注释提及修复史无害) — 曾把
         # ocean data 2.3G 卷进 sdist 致 600s 超时
         directives = [
-            ln for ln in text.splitlines()
+            ln
+            for ln in text.splitlines()
             if ln.strip() and not ln.strip().startswith("#")
         ]
         assert not any(d.startswith("global-include") for d in directives)
@@ -90,7 +91,10 @@ class TestWheelBuildSmoke:
         out = tmp_path / "dist"
         r = subprocess.run(
             [sys.executable, "-m", "build", "--wheel", "--outdir", str(out)],
-            cwd=REPO_ROOT, capture_output=True, text=True, timeout=600,
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=600,
         )
         if r.returncode != 0:
             pytest.skip(f"build 环境不可用: {r.stderr[-200:]}")

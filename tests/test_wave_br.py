@@ -86,47 +86,53 @@ class TestPipelineAttributeSource:
             "argv",
             [
                 "run_pipeline",
-                "--region", "yangtze",
-                "--currents", "ecco",
-                "--wind", "climate",
+                "--region",
+                "yangtze",
+                "--currents",
+                "ecco",
+                "--wind",
+                "climate",
                 "--no-stokes",
                 "--no-river-dynamic",
-                "--duration", "24",
-                "--rounds", "2",
-                "--drones", "2",
-                "--ensemble", "0",
-            ] + extra_args,
+                "--duration",
+                "24",
+                "--rounds",
+                "2",
+                "--drones",
+                "2",
+                "--ensemble",
+                "0",
+            ]
+            + extra_args,
         )
         rp.main()
         out = capsys.readouterr().out
         return tmp_path / "pipeline_output", out
 
-    def test_attribute_source_artifact_and_json(
-        self, tmp_path, monkeypatch, capsys
-    ):
+    def test_attribute_source_artifact_and_json(self, tmp_path, monkeypatch, capsys):
         root, out = self._run(
             tmp_path, monkeypatch, capsys, ["--attribute-source", "--json"]
         )
         sa_path = root / "source_attribution.json"
-        assert sa_path.exists(), (
-            "--attribute-source 应在 latest 布局落盘 source_attribution.json"
-        )
+        assert (
+            sa_path.exists()
+        ), "--attribute-source 应在 latest 布局落盘 source_attribution.json"
         sa = json.loads(sa_path.read_text(encoding="utf-8"))
         assert sa["schema"] == "flotsam.source-attribution/v1"
         assert len(sa["source_labels"]) == len(sa["fractions"]) >= 1
         assert 0.0 <= sa["unattributed"] <= 1.0
-        assert sum(sa["fractions"]) + sa["unattributed"] == pytest.approx(
-            1.0, abs=1e-6
-        )
+        assert sum(sa["fractions"]) + sa["unattributed"] == pytest.approx(1.0, abs=1e-6)
         # --json 摘要末行含 source_attribution (顶层键 + 产物路径)
         last = json.loads(out.strip().splitlines()[-1])
         assert "source_attribution" in last
-        assert last["artifacts"].get("source_attribution", "").endswith(
-            "source_attribution.json"
+        assert (
+            last["artifacts"]
+            .get("source_attribution", "")
+            .endswith("source_attribution.json")
         )
 
     def test_default_off_no_artifact(self, tmp_path, monkeypatch, capsys):
         root, _ = self._run(tmp_path, monkeypatch, capsys, [])
-        assert not (root / "source_attribution.json").exists(), (
-            "默认关闭时不得产生 source_attribution.json (逐位不变)"
-        )
+        assert not (
+            root / "source_attribution.json"
+        ).exists(), "默认关闭时不得产生 source_attribution.json (逐位不变)"

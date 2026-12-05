@@ -45,10 +45,19 @@ class TestBKPredictionWindowIsolation:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         common = dict(
-            region_key="yangtze", duration_h=24.0, rounds=2, n_drones=4,
-            horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=20,
-            truth_source_offset_deg=(0.3, -0.2), seed=1, verbose=False,
-            truth_transport_error_ms=0.2, truth_transport_error_seed=101,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=2,
+            n_drones=4,
+            horizon_h=12.0,
+            radii_km=(10.0,),
+            n_truth=8000,
+            n_random=20,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=1,
+            verbose=False,
+            truth_transport_error_ms=0.2,
+            truth_transport_error_seed=101,
         )
         # BJ 口径: 只扰回收窗口 (prediction=False), 观测应冻结
         bj = run_twin_experiment(**common)
@@ -80,15 +89,21 @@ class TestBKPredictionWindowIsolation:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         common = dict(
-            region_key="yangtze", duration_h=24.0, rounds=2, n_drones=4,
-            horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=20,
-            truth_source_offset_deg=(0.3, -0.2), seed=1, verbose=False,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=2,
+            n_drones=4,
+            horizon_h=12.0,
+            radii_km=(10.0,),
+            n_truth=8000,
+            n_random=20,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=1,
+            verbose=False,
             truth_transport_error_ms=0.0,
         )
         base = run_twin_experiment(**common)
-        flagged = run_twin_experiment(
-            truth_transport_error_prediction=True, **common
-        )
+        flagged = run_twin_experiment(truth_transport_error_prediction=True, **common)
         capsys.readouterr()
 
         # amplitude=0 → 无扰动场, prediction 开关被强制记 False (自证)
@@ -112,10 +127,19 @@ class TestBKLocalizationRobustness:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         res = run_twin_experiment(
-            region_key="yangtze", duration_h=24.0, rounds=3, n_drones=4,
-            horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=50,
-            truth_source_offset_deg=(0.3, -0.2), seed=1, verbose=False,
-            truth_transport_error_ms=0.10, truth_transport_error_seed=101,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=3,
+            n_drones=4,
+            horizon_h=12.0,
+            radii_km=(10.0,),
+            n_truth=8000,
+            n_random=50,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=1,
+            verbose=False,
+            truth_transport_error_ms=0.10,
+            truth_transport_error_seed=101,
             truth_transport_error_prediction=True,
         )
         capsys.readouterr()

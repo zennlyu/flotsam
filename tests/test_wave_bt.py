@@ -24,9 +24,16 @@ import numpy as np
 
 def _common():
     return dict(
-        region_key="yangtze", duration_h=24.0, rounds=3, n_drones=4,
-        horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=20,
-        truth_source_offset_deg=(0.3, -0.2), exploration=True,
+        region_key="yangtze",
+        duration_h=24.0,
+        rounds=3,
+        n_drones=4,
+        horizon_h=12.0,
+        radii_km=(10.0,),
+        n_truth=8000,
+        n_random=20,
+        truth_source_offset_deg=(0.3, -0.2),
+        exploration=True,
         false_alarm_robust_explore=True,
         verbose=False,
     )
@@ -71,8 +78,14 @@ class TestComputeZoneEvidence:
         plans = [_mk_plan(0.0, 0.0, 0.001, 0.0)]
         obs = _mk_obs(0.0, 0.0, count=1, n=3)
         out = compute_zone_evidence(
-            [[(0, 0)]], obs, plans, lon, lat, p_false_alarm=0.05,
-            sample_interval_s=30.0, cruise_speed_ms=20.0,
+            [[(0, 0)]],
+            obs,
+            plans,
+            lon,
+            lat,
+            p_false_alarm=0.05,
+            sample_interval_s=30.0,
+            cruise_speed_ms=20.0,
         )
         assert len(out) == 1
         z = out[0]
@@ -89,7 +102,11 @@ class TestComputeZoneEvidence:
         lon = np.array([0.0, 0.1])
         lat = np.array([0.0, 0.1])
         out = compute_zone_evidence(
-            [[(0, 0)]], _mk_obs(0.0, 0.0, n=2), [], lon, lat,
+            [[(0, 0)]],
+            _mk_obs(0.0, 0.0, n=2),
+            [],
+            lon,
+            lat,
             p_false_alarm=0.05,
         )
         assert out[0]["effort"] == 0
@@ -100,7 +117,11 @@ class TestComputeZoneEvidence:
 
         try:
             compute_zone_evidence(
-                [[(0, 0)]], [], [], np.array([0.0]), np.array([0.0]),
+                [[(0, 0)]],
+                [],
+                [],
+                np.array([0.0]),
+                np.array([0.0]),
                 p_false_alarm=0.0,
             )
             raised = False
@@ -121,8 +142,9 @@ class TestPlanRecoveryEvidenceIntegration:
         confidence = np.full((5, 5), 0.3)
         confidence[2, 2] = 0.9
         confidence[2, 3] = 0.8
-        return DistributionField(lon=lon, lat=lat, density=density,
-                                 confidence=confidence)
+        return DistributionField(
+            lon=lon, lat=lat, density=density, confidence=confidence
+        )
 
     def test_zone_evidence_present_when_enabled(self):
         from flotsam_pipeline.recovery import plan_recovery
@@ -131,9 +153,15 @@ class TestPlanRecoveryEvidenceIntegration:
         plans = [_mk_plan(0.2, 0.2, 0.3, 0.2)]
         obs = _mk_obs(0.2, 0.2, n=4) + _mk_obs(0.3, 0.2, n=2)
         rec = plan_recovery(
-            dist, current_field=None, t_start=None, horizon_h=0.0,
-            conf_threshold=0.7, top_k=5, cluster_radius_km=15.0,
-            evidence_observations=obs, evidence_plans=plans,
+            dist,
+            current_field=None,
+            t_start=None,
+            horizon_h=0.0,
+            conf_threshold=0.7,
+            top_k=5,
+            cluster_radius_km=15.0,
+            evidence_observations=obs,
+            evidence_plans=plans,
             evidence_p_fa=0.05,
         )
         assert rec.n_zones >= 1
@@ -142,20 +170,31 @@ class TestPlanRecoveryEvidenceIntegration:
         assert abs(ze["p_false_alarm_floor"] - 0.05) < 1e-12
         assert len(ze["zones"]) == rec.n_zones
         for z in ze["zones"]:
-            assert {"zone_id", "n_events", "tot_count", "effort",
-                    "detection_rate", "evidence_ratio"} <= set(z)
+            assert {
+                "zone_id",
+                "n_events",
+                "tot_count",
+                "effort",
+                "detection_rate",
+                "evidence_ratio",
+            } <= set(z)
 
     def test_zone_evidence_absent_by_default(self):
         from flotsam_pipeline.recovery import plan_recovery
 
         dist = self._field()
         rec = plan_recovery(
-            dist, current_field=None, t_start=None, horizon_h=0.0,
-            conf_threshold=0.7, top_k=5, cluster_radius_km=15.0,
+            dist,
+            current_field=None,
+            t_start=None,
+            horizon_h=0.0,
+            conf_threshold=0.7,
+            top_k=5,
+            cluster_radius_km=15.0,
         )
-        assert "zone_evidence" not in rec.meta, (
-            "默认不给证据参数, meta 不得含 zone_evidence (逐位不变)"
-        )
+        assert (
+            "zone_evidence" not in rec.meta
+        ), "默认不给证据参数, meta 不得含 zone_evidence (逐位不变)"
 
 
 class TestTwinWiring:
@@ -167,8 +206,9 @@ class TestTwinWiring:
         generate_sample_data(sample_nc, verbose=False)
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
-        res = run_twin_experiment(sensor_false_alarm=0.05, seed=1,
-                                  return_artifacts=True, **_common())
+        res = run_twin_experiment(
+            sensor_false_alarm=0.05, seed=1, return_artifacts=True, **_common()
+        )
         capsys.readouterr()
         ze = res.get("zone_evidence")
         assert ze is not None, "虚警口径下孪生应附 zone_evidence"
@@ -184,9 +224,9 @@ class TestTwinWiring:
 
         res = run_twin_experiment(sensor_false_alarm=0.0, seed=1, **_common())
         capsys.readouterr()
-        assert "zone_evidence" not in res, (
-            "无虚警基线不得附 zone_evidence (无地板, 逐位不变)"
-        )
+        assert (
+            "zone_evidence" not in res
+        ), "无虚警基线不得附 zone_evidence (无地板, 逐位不变)"
 
 
 class TestEvidenceSeparatesDenseCore:
@@ -202,8 +242,7 @@ class TestEvidenceSeparatesDenseCore:
 
         exceeded_any = []
         for seed in (1, 4, 7):
-            res = run_twin_experiment(sensor_false_alarm=0.05, seed=seed,
-                                      **_common())
+            res = run_twin_experiment(sensor_false_alarm=0.05, seed=seed, **_common())
             ze = res.get("zone_evidence")
             assert ze is not None
             ratios = [z["evidence_ratio"] for z in ze["zones"]]
@@ -233,10 +272,23 @@ class TestProductionWiring:
             rp.sys,
             "argv",
             [
-                "run_pipeline", "--region", "yangtze", "--currents", "ecco",
-                "--wind", "climate", "--no-stokes", "--no-river-dynamic",
-                "--duration", "24", "--rounds", "2", "--ensemble", "0",
-            ] + extra_argv,
+                "run_pipeline",
+                "--region",
+                "yangtze",
+                "--currents",
+                "ecco",
+                "--wind",
+                "climate",
+                "--no-stokes",
+                "--no-river-dynamic",
+                "--duration",
+                "24",
+                "--rounds",
+                "2",
+                "--ensemble",
+                "0",
+            ]
+            + extra_argv,
         )
         rp.main()
         capsys.readouterr()
@@ -247,12 +299,11 @@ class TestProductionWiring:
     def test_zone_evidence_in_production_when_false_alarm(
         self, tmp_path, monkeypatch, capsys
     ):
-        rec = self._run(tmp_path, monkeypatch, capsys,
-                        ["--sim-false-alarm", "0.05"])
+        rec = self._run(tmp_path, monkeypatch, capsys, ["--sim-false-alarm", "0.05"])
         ze = rec.get("meta", {}).get("zone_evidence")
-        assert ze is not None, (
-            "--sim-false-alarm>0 时生产 recovery_plan.json 应带 zone_evidence"
-        )
+        assert (
+            ze is not None
+        ), "--sim-false-alarm>0 时生产 recovery_plan.json 应带 zone_evidence"
         assert abs(ze["p_false_alarm_floor"] - 0.05) < 1e-12
         assert ze["zones"], "应至少有一个区的证据"
 
@@ -260,6 +311,6 @@ class TestProductionWiring:
         self, tmp_path, monkeypatch, capsys
     ):
         rec = self._run(tmp_path, monkeypatch, capsys, [])
-        assert "zone_evidence" not in rec.get("meta", {}), (
-            "默认无虚警, 生产 recovery_plan.json 不得带 zone_evidence (逐位不变)"
-        )
+        assert "zone_evidence" not in rec.get(
+            "meta", {}
+        ), "默认无虚警, 生产 recovery_plan.json 不得带 zone_evidence (逐位不变)"

@@ -44,52 +44,121 @@ def _write_run_with_observations(
     outdir.mkdir(parents=True, exist_ok=True)
     t0 = 1.0e9
     observations = [
-        {"t": t0 + i * 60.0, "lon": 122.0 + 0.01 * i, "lat": 31.0 + 0.01 * i,
-         "count": 3, "confidence": 0.8, "drone_id": i % 2}
+        {
+            "t": t0 + i * 60.0,
+            "lon": 122.0 + 0.01 * i,
+            "lat": 31.0 + 0.01 * i,
+            "count": 3,
+            "confidence": 0.8,
+            "drone_id": i % 2,
+        }
         for i in range(drone_obs)
     ]
     # 卫星观测: W11 适配器产物 — drone_id = SATELLITE_SOURCE_ID (-100)
     observations += [
-        {"t": t0 + 3600.0, "lon": 122.5, "lat": 31.5,
-         "count": 12, "confidence": 0.72, "drone_id": -100}
+        {
+            "t": t0 + 3600.0,
+            "lon": 122.5,
+            "lat": 31.5,
+            "count": 12,
+            "confidence": 0.72,
+            "drone_id": -100,
+        }
         for _ in range(satellite_obs)
     ]
-    (outdir / "run_manifest.json").write_text(json.dumps({
-        "schema": "flotsam.run-manifest/v1",
-        "generated_at": "2026-09-06T00:00:00+00:00",
-        "region": {"key": "yangtze", "name": "长江口—杭州湾海域",
-                   "bbox": [121.5, 123.5, 30.5, 32.0]},
-        "forcing": {"current_source": "hycom", "wind_source": "era5",
-                    "stokes_source": "", "river_source": ""},
-        "sources": [{"label": "长江口", "lon": 121.9, "lat": 31.4,
-                     "strength": 0.8, "n_particles": 100}],
-        "summary": {"total_estimated": 100.0, "total_detected": 50,
-                    "n_observations": len(observations), "n_sorties": 1,
-                    "n_drones": 2, "total_distance_km": 50.0,
-                    "coverage_percent": 50.0, "n_rounds": n_rounds},
-        "observations": observations,
-    }, ensure_ascii=False))
-    (outdir / "decision_trace.json").write_text(json.dumps({
-        "schema": "flotsam.decision-trace/v1",
-        "generated_at": "2026-09-06T00:00:00+00:00",
-        "region": "长江口—杭州湾海域",
-        "mode": "simulation", "n_rounds": n_rounds, "termination": "converged",
-        "rounds": [{"round": 1, "n_sorties": 1, "distance_km": 50.0,
-                    "n_observations": len(observations), "n_detected": 20,
-                    "mass_covered": 0.5, "converged": True, "plateau": False}],
-        "meta": {},
-    }, ensure_ascii=False))
-    (outdir / "recovery_plan.json").write_text(json.dumps({
-        "schema": "flotsam.recovery-plan/v1",
-        "generated_at": "2026-09-06T00:00:00+00:00",
-        "region": "长江口—杭州湾海域",
-        "n_zones": 1, "confirmed_mass_fraction": 0.9,
-        "zones": [{"zone_id": 0, "lon": 122.0, "lat": 31.0,
-                   "mass_fraction": 0.6, "confidence": 0.8, "n_cells": 3,
-                   "intercept_lon": 122.1, "intercept_lat": 31.1,
-                   "drift_km": 5.0, "horizon_h": 12.0}],
-        "meta": {},
-    }, ensure_ascii=False))
+    (outdir / "run_manifest.json").write_text(
+        json.dumps(
+            {
+                "schema": "flotsam.run-manifest/v1",
+                "generated_at": "2026-09-06T00:00:00+00:00",
+                "region": {
+                    "key": "yangtze",
+                    "name": "长江口—杭州湾海域",
+                    "bbox": [121.5, 123.5, 30.5, 32.0],
+                },
+                "forcing": {
+                    "current_source": "hycom",
+                    "wind_source": "era5",
+                    "stokes_source": "",
+                    "river_source": "",
+                },
+                "sources": [
+                    {
+                        "label": "长江口",
+                        "lon": 121.9,
+                        "lat": 31.4,
+                        "strength": 0.8,
+                        "n_particles": 100,
+                    }
+                ],
+                "summary": {
+                    "total_estimated": 100.0,
+                    "total_detected": 50,
+                    "n_observations": len(observations),
+                    "n_sorties": 1,
+                    "n_drones": 2,
+                    "total_distance_km": 50.0,
+                    "coverage_percent": 50.0,
+                    "n_rounds": n_rounds,
+                },
+                "observations": observations,
+            },
+            ensure_ascii=False,
+        )
+    )
+    (outdir / "decision_trace.json").write_text(
+        json.dumps(
+            {
+                "schema": "flotsam.decision-trace/v1",
+                "generated_at": "2026-09-06T00:00:00+00:00",
+                "region": "长江口—杭州湾海域",
+                "mode": "simulation",
+                "n_rounds": n_rounds,
+                "termination": "converged",
+                "rounds": [
+                    {
+                        "round": 1,
+                        "n_sorties": 1,
+                        "distance_km": 50.0,
+                        "n_observations": len(observations),
+                        "n_detected": 20,
+                        "mass_covered": 0.5,
+                        "converged": True,
+                        "plateau": False,
+                    }
+                ],
+                "meta": {},
+            },
+            ensure_ascii=False,
+        )
+    )
+    (outdir / "recovery_plan.json").write_text(
+        json.dumps(
+            {
+                "schema": "flotsam.recovery-plan/v1",
+                "generated_at": "2026-09-06T00:00:00+00:00",
+                "region": "长江口—杭州湾海域",
+                "n_zones": 1,
+                "confirmed_mass_fraction": 0.9,
+                "zones": [
+                    {
+                        "zone_id": 0,
+                        "lon": 122.0,
+                        "lat": 31.0,
+                        "mass_fraction": 0.6,
+                        "confidence": 0.8,
+                        "n_cells": 3,
+                        "intercept_lon": 122.1,
+                        "intercept_lat": 31.1,
+                        "drift_km": 5.0,
+                        "horizon_h": 12.0,
+                    }
+                ],
+                "meta": {},
+            },
+            ensure_ascii=False,
+        )
+    )
     return outdir
 
 
@@ -121,9 +190,7 @@ class TestManifestObservations:
         m = json.loads((rundir / "run_manifest.json").read_text())
         del m["observations"]
         m["summary"]["n_observations"] = 0
-        (rundir / "run_manifest.json").write_text(
-            json.dumps(m, ensure_ascii=False)
-        )
+        (rundir / "run_manifest.json").write_text(json.dumps(m, ensure_ascii=False))
         g = EntityGraph(tmp_path / "graph.db")
         report = g.load_run(rundir, region_key="yangtze")
         assert report["status"] == "ok"
@@ -151,12 +218,16 @@ class TestObservationSourceClassification:
         # 加一条未知源观测 (drone_id=-1)
         m = json.loads((rundir / "run_manifest.json").read_text())
         m["observations"].append(
-            {"t": 1.0e9 + 7200.0, "lon": 122.2, "lat": 31.2,
-             "count": 1, "confidence": 0.5, "drone_id": -1}
+            {
+                "t": 1.0e9 + 7200.0,
+                "lon": 122.2,
+                "lat": 31.2,
+                "count": 1,
+                "confidence": 0.5,
+                "drone_id": -1,
+            }
         )
-        (rundir / "run_manifest.json").write_text(
-            json.dumps(m, ensure_ascii=False)
-        )
+        (rundir / "run_manifest.json").write_text(json.dumps(m, ensure_ascii=False))
         g = EntityGraph(tmp_path / "graph.db")
         g.load_run(rundir, region_key="yangtze")
         assert g.count_observations_by_source("drone") == 1
@@ -177,8 +248,12 @@ class TestObservationSourceClassification:
         )
 
         det = SatelliteDetection(
-            t=1.0e9, lon=122.4, lat=31.4, area_m2=120.0,
-            classifier_confidence=0.9, cloud_fraction=0.2,
+            t=1.0e9,
+            lon=122.4,
+            lat=31.4,
+            area_m2=120.0,
+            classifier_confidence=0.9,
+            cloud_fraction=0.2,
             scene_id="S2A-TEST",
         )
         obs = detection_to_observation(det)
@@ -188,14 +263,17 @@ class TestObservationSourceClassification:
             tmp_path / "run1", drone_obs=2, satellite_obs=0
         )
         m = json.loads((rundir / "run_manifest.json").read_text())
-        m["observations"].append({
-            "t": obs.t, "lon": obs.lon, "lat": obs.lat,
-            "count": obs.count, "confidence": obs.confidence,
-            "drone_id": obs.drone_id,
-        })
-        (rundir / "run_manifest.json").write_text(
-            json.dumps(m, ensure_ascii=False)
+        m["observations"].append(
+            {
+                "t": obs.t,
+                "lon": obs.lon,
+                "lat": obs.lat,
+                "count": obs.count,
+                "confidence": obs.confidence,
+                "drone_id": obs.drone_id,
+            }
         )
+        (rundir / "run_manifest.json").write_text(json.dumps(m, ensure_ascii=False))
         g = EntityGraph(tmp_path / "graph.db")
         g.load_run(rundir, region_key="yangtze")
         assert g.count_observations_by_source("satellite") == 1

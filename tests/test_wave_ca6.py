@@ -66,14 +66,21 @@ class TestAisIntersectEndpoint:
 
         obs_lon, obs_lat = 122.0, 31.0
         traj = backtrack_2d_trajectory(
-            field, np.array([obs_lon]), np.array([obs_lat]),
-            t_last, duration_h=12.0, dt_s=3600.0,
+            field,
+            np.array([obs_lon]),
+            np.array([obs_lat]),
+            t_last,
+            duration_h=12.0,
+            dt_s=3600.0,
         )
         suspect = {
             "mmsi": 412556688,
             "track": [
-                {"t": float(traj.times[k]), "lon": float(traj.lons[0, k]) + 0.003,
-                 "lat": float(traj.lats[0, k]) + 0.003}
+                {
+                    "t": float(traj.times[k]),
+                    "lon": float(traj.lons[0, k]) + 0.003,
+                    "lat": float(traj.lats[0, k]) + 0.003,
+                }
                 for k in range(0, 13, 2)
             ],
         }
@@ -136,8 +143,7 @@ class TestAisIntersectEndpoint:
         client, _t, olon, olat, _s, _c = client_run
         r = client.post(
             "/api/run/ca6-run/ais-intersect",
-            json={"points": [{"lon": olon, "lat": olat}],
-                  "duration_h": 300, "ais": []},
+            json={"points": [{"lon": olon, "lat": olat}], "duration_h": 300, "ais": []},
         )
         assert r.status_code == 422
 
@@ -145,8 +151,11 @@ class TestAisIntersectEndpoint:
         client, _t, olon, olat, _s, _c = client_run
         r = client.post(
             "/api/run/ca6-run/ais-intersect",
-            json={"points": [{"lon": olon, "lat": olat}], "duration_h": 12,
-                  "ais": [{"mmsi": 1}]},  # 缺 track
+            json={
+                "points": [{"lon": olon, "lat": olat}],
+                "duration_h": 12,
+                "ais": [{"mmsi": 1}],
+            },  # 缺 track
         )
         assert r.status_code == 422
 
@@ -154,7 +163,6 @@ class TestAisIntersectEndpoint:
         client = client_run[0]
         r = client.post(
             "/api/run/no-such-run/ais-intersect",
-            json={"points": [{"lon": 122.0, "lat": 31.0}],
-                  "duration_h": 12, "ais": []},
+            json={"points": [{"lon": 122.0, "lat": 31.0}], "duration_h": 12, "ais": []},
         )
         assert r.status_code == 404

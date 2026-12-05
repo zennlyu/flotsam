@@ -209,12 +209,8 @@ def swath_coverage(
         if not wps:
             continue
         if len(wps) == 1:
-            xi = int(
-                np.clip(np.argmin(np.abs(prior.lon - wps[0].lon)), 0, nlon - 1)
-            )
-            yi = int(
-                np.clip(np.argmin(np.abs(prior.lat - wps[0].lat)), 0, nlat - 1)
-            )
+            xi = int(np.clip(np.argmin(np.abs(prior.lon - wps[0].lon)), 0, nlon - 1))
+            yi = int(np.clip(np.argmin(np.abs(prior.lat - wps[0].lat)), 0, nlat - 1))
             cov[yi, xi] += frame_area
             continue
         for a, b in zip(wps[:-1], wps[1:]):
@@ -237,9 +233,7 @@ def swath_coverage(
     return cov
 
 
-def _owning_plan_index(
-    obs: Observation, plans: list[MissionPlan]
-) -> int | None:
+def _owning_plan_index(obs: Observation, plans: list[MissionPlan]) -> int | None:
     """把观测归属到产生它的计划 (drone_id + 时间窗匹配).
 
     DroneSimulator 的观测继承架次 drone_id 且 t ∈ [t_start, t_end],
@@ -325,8 +319,10 @@ def assimilate_bayesian(
 
     # 先验 log-odds
     p0 = _prior_presence_prob(
-        prior, prior_scale,
-        robustness=prior_robustness, baseline_odds=prior_baseline_odds,
+        prior,
+        prior_scale,
+        robustness=prior_robustness,
+        baseline_odds=prior_baseline_odds,
     )
     lo = _to_log_odds(p0)
 
@@ -388,9 +384,7 @@ def assimilate_bayesian(
         n_plans = len(plans)
         swath_km = swath_width_m / 1000.0
         # 观测归属 + 逐计划屏蔽掩码
-        exclude: list[np.ndarray] = [
-            np.zeros((nlat, nlon), dtype=bool) for _ in plans
-        ]
+        exclude: list[np.ndarray] = [np.zeros((nlat, nlon), dtype=bool) for _ in plans]
         global_core = np.zeros((nlat, nlon), dtype=bool)
         for obs, core in zip(detected_obs, cores):
             idx = _owning_plan_index(obs, plans)
@@ -407,9 +401,7 @@ def assimilate_bayesian(
                 touched = cov > 0.0
                 nondetect = touched & ~(exclude[i] | global_core)
                 f = cov[nondetect]
-                llr_nd = np.log(
-                    (1.0 - p_detect * f) / (1.0 - p_false_alarm * f)
-                )
+                llr_nd = np.log((1.0 - p_detect * f) / (1.0 - p_false_alarm * f))
                 lo[nondetect] += llr_nd
                 update_count[nondetect] += f
             else:

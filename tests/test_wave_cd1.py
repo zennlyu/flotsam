@@ -54,10 +54,15 @@ class TestMissionPlanDocSync:
         from flotsam_pipeline.plan_io import plan_to_dict
 
         plan = MissionPlan(
-            sorties=[Sortie(
-                drone_id=0, waypoints=[Waypoint(122.0, 31.0, 1.0e9)],
-                t_start=1.0e9, t_end=1.0e9 + 3600, round=2,
-            )],
+            sorties=[
+                Sortie(
+                    drone_id=0,
+                    waypoints=[Waypoint(122.0, 31.0, 1.0e9)],
+                    t_start=1.0e9,
+                    t_end=1.0e9 + 3600,
+                    round=2,
+                )
+            ],
             wind_windows=[],
         )
         d = plan_to_dict(plan)

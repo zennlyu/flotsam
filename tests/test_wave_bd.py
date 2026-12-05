@@ -83,9 +83,7 @@ class TestTruncateZones:
         density[4, 4] = 0.35  # 簇 B (远于聚类半径)
         density[1, 4] = 0.05  # 簇 C
         conf = np.where(density > 0, 0.9, 0.1)
-        dist = DistributionField(
-            lon=lon, lat=lat, density=density, confidence=conf
-        )
+        dist = DistributionField(lon=lon, lat=lat, density=density, confidence=conf)
         full = identify_recovery_zones(dist, top_k=5, mass_coverage=1.0)
         assert len(full) == 3
         trunc = identify_recovery_zones(dist, top_k=5, mass_coverage=0.9)
@@ -101,9 +99,7 @@ class TestTruncateZones:
         density[4, 4] = 0.35
         density[1, 4] = 0.05
         conf = np.where(density > 0, 0.9, 0.1)
-        dist = DistributionField(
-            lon=lon, lat=lat, density=density, confidence=conf
-        )
+        dist = DistributionField(lon=lon, lat=lat, density=density, confidence=conf)
         plan = plan_recovery(dist, current_field=None, mass_coverage=0.9)
         m = plan.meta
         assert m["mass_coverage_target"] == 0.9
@@ -125,9 +121,7 @@ def _two_cell_prior():
     lat = np.array([30.0, 30.1])
     prob = np.zeros((2, 3))
     prob[0, 0] = 1.0  # 全部先验质量在 (30.0, 121.0)
-    return ProbabilityField(
-        lon=lon, lat=lat, prob=prob, uncertainty=np.ones_like(prob)
-    )
+    return ProbabilityField(lon=lon, lat=lat, prob=prob, uncertainty=np.ones_like(prob))
 
 
 class TestPriorRobustness:
@@ -188,8 +182,9 @@ class TestPriorRobustness:
         from flotsam_pipeline.models import MissionPlan, Sortie, Waypoint
 
         pf = _two_cell_prior()
-        fa = Observation(t=100.0, lon=121.2, lat=30.1, count=1, confidence=1.0,
-                         drone_id=0)
+        fa = Observation(
+            t=100.0, lon=121.2, lat=30.1, count=1, confidence=1.0, drone_id=0
+        )
 
         def sortie_over(t, drone_id):
             return Sortie(
@@ -204,14 +199,17 @@ class TestPriorRobustness:
             )
 
         plans = [
-            MissionPlan(
-                sorties=[sortie_over(100 + 1000 * i, i)], wind_windows=[]
-            )
+            MissionPlan(sorties=[sortie_over(100 + 1000 * i, i)], wind_windows=[])
             for i in range(6)
         ]
         dist = assimilate_bayesian(
-            pf, [fa], plan=plans, swath_width_m=2000.0,
-            p_detect=0.75, p_false_alarm=0.05, prior_robustness=0.1,
+            pf,
+            [fa],
+            plan=plans,
+            swath_width_m=2000.0,
+            p_detect=0.75,
+            p_false_alarm=0.05,
+            prior_robustness=0.1,
         )
         p_fa_cell = dist.meta["posterior_presence_prob"][1, 2]
         # 单次虚警抬升后, 5 次独立复飞零检出把后验压回低处
@@ -234,16 +232,18 @@ class TestTwinBDE2E:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         common = dict(
-            region_key="yangtze", duration_h=24.0, rounds=6, horizon_h=12.0,
-            radii_km=(5.0, 10.0, 15.0), n_truth=8000, n_random=30,
-            truth_source_offset_deg=(0.3, -0.2), verbose=False,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=6,
+            horizon_h=12.0,
+            radii_km=(5.0, 10.0, 15.0),
+            n_truth=8000,
+            n_random=30,
+            truth_source_offset_deg=(0.3, -0.2),
+            verbose=False,
         )
-        full = run_twin_experiment(
-            prior_robustness=0.1, mass_coverage=1.0, **common
-        )
-        trunc = run_twin_experiment(
-            prior_robustness=0.1, mass_coverage=0.9, **common
-        )
+        full = run_twin_experiment(prior_robustness=0.1, mass_coverage=1.0, **common)
+        trunc = run_twin_experiment(prior_robustness=0.1, mass_coverage=0.9, **common)
         capsys.readouterr()
 
         radii = ("R=5.0km", "R=10.0km", "R=15.0km")
@@ -276,8 +276,14 @@ class TestTwinBDE2E:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         common = dict(
-            region_key="yangtze", duration_h=24.0, rounds=3, horizon_h=12.0,
-            radii_km=(10.0,), n_truth=2000, n_random=20, verbose=False,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=3,
+            horizon_h=12.0,
+            radii_km=(10.0,),
+            n_truth=2000,
+            n_random=20,
+            verbose=False,
         )
         a = run_twin_experiment(prior_robustness=0.0, **common)
         b = run_twin_experiment(prior_robustness=0.1, **common)

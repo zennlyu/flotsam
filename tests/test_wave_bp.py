@@ -137,9 +137,7 @@ class TestPlanRecoveryIntegration:
             lon=lon, lat=lat, density=density, confidence=confidence, meta={}
         )
 
-    def test_recommendation_present_when_ratio_set(
-        self, tmp_path, monkeypatch, capsys
-    ):
+    def test_recommendation_present_when_ratio_set(self, tmp_path, monkeypatch, capsys):
         from flotsam_pipeline.recovery import plan_recovery
         from flotsam_pipeline.hycom_currents import load_current_field
         from flotsam_pipeline.regions import get_region
@@ -167,9 +165,7 @@ class TestPlanRecoveryIntegration:
         assert "10km" in ar["by_radius"]
         assert ar["by_radius"]["10km"]["k_star"] >= 0
 
-    def test_recommendation_absent_by_default(
-        self, tmp_path, monkeypatch, capsys
-    ):
+    def test_recommendation_absent_by_default(self, tmp_path, monkeypatch, capsys):
         from flotsam_pipeline.recovery import plan_recovery
         from flotsam_pipeline.hycom_currents import load_current_field
         from flotsam_pipeline.regions import get_region
@@ -190,6 +186,6 @@ class TestPlanRecoveryIntegration:
             expected_interception_radii_km=(10.0,),
         )
         capsys.readouterr()
-        assert "asset_recommendation" not in plan.meta, (
-            "未给定 value_cost_ratio 时不得改变 meta (默认逐位不变)"
-        )
+        assert (
+            "asset_recommendation" not in plan.meta
+        ), "未给定 value_cost_ratio 时不得改变 meta (默认逐位不变)"

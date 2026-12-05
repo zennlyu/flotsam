@@ -31,107 +31,220 @@ REPO_ROOT = Path(__file__).parent.parent
 REAL_RUN_DIR = REPO_ROOT / "pipeline_output" / "runs" / "yangtze_20260825T010429Z"
 
 
-def _write_min_run(outdir: Path, *, n_rounds: int = 2, with_attribution: bool = True,
-                   with_observations: bool = False):
+def _write_min_run(
+    outdir: Path,
+    *,
+    n_rounds: int = 2,
+    with_attribution: bool = True,
+    with_observations: bool = False,
+):
     # with_observations=True 时观测文件写到 run 目录之外 (它模拟的是**上传输入**,
     # 归档布局里观测是 run 的输入而非产物), 由测试显式传路径装载.
     """构造一个最小但契约合法的运行目录 (复用生产 schema)."""
     outdir.mkdir(parents=True, exist_ok=True)
-    (outdir / "run_manifest.json").write_text(json.dumps({
-        "schema": "flotsam.run-manifest/v1",
-        "generated_at": "2026-09-06T00:00:00+00:00",
-        "region": {"key": "yangtze", "name": "长江口—杭州湾海域",
-                   "bbox": [121.5, 123.5, 30.5, 32.0]},
-        "forcing": {"current_source": "hycom", "wind_source": "era5",
-                    "stokes_source": "", "river_source": ""},
-        "sources": [
-            {"label": "长江口", "lon": 121.9, "lat": 31.4, "strength": 0.8, "n_particles": 100},
-            {"label": "苏北口", "lon": 121.2, "lat": 32.1, "strength": 0.4, "n_particles": 50},
-        ],
-        "summary": {"total_estimated": 100.0, "total_detected": 50,
-                    "n_observations": 10, "n_sorties": 2, "n_drones": 2,
-                    "total_distance_km": 100.0, "coverage_percent": 50.0,
-                    "n_rounds": n_rounds},
-    }, ensure_ascii=False))
-    (outdir / "mission_plan.json").write_text(json.dumps({
-        "schema": "flotsam.mission-plan/v1",
-        "generated_at": "2026-09-06T00:00:00+00:00",
-        "region": "长江口—杭州湾海域",
-        "n_sorties": 2,
-        "total_distance_km": 100.0,
-        "wind_windows": [],
-        "sorties": [
-            {"drone_id": 0, "t_start": 1.0e9, "t_end": 1.0e9 + 3600.0,
-             "start_iso": "2001-09-09T01:46:40Z", "end_iso": "2001-09-09T02:46:40Z",
-             "duration_h": 1.0, "distance_km": 60.0,
-             "target_cells": [{"lon": 122.0, "lat": 31.5}],
-             "waypoints": [{"lon": 121.9, "lat": 31.4}, {"lon": 122.0, "lat": 31.5}]},
-            {"drone_id": 1, "t_start": 1.0e9, "t_end": 1.0e9 + 3600.0,
-             "start_iso": "2001-09-09T01:46:40Z", "end_iso": "2001-09-09T02:46:40Z",
-             "duration_h": 1.0, "distance_km": 40.0,
-             "target_cells": [{"lon": 122.3, "lat": 31.8}],
-             "waypoints": [{"lon": 122.3, "lat": 31.8}]},
-        ],
-        "meta": {},
-    }, ensure_ascii=False))
-    (outdir / "decision_trace.json").write_text(json.dumps({
-        "schema": "flotsam.decision-trace/v1",
-        "generated_at": "2026-09-06T00:00:00+00:00",
-        "region": "长江口—杭州湾海域",
-        "mode": "simulation",
-        "n_rounds": n_rounds,
-        "termination": "converged",
-        "rounds": [
-            {"round": i + 1, "n_sorties": 1, "distance_km": 50.0,
-             "n_observations": 5, "n_detected": 5 * (i + 1),
-             "mass_covered": 0.4 * (i + 1), "converged": i == n_rounds - 1,
-             "plateau": False}
-            for i in range(n_rounds)
-        ],
-        "meta": {},
-    }, ensure_ascii=False))
-    (outdir / "recovery_plan.json").write_text(json.dumps({
-        "schema": "flotsam.recovery-plan/v1",
-        "generated_at": "2026-09-06T00:00:00+00:00",
-        "region": "长江口—杭州湾海域",
-        "n_zones": 2,
-        "confirmed_mass_fraction": 0.9,
-        "zones": [
-            {"zone_id": 0, "lon": 122.0, "lat": 31.5, "mass_fraction": 0.6,
-             "confidence": 0.8, "n_cells": 3, "intercept_lon": 122.1,
-             "intercept_lat": 31.6, "drift_km": 5.0, "horizon_h": 12.0},
-            {"zone_id": 1, "lon": 122.3, "lat": 31.8, "mass_fraction": 0.3,
-             "confidence": 0.75, "n_cells": 2, "intercept_lon": 122.4,
-             "intercept_lat": 31.9, "drift_km": 6.0, "horizon_h": 12.0},
-        ],
-        "meta": {},
-    }, ensure_ascii=False))
+    (outdir / "run_manifest.json").write_text(
+        json.dumps(
+            {
+                "schema": "flotsam.run-manifest/v1",
+                "generated_at": "2026-09-06T00:00:00+00:00",
+                "region": {
+                    "key": "yangtze",
+                    "name": "长江口—杭州湾海域",
+                    "bbox": [121.5, 123.5, 30.5, 32.0],
+                },
+                "forcing": {
+                    "current_source": "hycom",
+                    "wind_source": "era5",
+                    "stokes_source": "",
+                    "river_source": "",
+                },
+                "sources": [
+                    {
+                        "label": "长江口",
+                        "lon": 121.9,
+                        "lat": 31.4,
+                        "strength": 0.8,
+                        "n_particles": 100,
+                    },
+                    {
+                        "label": "苏北口",
+                        "lon": 121.2,
+                        "lat": 32.1,
+                        "strength": 0.4,
+                        "n_particles": 50,
+                    },
+                ],
+                "summary": {
+                    "total_estimated": 100.0,
+                    "total_detected": 50,
+                    "n_observations": 10,
+                    "n_sorties": 2,
+                    "n_drones": 2,
+                    "total_distance_km": 100.0,
+                    "coverage_percent": 50.0,
+                    "n_rounds": n_rounds,
+                },
+            },
+            ensure_ascii=False,
+        )
+    )
+    (outdir / "mission_plan.json").write_text(
+        json.dumps(
+            {
+                "schema": "flotsam.mission-plan/v1",
+                "generated_at": "2026-09-06T00:00:00+00:00",
+                "region": "长江口—杭州湾海域",
+                "n_sorties": 2,
+                "total_distance_km": 100.0,
+                "wind_windows": [],
+                "sorties": [
+                    {
+                        "drone_id": 0,
+                        "t_start": 1.0e9,
+                        "t_end": 1.0e9 + 3600.0,
+                        "start_iso": "2001-09-09T01:46:40Z",
+                        "end_iso": "2001-09-09T02:46:40Z",
+                        "duration_h": 1.0,
+                        "distance_km": 60.0,
+                        "target_cells": [{"lon": 122.0, "lat": 31.5}],
+                        "waypoints": [
+                            {"lon": 121.9, "lat": 31.4},
+                            {"lon": 122.0, "lat": 31.5},
+                        ],
+                    },
+                    {
+                        "drone_id": 1,
+                        "t_start": 1.0e9,
+                        "t_end": 1.0e9 + 3600.0,
+                        "start_iso": "2001-09-09T01:46:40Z",
+                        "end_iso": "2001-09-09T02:46:40Z",
+                        "duration_h": 1.0,
+                        "distance_km": 40.0,
+                        "target_cells": [{"lon": 122.3, "lat": 31.8}],
+                        "waypoints": [{"lon": 122.3, "lat": 31.8}],
+                    },
+                ],
+                "meta": {},
+            },
+            ensure_ascii=False,
+        )
+    )
+    (outdir / "decision_trace.json").write_text(
+        json.dumps(
+            {
+                "schema": "flotsam.decision-trace/v1",
+                "generated_at": "2026-09-06T00:00:00+00:00",
+                "region": "长江口—杭州湾海域",
+                "mode": "simulation",
+                "n_rounds": n_rounds,
+                "termination": "converged",
+                "rounds": [
+                    {
+                        "round": i + 1,
+                        "n_sorties": 1,
+                        "distance_km": 50.0,
+                        "n_observations": 5,
+                        "n_detected": 5 * (i + 1),
+                        "mass_covered": 0.4 * (i + 1),
+                        "converged": i == n_rounds - 1,
+                        "plateau": False,
+                    }
+                    for i in range(n_rounds)
+                ],
+                "meta": {},
+            },
+            ensure_ascii=False,
+        )
+    )
+    (outdir / "recovery_plan.json").write_text(
+        json.dumps(
+            {
+                "schema": "flotsam.recovery-plan/v1",
+                "generated_at": "2026-09-06T00:00:00+00:00",
+                "region": "长江口—杭州湾海域",
+                "n_zones": 2,
+                "confirmed_mass_fraction": 0.9,
+                "zones": [
+                    {
+                        "zone_id": 0,
+                        "lon": 122.0,
+                        "lat": 31.5,
+                        "mass_fraction": 0.6,
+                        "confidence": 0.8,
+                        "n_cells": 3,
+                        "intercept_lon": 122.1,
+                        "intercept_lat": 31.6,
+                        "drift_km": 5.0,
+                        "horizon_h": 12.0,
+                    },
+                    {
+                        "zone_id": 1,
+                        "lon": 122.3,
+                        "lat": 31.8,
+                        "mass_fraction": 0.3,
+                        "confidence": 0.75,
+                        "n_cells": 2,
+                        "intercept_lon": 122.4,
+                        "intercept_lat": 31.9,
+                        "drift_km": 6.0,
+                        "horizon_h": 12.0,
+                    },
+                ],
+                "meta": {},
+            },
+            ensure_ascii=False,
+        )
+    )
     if with_attribution:
-        (outdir / "source_attribution.json").write_text(json.dumps({
-            "schema": "flotsam.source-attribution/v1",
-            "source_labels": ["长江口", "苏北口"],
-            "fractions": [0.7, 0.2],
-            "unattributed": 0.1,
-            "dominant_source": "长江口",
-            "radius_km": 25.0,
-            "n_backtracked_cells": 5,
-            "duration_h": 24.0,
-        }, ensure_ascii=False))
+        (outdir / "source_attribution.json").write_text(
+            json.dumps(
+                {
+                    "schema": "flotsam.source-attribution/v1",
+                    "source_labels": ["长江口", "苏北口"],
+                    "fractions": [0.7, 0.2],
+                    "unattributed": 0.1,
+                    "dominant_source": "长江口",
+                    "radius_km": 25.0,
+                    "n_backtracked_cells": 5,
+                    "duration_h": 24.0,
+                },
+                ensure_ascii=False,
+            )
+        )
     if with_observations:
-        (outdir.parent / "obs_upload.json").write_text(json.dumps({
-            "schema": "flotsam.observations/v1",
-            "uploaded_at": "2026-09-06T00:00:00+00:00",
-            "region": "长江口—杭州湾海域",
-            "mission_plan_ref": "demo",
-            "n_observations": 2,
-            "observations": [
-                {"t": 1.0e9, "t_iso": "2001-09-09T01:46:40Z", "lon": 122.0,
-                 "lat": 31.5, "count": 6, "confidence": 0.85, "drone_id": 0},
-                {"t": 1.0e9 + 60.0, "t_iso": "2001-09-09T01:47:40Z", "lon": 122.3,
-                 "lat": 31.8, "count": 3, "confidence": 0.9, "drone_id": 1},
-            ],
-            "meta": {},
-        }, ensure_ascii=False))
+        (outdir.parent / "obs_upload.json").write_text(
+            json.dumps(
+                {
+                    "schema": "flotsam.observations/v1",
+                    "uploaded_at": "2026-09-06T00:00:00+00:00",
+                    "region": "长江口—杭州湾海域",
+                    "mission_plan_ref": "demo",
+                    "n_observations": 2,
+                    "observations": [
+                        {
+                            "t": 1.0e9,
+                            "t_iso": "2001-09-09T01:46:40Z",
+                            "lon": 122.0,
+                            "lat": 31.5,
+                            "count": 6,
+                            "confidence": 0.85,
+                            "drone_id": 0,
+                        },
+                        {
+                            "t": 1.0e9 + 60.0,
+                            "t_iso": "2001-09-09T01:47:40Z",
+                            "lon": 122.3,
+                            "lat": 31.8,
+                            "count": 3,
+                            "confidence": 0.9,
+                            "drone_id": 1,
+                        },
+                    ],
+                    "meta": {},
+                },
+                ensure_ascii=False,
+            )
+        )
     return outdir
 
 
@@ -183,8 +296,9 @@ class TestEntityGraphBuild:
 
         rundir = _write_min_run(tmp_path / "run1", with_observations=True)
         g = EntityGraph(tmp_path / "graph.db")
-        g.load_run(rundir, region_key="yangtze",
-                   observations_path=tmp_path / "obs_upload.json")
+        g.load_run(
+            rundir, region_key="yangtze", observations_path=tmp_path / "obs_upload.json"
+        )
         assert g.count_vertices("observation") == 2
         # 观测是 run 的输入: OBSERVED_AT 边 → run
         assert g.count_edges("OBSERVED_AT") == 2
@@ -213,10 +327,10 @@ class TestEntityGraphEdges:
         g = self._built(tmp_path)
         # run→source ×2, run→round ×2, round→sortie (无 round 字段 → 挂 run)
         # run→zone ×2, zone→attribution ×1 (溯源证据)
-        assert g.count_edges("EMITTED_BY") == 2      # source → run
-        assert g.count_edges("ROUND_OF") == 2        # round → run
-        assert g.count_edges("SORTIE_OF") == 2      # sortie → run (无 round 归属)
-        assert g.count_edges("ZONE_OF") == 2        # zone → run
+        assert g.count_edges("EMITTED_BY") == 2  # source → run
+        assert g.count_edges("ROUND_OF") == 2  # round → run
+        assert g.count_edges("SORTIE_OF") == 2  # sortie → run (无 round 归属)
+        assert g.count_edges("ZONE_OF") == 2  # zone → run
         assert g.count_edges("ATTRIBUTED_BY") == 1  # attribution → zone 群
 
     def test_zone_evidence_chain_query(self, tmp_path):
@@ -298,9 +412,7 @@ class TestEntityGraphRealRun:
         assert "source_attribution" in report["data_gaps"]
         # manifest 带 191 条观测明细 → 自动入图 (CA3 修正后的行为)
         manifest = json.loads((REAL_RUN_DIR / "run_manifest.json").read_text())
-        assert g.count_vertices("observation") == len(
-            manifest.get("observations", [])
-        )
+        assert g.count_vertices("observation") == len(manifest.get("observations", []))
 
     def test_real_archived_run_chain(self, tmp_path):
         if not REAL_RUN_DIR.exists():

@@ -116,9 +116,17 @@ class TestTwinTransportRobustness:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         common = dict(
-            region_key="yangtze", duration_h=24.0, rounds=3, n_drones=4,
-            horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=20,
-            truth_source_offset_deg=(0.3, -0.2), seed=1, verbose=False,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=3,
+            n_drones=4,
+            horizon_h=12.0,
+            radii_km=(10.0,),
+            n_truth=8000,
+            n_random=20,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=1,
+            verbose=False,
         )
         base = run_twin_experiment(truth_transport_error_ms=0.0, **common)
         pert = run_twin_experiment(
@@ -136,7 +144,10 @@ class TestTwinTransportRobustness:
         assert pert["meta"]["truth_transport_error_seed"] == 101
         assert base["meta"]["truth_transport_error_ms"] == 0.0
         # 拦截命中率确实改变 (扰动生效, 非空操作)
-        assert pert["hit_rates"]["R=10.0km"]["plan"] != base["hit_rates"]["R=10.0km"]["plan"]
+        assert (
+            pert["hit_rates"]["R=10.0km"]["plan"]
+            != base["hit_rates"]["R=10.0km"]["plan"]
+        )
 
     def test_realistic_error_still_beats_null(self, tmp_path, monkeypatch, capsys):
         """鲁棒下界: A=0.10 m/s (现实量级, ≈4km 漂移) R10 仍高于随机 P95."""
@@ -148,10 +159,19 @@ class TestTwinTransportRobustness:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         res = run_twin_experiment(
-            region_key="yangtze", duration_h=24.0, rounds=3, n_drones=4,
-            horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=50,
-            truth_source_offset_deg=(0.3, -0.2), seed=1, verbose=False,
-            truth_transport_error_ms=0.10, truth_transport_error_seed=101,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=3,
+            n_drones=4,
+            horizon_h=12.0,
+            radii_km=(10.0,),
+            n_truth=8000,
+            n_random=50,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=1,
+            verbose=False,
+            truth_transport_error_ms=0.10,
+            truth_transport_error_seed=101,
         )
         capsys.readouterr()
 

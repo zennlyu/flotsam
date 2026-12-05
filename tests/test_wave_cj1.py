@@ -33,7 +33,9 @@ def _live_classes(src: str):
 
     识别: class Test* 块内出现 pytest.skip(...) 且参数含可达性特征词.
     """
-    for m in re.finditer(r"^class (Test\w+):\n((?:.+\n|\n)*?)(?=^class |\Z)", src, re.M):
+    for m in re.finditer(
+        r"^class (Test\w+):\n((?:.+\n|\n)*?)(?=^class |\Z)", src, re.M
+    ):
         body = m.group(2)
         if "pytest.skip" in body and any(k in body for k in REACHABILITY):
             yield m.group(1), body
@@ -59,13 +61,13 @@ class TestNoHardcodedDatesInLiveTests:
     def test_guard_catches_historical_bug_shape(self):
         """守卫自证: 用 CI1 修复前的历史形态 (硬编码 20260803 的 Live 类)
         作负样本 — 守卫必须能抓到."""
-        historical = '''class TestLiveEndToEnd:
+        historical = """class TestLiveEndToEnd:
     def test_live(self, tmp_path):
         try:
             urls = fcoops.list_coops_field_urls("NGOFS2", "20260803")
         except Exception as e:
             pytest.skip(f"CO-OPS 目录不可达: {e}")
-'''
+"""
         violations = [
             (name, lit)
             for name, body in _live_classes(historical)
@@ -86,21 +88,23 @@ class TestNoHardcodedDatesInLiveTests:
                 for lit, exempt in _date_literals_with_exempt(body):
                     if not exempt:
                         offenders.append(f"{path.name}::{name} → {lit}")
-        assert not offenders, (
+        assert (
+            not offenders
+        ), (
             "实况测试类含硬编码日期字面量 (滚动数据源下 = 过期定时炸弹, "
             "CI1 教训): " + "; ".join(offenders)
         )
 
     def test_exemption_mechanism_works(self):
         """豁免注记机制: fixed-date 行内注记让固定存档源的字面量放行."""
-        exempt_src = '''class TestLiveArchive:
+        exempt_src = """class TestLiveArchive:
     def test_fixed(self):
         # fixed-date: HYCOM 历史存档 (2018-12~2024-09) 非滚动
         try:
             fetch_hycom_historical(start="20240601")
         except Exception as e:
             pytest.skip(f"存档不可达: {e}")
-'''
+"""
         violations = [
             lit
             for _, body in _live_classes(exempt_src)

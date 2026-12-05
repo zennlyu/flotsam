@@ -269,9 +269,7 @@ def _write_manifest(
             "stokes_source": meta.get(
                 "stokes_source", plan_meta.get("stokes_source", "")
             ),
-            "river_source": meta.get(
-                "river_source", plan_meta.get("river_source", "")
-            ),
+            "river_source": meta.get("river_source", plan_meta.get("river_source", "")),
         },
         "sources": [
             {

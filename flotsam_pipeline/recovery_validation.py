@@ -369,12 +369,12 @@ def run_twin_experiment(
     if truth_source_offset_deg is None:
         truth_mode = "prior_sample"
         offset_km = None
-        gt = GroundTruthField.from_probability_field(
-            pf, n_particles=n_truth, seed=seed
-        )
+        gt = GroundTruthField.from_probability_field(pf, n_particles=n_truth, seed=seed)
     else:
-        dlon, dlat = (float(truth_source_offset_deg[0]),
-                      float(truth_source_offset_deg[1]))
+        dlon, dlat = (
+            float(truth_source_offset_deg[0]),
+            float(truth_source_offset_deg[1]),
+        )
         lat0 = float(np.mean(region.bbox[2:]))
         offset_km = float(
             np.hypot(dlon * 111.32 * np.cos(np.deg2rad(lat0)), dlat * 111.32)
@@ -586,13 +586,9 @@ def run_twin_experiment(
         if pf.prob[yi, xi] <= 0:
             break
         cand = (float(pf.lon[xi]), float(pf.lat[yi]))
-        if all(
-            haversine_km(cand[0], cand[1], p[0], p[1]) > 15.0 for p in peaks
-        ):
+        if all(haversine_km(cand[0], cand[1], p[0], p[1]) > 15.0 for p in peaks):
             peaks.append(cand)
-    pts_prior = (
-        advect_endpoints(field, peaks, t_decision, horizon_h) if peaks else []
-    )
+    pts_prior = advect_endpoints(field, peaks, t_decision, horizon_h) if peaks else []
 
     # 随机零分布: 仅水域 (dist 网格的水域格中心), n_random 次重抽 k 点
     k = max(len(zones), 1)
@@ -603,13 +599,9 @@ def run_twin_experiment(
     if len(wy) > 0:
         for _ in range(n_random):
             pick = rng.integers(0, len(wy), size=k)
-            pts = [
-                (float(pf.lon[wx[i]]), float(pf.lat[wy[i]])) for i in pick
-            ]
+            pts = [(float(pf.lon[wx[i]]), float(pf.lat[wy[i]])) for i in pick]
             for r in radii_km:
-                null_rates[r].append(
-                    capture_fraction(traj_lon, traj_lat, pts, r)
-                )
+                null_rates[r].append(capture_fraction(traj_lon, traj_lat, pts, r))
 
     hit_rates = {}
     for r in radii_km:
@@ -713,9 +705,7 @@ def run_twin_experiment(
             "truth_transport": "windage=0.02 + climate wind, eddy=0 (确定性路径)",
             "truth_transport_error_ms": truth_transport_error_ms,
             "truth_transport_error_seed": (
-                truth_transport_error_seed
-                if truth_transport_error_ms > 0
-                else None
+                truth_transport_error_seed if truth_transport_error_ms > 0 else None
             ),
             "truth_transport_error_prediction": (
                 truth_transport_error_prediction
@@ -857,10 +847,7 @@ def rescore_archived_runs(runs_dir: str | Path | None = None) -> list[dict]:
         shifts = []
         for nz in new.zones:
             for oz in old_zones:
-                if (
-                    haversine_km(nz.lon, nz.lat, oz["lon"], oz["lat"])
-                    <= 5.0
-                ):
+                if haversine_km(nz.lon, nz.lat, oz["lon"], oz["lat"]) <= 5.0:
                     shifts.append(
                         haversine_km(
                             nz.intercept_lon,
@@ -879,16 +866,10 @@ def rescore_archived_runs(runs_dir: str | Path | None = None) -> list[dict]:
                 "n_zones_old": len(old_zones),
                 "n_land_zones_old": n_land_old,
                 "n_zones_new": new.n_zones,
-                "beached_mass_fraction": new.meta.get(
-                    "beached_mass_fraction", 0.0
-                ),
-                "n_land_cells_excluded": new.meta.get(
-                    "n_land_cells_excluded", 0
-                ),
+                "beached_mass_fraction": new.meta.get("beached_mass_fraction", 0.0),
+                "n_land_cells_excluded": new.meta.get("n_land_cells_excluded", 0),
                 "intercept_shift_km_max": max(shifts) if shifts else 0.0,
-                "intercept_shift_km_mean": (
-                    float(np.mean(shifts)) if shifts else 0.0
-                ),
+                "intercept_shift_km_mean": (float(np.mean(shifts)) if shifts else 0.0),
             }
         )
     return rows
@@ -898,8 +879,21 @@ def rescore_archived_runs(runs_dir: str | Path | None = None) -> list[dict]:
 # ④ 报告 + CLI
 # ============================================================
 _CN_NUM = [
-    "一", "二", "三", "四", "五", "六", "七", "八", "九", "十",
-    "十一", "十二", "十三", "十四", "十五",
+    "一",
+    "二",
+    "三",
+    "四",
+    "五",
+    "六",
+    "七",
+    "八",
+    "九",
+    "十",
+    "十一",
+    "十二",
+    "十三",
+    "十四",
+    "十五",
 ]
 
 
@@ -938,7 +932,8 @@ def _interpret_offset(twin: dict) -> list[str]:
     keys = list(hr.keys())
     above_null = [k for k in keys if hr[k]["plan"] > hr[k]["random_p95"]]
     wins = [
-        k for k in keys
+        k
+        for k in keys
         if hr[k]["plan"] > hr[k]["prior_top"] and hr[k]["plan"] > hr[k]["random_p95"]
     ]
     n_obs = twin["n_observations"]
@@ -955,9 +950,7 @@ def _interpret_offset(twin: dict) -> list[str]:
     def _exploration_note() -> str:
         if exploration_on:
             fals_txt = f", 排除 {n_fals} 个备择源假设" if n_fals is not None else ""
-            return (
-                f" 源假设探索已启用 ({explored} 个探索轮{fals_txt})."
-            )
+            return f" 源假设探索已启用 ({explored} 个探索轮{fals_txt})."
         return (
             " 本口径未启用源假设探索 (exploration=False, BB 对照口径);"
             " 启用后零检出轮将检验备择源假设 (见 BC)."
@@ -1088,9 +1081,7 @@ def _bh_section(twin_bh: dict, sec: int) -> list[str]:
     truth_rows = twin_bh.get("expected_interception_truth", [])
     if not tradeoff or not truth_rows:
         return []
-    rkeys = sorted(
-        tradeoff[0].get("capture", {}).keys(), key=lambda s: float(s[:-2])
-    )
+    rkeys = sorted(tradeoff[0].get("capture", {}).keys(), key=lambda s: float(s[:-2]))
     meta = twin_bh["meta"]
     off_km = meta.get("truth_source_offset_km") or 0.0
     L = [
@@ -1141,9 +1132,7 @@ def _bh_section(twin_bh: dict, sec: int) -> list[str]:
     mono = []
     for k in rkeys:
         vals = [e["capture"].get(k, 0.0) for e in tradeoff]
-        mono.append(
-            (k, all(b >= a - 1e-12 for a, b in zip(vals, vals[1:])))
-        )
+        mono.append((k, all(b >= a - 1e-12 for a, b in zip(vals, vals[1:]))))
     ok = all(m for _, m in mono)
     marks = ", ".join(f"R={k[:-2]}km {'✓' if m else '✗'}" for k, m in mono)
     stats_lines += [
@@ -1205,11 +1194,7 @@ def _bj_section(
     amps = sorted(groups)
     base_runs = groups.get(0.0, [])
     base = (
-        float(
-            np.mean(
-                [t["hit_rates"]["R=10.0km"]["plan"] for t in base_runs]
-            )
-        )
+        float(np.mean([t["hit_rates"]["R=10.0km"]["plan"] for t in base_runs]))
         if base_runs
         else float("nan")
     )
@@ -1234,9 +1219,7 @@ def _bj_section(
         sub = groups[A]
         r10 = np.array([t["hit_rates"]["R=10.0km"]["plan"] for t in sub])
         r15 = np.array([t["hit_rates"]["R=15.0km"]["plan"] for t in sub])
-        null = float(
-            np.mean([t["hit_rates"]["R=10.0km"]["random_p95"] for t in sub])
-        )
+        null = float(np.mean([t["hit_rates"]["R=10.0km"]["random_p95"] for t in sub]))
         drift = A * 12 * 3.6
         ratio = r10.mean() / base * 100 if base > 0 else float("nan")
         L.append(
@@ -1429,9 +1412,7 @@ def _bm_section(
         sub = groups[p]
         r10 = np.array([t["hit_rates"]["R=10.0km"]["plan"] for t in sub])
         null = np.array([t["hit_rates"]["R=10.0km"]["random_p95"] for t in sub])
-        true_det = np.array(
-            [t["n_observations"] - t["n_false_alarms"] for t in sub]
-        )
+        true_det = np.array([t["n_observations"] - t["n_false_alarms"] for t in sub])
         explored = np.array([t["n_explored_rounds"] for t in sub])
         ratio = r10.mean() / base * 100 if base > 0 else float("nan")
         above = "✓" if bool((r10 > null).all()) else "✗"
@@ -1466,9 +1447,7 @@ def _bq_section(twin_bq: list[dict], sec: int) -> list[str]:
     """BQ 节: 反向平流逆推源溯源 — 已定位污染归因到释放源 (能力 + 诚实边界)."""
     if not twin_bq:
         return []
-    correct = [
-        t for t in twin_bq if t["meta"].get("truth_source_offset_deg") is None
-    ]
+    correct = [t for t in twin_bq if t["meta"].get("truth_source_offset_deg") is None]
     offset = [
         t for t in twin_bq if t["meta"].get("truth_source_offset_deg") is not None
     ]
@@ -1509,8 +1488,7 @@ def _bq_section(twin_bq: list[dict], sec: int) -> list[str]:
             L.append(f"| {regime} | {seed} | {pfa:.2f} | — | — | 无确认格 | 0 |")
             continue
         fr_str = " / ".join(
-            f"{lab} {fr:.0%}"
-            for lab, fr in zip(sa["source_labels"], sa["fractions"])
+            f"{lab} {fr:.0%}" for lab, fr in zip(sa["source_labels"], sa["fractions"])
         )
         L.append(
             f"| {regime} | {seed} | {pfa:.2f} | {sa['dominant_source']} "
@@ -1860,7 +1838,9 @@ def main() -> None:
         description="回收拦截有效性验证 (BA+BB+BC+BD+BE+BF+BH+BJ+BK+BL+BM): 孪生实验 (双真值口径 + 源假设探索 + 观测几何诚实化 + 蜂群规模剂量-响应 + 后验期望拦截 + 跨输运鲁棒性 + 虚警×错误先验及其修复) + 真实 run 重评分"
     )
     parser.add_argument("--twin-only", action="store_true", help="只跑孪生实验")
-    parser.add_argument("--rescore-only", action="store_true", help="只跑真实 run 重评分")
+    parser.add_argument(
+        "--rescore-only", action="store_true", help="只跑真实 run 重评分"
+    )
     parser.add_argument(
         "--mode",
         choices=["prior", "offset", "both"],
@@ -1953,9 +1933,7 @@ def main() -> None:
             horizon_h=args.horizon,
         )
         if args.mode in ("prior", "both"):
-            twin = run_twin_experiment(
-                **common, exploration=not args.no_exploration
-            )
+            twin = run_twin_experiment(**common, exploration=not args.no_exploration)
         if args.mode in ("offset", "both"):
             if args.truth_offset:
                 scenarios = [(o[0], o[1], args.rounds) for o in args.truth_offset]

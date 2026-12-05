@@ -43,9 +43,17 @@ class TestBLInfrastructure:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         common = dict(
-            region_key="yangtze", duration_h=24.0, rounds=3, n_drones=4,
-            horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=20,
-            truth_source_offset_deg=(0.3, -0.2), seed=1, verbose=False,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=3,
+            n_drones=4,
+            horizon_h=12.0,
+            radii_km=(10.0,),
+            n_truth=8000,
+            n_random=20,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=1,
+            verbose=False,
         )
         default = run_twin_experiment(**common)
         explicit_zero = run_twin_experiment(sensor_false_alarm=0.0, **common)
@@ -69,9 +77,17 @@ class TestBLInfrastructure:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         res = run_twin_experiment(
-            region_key="yangtze", duration_h=24.0, rounds=3, n_drones=4,
-            horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=20,
-            truth_source_offset_deg=(0.3, -0.2), seed=1, verbose=False,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=3,
+            n_drones=4,
+            horizon_h=12.0,
+            radii_km=(10.0,),
+            n_truth=8000,
+            n_random=20,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=1,
+            verbose=False,
             sensor_false_alarm=0.2,
         )
         capsys.readouterr()
@@ -90,9 +106,17 @@ class TestBLInfrastructure:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         res = run_twin_experiment(
-            region_key="yangtze", duration_h=24.0, rounds=2, n_drones=4,
-            horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=20,
-            truth_source_offset_deg=(0.3, -0.2), seed=1, verbose=False,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=2,
+            n_drones=4,
+            horizon_h=12.0,
+            radii_km=(10.0,),
+            n_truth=8000,
+            n_random=20,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=1,
+            verbose=False,
             sensor_false_alarm=0.1,
         )
         capsys.readouterr()
@@ -123,9 +147,17 @@ class TestBLVulnerability:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         common = dict(
-            region_key="yangtze", duration_h=24.0, rounds=3, n_drones=4,
-            horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=20,
-            truth_source_offset_deg=(0.3, -0.2), seed=1, verbose=False,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=3,
+            n_drones=4,
+            horizon_h=12.0,
+            radii_km=(10.0,),
+            n_truth=8000,
+            n_random=20,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=1,
+            verbose=False,
         )
         base = run_twin_experiment(sensor_false_alarm=0.0, **common)
         fa = run_twin_experiment(sensor_false_alarm=0.05, **common)

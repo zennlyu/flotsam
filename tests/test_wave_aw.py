@@ -147,16 +147,13 @@ class TestBayesFalsifiability:
 
         # + 10 个独立航次复飞 (不同 drone_id, 不重叠时间窗) 零检出
         plans = [p1] + [
-            _plan_over(
-                lon, lat, drone_id=k, t_start=100.0 * k, t_end=100.0 * k + 100.0
-            )
+            _plan_over(lon, lat, drone_id=k, t_start=100.0 * k, t_end=100.0 * k + 100.0)
             for k in range(1, 11)
         ]
         d2 = assimilate_bayesian(prior, [fp], plan=plans)
         p_refuted = d2.meta["posterior_presence_prob"][25, 25]
         assert p_refuted < 0.5, (
-            f"复飞零检出应证伪虚警, 实际 p={p_refuted:.4f} "
-            f"(注入后 {p_inj:.4f})"
+            f"复飞零检出应证伪虚警, 实际 p={p_refuted:.4f} " f"(注入后 {p_inj:.4f})"
         )
         assert p_refuted < p_inj
 
@@ -182,7 +179,9 @@ class TestBayesFalsifiability:
         """无法归属的观测 (回放/卫星, drone_id 不匹配) 保持保守全屏蔽."""
         prior = _prior()
         lon, lat = prior.lon[25], prior.lat[25]
-        fp = Observation(t=50.0, lon=lon, lat=lat, count=2, confidence=1.0)  # drone_id 默认 −1
+        fp = Observation(
+            t=50.0, lon=lon, lat=lat, count=2, confidence=1.0
+        )  # drone_id 默认 −1
         p1 = _plan_over(lon, lat, drone_id=0, t_start=0.0, t_end=100.0)
         d_noplan = assimilate_bayesian(prior, [fp])
         d_p1 = assimilate_bayesian(prior, [fp], plan=[p1])
@@ -338,9 +337,9 @@ class TestClosedLoopFalseAlarmRobustness:
         d_heur = assimilate(pf, obs, swath_width_m=spec.swath_width_m)
         mass_b = sum(d_bayes.density[y, x] for y, x in fa)
         mass_h = sum(d_heur.density[y, x] for y, x in fa)
-        assert mass_b < mass_h, (
-            f"贝叶斯应抑制虚警质量: {mass_b:.4f} vs 启发式 {mass_h:.4f}"
-        )
+        assert (
+            mass_b < mass_h
+        ), f"贝叶斯应抑制虚警质量: {mass_b:.4f} vs 启发式 {mass_h:.4f}"
 
     def test_bayes_confirmed_mass_not_false_alarm(self, scenario):
         """A/B: 已确认质量 (conf≥0.7, 回收规划的输入) 中虚警格占比.
@@ -360,9 +359,7 @@ class TestClosedLoopFalseAlarmRobustness:
             tot = float(dist.density[confirmed].sum())
             if tot <= 0:
                 return 0.0, 0.0
-            fa_m = sum(
-                float(dist.density[y, x]) for y, x in fa if confirmed[y, x]
-            )
+            fa_m = sum(float(dist.density[y, x]) for y, x in fa if confirmed[y, x])
             return fa_m / tot, tot
 
         d_bayes = assimilate_bayesian(
@@ -377,9 +374,9 @@ class TestClosedLoopFalseAlarmRobustness:
         share_b, tot_b = _confirmed_fa_share(d_bayes)
         share_h, tot_h = _confirmed_fa_share(d_heur)
         assert tot_b > 0, "贝叶斯应有已确认质量"
-        assert share_b < 0.02, (
-            f"贝叶斯已确认质量中虚警占比应 <2%, 实际 {share_b * 100:.1f}%"
-        )
+        assert (
+            share_b < 0.02
+        ), f"贝叶斯已确认质量中虚警占比应 <2%, 实际 {share_b * 100:.1f}%"
         assert share_h > share_b, (
             f"启发式虚警占比应更高: {share_h * 100:.1f}% vs "
             f"贝叶斯 {share_b * 100:.1f}%"

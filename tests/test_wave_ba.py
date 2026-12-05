@@ -63,9 +63,7 @@ def _make_dist(lon, lat, confirmed_cells, density_weights=None):
         confidence[yi, xi] = 0.9
     if density.sum() > 0:
         density = density / density.sum()
-    return DistributionField(
-        lon=lon, lat=lat, density=density, confidence=confidence
-    )
+    return DistributionField(lon=lon, lat=lat, density=density, confidence=confidence)
 
 
 # ============================================================
@@ -220,7 +218,12 @@ class TestDecisionTimeWiring:
         sample_nc = tmp_path / "sample.nc"
         generate_sample_data(sample_nc, verbose=False)
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
-        field_t0 = float(xr.open_dataset(sample_nc)["time"].values[0].astype("datetime64[s]").astype("int64"))
+        field_t0 = float(
+            xr.open_dataset(sample_nc)["time"]
+            .values[0]
+            .astype("datetime64[s]")
+            .astype("int64")
+        )
 
         captured = {}
         real_plan_recovery = recovery_mod.plan_recovery
@@ -228,7 +231,9 @@ class TestDecisionTimeWiring:
         def spy(dist, current_field=None, t_start=None, **kw):
             captured["t_start"] = t_start
             captured["has_field"] = current_field is not None
-            return real_plan_recovery(dist, current_field=current_field, t_start=t_start, **kw)
+            return real_plan_recovery(
+                dist, current_field=current_field, t_start=t_start, **kw
+            )
 
         monkeypatch.setattr(recovery_mod, "plan_recovery", spy)
         monkeypatch.setattr(rp, "REPO_ROOT", tmp_path)
@@ -296,6 +301,7 @@ class TestTwinExperiment:
             # 生产拦截点须显著高于随机零分布 (回收链条有效性的最低证据)
             assert h["plan"] >= h["random_mean"], key
         # R=10km 处生产拦截点高于随机 P95 (大安全边际, 确定性复现)
-        assert result["hit_rates"]["R=10.0km"]["plan"] > result["hit_rates"][
-            "R=10.0km"
-        ]["random_p95"]
+        assert (
+            result["hit_rates"]["R=10.0km"]["plan"]
+            > result["hit_rates"]["R=10.0km"]["random_p95"]
+        )

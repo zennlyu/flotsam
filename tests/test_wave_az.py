@@ -215,16 +215,17 @@ class TestReplayPlanDegradation:
         density, _ = _load_field(run_dir)
 
         expected = assimilate_bayesian(
-            _make_prob_field(), _make_obs(), plan=None, swath_width_m=500.0,
+            _make_prob_field(),
+            _make_obs(),
+            plan=None,
+            swath_width_m=500.0,
             prior_robustness=0.1,
             swath_scale_nondetect=True,
             conserve_kernel_mass=True,
         )
         np.testing.assert_allclose(density, expected.density, atol=1e-12)
 
-    def test_corrupt_plan_falls_back_gracefully(
-        self, tmp_path, monkeypatch, capsys
-    ):
+    def test_corrupt_plan_falls_back_gracefully(self, tmp_path, monkeypatch, capsys):
         """归档计划损坏 → 警告 + 退回仅检出更新, 不崩溃."""
         (tmp_path).mkdir(parents=True, exist_ok=True)
         import flotsam_pipeline.run_pipeline as rp
@@ -257,9 +258,7 @@ class TestReplayPlanDegradation:
         manifest = json.loads((runs[0] / "run_manifest.json").read_text())
         assert manifest["loop_config"]["replay_plan"] is False
 
-    def test_zero_sortie_plan_treated_as_absent(
-        self, tmp_path, monkeypatch, capsys
-    ):
+    def test_zero_sortie_plan_treated_as_absent(self, tmp_path, monkeypatch, capsys):
         """0 架次计划 (如上次回放的归档) → 等同无计划."""
         import flotsam_pipeline.run_pipeline as rp
 

@@ -62,9 +62,7 @@ class TestAttributeSourcesMassWeighting:
         blon = np.array([122.0, 123.0])
         blat = np.array([31.0, 31.0])
         a_none = attribute_sources(blon, blat, srcs, radius_km=25.0)
-        a_ones = attribute_sources(
-            blon, blat, srcs, radius_km=25.0, weights=np.ones(2)
-        )
+        a_ones = attribute_sources(blon, blat, srcs, radius_km=25.0, weights=np.ones(2))
         assert a_none.fractions == a_ones.fractions == pytest.approx([0.5, 0.5])
         assert a_none.unattributed == pytest.approx(0.0)
 
@@ -144,9 +142,12 @@ class TestAttributeConfirmedPlume:
         density[yi - 1 : yi + 2, xi - 1 : xi + 2] = 1.0
         confidence[yi - 1 : yi + 2, xi - 1 : xi + 2] = 0.9
         density = density / density.sum()
-        return DistributionField(
-            lon=lon, lat=lat, density=density, confidence=confidence, meta={}
-        ), t0
+        return (
+            DistributionField(
+                lon=lon, lat=lat, density=density, confidence=confidence, meta={}
+            ),
+            t0,
+        )
 
     def test_attributes_to_upstream_source(self):
         from flotsam_pipeline.backtrack import attribute_confirmed_plume
@@ -197,9 +198,7 @@ class TestAttributeConfirmedPlume:
 
 
 class TestBacktrackRoundtripRealisticField:
-    def test_windage_roundtrip_localizes_source(
-        self, tmp_path, monkeypatch
-    ):
+    def test_windage_roundtrip_localizes_source(self, tmp_path, monkeypatch):
         """真实(合成样例)场: 正向 24h(windage=0.02+气候风) → 反向 24h 回到源.
 
         钉住反向中点法二阶精度 + additive 风漂形式与正向 advect_2d 一致 +
@@ -305,9 +304,9 @@ class TestTwinAttributeSource:
 
     def test_attribution_absent_by_default(self):
         out = self._twin()
-        assert "source_attribution" not in out, (
-            "attribute_source 缺省时不得产生键 (默认逐位不变)"
-        )
+        assert (
+            "source_attribution" not in out
+        ), "attribute_source 缺省时不得产生键 (默认逐位不变)"
         assert "source_attribution" not in out["meta"]
 
     def test_on_off_otherwise_bit_identical(self):

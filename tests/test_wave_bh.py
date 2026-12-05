@@ -192,9 +192,9 @@ class TestPlanRecoveryExpectedInterception:
                 assert 0.0 <= v <= 1.0
         for rkey in ("5km", "15km"):
             vals = [e["capture"][rkey] for e in tradeoff]
-            assert all(b >= a for a, b in zip(vals, vals[1:])), (
-                f"{rkey}: 期望捕获随 k 单调不减被破坏 {vals}"
-            )
+            assert all(
+                b >= a for a, b in zip(vals, vals[1:])
+            ), f"{rkey}: 期望捕获随 k 单调不减被破坏 {vals}"
 
     def test_json_roundtrip_preserves_tradeoff(self, tmp_path, monkeypatch):
         """字符串键契约: 权衡经 JSON 导出/回读不丢失."""
@@ -283,9 +283,9 @@ class TestTwinBHCalibration:
         rmax = max(tradeoff[0]["capture"], key=lambda s: float(s[:-2]))
         post_max_r = [e["capture"][rmax] for e in tradeoff]
         truth_max_r = [e["capture"][rmax] for e in truth_rows]
-        assert np.mean(post_max_r) <= np.mean(truth_max_r) + 1e-9, (
-            f"R={rmax} 后验期望应保守: {post_max_r} vs 真值 {truth_max_r}"
-        )
+        assert (
+            np.mean(post_max_r) <= np.mean(truth_max_r) + 1e-9
+        ), f"R={rmax} 后验期望应保守: {post_max_r} vs 真值 {truth_max_r}"
 
         # 相关性达标 (预注册 ≥0.7; 单种子样本少, 用 Spearman 更稳健)
         post, truth = _bh_pairs(res)

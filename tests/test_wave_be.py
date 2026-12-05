@@ -137,9 +137,7 @@ def _plan_lawnmower(lon_c, lat_c, drone_id, t_start, t_end, dlat_deg=0.1):
                 )
             )
         else:
-            wps.append(
-                Waypoint(lon=second[0], lat=second[1], t_arrive=t_end - 1)
-            )
+            wps.append(Waypoint(lon=second[0], lat=second[1], t_arrive=t_end - 1))
     s = Sortie(drone_id=drone_id, waypoints=wps, t_start=t_start, t_end=t_end)
     return MissionPlan(sorties=[s], wind_windows=[])
 
@@ -195,23 +193,33 @@ class TestSwathCoverage:
 class TestSwathScaleNondetect:
     def _det_obs(self, prior, count=5, drone_id=0, t=50.0):
         return Observation(
-            t=t, lon=prior.lon[25], lat=prior.lat[25],
-            count=count, confidence=1.0, drone_id=drone_id,
+            t=t,
+            lon=prior.lon[25],
+            lat=prior.lat[25],
+            count=count,
+            confidence=1.0,
+            drone_id=drone_id,
         )
 
     def test_flag_off_bit_identical(self):
         """后向兼容: 显式 False 与默认调用逐位一致."""
         prior = _prior()
-        obs = [Observation(t=50.0, lon=prior.lon[15], lat=prior.lat[15],
-                           count=3, confidence=1.0, drone_id=0)]
+        obs = [
+            Observation(
+                t=50.0,
+                lon=prior.lon[15],
+                lat=prior.lat[15],
+                count=3,
+                confidence=1.0,
+                drone_id=0,
+            )
+        ]
         plans = [
             _plan_line(prior.lon[15], prior.lat[15], 0, 0.0, 100.0),
             _plan_line(prior.lon[25], prior.lat[25], 1, 200.0, 300.0),
         ]
         d_default = assimilate_bayesian(prior, obs, plan=plans)
-        d_off = assimilate_bayesian(
-            prior, obs, plan=plans, swath_scale_nondetect=False
-        )
+        d_off = assimilate_bayesian(prior, obs, plan=plans, swath_scale_nondetect=False)
         np.testing.assert_array_equal(d_default.density, d_off.density)
         np.testing.assert_array_equal(d_default.confidence, d_off.confidence)
         np.testing.assert_array_equal(
@@ -224,15 +232,18 @@ class TestSwathScaleNondetect:
         prior = _prior()
         lm = _plan_lawnmower(prior.lon[25], prior.lat[25], 0, 0.0, 1000.0)
         d_be = assimilate_bayesian(
-            prior, [], plan=[lm], swath_width_m=500.0,
+            prior,
+            [],
+            plan=[lm],
+            swath_width_m=500.0,
             swath_scale_nondetect=True,
         )
         d_leg = assimilate_bayesian(prior, [], plan=[lm], swath_width_m=500.0)
         p_be = d_be.meta["posterior_presence_prob"][TGT]
         p_leg = d_leg.meta["posterior_presence_prob"][TGT]
-        assert p_be == pytest.approx(p_leg, rel=0.05), (
-            f"满覆盖应退化为整格公式: BE {p_be:.3e} vs legacy {p_leg:.3e}"
-        )
+        assert p_be == pytest.approx(
+            p_leg, rel=0.05
+        ), f"满覆盖应退化为整格公式: BE {p_be:.3e} vs legacy {p_leg:.3e}"
         # 掩码收紧: 未被足迹穿过的邻格 (上一行) 不得获得负证据
         p_be_nb = d_be.meta["posterior_presence_prob"][24, 25]
         p_leg_nb = d_leg.meta["posterior_presence_prob"][24, 25]
@@ -250,24 +261,33 @@ class TestSwathScaleNondetect:
         p1 = _plan_line(prior.lon[25], prior.lat[25], 0, 0.0, 100.0)
         others = [
             _plan_line(
-                prior.lon[25], prior.lat[25], k,
-                100.0 * k + 100.0, 100.0 * k + 200.0,
+                prior.lon[25],
+                prior.lat[25],
+                k,
+                100.0 * k + 100.0,
+                100.0 * k + 200.0,
             )
             for k in range(1, 9)
         ]
         d_be = assimilate_bayesian(
-            prior, [det], plan=[p1] + others, swath_width_m=500.0,
+            prior,
+            [det],
+            plan=[p1] + others,
+            swath_width_m=500.0,
             swath_scale_nondetect=True,
         )
         d_leg = assimilate_bayesian(
-            prior, [det], plan=[p1] + others, swath_width_m=500.0,
+            prior,
+            [det],
+            plan=[p1] + others,
+            swath_width_m=500.0,
         )
         p_be = d_be.meta["posterior_presence_prob"][TGT]
         p_leg = d_leg.meta["posterior_presence_prob"][TGT]
         assert p_be > 0.9, f"BE 下检出格应稳固, 实际 p={p_be:.4f}"
-        assert p_leg < 0.05, (
-            f"legacy 整格负证据应压低检出格 (机制自证), 实际 p={p_leg:.4f}"
-        )
+        assert (
+            p_leg < 0.05
+        ), f"legacy 整格负证据应压低检出格 (机制自证), 实际 p={p_leg:.4f}"
 
     def test_false_alarm_refuted_by_dense_resurvey(self):
         """证伪性保留 (几何化): count=5 虚警被 4 次满覆盖密扫证伪 p<0.5.
@@ -279,7 +299,10 @@ class TestSwathScaleNondetect:
         fa = self._det_obs(prior)  # 虚警 = 无法区分的检出观测
         p1 = _plan_line(prior.lon[25], prior.lat[25], 0, 0.0, 100.0)
         d_inj = assimilate_bayesian(
-            prior, [fa], plan=[p1], swath_width_m=500.0,
+            prior,
+            [fa],
+            plan=[p1],
+            swath_width_m=500.0,
             swath_scale_nondetect=True,
         )
         p_inj = d_inj.meta["posterior_presence_prob"][TGT]
@@ -287,15 +310,21 @@ class TestSwathScaleNondetect:
 
         resurveys = [
             _plan_lawnmower(
-                prior.lon[25], prior.lat[25], k,
-                1000.0 * k, 1000.0 * k + 900.0,
+                prior.lon[25],
+                prior.lat[25],
+                k,
+                1000.0 * k,
+                1000.0 * k + 900.0,
             )
             for k in range(1, 5)
         ]
         p_prev = p_inj
         for m in (2, 4):  # m = 密扫计划数 (不含注入航次 p1)
             d = assimilate_bayesian(
-                prior, [fa], plan=[p1] + resurveys[:m], swath_width_m=500.0,
+                prior,
+                [fa],
+                plan=[p1] + resurveys[:m],
+                swath_width_m=500.0,
                 swath_scale_nondetect=True,
             )
             p_m = d.meta["posterior_presence_prob"][TGT]
@@ -315,13 +344,19 @@ class TestSwathScaleNondetect:
         p1 = _plan_point(prior.lon[25], prior.lat[25], 0, 0.0, 100.0)
         others = [
             _plan_point(
-                prior.lon[25], prior.lat[25], k,
-                100.0 * k + 100.0, 100.0 * k + 200.0,
+                prior.lon[25],
+                prior.lat[25],
+                k,
+                100.0 * k + 100.0,
+                100.0 * k + 200.0,
             )
             for k in range(1, 11)
         ]
         d = assimilate_bayesian(
-            prior, [fa], plan=[p1] + others, swath_width_m=500.0,
+            prior,
+            [fa],
+            plan=[p1] + others,
+            swath_width_m=500.0,
             swath_scale_nondetect=True,
         )
         p = d.meta["posterior_presence_prob"][TGT]
@@ -332,13 +367,16 @@ class TestSwathScaleNondetect:
         prior = _prior()
         line = _plan_line(prior.lon[25], prior.lat[25], 0, 0.0, 100.0)
         d_be = assimilate_bayesian(
-            prior, [], plan=[line], swath_width_m=500.0,
+            prior,
+            [],
+            plan=[line],
+            swath_width_m=500.0,
             swath_scale_nondetect=True,
         )
         d_leg = assimilate_bayesian(prior, [], plan=[line], swath_width_m=500.0)
-        assert d_be.confidence[TGT] < 0.3, (
-            f"5% 覆盖不是完整确认, conf={d_be.confidence[TGT]:.3f}"
-        )
+        assert (
+            d_be.confidence[TGT] < 0.3
+        ), f"5% 覆盖不是完整确认, conf={d_be.confidence[TGT]:.3f}"
         assert d_leg.confidence[TGT] > 0.7, "legacy 虚高确认 (机制自证)"
 
     def test_meta_records_flag(self):
@@ -354,19 +392,24 @@ class TestSwathScaleNondetect:
 # ============================================================
 class TestConserveKernelMass:
     def _det(self, prior, lon, lat, count=1):
-        return Observation(t=50.0, lon=lon, lat=lat, count=count,
-                           confidence=1.0, drone_id=0)
+        return Observation(
+            t=50.0, lon=lon, lat=lat, count=count, confidence=1.0, drone_id=0
+        )
 
     def test_on_center_bit_identical(self):
         """检出恰在格中心: 核窗口和 ≈1, 归一为恒等 → 逐位后向兼容."""
         prior = _prior()
         lon, lat = prior.lon[25], prior.lat[25]
         d_keep = assimilate_bayesian(
-            prior, [self._det(prior, lon, lat)], swath_width_m=500.0,
+            prior,
+            [self._det(prior, lon, lat)],
+            swath_width_m=500.0,
             conserve_kernel_mass=True,
         )
         d_leg = assimilate_bayesian(
-            prior, [self._det(prior, lon, lat)], swath_width_m=500.0,
+            prior,
+            [self._det(prior, lon, lat)],
+            swath_width_m=500.0,
         )
         np.testing.assert_array_equal(
             d_keep.meta["posterior_presence_prob"],
@@ -383,27 +426,35 @@ class TestConserveKernelMass:
         lon_c, lat_c = prior.lon[25], prior.lat[25]
         off = 2.0 / 111.32  # 2km 纬度偏移
         d_keep = assimilate_bayesian(
-            prior, [self._det(prior, lon_c, lat_c + off)], swath_width_m=500.0,
-            prior_robustness=0.1, conserve_kernel_mass=True,
+            prior,
+            [self._det(prior, lon_c, lat_c + off)],
+            swath_width_m=500.0,
+            prior_robustness=0.1,
+            conserve_kernel_mass=True,
         )
         d_leg = assimilate_bayesian(
-            prior, [self._det(prior, lon_c, lat_c + off)], swath_width_m=500.0,
+            prior,
+            [self._det(prior, lon_c, lat_c + off)],
+            swath_width_m=500.0,
             prior_robustness=0.1,
         )
         p_keep = d_keep.meta["posterior_presence_prob"][25, 25]
         p_leg = d_leg.meta["posterior_presence_prob"][25, 25]
-        assert p_keep > p_leg, (
-            f"核守恒应抬高偏格中心检出的最近格点 p: {p_keep:.4f} vs {p_leg:.4f}"
-        )
+        assert (
+            p_keep > p_leg
+        ), f"核守恒应抬高偏格中心检出的最近格点 p: {p_keep:.4f} vs {p_leg:.4f}"
         # 守恒后偏 2km 检出 ≈ 格中心检出 (证据不再随亚格位置蒸发)
         d_center = assimilate_bayesian(
-            prior, [self._det(prior, lon_c, lat_c)], swath_width_m=500.0,
-            prior_robustness=0.1, conserve_kernel_mass=True,
+            prior,
+            [self._det(prior, lon_c, lat_c)],
+            swath_width_m=500.0,
+            prior_robustness=0.1,
+            conserve_kernel_mass=True,
         )
         p_center = d_center.meta["posterior_presence_prob"][25, 25]
-        assert p_keep == pytest.approx(p_center, rel=0.2), (
-            f"守恒后偏移检出应近似格中心检出: {p_keep:.4f} vs {p_center:.4f}"
-        )
+        assert p_keep == pytest.approx(
+            p_center, rel=0.2
+        ), f"守恒后偏移检出应近似格中心检出: {p_keep:.4f} vs {p_center:.4f}"
 
     def test_meta_records_flag(self):
         prior = _prior()
@@ -422,8 +473,10 @@ def _make_field(lon, lat, n_time=3):
     times = np.arange(n_time, dtype=np.float64) * 3600 + 1.7e9
     shape = (n_time, len(lat), len(lon))
     ds = xr.Dataset(
-        {"U": (["time", "lat", "lon"], np.full(shape, 0.2)),
-         "V": (["time", "lat", "lon"], np.full(shape, 0.1))},
+        {
+            "U": (["time", "lat", "lon"], np.full(shape, 0.2)),
+            "V": (["time", "lat", "lon"], np.full(shape, 0.1)),
+        },
         coords={"lon": lon, "lat": lat, "time": times},
     )
     from flotsam_pipeline.numpy_advector import CurrentField2D
@@ -436,8 +489,11 @@ def _make_dist(lon, lat, confidence=0.1, meta=None):
     density = np.zeros((nlat, nlon))
     density[nlat // 2, nlon // 2] = 1.0
     return DistributionField(
-        lon=lon, lat=lat, density=density,
-        confidence=np.full((nlat, nlon), confidence), meta=meta or {},
+        lon=lon,
+        lat=lat,
+        density=density,
+        confidence=np.full((nlat, nlon), confidence),
+        meta=meta or {},
     )
 
 
@@ -462,21 +518,34 @@ class TestExplorerSpread:
         cov_cum[2, 2] = cov_cum[2, 3] = cov_cum[3, 2] = cov_cum[3, 3] = 1.0
         weights = np.array([1.0, 1.0])
         targets = _select_patch_targets(
-            dist, stack, weights, top_k=4, resolved_conf=0.5,
-            water_mask=water, cov_cum=cov_cum,
+            dist,
+            stack,
+            weights,
+            top_k=4,
+            resolved_conf=0.5,
+            water_mask=water,
+            cov_cum=cov_cum,
         )
         cells = {(yi, xi) for yi, xi, _ in targets}
-        assert cells == {(7, 7), (7, 8), (8, 7), (8, 8)}, (
-            f"已扫区 A 应被避开, 先探最远的区块 B, 实际 {cells}"
-        )
+        assert cells == {
+            (7, 7),
+            (7, 8),
+            (8, 7),
+            (8, 8),
+        }, f"已扫区 A 应被避开, 先探最远的区块 B, 实际 {cells}"
 
     def test_no_cov_falls_back_to_weight_greedy(self, patch_setup):
         """cov_cum=None (legacy): 权重序贪心, 等权时先探区块 A (索引序)."""
         dist, stack, water = patch_setup
         weights = np.array([1.0, 1.0])
         targets = _select_patch_targets(
-            dist, stack, weights, top_k=4, resolved_conf=0.5,
-            water_mask=water, cov_cum=None,
+            dist,
+            stack,
+            weights,
+            top_k=4,
+            resolved_conf=0.5,
+            water_mask=water,
+            cov_cum=None,
         )
         cells = {(yi, xi) for yi, xi, _ in targets}
         assert cells == {(2, 2), (2, 3), (3, 2), (3, 3)}
@@ -489,8 +558,14 @@ class TestExplorerSpread:
         src = [ReleaseSource(lon=122.0, lat=31.0, n_particles=400, label="s")]
         bbox = (121.0, 123.0, 30.0, 32.0)
         mass, _, _, stack = build_hypothesis_mass(
-            field, src, duration_h=6.0, bbox=bbox,
-            radii_deg=(0.3,), n_directions=4, seed=11, return_stack=True,
+            field,
+            src,
+            duration_h=6.0,
+            bbox=bbox,
+            radii_deg=(0.3,),
+            n_directions=4,
+            seed=11,
+            return_stack=True,
         )
         east_cells = np.argwhere(stack[0] > 0)
         assert len(east_cells) > 0
@@ -505,16 +580,20 @@ class TestExplorerSpread:
         dist.meta["swath_coverage_cumulative"] = cov_cum
 
         explore = make_source_hypothesis_explorer(
-            field, src, duration_h=6.0, bbox=bbox,
-            radii_deg=(0.3,), n_directions=4,
+            field,
+            src,
+            duration_h=6.0,
+            bbox=bbox,
+            radii_deg=(0.3,),
+            n_directions=4,
         )
         targets = explore(dist, top_k=2)
         assert explore.explorer_meta()["n_falsified_hypotheses"] >= 1
         assert explore.explorer_meta()["selection_mode"].startswith("spread_maximin")
         veto_cells = {(yi, xi) for yi, xi, _ in targets}
-        assert not veto_cells & {tuple(c) for c in east_cells}, (
-            "被覆盖证伪的假设区不应再作为探索目标"
-        )
+        assert not veto_cells & {
+            tuple(c) for c in east_cells
+        }, "被覆盖证伪的假设区不应再作为探索目标"
 
 
 # ============================================================
@@ -541,9 +620,16 @@ class TestTwinBE2E2E:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         common = dict(
-            region_key="yangtze", duration_h=24.0, rounds=6, horizon_h=12.0,
-            radii_km=(15.0,), n_truth=8000, n_random=20,
-            truth_source_offset_deg=(0.3, -0.2), seed=7, verbose=False,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=6,
+            horizon_h=12.0,
+            radii_km=(15.0,),
+            n_truth=8000,
+            n_random=20,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=7,
+            verbose=False,
         )
         res_on = run_twin_experiment(exploration=True, **common)
         res_off = run_twin_experiment(exploration=False, **common)
@@ -560,12 +646,12 @@ class TestTwinBE2E2E:
         # 预注册: 检出格可信 (BD 诚实边界修复的核心指标)
         det_p = [d["p_presence"] for d in res_on["detection_cell_presence"]]
         assert det_p, "应有检出格自证"
-        assert max(det_p) >= 0.5, (
-            f"检出格后验存在概率应 ≥0.5 (检出被采信), 实际 {det_p}"
-        )
+        assert (
+            max(det_p) >= 0.5
+        ), f"检出格后验存在概率应 ≥0.5 (检出被采信), 实际 {det_p}"
 
         # 预注册: 闭环溯源优于错位先验 (先验在盲区平流到错误位置)
         h = res_on["hit_rates"]["R=15.0km"]
-        assert h["plan"] > h["prior_top"], (
-            f"闭环应优于错位先验: plan={h['plan']:.3f} vs prior_top={h['prior_top']:.3f}"
-        )
+        assert (
+            h["plan"] > h["prior_top"]
+        ), f"闭环应优于错位先验: plan={h['plan']:.3f} vs prior_top={h['prior_top']:.3f}"

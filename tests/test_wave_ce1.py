@@ -30,12 +30,13 @@ def test_runtimewarning_not_whitelisted(recwarn):
     tomllib = pytest.importorskip("tomllib")
     from pathlib import Path
 
-    cfg = tomllib.loads(
-        (Path(__file__).parent.parent / "pyproject.toml").read_text()
+    cfg = tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text())
+    filters = (
+        cfg.get("tool", {})
+        .get("pytest", {})
+        .get("ini_options", {})
+        .get("filterwarnings", [])
     )
-    filters = cfg.get("tool", {}).get("pytest", {}).get(
-        "ini_options", {}
-    ).get("filterwarnings", [])
     joined = "\n".join(filters)
     # 治理原则: 只 ignore 已审计的第三方类别 —
     # 不允许裸 ignore RuntimeWarning (数值警告 = 潜在 NaN bug 信号)

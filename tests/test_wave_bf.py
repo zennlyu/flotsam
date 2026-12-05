@@ -61,9 +61,16 @@ class TestCostSelfAttestationAndParallelCoverage:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         common = dict(
-            region_key="yangtze", duration_h=24.0, rounds=3, horizon_h=12.0,
-            radii_km=(15.0,), n_truth=8000, n_random=20,
-            truth_source_offset_deg=(0.3, -0.2), seed=7, verbose=False,
+            region_key="yangtze",
+            duration_h=24.0,
+            rounds=3,
+            horizon_h=12.0,
+            radii_km=(15.0,),
+            n_truth=8000,
+            n_random=20,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=7,
+            verbose=False,
         )
         res_2 = run_twin_experiment(n_drones=2, **common)
         res_4 = run_twin_experiment(n_drones=4, **common)
@@ -78,9 +85,9 @@ class TestCostSelfAttestationAndParallelCoverage:
             assert res["total_flight_km"] > 0.0
 
         # 预注册: 固定轮次下并行覆盖放大证据量 (3 vs 58 量级, 留足裕度)
-        assert res_4["n_observations"] > res_2["n_observations"], (
-            f"4 机并行应检出更多: {res_4['n_observations']} vs {res_2['n_observations']}"
-        )
+        assert (
+            res_4["n_observations"] > res_2["n_observations"]
+        ), f"4 机并行应检出更多: {res_4['n_observations']} vs {res_2['n_observations']}"
 
 
 class TestMatchedBudgetParallelAdvantage:
@@ -101,9 +108,15 @@ class TestMatchedBudgetParallelAdvantage:
         monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
 
         common = dict(
-            region_key="yangtze", duration_h=24.0, horizon_h=12.0,
-            radii_km=(15.0,), n_truth=8000, n_random=20,
-            truth_source_offset_deg=(0.3, -0.2), seed=7, verbose=False,
+            region_key="yangtze",
+            duration_h=24.0,
+            horizon_h=12.0,
+            radii_km=(15.0,),
+            n_truth=8000,
+            n_random=20,
+            truth_source_offset_deg=(0.3, -0.2),
+            seed=7,
+            verbose=False,
         )
         res_seq = run_twin_experiment(rounds=6, n_drones=2, **common)  # 2×6
         res_par = run_twin_experiment(rounds=3, n_drones=4, **common)  # 4×3
@@ -122,6 +135,6 @@ class TestMatchedBudgetParallelAdvantage:
         assert h_par["plan"] > h_par["prior_top"]
 
         # 预注册 (H_parallel 核心): 匹配架次下并行覆盖命中更高
-        assert h_par["plan"] > h_seq["plan"], (
-            f"4×3 并行应优于 2×6 序贯: plan {h_par['plan']:.3f} vs {h_seq['plan']:.3f}"
-        )
+        assert (
+            h_par["plan"] > h_seq["plan"]
+        ), f"4×3 并行应优于 2×6 序贯: plan {h_par['plan']:.3f} vs {h_seq['plan']:.3f}"

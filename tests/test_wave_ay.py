@@ -123,9 +123,7 @@ class TestCacheHitAvoidsNetwork:
             raise AssertionError("缓存命中不应触网")
 
         monkeypatch.setattr(urllib.request, "urlopen", _boom)
-        t, p = fetch_precipitation(
-            lat, lon, t0, t1, cache_dir=tmp_path, use_cache=True
-        )
+        t, p = fetch_precipitation(lat, lon, t0, t1, cache_dir=tmp_path, use_cache=True)
         np.testing.assert_allclose(t, time_s)
         np.testing.assert_allclose(p, vals)
 
@@ -144,9 +142,7 @@ class TestCacheHitAvoidsNetwork:
 
         monkeypatch.setattr(urllib.request, "urlopen", _boom)
         with pytest.raises(RuntimeError):
-            fetch_precipitation(
-                lat, lon, t0, t1, cache_dir=tmp_path, use_cache=False
-            )
+            fetch_precipitation(lat, lon, t0, t1, cache_dir=tmp_path, use_cache=False)
 
 
 # ============================================================

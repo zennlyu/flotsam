@@ -124,10 +124,10 @@ def _run(tmp_path, monkeypatch, capsys, extra_argv):
 
 
 class TestReplayZoneEvidence:
-    def test_zone_evidence_when_false_alarm_and_plan(self, tmp_path, monkeypatch, capsys):
-        rec = _run(
-            tmp_path, monkeypatch, capsys, ["--replay-false-alarm", "0.05"]
-        )
+    def test_zone_evidence_when_false_alarm_and_plan(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        rec = _run(tmp_path, monkeypatch, capsys, ["--replay-false-alarm", "0.05"])
         ze = rec.get("meta", {}).get("zone_evidence")
         assert ze is not None, (
             "--replay-false-alarm>0 且有归档计划时, 回放 recovery_plan.json "
@@ -150,9 +150,9 @@ class TestReplayZoneEvidence:
             capsys,
             ["--replay-false-alarm", "0.05", "--no-replay-plan"],
         )
-        assert "zone_evidence" not in rec.get("meta", {}), (
-            "--no-replay-plan 无航迹可算努力, 即使给虚警率也不得带 zone_evidence"
-        )
+        assert "zone_evidence" not in rec.get(
+            "meta", {}
+        ), "--no-replay-plan 无航迹可算努力, 即使给虚警率也不得带 zone_evidence"
 
 
 class TestReplayAssimilationAlignment:
@@ -184,7 +184,9 @@ class TestReplayAssimilationAlignment:
             "(此前固定 0.05, 与证据标注口径脱节)"
         )
 
-    def test_assimilation_default_p_fa_bit_identity(self, tmp_path, monkeypatch, capsys):
+    def test_assimilation_default_p_fa_bit_identity(
+        self, tmp_path, monkeypatch, capsys
+    ):
         captured = self._spy(monkeypatch)
         _run(tmp_path, monkeypatch, capsys, [])
         assert abs(captured["p_false_alarm"] - 0.05) < 1e-12, (

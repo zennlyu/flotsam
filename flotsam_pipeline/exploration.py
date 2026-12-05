@@ -286,21 +286,16 @@ def _select_patch_targets(
         [(lat_idx, lon_idx, score)] 按 score=权重×格质量 降序
     """
     nlon = dist.nlon
-    eligible = np.asarray(water_mask, dtype=bool) & (
-        dist.confidence < resolved_conf
-    )
+    eligible = np.asarray(water_mask, dtype=bool) & (dist.confidence < resolved_conf)
     lat0 = float(dist.lat.mean())
     kx = 111.32 * np.cos(np.deg2rad(lat0))
     ky = 111.32
 
     def _km(a, b):
-        return float(
-            np.hypot((a[0] - b[0]) * kx, (a[1] - b[1]) * ky)
-        )
+        return float(np.hypot((a[0] - b[0]) * kx, (a[1] - b[1]) * ky))
 
     # ---- 候选区块: 每个正权重假设的 top-patch_size 质量格 + 质心 ----
-    order = [int(h) for h in np.argsort(-weights, kind="stable")
-             if weights[h] > 0]
+    order = [int(h) for h in np.argsort(-weights, kind="stable") if weights[h] > 0]
     cands: list[dict] = []
     for h in order:
         layer = stack[h] * eligible
@@ -308,8 +303,7 @@ def _select_patch_targets(
         if flat.max() <= 0:
             continue
         cell_idx = [
-            int(i) for i in np.argsort(-flat, kind="stable")[:patch_size]
-            if flat[i] > 0
+            int(i) for i in np.argsort(-flat, kind="stable")[:patch_size] if flat[i] > 0
         ]
         if not cell_idx:
             continue
@@ -320,8 +314,7 @@ def _select_patch_targets(
             float(np.average(dist.lon[xs], weights=ws)),
             float(np.average(dist.lat[ys], weights=ws)),
         )
-        cands.append({"h": h, "cells": cell_idx, "centroid": centroid,
-                      "flat": flat})
+        cands.append({"h": h, "cells": cell_idx, "centroid": centroid, "flat": flat})
 
     targets: list[tuple[int, int, float]] = []
     chosen_centroids: list[tuple[float, float]] = []
@@ -332,8 +325,7 @@ def _select_patch_targets(
             if len(targets) >= top_k:
                 break
             if any(
-                _km(cand["centroid"], c) < min_separation_km
-                for c in chosen_centroids
+                _km(cand["centroid"], c) < min_separation_km for c in chosen_centroids
             ):
                 continue
             chosen_centroids.append(cand["centroid"])
@@ -464,13 +456,10 @@ def make_source_hypothesis_explorer(
             p = np.asarray(p, dtype=np.float64)
             if cov_cum is not None:
                 falsified = (
-                    np.asarray(cov_cum, dtype=np.float64)
-                    >= cov_falsify_threshold
+                    np.asarray(cov_cum, dtype=np.float64) >= cov_falsify_threshold
                 ) & (p <= falsify_presence)
             else:
-                falsified = (dist.confidence >= resolved_conf) & (
-                    p <= falsify_presence
-                )
+                falsified = (dist.confidence >= resolved_conf) & (p <= falsify_presence)
             hyp_mass = stack.sum(axis=(1, 2))
             falsified_frac = np.where(
                 hyp_mass > 0,

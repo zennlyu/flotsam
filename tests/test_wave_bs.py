@@ -25,11 +25,19 @@ import numpy as np
 
 def _common():
     return dict(
-        region_key="yangtze", duration_h=24.0, rounds=3, n_drones=4,
-        horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=20,
-        truth_source_offset_deg=(0.3, -0.2), exploration=True,
+        region_key="yangtze",
+        duration_h=24.0,
+        rounds=3,
+        n_drones=4,
+        horizon_h=12.0,
+        radii_km=(10.0,),
+        n_truth=8000,
+        n_random=20,
+        truth_source_offset_deg=(0.3, -0.2),
+        exploration=True,
         false_alarm_robust_explore=True,  # BM 修复开启
-        return_artifacts=True, verbose=False,
+        return_artifacts=True,
+        verbose=False,
     )
 
 
@@ -39,8 +47,11 @@ def _cluster_confirmed(dist, cluster_km=15.0):
 
     confirmed = dist.confidence >= 0.7
     ys, xs = np.where(confirmed)
-    cells = [(int(y), int(x), float(dist.density[y, x]))
-             for y, x in zip(ys, xs) if dist.density[y, x] > 0]
+    cells = [
+        (int(y), int(x), float(dist.density[y, x]))
+        for y, x in zip(ys, xs)
+        if dist.density[y, x] > 0
+    ]
     cells.sort(key=lambda c: c[2], reverse=True)
     clusters, remaining = [], list(cells)
     while remaining:
@@ -48,8 +59,10 @@ def _cluster_confirmed(dist, cluster_km=15.0):
         slat, slon = float(dist.lat[seed[0]]), float(dist.lon[seed[1]])
         cl = [seed]
         for c in list(remaining):
-            if haversine_km(float(dist.lon[c[1]]), float(dist.lat[c[0]]),
-                            slon, slat) <= cluster_km:
+            if (
+                haversine_km(float(dist.lon[c[1]]), float(dist.lat[c[0]]), slon, slat)
+                <= cluster_km
+            ):
                 cl.append(c)
                 remaining.remove(c)
         clusters.append(cl)
@@ -74,9 +87,9 @@ class TestPlansArtifactContract:
         assert "plans" in art, "return_artifacts=True 应附加 plans (供努力计算)"
         plans = art["plans"]
         assert isinstance(plans, list) and len(plans) >= 1
-        assert all(isinstance(p, MissionPlan) for p in plans), (
-            "plans 应为逐轮 MissionPlan 列表"
-        )
+        assert all(
+            isinstance(p, MissionPlan) for p in plans
+        ), "plans 应为逐轮 MissionPlan 列表"
 
     def test_default_off_has_no_artifacts_key(self, tmp_path, monkeypatch, capsys):
         from flotsam_pipeline.recovery_validation import run_twin_experiment
@@ -96,7 +109,9 @@ class TestPlansArtifactContract:
 class TestCountMagnitudeFilterFalsified:
     """'回收区支撑检出全 count=1 → 剔除' 会误删真区 (负结果钉住, 防自嗨重提)."""
 
-    def test_true_zone_with_only_single_count_exists(self, tmp_path, monkeypatch, capsys):
+    def test_true_zone_with_only_single_count_exists(
+        self, tmp_path, monkeypatch, capsys
+    ):
         from flotsam_pipeline.recovery_validation import run_twin_experiment
         from flotsam_pipeline.sample_data import generate_sample_data
         from flotsam_pipeline.mission_planner import haversine_km
@@ -128,9 +143,10 @@ class TestCountMagnitudeFilterFalsified:
             for cl in _cluster_confirmed(dist):
                 cellset = {(c[0], c[1]) for c in cl}
                 is_true = any(
-                    haversine_km(float(lon1d[x]), float(lat1d[y]),
-                                 float(tl), float(ta)) <= R_TRUE
-                    for y, x in cellset for tl, ta in zip(tlons, tlats)
+                    haversine_km(float(lon1d[x]), float(lat1d[y]), float(tl), float(ta))
+                    <= R_TRUE
+                    for y, x in cellset
+                    for tl, ta in zip(tlons, tlats)
                 )
                 if not is_true:
                     continue

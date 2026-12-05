@@ -53,12 +53,16 @@ class TestCISingleSourceInstall:
     def test_ci_installs_from_package_extras(self):
         """CI test job 必须用 `-e .[web,test]` 安装 (单源: setup.cfg)."""
         text = CI.read_text()
-        m = re.search(r"- name: Install dependencies\n\s+run: \|\n(.+?)(?=\n\s+- name:)", text, re.S)
+        m = re.search(
+            r"- name: Install dependencies\n\s+run: \|\n(.+?)(?=\n\s+- name:)",
+            text,
+            re.S,
+        )
         assert m, "CI Install dependencies 步骤未找到"
         block = m.group(1)
-        assert "-e .[web,test]" in block, (
-            f"CI 应从包本体安装 (单源), 见到的安装块:\n{block}"
-        )
+        assert (
+            "-e .[web,test]" in block
+        ), f"CI 应从包本体安装 (单源), 见到的安装块:\n{block}"
 
     def test_no_bare_main_table_handlist(self):
         """分叉反转守卫: CI 不再手写主表包列表 (回归时失败)."""
@@ -68,13 +72,11 @@ class TestCISingleSourceInstall:
         for m in re.finditer(r"pip install ([^\n]+)", text):
             if "-e ." in m.group(1) or "[web" in m.group(1):
                 continue
-            bare = {
-                t.lower() for t in re.split(r"[\s\\]+", m.group(1)) if t.isalpha()
-            }
+            bare = {t.lower() for t in re.split(r"[\s\\]+", m.group(1)) if t.isalpha()}
             overlap = bare & main
-            assert not overlap, (
-                f"CI 手写了主表包 {sorted(overlap)} — 应由 -e .[web,test] 供给"
-            )
+            assert (
+                not overlap
+            ), f"CI 手写了主表包 {sorted(overlap)} — 应由 -e .[web,test] 供给"
 
     def test_web_test_extras_cover_console_requirements(self):
         """守卫自反: -e .[web,test] 数学上覆盖 CI 所需.
@@ -104,5 +106,7 @@ class TestCISingleSourceInstall:
         for line in (REPO_ROOT / "requirements-console.txt").read_text().splitlines():
             line = line.strip()
             if line and not line.startswith("#"):
-                console.add(line.split("[")[0].split(">")[0].split("=")[0].strip().lower())
+                console.add(
+                    line.split("[")[0].split(">")[0].split("=")[0].strip().lower()
+                )
         assert not (main - console), "主表包缺于 console 清单 (CC1 守卫回潮)"

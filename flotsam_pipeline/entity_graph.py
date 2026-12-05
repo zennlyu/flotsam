@@ -44,12 +44,12 @@ from pathlib import Path
 ENTITY_MODEL_SCHEMA = "flotsam.entity-model/v1"
 
 # 边类型: 单一参考 (docs/contracts.md §10)
-EDGE_EMITTED_BY = "EMITTED_BY"        # source → run (源排放于该 run 的清单)
-EDGE_ROUND_OF = "ROUND_OF"            # round → run (决策轮次属于该 run)
-EDGE_SORTIE_OF = "SORTIE_OF"          # sortie → run (出动属于该 run)
-EDGE_ZONE_OF = "ZONE_OF"              # zone → run (回收区由该 run 规划)
+EDGE_EMITTED_BY = "EMITTED_BY"  # source → run (源排放于该 run 的清单)
+EDGE_ROUND_OF = "ROUND_OF"  # round → run (决策轮次属于该 run)
+EDGE_SORTIE_OF = "SORTIE_OF"  # sortie → run (出动属于该 run)
+EDGE_ZONE_OF = "ZONE_OF"  # zone → run (回收区由该 run 规划)
 EDGE_ATTRIBUTED_BY = "ATTRIBUTED_BY"  # attribution → run (溯源结论由该 run 产出)
-EDGE_OBSERVED_AT = "OBSERVED_AT"      # observation → run (观测是 run 的输入)
+EDGE_OBSERVED_AT = "OBSERVED_AT"  # observation → run (观测是 run 的输入)
 
 # 观测源分类 (CA3): 按 drone_id 分流 — 调查平台的证据溯源必需
 # ("这条证据是谁给的"). 与 satellite_io.SATELLITE_SOURCE_ID 契约一致.
@@ -67,6 +67,7 @@ def observation_source(drone_id: int) -> str:
     if drone_id == -100:
         return "satellite"
     return "unattributed"
+
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS vertex (
@@ -98,7 +99,7 @@ class LoadReport(dict):
     与 run_pipeline 的 --json 摘要风格一致.
     """
 
-    status: str                     # "ok" | "error"
+    status: str  # "ok" | "error"
     run_key: str
     n_vertices: int = 0
     data_gaps: list[str] = field(default_factory=list)
@@ -148,7 +149,9 @@ class EntityGraph:
         self._conn.commit()
         return int(cur.lastrowid)
 
-    def add_edge(self, src_id: int, dst_id: int, kind: str, data: dict | None = None) -> None:
+    def add_edge(
+        self, src_id: int, dst_id: int, kind: str, data: dict | None = None
+    ) -> None:
         self._conn.execute(
             "INSERT OR IGNORE INTO edge (src_id, dst_id, kind, data) VALUES (?,?,?,?)",
             (src_id, dst_id, kind, json.dumps(data or {}, ensure_ascii=False)),
@@ -219,10 +222,13 @@ class EntityGraph:
         try:
             manifest = json.loads(manifest_path.read_text())
         except json.JSONDecodeError as exc:
-            return LoadReport("error", run_key, error=f"run_manifest.json 不合法: {exc}")
+            return LoadReport(
+                "error", run_key, error=f"run_manifest.json 不合法: {exc}"
+            )
         if manifest.get("schema") != "flotsam.run-manifest/v1":
             return LoadReport(
-                "error", run_key,
+                "error",
+                run_key,
                 error=f"run_manifest.json schema 不识别: {manifest.get('schema')}",
             )
 
@@ -240,9 +246,7 @@ class EntityGraph:
 
         # 源清单 → source 顶点 (EMITTED_BY run)
         for src in manifest.get("sources", []):
-            sid = self.add_vertex(
-                "source", str(src.get("label", "")), dict(src)
-            )
+            sid = self.add_vertex("source", str(src.get("label", "")), dict(src))
             self.add_edge(sid, run_id, EDGE_EMITTED_BY)
 
         # 决策轨迹 → round 顶点 (ROUND_OF run)
@@ -325,8 +329,15 @@ class EntityGraph:
 
         n = sum(
             self.count_vertices(k)
-            for k in ("run", "source", "round", "sortie", "zone",
-                      "attribution", "observation")
+            for k in (
+                "run",
+                "source",
+                "round",
+                "sortie",
+                "zone",
+                "attribution",
+                "observation",
+            )
         )
         return LoadReport("ok", run_key, n_vertices=n, data_gaps=gaps)
 
@@ -456,6 +467,7 @@ class EntityGraph:
 # entity-model/v1 读回器 (CA8) — 版本演进约定闭合
 # ============================================================
 
+
 @dataclass
 class EntityModel:
     """flotsam.entity-model/v1 载荷的对象形态 (export_model 的反读产物).
@@ -502,14 +514,10 @@ def entity_model_from_dict(d: dict) -> EntityModel:
             raise ValueError(f"vertices[{i}] 缺 kind 或 key")
     n_v = d.get("n_vertices", len(vertices))
     if int(n_v) != len(vertices):
-        raise ValueError(
-            f"n_vertices={n_v} 与实际顶点数 {len(vertices)} 不一致"
-        )
+        raise ValueError(f"n_vertices={n_v} 与实际顶点数 {len(vertices)} 不一致")
     n_e = d.get("n_edges", len(edges))
     if int(n_e) != len(edges):
-        raise ValueError(
-            f"n_edges={n_e} 与实际边数 {len(edges)} 不一致"
-        )
+        raise ValueError(f"n_edges={n_e} 与实际边数 {len(edges)} 不一致")
     return EntityModel(
         schema=schema,
         n_vertices=len(vertices),
@@ -523,6 +531,7 @@ def entity_model_from_dict(d: dict) -> EntityModel:
 # CLI — 事后装载 + 查询 (不改 run_pipeline, 默认关)
 # ============================================================
 
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="python -m flotsam_pipeline.entity_graph",
@@ -534,8 +543,11 @@ def main(argv: list[str] | None = None) -> int:
     pl = sub.add_parser("load", help="装载一个归档 run 目录")
     pl.add_argument("run_dir")
     pl.add_argument("--region", default="", help="区域键 (记入 run 顶点属性)")
-    pl.add_argument("--observations", default=None,
-                    help="观测上传 JSON (flotsam.observations/v1, run 的输入)")
+    pl.add_argument(
+        "--observations",
+        default=None,
+        help="观测上传 JSON (flotsam.observations/v1, run 的输入)",
+    )
 
     pc = sub.add_parser("chain", help="查回收区证据链")
     pc.add_argument("zone_id", type=int)
@@ -549,7 +561,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.cmd == "load":
             report = g.load_run(
-                args.run_dir, region_key=args.region,
+                args.run_dir,
+                region_key=args.region,
                 observations_path=args.observations,
             )
             print(json.dumps(report.to_dict(), ensure_ascii=False, indent=1))

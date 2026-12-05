@@ -26,11 +26,19 @@ import numpy as np
 
 def _common():
     return dict(
-        region_key="yangtze", duration_h=24.0, rounds=3, n_drones=4,
-        horizon_h=12.0, radii_km=(10.0,), n_truth=8000, n_random=20,
-        truth_source_offset_deg=(0.3, -0.2), exploration=True,
+        region_key="yangtze",
+        duration_h=24.0,
+        rounds=3,
+        n_drones=4,
+        horizon_h=12.0,
+        radii_km=(10.0,),
+        n_truth=8000,
+        n_random=20,
+        truth_source_offset_deg=(0.3, -0.2),
+        exploration=True,
         false_alarm_robust_explore=True,  # BM 修复开启
-        return_artifacts=True, verbose=False,
+        return_artifacts=True,
+        verbose=False,
     )
 
 
@@ -43,9 +51,9 @@ def _zones_off_truth(res, truth_radius_km=25.0, min_truth=50):
     off = []
     for z in art["zones_raw"]:
         n_near = sum(
-            1 for tl, ta in zip(tlons, tlats)
-            if haversine_km(z["lon"], z["lat"], float(tl), float(ta))
-            <= truth_radius_km
+            1
+            for tl, ta in zip(tlons, tlats)
+            if haversine_km(z["lon"], z["lat"], float(tl), float(ta)) <= truth_radius_km
         )
         if n_near < min_truth:
             off.append((z, n_near))
@@ -83,8 +91,14 @@ class TestReturnArtifactsContract:
         assert len(art["observations"]) == res["n_observations"]
         assert len(art["zones_raw"]) == res["n_zones"]
         for z in art["zones_raw"]:
-            assert {"zone_id", "lon", "lat", "mass_fraction",
-                    "confidence", "n_cells"} <= set(z)
+            assert {
+                "zone_id",
+                "lon",
+                "lat",
+                "mass_fraction",
+                "confidence",
+                "n_cells",
+            } <= set(z)
 
 
 class TestResidualFalseZoneBoundary:
@@ -105,7 +119,9 @@ class TestResidualFalseZoneBoundary:
         capsys.readouterr()
         assert total_off == 0, "无虚警基线不应出现偏离真值的回收区"
 
-    def test_calibrated_false_alarm_leaves_residual_zone(self, tmp_path, monkeypatch, capsys):
+    def test_calibrated_false_alarm_leaves_residual_zone(
+        self, tmp_path, monkeypatch, capsys
+    ):
         from flotsam_pipeline.recovery_validation import run_twin_experiment
         from flotsam_pipeline.sample_data import generate_sample_data
 
@@ -124,6 +140,6 @@ class TestResidualFalseZoneBoundary:
             residual_cells.extend(z["n_cells"] for z, _ in off)
         capsys.readouterr()
         # 残留区是多格簇 → 孤立格剔除判据对其无效 (否定 BL 预注册的空间协同方向)
-        assert all(n >= 2 for n in residual_cells), (
-            f"残留假区应均为多格簇 (非孤立单格), 实测 n_cells={residual_cells}"
-        )
+        assert all(
+            n >= 2 for n in residual_cells
+        ), f"残留假区应均为多格簇 (非孤立单格), 实测 n_cells={residual_cells}"

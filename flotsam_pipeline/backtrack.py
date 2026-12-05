@@ -294,9 +294,7 @@ def attribute_sources(
     if weights is not None:
         w = np.asarray(weights, dtype=np.float64)
         if w.shape != blon.shape:
-            raise ValueError(
-                f"weights 形状 {w.shape} 须与 back_lons {blon.shape} 一致"
-            )
+            raise ValueError(f"weights 形状 {w.shape} 须与 back_lons {blon.shape} 一致")
     else:
         w = np.ones(blon.shape, dtype=np.float64)
 
@@ -426,9 +424,7 @@ def attribute_confirmed_plume(
         wind_uv_fn=wind_uv_fn,
         stokes_uv_fn=stokes_uv_fn,
     )
-    return attribute_sources(
-        blon, blat, sources, radius_km=radius_km, weights=weights
-    )
+    return attribute_sources(blon, blat, sources, radius_km=radius_km, weights=weights)
 
 
 SOURCE_ATTRIBUTION_SCHEMA = "flotsam.source-attribution/v1"
@@ -484,9 +480,7 @@ def attribution_from_dict(d: dict | None) -> SourceAttribution | None:
         raise ValueError(f"未知的源归因 schema: {schema!r}")
     version = schema.split("/", 1)[1]
     if version != "v1":
-        raise ValueError(
-            f"不支持的源归因 schema 版本: {version} (本模块支持 v1)"
-        )
+        raise ValueError(f"不支持的源归因 schema 版本: {version} (本模块支持 v1)")
     try:
         labels = [str(x) for x in d["source_labels"]]
         fractions = [float(x) for x in d["fractions"]]

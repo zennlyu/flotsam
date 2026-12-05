@@ -172,9 +172,7 @@ def recovery_zone_fa(d, fa_cells) -> list[int]:
         cluster_radius_km=15.0,
     )
     return [
-        z.zone_id
-        for z in rec.zones
-        if _cell(d.lon, d.lat, z.lon, z.lat) in fa_cells
+        z.zone_id for z in rec.zones if _cell(d.lon, d.lat, z.lon, z.lat) in fa_cells
     ]
 
 
@@ -216,9 +214,7 @@ def main():
     print(f"   [sanity] 离线贝叶斯 vs 管线后验 max|Δdensity| = {diff:.2e}")
     # 先验同一性 (三个 run 应共享同一 HYCOM 缓存场)
     h = {
-        k: hashlib.md5(
-            (root / k / "prior.nc").read_bytes()
-        ).hexdigest()[:8]
+        k: hashlib.md5((root / k / "prior.nc").read_bytes()).hexdigest()[:8]
         for k in keys
     }
     print(f"   [sanity] prior.nc 指纹: {h}")

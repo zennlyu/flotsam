@@ -58,11 +58,31 @@ def prod_run_summary():
         generate_sample_data(sample, verbose=False)
     env = dict(os.environ, FLOTSAM_ECCO_NC=str(sample))
     r = subprocess.run(
-        [sys.executable, "-m", "flotsam_pipeline.run_pipeline",
-         "--region", "yangtze", "--duration", "12", "--rounds", "1",
-         "--drones", "1", "--currents", "ecco", "--wind", "climate",
-         "--no-stokes", "--no-river-dynamic", "--json"],
-        capture_output=True, text=True, env=env, timeout=300, cwd=REPO_ROOT,
+        [
+            sys.executable,
+            "-m",
+            "flotsam_pipeline.run_pipeline",
+            "--region",
+            "yangtze",
+            "--duration",
+            "12",
+            "--rounds",
+            "1",
+            "--drones",
+            "1",
+            "--currents",
+            "ecco",
+            "--wind",
+            "climate",
+            "--no-stokes",
+            "--no-river-dynamic",
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=300,
+        cwd=REPO_ROOT,
     )
     assert r.returncode == 0, f"管线失败: {r.stderr[-300:]}"
     last = r.stdout.strip().splitlines()[-1]
@@ -85,9 +105,7 @@ class TestRunSummaryDocMatchesProduction:
         doc_keys = _doc_json_keys("## 7. flotsam.run-summary/v1")
         prod_keys = set(prod_run_summary.keys()) - {"schema"}
         missing = prod_keys - doc_keys
-        assert not missing, (
-            f"§7 文档缺生产顶层键: {sorted(missing)}"
-        )
+        assert not missing, f"§7 文档缺生产顶层键: {sorted(missing)}"
 
     def test_doc_shows_nested_summary_block(self, prod_run_summary):
         """文档示例必须展示嵌套结构 (summary 块的键 ⊆ 生产 summary)."""
@@ -125,8 +143,13 @@ class TestSectionsFourToSixClean:
 
     def test_section6_manifest_doc_keys(self):
         prod = json.loads(
-            (REPO_ROOT / "pipeline_output" / "runs"
-             / "yangtze_20260825T010429Z" / "run_manifest.json").read_text()
+            (
+                REPO_ROOT
+                / "pipeline_output"
+                / "runs"
+                / "yangtze_20260825T010429Z"
+                / "run_manifest.json"
+            ).read_text()
         )
         doc_keys = _doc_json_keys("## 6. flotsam.run-manifest/v1")
         missing = set(prod.keys()) - doc_keys - {"schema"}

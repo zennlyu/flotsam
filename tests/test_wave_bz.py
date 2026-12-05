@@ -94,9 +94,9 @@ class TestRelocateDrySources:
         src = ReleaseSource(lon=0.0, lat=0.0, n_particles=10, label="dry")
         eff, rel = _relocate_dry_sources_to_water(field, [src])
         assert len(eff) == 1
-        assert abs(eff[0].lon - 1.0) < 1e-9 and abs(eff[0].lat - 0.0) < 1e-9, (
-            f"干源应移到唯一最近湿格 (1.0,0.0), 得到 ({eff[0].lon},{eff[0].lat})"
-        )
+        assert (
+            abs(eff[0].lon - 1.0) < 1e-9 and abs(eff[0].lat - 0.0) < 1e-9
+        ), f"干源应移到唯一最近湿格 (1.0,0.0), 得到 ({eff[0].lon},{eff[0].lat})"
         # 其余字段保留
         assert eff[0].label == "dry" and eff[0].n_particles == 10
         assert len(rel) == 1
@@ -137,9 +137,14 @@ class TestBuildFieldRelocation:
         field = _field_with_land_column()
         src = ReleaseSource(lon=0.0, lat=0.0, n_particles=400, label="river")
         pf = build_probability_field(
-            field, [src], duration_h=24.0, grid_res_deg=0.1,
+            field,
+            [src],
+            duration_h=24.0,
+            grid_res_deg=0.1,
             bbox=(-0.5, 2.5, -0.5, 1.5),
-            eddy_diffusivity=0.0, windage=0.0, seed=1,
+            eddy_diffusivity=0.0,
+            windage=0.0,
+            seed=1,
             relocate_dry_sources=True,
         )
         rel = pf.meta.get("relocated_sources")
@@ -163,13 +168,18 @@ class TestBuildFieldRelocation:
         field = _field_with_land_column()
         src = ReleaseSource(lon=0.0, lat=0.0, n_particles=400, label="river")
         pf = build_probability_field(
-            field, [src], duration_h=24.0, grid_res_deg=0.1,
+            field,
+            [src],
+            duration_h=24.0,
+            grid_res_deg=0.1,
             bbox=(-0.5, 2.5, -0.5, 1.5),
-            eddy_diffusivity=0.0, windage=0.0, seed=1,
+            eddy_diffusivity=0.0,
+            windage=0.0,
+            seed=1,
         )
-        assert "relocated_sources" not in pf.meta, (
-            "默认关闭时 meta 不得含 relocated_sources (逐位不变)"
-        )
+        assert (
+            "relocated_sources" not in pf.meta
+        ), "默认关闭时 meta 不得含 relocated_sources (逐位不变)"
         # 不迁移 → 粒子在原陆格原地不动 (NaN 流场), 质量留在西侧原位
         west = pf.prob[:, pf.lon < 0.5]
         assert float(west.sum()) > 0.9, "默认关闭时干源质量应留在原位 (不迁移)"
@@ -181,11 +191,16 @@ class TestBuildFieldRelocation:
         field = _all_wet_field()
         src = ReleaseSource(lon=1.0, lat=0.0, n_particles=400, label="river")
         pf = build_probability_field(
-            field, [src], duration_h=24.0, grid_res_deg=0.1,
+            field,
+            [src],
+            duration_h=24.0,
+            grid_res_deg=0.1,
             bbox=(-0.5, 2.5, -0.5, 1.5),
-            eddy_diffusivity=0.0, windage=0.0, seed=1,
+            eddy_diffusivity=0.0,
+            windage=0.0,
+            seed=1,
             relocate_dry_sources=True,
         )
-        assert "relocated_sources" not in pf.meta, (
-            "全湿源即使开启迁移也不得产生 relocated_sources (湿源不动)"
-        )
+        assert (
+            "relocated_sources" not in pf.meta
+        ), "全湿源即使开启迁移也不得产生 relocated_sources (湿源不动)"

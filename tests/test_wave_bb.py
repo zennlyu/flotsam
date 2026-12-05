@@ -52,10 +52,12 @@ def _make_field(lon, lat, n_time=3):
 class TestPerturbSources:
     def test_shift_preserves_strength_and_labels(self):
         srcs = [
-            ReleaseSource(lon=121.9, lat=32.0, strength=1.0, n_particles=1200,
-                          label="苏北口"),
-            ReleaseSource(lon=122.3, lat=31.2, strength=0.6, n_particles=800,
-                          label="长江口"),
+            ReleaseSource(
+                lon=121.9, lat=32.0, strength=1.0, n_particles=1200, label="苏北口"
+            ),
+            ReleaseSource(
+                lon=122.3, lat=31.2, strength=0.6, n_particles=800, label="长江口"
+            ),
         ]
         out = perturb_sources(srcs, 0.3, -0.2)
         assert len(out) == 2
@@ -99,9 +101,7 @@ class TestOffsetPriorSupport:
             seed=42,
         )
         pf_nom = build_probability_field(field, src, **kw)
-        pf_pert = build_probability_field(
-            field, perturb_sources(src, 0.3, -0.2), **kw
-        )
+        pf_pert = build_probability_field(field, perturb_sources(src, 0.3, -0.2), **kw)
         return pf_nom, pf_pert
 
     @staticmethod
@@ -123,9 +123,7 @@ class TestOffsetPriorSupport:
         from flotsam_pipeline.drone_simulator import GroundTruthField
 
         pf_nom, pf_pert = twin_priors
-        gt = GroundTruthField.from_probability_field(
-            pf_pert, n_particles=3000, seed=7
-        )
+        gt = GroundTruthField.from_probability_field(pf_pert, n_particles=3000, seed=7)
         ov_nom = prior_truth_overlap(pf_nom, gt.lons, gt.lats)
         ov_pert = prior_truth_overlap(pf_pert, gt.lons, gt.lats)
         # 同源先验覆盖应接近质量盒名义值 0.7; 错位先验显著更低
@@ -139,9 +137,7 @@ class TestOffsetPriorSupport:
 # ③ 孪生实验 offset 口径 E2E (离线合成场, 小规模)
 # ============================================================
 class TestTwinOffsetE2E:
-    def test_twin_offset_runs_and_meta_complete(
-        self, tmp_path, monkeypatch, capsys
-    ):
+    def test_twin_offset_runs_and_meta_complete(self, tmp_path, monkeypatch, capsys):
         """结构完整 + meta 自证 truth_mode/错位诊断 (性能结论归全量实验)."""
         from flotsam_pipeline.recovery_validation import run_twin_experiment
         from flotsam_pipeline.sample_data import generate_sample_data
@@ -211,8 +207,11 @@ class TestTwinOffsetE2E:
 def _fake_twin_offset(plan, prior_top, overlap70=0.3, n_obs=12):
     def mk(p, c, pt):
         return {
-            "plan": p, "centroid": c, "prior_top": pt,
-            "random_mean": 0.01, "random_p95": 0.04,
+            "plan": p,
+            "centroid": c,
+            "prior_top": pt,
+            "random_mean": 0.01,
+            "random_p95": 0.04,
         }
 
     return {
@@ -305,9 +304,13 @@ class TestReportBB:
         twin_off = _fake_twin_offset((0.5, 0.7), (0.3, 0.4))
         twin_off["zones"] = [
             {
-                "zone_id": 0, "lon": 122.35, "lat": 31.05,
-                "intercept_lon": 122.38, "intercept_lat": 30.96,
-                "drift_km": 10.4, "mass_fraction": 0.5,
+                "zone_id": 0,
+                "lon": 122.35,
+                "lat": 31.05,
+                "intercept_lon": 122.38,
+                "intercept_lat": 30.96,
+                "drift_km": 10.4,
+                "mass_fraction": 0.5,
             }
         ]
         report = render_report(None, None, twin_offsets=[twin_off])

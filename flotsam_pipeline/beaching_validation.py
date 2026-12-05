@@ -148,10 +148,16 @@ def _nearest_wet_cell(field, lon: float, lat: float, max_deg: float = 1.5):
     """
     for r in np.arange(0.1, max_deg + 1e-9, 0.1):
         best = None
-        dlon = np.arange(max(0.0, lon - r), min(180.0, lon + r) + 1e-9,
-                         max(float(np.abs(np.diff(field.lon).mean())), 0.01))
-        dlat = np.arange(max(-89.9, lat - r), min(89.9, lat + r) + 1e-9,
-                         max(float(np.abs(np.diff(field.lat).mean())), 0.01))
+        dlon = np.arange(
+            max(0.0, lon - r),
+            min(180.0, lon + r) + 1e-9,
+            max(float(np.abs(np.diff(field.lon).mean())), 0.01),
+        )
+        dlat = np.arange(
+            max(-89.9, lat - r),
+            min(89.9, lat + r) + 1e-9,
+            max(float(np.abs(np.diff(field.lat).mean())), 0.01),
+        )
         for la in dlat:
             for lo in dlon:
                 if bool(field.in_ocean_2d(np.array([lo]), np.array([la]))[0]):
@@ -160,9 +166,7 @@ def _nearest_wet_cell(field, lon: float, lat: float, max_deg: float = 1.5):
                         best = (d, lo, la)
         if best is not None:
             return float(best[1]), float(best[2])
-    raise RuntimeError(
-        f"({lon}, {lat}) 半径 {max_deg}° 内无海格 — 源点远在内陆?"
-    )
+    raise RuntimeError(f"({lon}, {lat}) 半径 {max_deg}° 内无海格 — 源点远在内陆?")
 
 
 def _allocate_point_release(
@@ -246,18 +250,19 @@ def beaching_risk_by_beach(
         i0 = 0
         dlon = (
             float(np.abs(np.diff(field.lon).mean())) / 10
-            if len(field.lon) > 1 else 0.01
+            if len(field.lon) > 1
+            else 0.01
         )
         dlat = (
             float(np.abs(np.diff(field.lat).mean())) / 10
-            if len(field.lat) > 1 else 0.01
+            if len(field.lat) > 1
+            else 0.01
         )
         relocated = []
         for (slon, slat, _w), ni in zip(release_points, n_by):
             sl = slice(i0, i0 + ni)
             elon, elat = slon, slat
-            if not bool(field.in_ocean_2d(np.array([slon]),
-                                          np.array([slat]))[0]):
+            if not bool(field.in_ocean_2d(np.array([slon]), np.array([slat]))[0]):
                 # AC3 (探针口径恢复): 河口口门点常落陆掩码格 (HYCOM 1/12°
                 # 把河口掩成陆地 — BZ 同款问题), 偏移到最近海格中心
                 elon, elat = _nearest_wet_cell(field, slon, slat)
@@ -584,11 +589,11 @@ def _load_field(**kwargs):
 AB_DEFAULT_RELEASE_BBOX = (3.5, 8.5, 51.2, 55.3)
 
 SOUTHERN_NORTH_SEA_ESTUARIES = [
-    {"name": "Rhine",    "lon": 4.05, "lat": 51.95, "weight": 1.00},
-    {"name": "Scheldt",  "lon": 3.55, "lat": 51.45, "weight": 0.55},
-    {"name": "Ems",      "lon": 7.20, "lat": 53.42, "weight": 0.25},
-    {"name": "Weser",    "lon": 8.20, "lat": 53.55, "weight": 0.35},
-    {"name": "Elbe",     "lon": 8.90, "lat": 53.85, "weight": 0.45},
+    {"name": "Rhine", "lon": 4.05, "lat": 51.95, "weight": 1.00},
+    {"name": "Scheldt", "lon": 3.55, "lat": 51.45, "weight": 0.55},
+    {"name": "Ems", "lon": 7.20, "lat": 53.42, "weight": 0.25},
+    {"name": "Weser", "lon": 8.20, "lat": 53.55, "weight": 0.35},
+    {"name": "Elbe", "lon": 8.90, "lat": 53.85, "weight": 0.45},
 ]
 
 

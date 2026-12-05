@@ -4219,9 +4219,9 @@ class TestReplayPipelineCLI:
 
         # 不变式: 共享注册表源强与释放时刻均未被改写
         region_after = get_region("yangtze")
-        assert [s.strength for s in region_after.sources] == orig_strength, (
-            "河流动态不得缩放共享 REGIONS 源强"
-        )
+        assert [
+            s.strength for s in region_after.sources
+        ] == orig_strength, "河流动态不得缩放共享 REGIONS 源强"
         assert all(
             s.release_times is None for s in region_after.sources
         ), "河流动态不得写入共享 REGIONS 源的释放时刻"
@@ -9491,9 +9491,9 @@ class TestPackaging:
             hits = [sym for sym in self.KERNEL_SYMBOLS if sym in text]
             if hits:
                 offenders.append(f"{py.relative_to(REPO_ROOT)}: {hits}")
-        assert not offenders, (
-            "内核/风场出现第二份实现 (应导入 flotsam_pipeline): " + str(offenders)
-        )
+        assert (
+            not offenders
+        ), "内核/风场出现第二份实现 (应导入 flotsam_pipeline): " + str(offenders)
 
     def test_no_sys_path_hack_into_web_demo(self):
         """包内任何模块不得再向 sys.path 注入 web_demo (打包不兼容)."""

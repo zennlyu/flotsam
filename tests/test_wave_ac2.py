@@ -117,8 +117,7 @@ class TestCampaignPointMode:
 
         res = run_ospar_beaching_campaign(
             release_points=[
-                (e["lon"], e["lat"], e["weight"])
-                for e in SOUTHERN_NORTH_SEA_ESTUARIES
+                (e["lon"], e["lat"], e["weight"]) for e in SOUTHERN_NORTH_SEA_ESTUARIES
             ],
             duration_h=48.0,
             n_particles=300,

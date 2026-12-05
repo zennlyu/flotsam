@@ -249,9 +249,7 @@ def identify_recovery_zones(
     return _truncate_zones(zones, top_k, mass_coverage)
 
 
-def _truncate_zones(
-    zones: list[dict], top_k: int, mass_coverage: float
-) -> list[dict]:
+def _truncate_zones(zones: list[dict], top_k: int, mass_coverage: float) -> list[dict]:
     """按质量降序取区, 累计覆盖 ≥ mass_coverage 即停 (上限 top_k).
 
     至少保留 1 区 (首个区加入后再判断覆盖) — 空列表由调用方处理.
@@ -518,8 +516,13 @@ def expected_interception_tradeoff(
         ]
     lons, lats = sampled
     traj_lon, traj_lat = _advect_trajectories(
-        current_field, lons, lats, t_start, horizon_h,
-        windage=windage, wind_uv_fn=wind_uv_fn,
+        current_field,
+        lons,
+        lats,
+        t_start,
+        horizon_h,
+        windage=windage,
+        wind_uv_fn=wind_uv_fn,
     )
     tradeoff = []
     for k in range(1, len(intercepts) + 1):
@@ -531,9 +534,7 @@ def expected_interception_tradeoff(
                 # 字符串键: meta 会经 json.dumps 导出, 显式字符串键避免
                 # float→str 隐式转换造成的回读歧义
                 "capture": {
-                    f"{float(r):g}km": capture_fraction(
-                        traj_lon, traj_lat, pts, r
-                    )
+                    f"{float(r):g}km": capture_fraction(traj_lon, traj_lat, pts, r)
                     for r in radii_km
                 },
             }
@@ -576,9 +577,7 @@ def optimal_asset_count(
          "marginal_net_benefit": {"k": marginal}}  曲线键为字符串 (JSON 安全)
     """
     if value_cost_ratio < 0:
-        raise ValueError(
-            f"value_cost_ratio 须 >= 0, 得到 {value_cost_ratio}"
-        )
+        raise ValueError(f"value_cost_ratio 须 >= 0, 得到 {value_cost_ratio}")
     key = f"{float(radius_km):g}km"
     rho = float(value_cost_ratio)
 
@@ -603,9 +602,7 @@ def optimal_asset_count(
     net = {k: rho * caps[k] - k for k in range(0, k_max + 1)}
     # argmax; range 升序 + max 取首个最大 → 平局取较小 k (低成本保守)
     k_star = max(range(0, k_max + 1), key=lambda k: net[k])
-    marginal = {
-        k: rho * (caps[k] - caps[k - 1]) - 1.0 for k in range(1, k_max + 1)
-    }
+    marginal = {k: rho * (caps[k] - caps[k - 1]) - 1.0 for k in range(1, k_max + 1)}
     return {
         "value_cost_ratio": rho,
         "radius_km": float(radius_km),
@@ -691,9 +688,9 @@ def plan_recovery(
         tot_confirmed = float(dist.density[confirmed_all].sum())
         land_mass = float(dist.density[land_confirmed].sum())
         beached = {
-            "beached_mass_fraction": land_mass / tot_confirmed
-            if tot_confirmed > 0
-            else 0.0,
+            "beached_mass_fraction": (
+                land_mass / tot_confirmed if tot_confirmed > 0 else 0.0
+            ),
             "n_land_cells_excluded": int(land_confirmed.sum()),
         }
 
@@ -724,9 +721,7 @@ def plan_recovery(
         "mass_coverage_target": mass_coverage,
         "n_zones_available": n_zones_available,
         "n_zones_kept": len(raw_zones),
-        "mass_coverage_achieved": float(
-            sum(z["mass_fraction"] for z in raw_zones)
-        ),
+        "mass_coverage_achieved": float(sum(z["mass_fraction"] for z in raw_zones)),
     }
 
     confirmed = dist.confidence >= conf_threshold
@@ -791,11 +786,7 @@ def plan_recovery(
     # 装置, 期望多拦多少"的证据曲线. 拦截点按区质量降序 = 部署优先级.
     ei_meta: dict = {}
     if expected_interception and current_field is not None:
-        t0_ei = (
-            float(t_start)
-            if t_start is not None
-            else float(current_field.time[0])
-        )
+        t0_ei = float(t_start) if t_start is not None else float(current_field.time[0])
         intercepts = [(z.intercept_lon, z.intercept_lat) for z in zones]
         try:
             tradeoff = expected_interception_tradeoff(
@@ -812,9 +803,7 @@ def plan_recovery(
             ei_meta = {
                 "expected_interception_tradeoff": tradeoff,
                 "expected_interception_particles": expected_interception_particles,
-                "expected_interception_radii_km": list(
-                    expected_interception_radii_km
-                ),
+                "expected_interception_radii_km": list(expected_interception_radii_km),
             }
             # BP: 成本模型把 BH 曲线转成逐半径最优部署数 (仅在给定 rho 时)
             if value_cost_ratio is not None:

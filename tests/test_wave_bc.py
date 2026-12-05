@@ -107,8 +107,7 @@ class TestSourceHypothesisOffsets:
         # 4 方向: 东/北/西/南 (theta = 0, 90, 180, 270)
         coslat = np.cos(np.deg2rad(31.0))
         angles = sorted(
-            np.degrees(np.arctan2(dlat, dlon * coslat)) % 360
-            for dlon, dlat in offs
+            np.degrees(np.arctan2(dlat, dlon * coslat)) % 360 for dlon, dlat in offs
         )
         assert angles == pytest.approx([0.0, 90.0, 180.0, 270.0], abs=1e-6)
 
@@ -128,8 +127,13 @@ class TestBuildHypothesisMass:
     def test_mass_shape_range_and_effective_count(self, setup):
         field, src, bbox = setup
         mass, offsets, n_eff = build_hypothesis_mass(
-            field, src, duration_h=6.0, bbox=bbox,
-            radii_deg=(0.15, 0.3), n_directions=4, seed=42,
+            field,
+            src,
+            duration_h=6.0,
+            bbox=bbox,
+            radii_deg=(0.15, 0.3),
+            n_directions=4,
+            seed=42,
         )
         assert mass.shape == (21, 21)
         assert float(mass.min()) >= 0.0
@@ -140,8 +144,13 @@ class TestBuildHypothesisMass:
     def test_return_stack_union_is_per_cell_max(self, setup):
         field, src, bbox = setup
         mass, _, n_eff, stack = build_hypothesis_mass(
-            field, src, duration_h=6.0, bbox=bbox,
-            radii_deg=(0.15, 0.3), n_directions=4, seed=42,
+            field,
+            src,
+            duration_h=6.0,
+            bbox=bbox,
+            radii_deg=(0.15, 0.3),
+            n_directions=4,
+            seed=42,
             return_stack=True,
         )
         assert stack.shape == (8, 21, 21)
@@ -161,8 +170,13 @@ class TestBuildHypothesisMass:
         """
         field, _, bbox = setup
         mass, offsets, n_eff = build_hypothesis_mass(
-            field, [], duration_h=6.0, bbox=bbox,
-            radii_deg=(0.3,), n_directions=4, seed=42,
+            field,
+            [],
+            duration_h=6.0,
+            bbox=bbox,
+            radii_deg=(0.3,),
+            n_directions=4,
+            seed=42,
         )
         assert len(offsets) == 4
         assert n_eff == 0
@@ -172,9 +186,7 @@ class TestBuildHypothesisMass:
     def test_empty_radii_raises(self, setup):
         field, src, bbox = setup
         with pytest.raises(ValueError):
-            build_hypothesis_mass(
-                field, src, duration_h=6.0, bbox=bbox, radii_deg=()
-            )
+            build_hypothesis_mass(field, src, duration_h=6.0, bbox=bbox, radii_deg=())
 
 
 # ============================================================
@@ -194,8 +206,13 @@ class TestSelectExplorationTargets:
         dist.confidence[3, 3] = 0.9  # 已定论 (确认或确无)
         mass = np.ones((11, 11))
         targets = select_exploration_targets(
-            dist, field, [], 6.0, (121.0, 122.0, 30.0, 31.0),
-            top_k=200, hypothesis_mass=mass,
+            dist,
+            field,
+            [],
+            6.0,
+            (121.0, 122.0, 30.0, 31.0),
+            top_k=200,
+            hypothesis_mass=mass,
         )
         cells = {(yi, xi) for yi, xi, _ in targets}
         assert (3, 3) not in cells  # 已定论
@@ -209,8 +226,13 @@ class TestSelectExplorationTargets:
         rng = np.random.default_rng(3)
         mass = rng.random((11, 11))
         targets = select_exploration_targets(
-            dist, field, [], 6.0, (121.0, 122.0, 30.0, 31.0),
-            top_k=20, hypothesis_mass=mass,
+            dist,
+            field,
+            [],
+            6.0,
+            (121.0, 122.0, 30.0, 31.0),
+            top_k=20,
+            hypothesis_mass=mass,
         )
         scores = [s for _, _, s in targets]
         assert scores == sorted(scores, reverse=True)
@@ -222,7 +244,11 @@ class TestSelectExplorationTargets:
         dist = _make_dist(lon, lat)
         with pytest.raises(ValueError, match="形状"):
             select_exploration_targets(
-                dist, field, [], 6.0, (121.0, 122.0, 30.0, 31.0),
+                dist,
+                field,
+                [],
+                6.0,
+                (121.0, 122.0, 30.0, 31.0),
                 hypothesis_mass=np.ones((5, 5)),
             )
 
@@ -231,7 +257,11 @@ class TestSelectExplorationTargets:
         field = _make_field(lon, lat)
         dist = _make_dist(lon, lat, confidence=0.9)
         targets = select_exploration_targets(
-            dist, field, [], 6.0, (121.0, 122.0, 30.0, 31.0),
+            dist,
+            field,
+            [],
+            6.0,
+            (121.0, 122.0, 30.0, 31.0),
             hypothesis_mass=np.ones((11, 11)),
         )
         assert targets == []
@@ -327,8 +357,13 @@ class TestExplorerFactory:
     def _make_explorer(setup, **kw):
         field, src, bbox, _, _ = setup
         return make_source_hypothesis_explorer(
-            field, src, duration_h=6.0, bbox=bbox,
-            radii_deg=(0.3,), n_directions=4, **kw,
+            field,
+            src,
+            duration_h=6.0,
+            bbox=bbox,
+            radii_deg=(0.3,),
+            n_directions=4,
+            **kw,
         )
 
     def test_meta_self_attestation_before_and_after(self, setup):
@@ -354,8 +389,14 @@ class TestExplorerFactory:
         field, src, bbox, lon, lat = setup
         # 东侧假设 (源 122.3, 31.0) 羽流足迹: 粗定位其非零格
         mass, _, _, stack = build_hypothesis_mass(
-            field, src, duration_h=6.0, bbox=bbox,
-            radii_deg=(0.3,), n_directions=4, seed=11, return_stack=True,
+            field,
+            src,
+            duration_h=6.0,
+            bbox=bbox,
+            radii_deg=(0.3,),
+            n_directions=4,
+            seed=11,
+            return_stack=True,
         )
         east_cells = np.argwhere(stack[0] > 0)
         assert len(east_cells) > 0
@@ -412,11 +453,7 @@ class _DetectingExecutor:
     def execute_plan(self, plan):
         if not plan.sorties:
             return []
-        return [
-            Observation(
-                t=0.0, lon=self.lon, lat=self.lat, count=5, confidence=1.0
-            )
-        ]
+        return [Observation(t=0.0, lon=self.lon, lat=self.lat, count=5, confidence=1.0)]
 
 
 class _SpyExplorer:
@@ -459,8 +496,12 @@ class TestLoopExploration:
 
         pf, spec, _, _ = _loop_setup()
         result = run_adaptive_loop(
-            pf, spec, executor=_NullExecutor(), t_start=0.0,
-            max_rounds=5, explore_fn=None,
+            pf,
+            spec,
+            executor=_NullExecutor(),
+            t_start=0.0,
+            max_rounds=5,
+            explore_fn=None,
         )
         assert result.n_rounds == 1
         assert result.rounds[0].explored is False
@@ -473,8 +514,12 @@ class TestLoopExploration:
         pf, spec, _, _ = _loop_setup()
         spy = _SpyExplorer([(3, 3, 1.0), (3, 4, 0.8), (4, 3, 0.6)])
         result = run_adaptive_loop(
-            pf, spec, executor=_NullExecutor(), t_start=0.0,
-            max_rounds=3, explore_fn=spy,
+            pf,
+            spec,
+            executor=_NullExecutor(),
+            t_start=0.0,
+            max_rounds=3,
+            explore_fn=spy,
         )
         assert result.n_rounds == 3  # 零检出不 break, 探索续轮
         assert result.rounds[0].explored is False  # 首轮永远先验规划
@@ -490,8 +535,12 @@ class TestLoopExploration:
         pf, spec, _, _ = _loop_setup()
         spy = _SpyExplorer([])
         result = run_adaptive_loop(
-            pf, spec, executor=_NullExecutor(), t_start=0.0,
-            max_rounds=5, explore_fn=spy,
+            pf,
+            spec,
+            executor=_NullExecutor(),
+            t_start=0.0,
+            max_rounds=5,
+            explore_fn=spy,
         )
         assert result.n_rounds == 2
         assert result.rounds[1].explored is True
@@ -504,8 +553,12 @@ class TestLoopExploration:
         pf, spec, lon, lat = _loop_setup()
         spy = _SpyExplorer([(3, 3, 1.0)])
         result = run_adaptive_loop(
-            pf, spec, executor=_DetectingExecutor(lon[6], lat[6]), t_start=0.0,
-            max_rounds=2, explore_fn=spy,
+            pf,
+            spec,
+            executor=_DetectingExecutor(lon[6], lat[6]),
+            t_start=0.0,
+            max_rounds=2,
+            explore_fn=spy,
             mass_target=1.01,  # 不可达 → 不因收敛提前停, 专门检验"有检出回开发"
         )
         assert result.n_rounds == 2
@@ -518,9 +571,7 @@ class TestLoopExploration:
 # ⑦ 预注册 E2E: Δ≈36km 盲区脱离 (孪生实验, 离线合成场)
 # ============================================================
 class TestTwinExplorationE2E:
-    def test_blind_regime_escapes_with_exploration(
-        self, tmp_path, monkeypatch, capsys
-    ):
+    def test_blind_regime_escapes_with_exploration(self, tmp_path, monkeypatch, capsys):
         """预注册判据: Δ≈36km (先验支撑外) exploration=True → n_obs > 0;
         对照 exploration=False 复现 BB 的完全失明 (n_obs == 0).
 

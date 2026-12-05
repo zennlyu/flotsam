@@ -85,6 +85,7 @@ class TestBacktrackTrajectory:
             meters_to_degrees_lon,
             meters_to_degrees_lat,
         )
+
         exp_lon, exp_lat = 122.0, 31.0
         for k in range(13):
             assert float(traj.lons[0, k]) == pytest.approx(exp_lon, abs=1e-9)
@@ -125,8 +126,14 @@ class TestBacktrackTrajectory:
             field, np.array([122.0]), np.array([31.0]), t_end, 10.0, dt_s=3600.0
         )
         t1 = backtrack_2d_trajectory(
-            field, np.array([122.0]), np.array([31.0]), t_end, 10.0, dt_s=3600.0,
-            windage=0.02, wind_uv_fn=wind_fn,
+            field,
+            np.array([122.0]),
+            np.array([31.0]),
+            t_end,
+            10.0,
+            dt_s=3600.0,
+            windage=0.02,
+            wind_uv_fn=wind_fn,
         )
         # 零流场 + 东风: 反向轨迹应向西移动 (风漂取负位移)
         assert abs(float(t1.lons[0, -1]) - 122.0) > 1e-4
@@ -141,8 +148,12 @@ def _cone(lon0=122.0, lat0=31.0, u=0.3, v=0.1, duration_h=12.0, dt_s=3600.0):
     field = _uniform_field(u=u, v=v)
     t_end = float(field.time[0]) + 24 * 3600
     return backtrack_2d_trajectory(
-        field, np.array([lon0]), np.array([lat0]), t_end,
-        duration_h=duration_h, dt_s=dt_s,
+        field,
+        np.array([lon0]),
+        np.array([lat0]),
+        t_end,
+        duration_h=duration_h,
+        dt_s=dt_s,
     )
 
 
@@ -168,8 +179,10 @@ class TestAisIntersect:
         ship_ts = [float(traj.times[k]) for k in (0, 4, 8, 12)]
         near = self._ais_record(111111111, ship_ts, ship_lons, ship_lats)
         far = self._ais_record(
-            999999999, ship_ts,
-            [124.0] * 4, [33.0] * 4,  # 远离锥 (≥1 度)
+            999999999,
+            ship_ts,
+            [124.0] * 4,
+            [33.0] * 4,  # 远离锥 (≥1 度)
         )
         result = intersect_ais_with_cone([near, far], traj)
         assert result.verdict == "contact"
@@ -300,8 +313,11 @@ class TestAisCliRoundtrip:
         ship = {
             "mmsi": 777777777,
             "track": [
-                {"t": float(traj.times[k]), "lon": float(traj.lons[0, k]) + 0.003,
-                 "lat": float(traj.lats[0, k]) + 0.003}
+                {
+                    "t": float(traj.times[k]),
+                    "lon": float(traj.lons[0, k]) + 0.003,
+                    "lat": float(traj.lats[0, k]) + 0.003,
+                }
                 for k in range(0, 13, 3)
             ],
         }
@@ -337,9 +353,12 @@ class TestConeDataclass:
         from flotsam_pipeline.backtrack import backtrack_2d_trajectory
 
         traj = backtrack_2d_trajectory(
-            _uniform_field(), np.array([122.0]), np.array([31.0]),
+            _uniform_field(),
+            np.array([122.0]),
+            np.array([31.0]),
             t_end=float(_uniform_field().time[0]) + 24 * 3600,
-            duration_h=6.0, dt_s=1800.0,
+            duration_h=6.0,
+            dt_s=1800.0,
         )
         assert traj.lons.shape == (1, 13)
         assert traj.lats.shape == (1, 13)
