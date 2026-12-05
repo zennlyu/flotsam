@@ -691,10 +691,8 @@ class TestSeasonalFate:
     def test_beaching_map_counts_conserved(self):
         """搁浅热点图: 图内计数 == 终态搁浅数; 夏季热点在近岸列, 冬季为 0."""
         from flotsam_pipeline.models import ReleaseSource
-        from flotsam_pipeline.seasonal_fate import (
-            monthly_release_fate_scenarios,
-            seasonal_beaching_map,
-        )
+        from flotsam_pipeline.seasonal_fate import monthly_release_fate_scenarios
+        from flotsam_pipeline.seasonal_fate_maps import seasonal_beaching_map
 
         field = self._coast_field(u_const=0.0)  # 纯风驱, 搁浅位置可预测
         sources = [ReleaseSource(lon=122.5, lat=31.5, n_particles=40, label="map_src")]
@@ -770,7 +768,7 @@ class TestSeasonalBasinTransport:
 
     def test_seasonal_dominant_dest_flips(self):
         """解析方向性: 冬季向西漂入 west 盆地, 夏季向东漂入 east 盆地."""
-        from flotsam_pipeline.seasonal_fate import seasonal_basin_transport
+        from flotsam_pipeline.seasonal_fate_transport import seasonal_basin_transport
 
         field = self._wide_ocean_field()
         sc = self._scenarios(field, months=[1, 7])
@@ -787,7 +785,7 @@ class TestSeasonalBasinTransport:
 
     def test_row_fractions_sum_to_one(self):
         """守恒: 每季每 origin 的各 dest 份额之和 == 1."""
-        from flotsam_pipeline.seasonal_fate import seasonal_basin_transport
+        from flotsam_pipeline.seasonal_fate_transport import seasonal_basin_transport
 
         field = self._wide_ocean_field()
         sc = self._scenarios(field)  # 全 12 月
@@ -807,7 +805,7 @@ class TestSeasonalBasinTransport:
 
     def test_seasonal_contrast_positive(self):
         """季节对比: west/east 盆地的四季份额极差 > 0 (冬夏去向不同)."""
-        from flotsam_pipeline.seasonal_fate import seasonal_basin_transport
+        from flotsam_pipeline.seasonal_fate_transport import seasonal_basin_transport
 
         field = self._wide_ocean_field()
         sc = self._scenarios(field)
@@ -825,7 +823,7 @@ class TestSeasonalBasinTransport:
     def test_counts_match_scenarios(self):
         """季节计数 == 对应月份 W17 矩阵计数之和 (聚合不丢粒子)."""
         from flotsam_pipeline.fate_stats import basin_transport_matrix
-        from flotsam_pipeline.seasonal_fate import seasonal_basin_transport
+        from flotsam_pipeline.seasonal_fate_transport import seasonal_basin_transport
 
         field = self._wide_ocean_field()
         sc = self._scenarios(field, months=[1, 2, 7])
@@ -1009,7 +1007,7 @@ class TestSeasonalFateMaps:
 
     def test_zero_monsoon_all_months_identical(self):
         """退化: 零季风 → 各月归趋图逐位一致 (季节风无差异)."""
-        from flotsam_pipeline.seasonal_fate import seasonal_fate_maps
+        from flotsam_pipeline.seasonal_fate_maps import seasonal_fate_maps
 
         field = self._coast_field(u_const=0.05)
         maps = seasonal_fate_maps(
@@ -1033,7 +1031,7 @@ class TestSeasonalFateMaps:
         FLOATING (0 搁浅); 夏季向岸风 → 多数 BEACHED; 翻转份额 > 0.5,
         翻转方向全为 FLOATING→BEACHED (0→1)."""
         from flotsam_pipeline.beaching import BEACHED, FLOATING
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_maps import (
             seasonal_fate_map_diff,
             seasonal_fate_maps,
         )
@@ -1068,7 +1066,7 @@ class TestSeasonalFateMaps:
 
     def test_map_diff_validation(self):
         """map_diff 校验: 缺月份/形状不一致 → ValueError."""
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_maps import (
             seasonal_fate_map_diff,
             seasonal_fate_maps,
         )
@@ -1127,10 +1125,8 @@ class TestSeasonalDynamicTransport:
     def _setup(self):
         """归趋图 (7 月向岸) + G1 情景 (1/7 月). 先数值核算的方向性场景."""
         from flotsam_pipeline.models import ReleaseSource
-        from flotsam_pipeline.seasonal_fate import (
-            monthly_release_fate_scenarios,
-            seasonal_fate_maps,
-        )
+        from flotsam_pipeline.seasonal_fate import monthly_release_fate_scenarios
+        from flotsam_pipeline.seasonal_fate_maps import seasonal_fate_maps
 
         field = self._coast_field()
         mk = {"monsoon_u": 8.0, "monsoon_v": 2.5}
@@ -1167,7 +1163,7 @@ class TestSeasonalDynamicTransport:
     def test_directional_dest_flip(self):
         """方向性 (先数值核算): 冬季离岸 → dest=floating; 夏季向岸搁浅 →
         dest=beached; 主导 dest 严格翻转; 对比度 = 1.0."""
-        from flotsam_pipeline.seasonal_fate import seasonal_dynamic_transport
+        from flotsam_pipeline.seasonal_fate_transport import seasonal_dynamic_transport
 
         fm, sc = self._setup()
         out = seasonal_dynamic_transport(sc, fm)
@@ -1180,7 +1176,7 @@ class TestSeasonalDynamicTransport:
 
     def test_row_fractions_sum_to_one(self):
         """守恒: 每季各 dest 份额之和 == 1 (含 unassigned)."""
-        from flotsam_pipeline.seasonal_fate import seasonal_dynamic_transport
+        from flotsam_pipeline.seasonal_fate_transport import seasonal_dynamic_transport
 
         fm, sc = self._setup()
         out = seasonal_dynamic_transport(sc, fm)
@@ -1189,7 +1185,7 @@ class TestSeasonalDynamicTransport:
 
     def test_counts_match_particles(self):
         """计数守恒: 每季各 dest 计数之和 == 该季情景粒子总数."""
-        from flotsam_pipeline.seasonal_fate import seasonal_dynamic_transport
+        from flotsam_pipeline.seasonal_fate_transport import seasonal_dynamic_transport
 
         fm, sc = self._setup()
         out = seasonal_dynamic_transport(sc, fm)
@@ -1372,7 +1368,7 @@ class TestSeasonalSubbasinComparison:
         return CurrentField2D(ds)
 
     def _maps(self, field, months=(1, 7), horizon_days=5, p_beach=0.0):
-        from flotsam_pipeline.seasonal_fate import seasonal_fate_maps
+        from flotsam_pipeline.seasonal_fate_maps import seasonal_fate_maps
 
         return seasonal_fate_maps(
             field,
@@ -1391,7 +1387,9 @@ class TestSeasonalSubbasinComparison:
     def test_directional_eastward_shift(self):
         """方向性 (先数值核算): 纯风驱场, 夏季向岸东风 → FLOATING 终点
         均值经度 7 月 > 1 月 (东移); 配对质心位移 > 0."""
-        from flotsam_pipeline.seasonal_fate import seasonal_subbasin_comparison
+        from flotsam_pipeline.seasonal_fate_transport import (
+            seasonal_subbasin_comparison,
+        )
 
         field = self._coast_field()
         maps = self._maps(field)
@@ -1404,8 +1402,8 @@ class TestSeasonalSubbasinComparison:
 
     def test_zero_monsoon_no_shift(self):
         """退化: 零季风 → 各月终点一致, 质心位移 ≈ 0."""
-        from flotsam_pipeline.seasonal_fate import (
-            seasonal_fate_maps,
+        from flotsam_pipeline.seasonal_fate_maps import seasonal_fate_maps
+        from flotsam_pipeline.seasonal_fate_transport import (
             seasonal_subbasin_comparison,
         )
 
@@ -1431,7 +1429,9 @@ class TestSeasonalSubbasinComparison:
 
     def test_structure_and_determinism(self):
         """结构: per_month 各月聚类齐全; 同 seed 两次逐位一致."""
-        from flotsam_pipeline.seasonal_fate import seasonal_subbasin_comparison
+        from flotsam_pipeline.seasonal_fate_transport import (
+            seasonal_subbasin_comparison,
+        )
 
         field = self._coast_field()
         maps = self._maps(field)
@@ -1450,7 +1450,9 @@ class TestSeasonalSubbasinComparison:
 
     def test_all_beached_nan_shift(self):
         """边界: 某月全搁浅 (无 FLOATING) → 该月终点均值 NaN, 位移 NaN."""
-        from flotsam_pipeline.seasonal_fate import seasonal_subbasin_comparison
+        from flotsam_pipeline.seasonal_fate_transport import (
+            seasonal_subbasin_comparison,
+        )
 
         field = self._coast_field()
         # p_beach=1 + 长 horizon + 夏季向岸 → 夏季全搁浅
@@ -1845,7 +1847,7 @@ class TestMultiyearBeachingClimatologyMap:
 
     def test_conservation(self):
         """守恒: 逐格 mean_map 总和 × n_years == 各年 bbox 内搁浅数之和."""
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_maps import (
             multiyear_beaching_climatology_map,
         )
 
@@ -1862,7 +1864,7 @@ class TestMultiyearBeachingClimatologyMap:
 
     def test_single_year_degenerate(self):
         """退化: n_years=1 → mean_map == 该年 annual_map, q_low == q_high."""
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_maps import (
             multiyear_beaching_climatology_map,
         )
 
@@ -1876,7 +1878,7 @@ class TestMultiyearBeachingClimatologyMap:
 
     def test_cellwise_stats_match_numpy(self):
         """逐格统计与 numpy 公式逐位一致 (mean/quantile/peak/cv)."""
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_maps import (
             multiyear_beaching_climatology_map,
         )
 
@@ -1911,7 +1913,7 @@ class TestMultiyearBeachingClimatologyMap:
         """方向性 (数值预验证): 1 月释放, 强冬季风年 (amp>0) 离岸不搁浅,
         弱年 (amp<0) 近岸大量搁浅 → 近岸格 mean>0/cv>0, 峰值年为弱年;
         远海格 (lon<121) 全零."""
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_maps import (
             multiyear_beaching_climatology_map,
         )
 
@@ -1928,7 +1930,7 @@ class TestMultiyearBeachingClimatologyMap:
         assert m["mean_map"][:, far].sum() == 0
 
     def test_invalid_grid_res(self):
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_maps import (
             multiyear_beaching_climatology_map,
         )
 
@@ -2146,7 +2148,7 @@ class TestMultiyearBasinTransportClimatology:
 
     def test_structure_and_bounds(self):
         """结构 + 份额 ∈ [0,1]; 逐年矩阵与独立核算一致."""
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_transport import (
             multiyear_basin_transport_climatology,
             seasonal_basin_transport,
         )
@@ -2166,7 +2168,7 @@ class TestMultiyearBasinTransportClimatology:
 
     def test_single_year_degenerate(self):
         """退化: n_years=1 → mean == 该年 annual_matrix, q_low == q_high."""
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_transport import (
             multiyear_basin_transport_climatology,
             seasonal_basin_transport,
         )
@@ -2182,7 +2184,7 @@ class TestMultiyearBasinTransportClimatology:
 
     def test_stats_match_numpy(self):
         """逐对统计与 numpy 公式逐位一致 (mean/quantile/peak/cv)."""
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_transport import (
             multiyear_basin_transport_climatology,
         )
 
@@ -2214,7 +2216,7 @@ class TestMultiyearBasinTransportClimatology:
         """方向性 (数值预验证): 1 月释放, 强冬季风年 (amp>0) 粒子留在
         offshore; 弱年 (amp<0) 输运到 nearshore. 故 offshore→nearshore
         份额在 0 与 1 之间摆动, cv>0, 峰值年为弱年."""
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_transport import (
             multiyear_basin_transport_climatology,
         )
 
@@ -2231,7 +2233,7 @@ class TestMultiyearBasinTransportClimatology:
 
     def test_dominant_stability_all_same(self):
         """主导去向一致率: eps=0 (无年际) → 各年主导去向相同, 一致率 1.0."""
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_transport import (
             multiyear_basin_transport_climatology,
         )
 
@@ -2478,7 +2480,7 @@ class TestTrendBeachingSlopeMap:
 
     def test_conservation(self):
         """守恒: 逐格 annual_maps 总和 == 各年 bbox 内搁浅数."""
-        from flotsam_pipeline.seasonal_fate import trend_beaching_slope_map
+        from flotsam_pipeline.seasonal_fate_maps import trend_beaching_slope_map
 
         tr = self._tr()
         m = trend_beaching_slope_map(tr, self.BBOX, grid_res_deg=0.5)
@@ -2489,7 +2491,7 @@ class TestTrendBeachingSlopeMap:
 
     def test_zero_trend_flat(self):
         """退化: trend=0 → slope_map 全零 (无趋势无漂移)."""
-        from flotsam_pipeline.seasonal_fate import trend_beaching_slope_map
+        from flotsam_pipeline.seasonal_fate_maps import trend_beaching_slope_map
 
         tr = self._tr(trend=0.0)
         m = trend_beaching_slope_map(tr, self.BBOX, grid_res_deg=0.5)
@@ -2499,7 +2501,7 @@ class TestTrendBeachingSlopeMap:
 
     def test_slope_matches_numpy(self):
         """逐格斜率与 numpy polyfit 逐位一致."""
-        from flotsam_pipeline.seasonal_fate import trend_beaching_slope_map
+        from flotsam_pipeline.seasonal_fate_maps import trend_beaching_slope_map
 
         tr = self._tr()
         m = trend_beaching_slope_map(tr, self.BBOX, grid_res_deg=0.5)
@@ -2514,7 +2516,7 @@ class TestTrendBeachingSlopeMap:
     def test_directional_worsening_nearshore(self):
         """方向性 (数值预验证): 夏季向岸 + trend>0 → 近岸格 slope>0,
         n_worsening>0, 最恶化格在近岸 (lon>=122.5)."""
-        from flotsam_pipeline.seasonal_fate import trend_beaching_slope_map
+        from flotsam_pipeline.seasonal_fate_maps import trend_beaching_slope_map
 
         tr = self._tr()
         m = trend_beaching_slope_map(tr, self.BBOX, grid_res_deg=0.5)
@@ -2527,7 +2529,7 @@ class TestTrendBeachingSlopeMap:
         assert m["n_improving"] == 0  # 单调增强趋势下无缓解格
 
     def test_invalid_grid_res(self):
-        from flotsam_pipeline.seasonal_fate import trend_beaching_slope_map
+        from flotsam_pipeline.seasonal_fate_maps import trend_beaching_slope_map
 
         tr = self._tr(n_years=2)
         with pytest.raises(ValueError):
@@ -2696,7 +2698,7 @@ class TestTrendBasinTransportSlope:
 
     def test_conservation_and_structure(self):
         """守恒 + 结构: 逐年份额与独立 seasonal_basin_transport 一致."""
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_transport import (
             seasonal_basin_transport,
             trend_basin_transport_slope,
         )
@@ -2724,7 +2726,7 @@ class TestTrendBasinTransportSlope:
 
     def test_zero_trend_flat(self):
         """退化: trend=0 → 所有 (o,d) 斜率 == 0, 无增强/减弱对."""
-        from flotsam_pipeline.seasonal_fate import trend_basin_transport_slope
+        from flotsam_pipeline.seasonal_fate_transport import trend_basin_transport_slope
 
         tr = self._tr(trend=0.0)
         out = trend_basin_transport_slope(tr, self.BASINS)
@@ -2736,7 +2738,7 @@ class TestTrendBasinTransportSlope:
 
     def test_slope_matches_numpy(self):
         """逐对斜率与 numpy polyfit 逐位一致 (全零对记 0)."""
-        from flotsam_pipeline.seasonal_fate import trend_basin_transport_slope
+        from flotsam_pipeline.seasonal_fate_transport import trend_basin_transport_slope
 
         tr = self._tr()
         out = trend_basin_transport_slope(tr, self.BASINS)
@@ -2750,7 +2752,7 @@ class TestTrendBasinTransportSlope:
         """方向性 (数值预验证): trend=0.12 → north_sea→outside 份额增强
         (slope ≈ +0.128571), north_sea→north_sea 减弱 (≈ −0.128571),
         worst_pair = ('north_sea', 'outside')."""
-        from flotsam_pipeline.seasonal_fate import trend_basin_transport_slope
+        from flotsam_pipeline.seasonal_fate_transport import trend_basin_transport_slope
 
         tr = self._tr()
         out = trend_basin_transport_slope(tr, self.BASINS)
@@ -2770,7 +2772,7 @@ class TestTrendBasinTransportSlope:
     def test_dominant_dest_shift(self):
         """主导去向翻转: trend=0.12 首年 north_sea 末年 outside → shifted;
         trend=0 不翻转."""
-        from flotsam_pipeline.seasonal_fate import trend_basin_transport_slope
+        from flotsam_pipeline.seasonal_fate_transport import trend_basin_transport_slope
 
         out = trend_basin_transport_slope(self._tr(), self.BASINS)
         shift = out["dominant_dest_shift"]["north_sea"]
@@ -2786,7 +2788,7 @@ class TestTrendBasinTransportSlope:
 
     def test_empty_scenarios_raises(self):
         """空 scenarios → ValueError."""
-        from flotsam_pipeline.seasonal_fate import trend_basin_transport_slope
+        from flotsam_pipeline.seasonal_fate_transport import trend_basin_transport_slope
 
         with pytest.raises(ValueError, match="scenarios"):
             trend_basin_transport_slope({"scenarios": {}}, self.BASINS)
@@ -2943,7 +2945,7 @@ class TestTransportPathEntropy:
 
     def test_analytic_single_dest_zero_entropy(self):
         """解析: 单去向 → H = 0."""
-        from flotsam_pipeline.seasonal_fate import transport_path_entropy
+        from flotsam_pipeline.seasonal_fate_transport import transport_path_entropy
 
         bt = self._bt({("src", "a"): 1.0})
         out = transport_path_entropy(bt)
@@ -2953,7 +2955,7 @@ class TestTransportPathEntropy:
 
     def test_analytic_uniform_k_dests(self):
         """解析: 均匀 k 去向 → H = log2(k) 逐位一致, 归一化 = 1."""
-        from flotsam_pipeline.seasonal_fate import transport_path_entropy
+        from flotsam_pipeline.seasonal_fate_transport import transport_path_entropy
 
         for k in (2, 3, 4):
             fracs = {("src", f"d{i}"): 1.0 / k for i in range(k)}
@@ -2967,7 +2969,7 @@ class TestTransportPathEntropy:
 
     def test_monotone_concentration(self):
         """单调性: 更集中的分布熵更低."""
-        from flotsam_pipeline.seasonal_fate import transport_path_entropy
+        from flotsam_pipeline.seasonal_fate_transport import transport_path_entropy
 
         bt = self._bt(
             {
@@ -2989,7 +2991,7 @@ class TestTransportPathEntropy:
 
     def test_base_change_consistency(self):
         """换底一致: H_e = H_2 · ln2."""
-        from flotsam_pipeline.seasonal_fate import transport_path_entropy
+        from flotsam_pipeline.seasonal_fate_transport import transport_path_entropy
 
         bt = self._bt({("src", "a"): 0.7, ("src", "b"): 0.2, ("src", "c"): 0.1})
         h2 = transport_path_entropy(bt, base=2)["entropy_by_origin"]["src"]
@@ -2998,7 +3000,7 @@ class TestTransportPathEntropy:
 
     def test_zero_fraction_ignored(self):
         """零份额 dest 不计入活跃数, 不贡献熵 (0·log0 = 0)."""
-        from flotsam_pipeline.seasonal_fate import transport_path_entropy
+        from flotsam_pipeline.seasonal_fate_transport import transport_path_entropy
 
         bt = self._bt({("src", "a"): 0.5, ("src", "b"): 0.5, ("src", "c"): 0.0})
         out = transport_path_entropy(bt)
@@ -3007,15 +3009,15 @@ class TestTransportPathEntropy:
 
     def test_empty_matrix_raises(self):
         """空 annual_matrix → ValueError."""
-        from flotsam_pipeline.seasonal_fate import transport_path_entropy
+        from flotsam_pipeline.seasonal_fate_transport import transport_path_entropy
 
         with pytest.raises(ValueError, match="annual_matrix"):
             transport_path_entropy({"annual_matrix": {}, "origins": [], "dests": []})
 
     def test_end_to_end_with_basin_transport(self):
         """端到端: 接真实 seasonal_basin_transport 输出, 结构齐全."""
-        from flotsam_pipeline.seasonal_fate import (
-            monthly_release_fate_scenarios,
+        from flotsam_pipeline.seasonal_fate import monthly_release_fate_scenarios
+        from flotsam_pipeline.seasonal_fate_transport import (
             seasonal_basin_transport,
             transport_path_entropy,
         )
@@ -3075,10 +3077,8 @@ class TestBasinTransportRowSumInvariant:
     """
 
     def test_row_sums_unity_multi_origin(self):
-        from flotsam_pipeline.seasonal_fate import (
-            monthly_release_fate_scenarios,
-            seasonal_basin_transport,
-        )
+        from flotsam_pipeline.seasonal_fate import monthly_release_fate_scenarios
+        from flotsam_pipeline.seasonal_fate_transport import seasonal_basin_transport
 
         lon = np.linspace(120, 125, 51)
         lat = np.linspace(29, 34, 51)
@@ -3188,7 +3188,7 @@ class TestInterannualEntropyTrend:
 
     def test_conservation_and_structure(self):
         """结构 + A/B: 逐年熵与独立 transport_path_entropy 逐位一致."""
-        from flotsam_pipeline.seasonal_fate import (
+        from flotsam_pipeline.seasonal_fate_transport import (
             interannual_entropy_trend,
             seasonal_basin_transport,
             transport_path_entropy,
@@ -3212,7 +3212,7 @@ class TestInterannualEntropyTrend:
 
     def test_zero_trend_flat(self):
         """退化: trend=0 + eps=0 → 逐年熵恒定 → 斜率全 0."""
-        from flotsam_pipeline.seasonal_fate import interannual_entropy_trend
+        from flotsam_pipeline.seasonal_fate_transport import interannual_entropy_trend
 
         tr = self._tr(trend=0.0)
         out = interannual_entropy_trend(tr, self.BASINS)
@@ -3222,7 +3222,7 @@ class TestInterannualEntropyTrend:
 
     def test_slope_matches_numpy(self):
         """逐 origin 熵斜率与 numpy polyfit 逐位一致."""
-        from flotsam_pipeline.seasonal_fate import interannual_entropy_trend
+        from flotsam_pipeline.seasonal_fate_transport import interannual_entropy_trend
 
         tr = self._tr()
         out = interannual_entropy_trend(tr, self.BASINS)
@@ -3235,7 +3235,7 @@ class TestInterannualEntropyTrend:
     def test_directional_dispersing(self):
         """方向性 (数值预验证): trend=0.12 → north_sea 去向逐年弥散,
         熵斜率 ≈ +0.231348 bit/年, most_dispersing = north_sea."""
-        from flotsam_pipeline.seasonal_fate import interannual_entropy_trend
+        from flotsam_pipeline.seasonal_fate_transport import interannual_entropy_trend
 
         tr = self._tr()
         out = interannual_entropy_trend(tr, self.BASINS)
@@ -3245,7 +3245,7 @@ class TestInterannualEntropyTrend:
 
     def test_empty_scenarios_raises(self):
         """空 scenarios → ValueError."""
-        from flotsam_pipeline.seasonal_fate import interannual_entropy_trend
+        from flotsam_pipeline.seasonal_fate_transport import interannual_entropy_trend
 
         with pytest.raises(ValueError, match="scenarios"):
             interannual_entropy_trend({"scenarios": {}}, self.BASINS)

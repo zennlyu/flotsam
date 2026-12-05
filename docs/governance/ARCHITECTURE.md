@@ -57,7 +57,8 @@ quick orientation.
 |---|---|
 | Contracts & serialisation | models, plan_io, observation_io, recovery_records, decision_trace |
 | Shared primitives | geo (haversine, km-per-degree — the only distance implementation) |
-| Kernel & physics | numpy_advector, beaching, ensemble, particle_classes, fate_stats, class_fate, dynamic_basins, nesting, seasonal_fate |
+| Kernel & physics | numpy_advector, beaching, ensemble, particle_classes, fate_stats, class_fate, dynamic_basins, nesting |
+| Seasonal fate products | seasonal_fate (scenarios + climatology), seasonal_fate_maps (spatial products), seasonal_fate_transport (transport matrix, entropy, ensembles) |
 | Forcing & data sources | hycom_currents, cmems_currents, fvcom_coops, unstructured_io, wind, wind_era5, wind_climate, stokes_drift, stokes_cmems, stokes_fallback, river_forcing, river_flux, forcing_cache, sample_data |
 | Observation adapters | satellite_io, citizen_io, beach_litter_io, observation_io |
 | Pipeline stages | probability_field, evolution, mission_planner, vrp_planner, flight_briefing, drone_simulator, assimilation, bayes_assimilation, eig_planner, exploration, adaptive_loop, report, report_pdf, font_subset |

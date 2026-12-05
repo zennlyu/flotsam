@@ -1084,10 +1084,8 @@ async def run_trend_slope_map(
     if not (0.1 <= grid_res_deg <= 2.0):
         raise HTTPException(422, "grid_res_deg 须在 [0.1, 2.0]")
 
-    from flotsam_pipeline.seasonal_fate import (
-        trend_beaching_slope_map,
-        trend_multiyear_fate,
-    )
+    from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
+    from flotsam_pipeline.seasonal_fate_maps import trend_beaching_slope_map
 
     tr = trend_multiyear_fate(
         field,
@@ -1290,10 +1288,8 @@ async def run_trend_basin_slope(
     if abs(trend) > 1.0:
         raise HTTPException(422, "|trend| 须在 [0, 1]")
 
-    from flotsam_pipeline.seasonal_fate import (
-        trend_basin_transport_slope,
-        trend_multiyear_fate,
-    )
+    from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
+    from flotsam_pipeline.seasonal_fate_transport import trend_basin_transport_slope
 
     tr = trend_multiyear_fate(
         field,
@@ -1483,8 +1479,8 @@ async def run_transport_entropy(
     field, sources, month_list = ctx.field, ctx.sources, ctx.month_list
     region_bbox = ctx.region_bbox
 
-    from flotsam_pipeline.seasonal_fate import (
-        monthly_release_fate_scenarios,
+    from flotsam_pipeline.seasonal_fate import monthly_release_fate_scenarios
+    from flotsam_pipeline.seasonal_fate_transport import (
         seasonal_basin_transport,
         transport_path_entropy,
     )
@@ -1583,10 +1579,8 @@ async def run_entropy_trend(
     if abs(trend) > 1.0:
         raise HTTPException(422, "|trend| 须在 [0, 1]")
 
-    from flotsam_pipeline.seasonal_fate import (
-        interannual_entropy_trend,
-        trend_multiyear_fate,
-    )
+    from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
+    from flotsam_pipeline.seasonal_fate_transport import interannual_entropy_trend
 
     tr = trend_multiyear_fate(
         field,

@@ -46,7 +46,10 @@ WATERSHED_PIPELINE_SURFACE = {
 # re-opens the god-module problem this governance pass is closing; split the
 # file instead.
 SIZE_CEILINGS = {
-    "flotsam_pipeline/seasonal_fate.py": 2354,
+    # E-40: seasonal_fate 拆成三个模块 (情景/气候态 + 空间产品 + 输运/熵)
+    "flotsam_pipeline/seasonal_fate.py": 1275,
+    "flotsam_pipeline/seasonal_fate_transport.py": 713,
+    "flotsam_pipeline/seasonal_fate_maps.py": 424,
     "flotsam_pipeline/recovery_validation.py": 2124,
     "flotsam_pipeline/run_pipeline.py": 1447,
     "flotsam_pipeline/recovery.py": 1082,

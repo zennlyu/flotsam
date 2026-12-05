@@ -26,6 +26,8 @@ behavioural equivalence come first.
 | E-36 | **Latent defect found during E-02**: `cluster_targets` passes the second point's longitude as `lat2` and latitude as `lon2` (a lat/lon swap). Fixing it changes clustering, and therefore twin-experiment numbers and every report generated from them — the pinned digest in `test_wave_bv` proves the change is observable. Kept **bug-compatible** on purpose; needs a science/product decision (regenerate reports vs keep history) | `mission_planner.py:78-88` (`min_d` computation) | blocked:decision |
 | E-13 | Campaign window registry drift: us_east_shelf days=30 in one registry, days=14 in the other - a LIVE inconsistency, not just duplication | validation_campaign.py:105 vs drogue_campaign.py:308 | blocked:decision |
 
+| E-40 | `seasonal_fate.py` had grown to 2,354 lines / 32 top-level functions spanning scenarios, climatology, spatial maps, basin transport, entropy, ensembles and markdown formatters — the last god module | flotsam_pipeline/seasonal_fate.py (pre-refactor) | done (batch 19: split into seasonal_fate (core scenarios/climatology, 1275) + seasonal_fate_maps (424) + seasonal_fate_transport (713); shared `_centered_year_slope` stays in core) |
+
 ## Console / web layer
 
 | id | finding | evidence | status |

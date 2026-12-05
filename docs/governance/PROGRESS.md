@@ -341,3 +341,26 @@ lines than the mutations they replace, but they are the only place the state
 machine is written. Ratchet notes record the trade. Twelve mjs assertions pin
 every state (flex/none, restored default display, three status tones, icon pair).
 
+
+### Batch 19 - the seasonal fate god module split by domain (E-40)
+
+`flotsam_pipeline/seasonal_fate.py` was 2,354 lines with 32 top-level functions
+spanning three unrelated jobs: the scenario/climatology engine, spatial map
+products, and basin-transport / entropy metrics - plus their markdown
+formatters. Any change to one of them put the other two at risk of a merge
+conflict.
+
+It is now three modules with one shared helper:
+
+| module | contents | lines |
+|---|---|---|
+| `seasonal_fate.py` | scenarios, aggregation, climatology, risk, flux, ensembles | 1,275 |
+| `seasonal_fate_maps.py` | beach-risk maps, hotspots, slope maps, map diffs | 424 |
+| `seasonal_fate_transport.py` | transport matrix, entropy, subbasins, dynamic transport | 713 |
+
+The dependency direction is one-way (`maps`/`transport` import the shared
+`_centered_year_slope` from core, core imports `seasonal_basin_transport` only
+inside `_demo`). Every importer was migrated in the same commit: 51 import
+statements in `tests/test_seasonal_fate.py` and 4 in `web_console/app.py` now
+name the module that owns the function.
+
