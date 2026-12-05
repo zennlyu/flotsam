@@ -207,3 +207,21 @@ labels, satellite = null round, unattributed = null rather than a guess).
 Ratchet: `console.js` 3414 -> 3418 (+4 lines of shipped-fact handling and the
 fallback comment), recorded as a deliberate one-off in the ceiling comment.
 
+
+### Batch 13 - one 'fetch the historical field for these tracks' (E-08)
+
+Four places grew the same block: concatenate every track's lon/lat, pad the bbox
+by 1.5 deg, take the window `[min(t_start), max(t_start) + (forecast_h + 6h)]`,
+call `fetch_hycom_historical`, wrap in `CurrentField2D`. `validation_campaign`
+had three of them on three different paths (campaign, lead-time sweep, windage
+sweep), each recomputing the bbox.
+
+`hycom_currents.field_for_tracks()` returns a `TrackField(field, bbox, t0, t1)`
+NamedTuple: callers that also need the covering window for the same-period ERA5
+wind no longer recompute it (and can no longer disagree with the field window).
+The `fetch` parameter keeps the existing monkeypatch seams working
+(`vc.fetch_hycom_historical`, `drogue_campaign.fetch_field_fn`).
+
+Net: `validation_campaign` -60 lines, `drogue_campaign` -16, `drogue_windage` -13;
+the 1.5-degree margin and +6h tail are now written once.
+

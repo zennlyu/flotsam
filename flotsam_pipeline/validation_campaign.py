@@ -37,7 +37,7 @@ from .external_validation import (
     fetch_gdp_drifters,
     validate_against_drifters,
 )
-from .hycom_currents import fetch_hycom_historical
+from .hycom_currents import fetch_hycom_historical, field_for_tracks
 from .wind import get_wind_uv_fn
 
 REPO_ROOT = Path(__file__).parent.parent
@@ -182,33 +182,20 @@ def run_campaign(
         print(f"  [{campaign.key}] 浮标 {len(tracks)} 条")
 
     # ---- 2. 历史流场 (覆盖所有浮标起点 + forecast_h) ----
-    all_lon = np.concatenate([t.lon for t in tracks])
-    all_lat = np.concatenate([t.lat for t in tracks])
-    margin = 1.5
-    f_lon_min = float(all_lon.min()) - margin
-    f_lon_max = float(all_lon.max()) + margin
-    f_lat_min = float(all_lat.min()) - margin
-    f_lat_max = float(all_lat.max()) + margin
-    f_t0 = min(t.t_start for t in tracks)
-    f_t1 = max(t.t_start for t in tracks) + (forecast_h + 6) * 3600
     try:
-        ds = fetch_hycom_historical(
-            f_lon_min,
-            f_lon_max,
-            f_lat_min,
-            f_lat_max,
-            f_t0,
-            (f_t1 - f_t0) / 3600,
+        tf = field_for_tracks(
+            tracks,
+            forecast_h,
             cache_dir=CACHE_DIR,
             verbose=verbose,
+            fetch=fetch_hycom_historical,
         )
     except RuntimeError as e:
         result.error = f"历史流场拉取失败: {e}"
         return result
-
-    from .numpy_advector import CurrentField2D  # noqa: E402
-
-    field_obj = CurrentField2D(ds)
+    field_obj = tf.field
+    f_lon_min, f_lon_max, f_lat_min, f_lat_max = tf.bbox
+    f_t0, f_t1 = tf.t0, tf.t1
 
     # ---- 3. 纯洋流验证 ----
     result.currents_only = validate_against_drifters(
@@ -291,32 +278,19 @@ def run_leadtime_study(
         print(f"  [{campaign.key}] 浮标 {len(tracks)} 条")
 
     # 流场覆盖最长 lead time
-    all_lon = np.concatenate([t.lon for t in tracks])
-    all_lat = np.concatenate([t.lat for t in tracks])
-    margin = 1.5
-    f_lon_min = float(all_lon.min()) - margin
-    f_lon_max = float(all_lon.max()) + margin
-    f_lat_min = float(all_lat.min()) - margin
-    f_lat_max = float(all_lat.max()) + margin
-    f_t0 = min(t.t_start for t in tracks)
-    f_t1 = max(t.t_start for t in tracks) + (max_lead + 6) * 3600
     try:
-        ds = fetch_hycom_historical(
-            f_lon_min,
-            f_lon_max,
-            f_lat_min,
-            f_lat_max,
-            f_t0,
-            (f_t1 - f_t0) / 3600,
+        tf = field_for_tracks(
+            tracks,
+            max_lead,
             cache_dir=CACHE_DIR,
             verbose=verbose,
+            fetch=fetch_hycom_historical,
         )
     except RuntimeError:
         return {}
-
-    from .numpy_advector import CurrentField2D  # noqa: E402
-
-    field_obj = CurrentField2D(ds)
+    field_obj = tf.field
+    f_lon_min, f_lon_max, f_lat_min, f_lat_max = tf.bbox
+    f_t0, f_t1 = tf.t0, tf.t1
 
     out: dict[float, list[ValidationResult]] = {}
     for lead in lead_times_h:
@@ -447,33 +421,20 @@ def run_windage_sweep(
         print(f"  [{campaign.key}] 浮标 {len(tracks)} 条")
 
     # ---- 2. 历史流场 (覆盖所有浮标起点 + forecast_h) ----
-    all_lon = np.concatenate([t.lon for t in tracks])
-    all_lat = np.concatenate([t.lat for t in tracks])
-    margin = 1.5
-    f_lon_min = float(all_lon.min()) - margin
-    f_lon_max = float(all_lon.max()) + margin
-    f_lat_min = float(all_lat.min()) - margin
-    f_lat_max = float(all_lat.max()) + margin
-    f_t0 = min(t.t_start for t in tracks)
-    f_t1 = max(t.t_start for t in tracks) + (forecast_h + 6) * 3600
     try:
-        ds = fetch_hycom_historical(
-            f_lon_min,
-            f_lon_max,
-            f_lat_min,
-            f_lat_max,
-            f_t0,
-            (f_t1 - f_t0) / 3600,
+        tf = field_for_tracks(
+            tracks,
+            forecast_h,
             cache_dir=CACHE_DIR,
             verbose=verbose,
+            fetch=fetch_hycom_historical,
         )
     except RuntimeError as e:
         result.error = f"历史流场拉取失败: {e}"
         return result
-
-    from .numpy_advector import CurrentField2D  # noqa: E402
-
-    field_obj = CurrentField2D(ds)
+    field_obj = tf.field
+    f_lon_min, f_lon_max, f_lat_min, f_lat_max = tf.bbox
+    f_t0, f_t1 = tf.t0, tf.t1
 
     # ---- 3. ERA5 历史风 (失败降级: 各档退化为纯洋流) ----
     wind_uv_fn = None

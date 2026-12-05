@@ -31,10 +31,13 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
 import xarray as xr
+
+from .numpy_advector import CurrentField2D  # 内核叶子模块, 无回环
 
 # ESPC-D-V02 表层流 "Best Time Series" (自动取最新预报运行)
 ESPC_BEST_URL = (
@@ -457,6 +460,59 @@ def save_current_field_nc(field, path: str | Path, region_name: str = "") -> Non
         },
     )
     ds.to_netcdf(path)
+
+
+class TrackField(NamedTuple):
+    """按轨迹集取回的历史流场, 连同它自己的覆盖范围.
+
+    调用方 (战役模块) 还要用同一份 bbox 与时间窗去取历史风 — 让它重新算一遍
+    既重复又可能与流场窗口错位, 所以这里把流场和它的窗口一起返回.
+    """
+
+    field: CurrentField2D
+    bbox: tuple[float, float, float, float]  # lon_min, lon_max, lat_min, lat_max
+    t0: float
+    t1: float
+
+
+def field_for_tracks(
+    tracks,
+    forecast_h: float,
+    *,
+    margin_deg: float = 1.5,
+    trailing_h: float = 6.0,
+    cache_dir=None,
+    verbose: bool = False,
+    fetch=None,
+) -> TrackField:
+    """覆盖"所有轨迹起点 + forecast_h"的历史 HYCOM 流场.
+
+    三条战役路径 (validation_campaign 的两条, drogue_campaign / drogue_windage)
+    原先各自手写同一段: 全部轨迹点取 bbox 外扩 1.5 度, 时间窗取
+    [min(t_start), max(t_start) + (forecast_h + 6h)], 再 fetch + CurrentField2D.
+    边距与尾部余量 (trailing_h: 覆盖预报终点的插值余量) 是同一组常数 —
+    现在只有这里一份.
+
+    Args:
+        tracks: 带 .lon / .lat 数组与 .t_start 的对象序列 (DrifterTrack)
+        forecast_h: 预报时长 (h)
+        margin_deg: 空间外扩 (度)
+        trailing_h: 时间窗尾部余量 (h)
+        fetch: 注入点 (测试 monkeypatch 用); 缺省走本模块 fetch_hycom_historical
+    """
+    fetch = fetch or fetch_hycom_historical
+    lons = np.concatenate([np.asarray(t.lon, dtype=float) for t in tracks])
+    lats = np.concatenate([np.asarray(t.lat, dtype=float) for t in tracks])
+    bbox = (
+        float(lons.min()) - margin_deg,
+        float(lons.max()) + margin_deg,
+        float(lats.min()) - margin_deg,
+        float(lats.max()) + margin_deg,
+    )
+    t0 = min(t.t_start for t in tracks)
+    t1 = max(t.t_start for t in tracks) + (forecast_h + trailing_h) * 3600.0
+    ds = fetch(*bbox, t0, (t1 - t0) / 3600.0, cache_dir=cache_dir, verbose=verbose)
+    return TrackField(field=CurrentField2D(ds), bbox=bbox, t0=t0, t1=t1)
 
 
 def load_current_field_nc(path: str | Path):

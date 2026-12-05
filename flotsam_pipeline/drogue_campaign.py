@@ -456,25 +456,15 @@ def run_drogue_window(
 
 def _default_fetch_field(tracks, forecast_h: float):
     """真实 HYCOM 历史流场 (与 drogue_windage.main 同口径 + 本地缓存)."""
-    from .hycom_currents import fetch_hycom_historical
-    from .numpy_advector import CurrentField2D
+    from .hycom_currents import fetch_hycom_historical, field_for_tracks
 
-    all_lon = np.concatenate([t.lon for t in tracks])
-    all_lat = np.concatenate([t.lat for t in tracks])
-    margin = 1.5
-    f_t0 = min(t.t_start for t in tracks)
-    f_t1 = max(t.t_start for t in tracks) + (forecast_h + 6) * 3600
     cache_dir = Path(__file__).parent.parent / "simulation_output" / "hycom_cache"
-    ds = fetch_hycom_historical(
-        float(all_lon.min()) - margin,
-        float(all_lon.max()) + margin,
-        float(all_lat.min()) - margin,
-        float(all_lat.max()) + margin,
-        f_t0,
-        (f_t1 - f_t0) / 3600.0,
+    return field_for_tracks(
+        tracks,
+        forecast_h,
         cache_dir=cache_dir,
-    )
-    return CurrentField2D(ds)
+        fetch=fetch_hycom_historical,
+    ).field
 
 
 # ============================================================
