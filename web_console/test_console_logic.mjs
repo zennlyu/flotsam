@@ -1270,5 +1270,53 @@ console.log("\n[analysis panel wiring]");
   );
 }
 
+
+console.log("\n[layer registry: 图层名只有一处来源]");
+{
+  const slots = Object.keys(ctx.layerSlots()).sort();
+  const defaults = Object.keys(ctx.layerDefaults()).sort();
+  assert(JSON.stringify(slots) === JSON.stringify(defaults), "槽位与默认值键集一致");
+  const expected = ["compare", "confidence", "density", "ensemble", "grid",
+    "hotspots", "observations", "recovery", "sources", "tracks"];
+  assert(JSON.stringify(slots) === JSON.stringify(expected), "注册表键集 = 十个图层");
+
+  const dflt = ctx.layerDefaults();
+  assert(dflt.density === true && dflt.recovery === true && dflt.sources === true,
+    "默认可见: 概率/拦截区/释放源");
+  assert(dflt.confidence === false && dflt.grid === false, "默认隐藏: 置信度/经纬网");
+
+  // 开关面板由注册表生成: 有 label 的九项, 内部覆盖层 compare 不出现
+  ctx.renderLayerToggles();
+  const panel = ctx.document.getElementById("layer-toggles").innerHTML;
+  for (const k of ["density", "confidence", "ensemble", "sources", "hotspots",
+    "recovery", "tracks", "observations", "grid"]) {
+    assert(panel.includes(`data-layer="${k}"`), `开关面板含 ${k}`);
+  }
+  assert(!panel.includes('data-layer="compare"'), "内部覆盖层 compare 不上开关面板");
+  assert(/data-layer="density" checked/.test(panel), "默认可见的图层默认勾选");
+
+  // 逐模式开关: 与拆分前的手写照旧一致, 未声明的模式为 null
+  const forecast = ctx.layerModeVisibility("forecast");
+  const expectForecast = {
+    density: true, confidence: false, sources: true, hotspots: false,
+    recovery: false, tracks: false, observations: false,
+  };
+  assert(JSON.stringify(forecast) === JSON.stringify(expectForecast),
+    "forecast 模式可见性与拆分前一致");
+  const verify = ctx.layerModeVisibility("verify");
+  assert(verify.confidence === true && verify.tracks === true && verify.sources === false,
+    "verify 模式: 开置信度+航迹, 关释放源");
+  assert(ctx.layerModeVisibility("intercept").recovery === true, "intercept 开拦截区");
+  assert(ctx.layerModeVisibility("outlook") === null, "outlook 无图层声明 → null");
+  assert(ctx.layerModeVisibility("report") === null, "report 无图层声明 → null");
+
+  // 每个模式列表里的键都必须是注册表里的图层
+  const known = new Set(slots);
+  for (const mode of ["forecast", "verify", "intercept", "trace"]) {
+    for (const k of Object.keys(ctx.layerModeVisibility(mode) || {})) {
+      assert(known.has(k), `${mode}.layers 的 ${k} 是已注册图层`);
+    }
+  }
+}
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);

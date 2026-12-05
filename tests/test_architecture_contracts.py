@@ -59,9 +59,9 @@ SIZE_CEILINGS = {
     "flotsam_watershed/run_sandbox.py": 898,
     "flotsam_watershed/autonomy_bridge.py": 803,
     "web_console/app.py": 2206,
-    # 3418: +4 行是 E-25 的观测溯源 (读服务端 round/source + 旧归档回退),
-    # 新增能力而非新增熵; 之后只许降.
-    "web_console/static/console.js": 3418,
+    # 3418 -> 3506: 图层注册表 (E-24) 把四处声明收敛成一张表 + 生成式开关面板,
+    # 多出的行是声明本身; 换掉的是 4 处会漂移的平行清单. 之后只许降.
+    "web_console/static/console.js": 3506,
     "web_console/static/watershed.js": 1149,
     # E-31: the 15.3k-line test monolith was split by domain; these are its parts.
     "tests/test_seasonal_fate.py": 3251,

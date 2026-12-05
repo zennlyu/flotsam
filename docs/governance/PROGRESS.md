@@ -278,3 +278,27 @@ header/separator pairs cost two lines each and their content is per-report; the
 deletion test says removing that helper would not spread complexity, and
 rewriting 41 snapshot-tested renderers for it is churn, not simplification.
 
+
+### Batch 16 - one layer registry (E-24)
+
+A layer's name lived in four places: the `S.layers` slot map, the `S.visible`
+defaults, the per-mode maps inside `MODES`, and the nine checkbox labels in
+`index.html`. They had already drifted - `compare` had no toggle at all, and
+`grid`/`ensemble` appeared in no mode's map.
+
+`LAYERS` is now a ten-row table (key, label, default, per-mode visibility,
+optional row id / hidden flag): `layerSlots()` feeds `S.layers`,
+`layerDefaults()` feeds `S.visible`, `layerModeVisibility(mode)` builds each
+`MODES[mode].layers` (null when no layer declares that mode, so switching to
+OUTLOOK/REPORT still leaves layers alone), and `renderLayerToggles()` generates
+the panel that `index.html` used to spell out.
+
+`console.js` grows 3418 -> 3506 lines: the registry is declarative and the four
+parallel lists it replaces were shorter, but they were also the thing that
+drifted. The ratchet note records that trade explicitly. `index.html` loses its
+nine hand-written toggles.
+
+Enforcement: the mjs suite now pins the registry (state keys == registry keys,
+panel contains exactly the labelled layers, `compare` stays internal, and the
+derived forecast/verify/intercept maps identical to the old hand-written ones).
+

@@ -88,17 +88,8 @@
     <!-- 图层 -->
     <details class="hud hud-layers" id="sec-layers">
       <summary>图层 LAYERS</summary>
-      <div class="layer-toggles" id="layer-toggles">
-        <label class="layer-toggle"><input type="checkbox" data-layer="density" checked /><span class="lt-line"></span>塑料概率</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="confidence" /><span class="lt-line"></span>置信度</label>
-        <label class="layer-toggle" id="ensemble-toggle-row" style="display:none"><input type="checkbox" data-layer="ensemble" /><span class="lt-line"></span>集合离散度</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="sources" checked /><span class="lt-line"></span>释放源</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="hotspots" /><span class="lt-line"></span>高密度点</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="recovery" /><span class="lt-line"></span>拦截区</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="tracks" /><span class="lt-line"></span>仿真航迹</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="observations" /><span class="lt-line"></span>观测点</label>
-        <label class="layer-toggle"><input type="checkbox" data-layer="grid" /><span class="lt-line"></span>经纬网</label>
-      </div>
+      <!-- 开关由 LAYERS 注册表生成 (console.js: renderLayerToggles) -->
+      <div class="layer-toggles" id="layer-toggles"></div>
     </details>
 
     <!-- 图例 + 光标读数 -->

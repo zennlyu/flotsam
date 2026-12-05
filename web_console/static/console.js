@@ -5,6 +5,110 @@
 "use strict";
 
 // ------------------------------------------------------------
+// 图层注册表 (单一来源)
+// ------------------------------------------------------------
+// 图层名曾散在四处 (S.layers 槽位 / S.visible 默认值 / MODES 逐模式开关 /
+// index.html 的 9 个开关) 并已漂移; 现在只在这里声明一次, 其余三处推导.
+// label 为空 = 无开关 (内部覆盖层); modes 未列出的模式不动该图层.
+const LAYERS = [
+  {
+    key: "density",
+    label: "塑料概率",
+    default: true,
+    modes: { forecast: true, verify: true, intercept: true, trace: true },
+  },
+  {
+    key: "confidence",
+    label: "置信度",
+    default: false,
+    modes: { forecast: false, verify: true, intercept: false, trace: false },
+  },
+  {
+    key: "ensemble",
+    label: "集合离散度",
+    default: false,
+    modes: {},
+    rowId: "ensemble-toggle-row",
+    hidden: true,
+  },
+  {
+    key: "sources",
+    label: "释放源",
+    default: true,
+    modes: { forecast: true, verify: false, intercept: true, trace: true },
+  },
+  {
+    key: "hotspots",
+    label: "高密度点",
+    default: false,
+    modes: { forecast: false, verify: false, intercept: false, trace: false },
+  },
+  {
+    key: "recovery",
+    label: "拦截区",
+    default: true,
+    modes: { forecast: false, verify: false, intercept: true, trace: false },
+  },
+  {
+    key: "tracks",
+    label: "仿真航迹",
+    default: false,
+    modes: { forecast: false, verify: true, intercept: false, trace: false },
+  },
+  {
+    key: "observations",
+    label: "观测点",
+    default: false,
+    modes: { forecast: false, verify: true, intercept: false, trace: false },
+  },
+  {
+    key: "grid",
+    label: "经纬网",
+    default: false,
+    modes: {},
+  },
+  {
+    key: "compare",
+    label: "",
+    default: true,
+    modes: {},
+  },
+];
+
+/** 图层槽位 {key: null} — S.layers 的初值, 由注册表推导. */
+function layerSlots() {
+  return Object.fromEntries(LAYERS.map((l) => [l.key, null]));
+}
+
+/** 图层默认可见性 {key: bool} — S.visible 的初值, 由注册表推导. */
+function layerDefaults() {
+  return Object.fromEntries(LAYERS.map((l) => [l.key, !!l.default]));
+}
+
+/** 某模式下应显式设置的图层 {key: bool}; 无任何图层声明该模式 → null. */
+function layerModeVisibility(mode) {
+  const hits = LAYERS.filter((l) => mode in l.modes);
+  if (!hits.length) return null;
+  return Object.fromEntries(hits.map((l) => [l.key, !!l.modes[mode]]));
+}
+
+/** 图层开关面板: 由注册表生成 (label 为空的图层不出现在面板上). */
+function renderLayerToggles() {
+  const box = $("layer-toggles");
+  if (!box) return;
+  box.innerHTML = LAYERS.filter((l) => l.label)
+    .map((l) => {
+      const id = l.rowId ? ` id="${l.rowId}"` : "";
+      const style = l.hidden ? ' style="display:none"' : "";
+      const checked = l.default ? " checked" : "";
+      return `<label class="layer-toggle"${id}${style}>`
+        + `<input type="checkbox" data-layer="${l.key}"${checked} />`
+        + `<span class="lt-line"></span>${l.label}</label>`;
+    })
+    .join("");
+}
+
+// ------------------------------------------------------------
 // 全局状态
 // ------------------------------------------------------------
 const S = {
@@ -32,30 +136,9 @@ const S = {
   btPoints: [], // 用户点选的观测点 [{lon, lat}]
   btPicking: false,
   btLayer: null,
-  layers: {
-    density: null,
-    confidence: null,
-    tracks: null,
-    observations: null,
-    hotspots: null,
-    recovery: null,
-    sources: null,
-    grid: null,
-    compare: null,
-    ensemble: null,
-  },
-  visible: {
-    density: true,
-    confidence: false,
-    tracks: false,
-    observations: false,
-    hotspots: false,
-    recovery: true,
-    sources: true,
-    grid: false,
-    compare: true,
-    ensemble: false,
-  },
+  // 图层槽位与默认可见性都由 LAYERS 注册表推导 (见文件顶部)
+  layers: layerSlots(),
+  visible: layerDefaults(),
   // 时间轴
   tMin: 0,
   tMax: 1,
@@ -78,6 +161,7 @@ const BASE_RATE = 60; // 1× = 60 仿真秒 / 真实秒
 // 工具
 // ------------------------------------------------------------
 function $(id) { return document.getElementById(id); }
+
 
 // ------------------------------------------------------------
 // 分析面板骨架 (十个归趋/趋势面板共用: 行/标题/摘要/守恒/诚实边界)
@@ -2810,6 +2894,8 @@ function setMapEmpty(on) {
 }
 
 function bindControls() {
+  // 图层开关面板先按注册表生成, 下面的绑定才查得到它们
+  renderLayerToggles();
   document.querySelectorAll(".rail-step").forEach((btn) => {
     btn.onclick = () => setMode(btn.dataset.mode);
   });
@@ -3204,18 +3290,20 @@ async function startPipelineRun() {
 // 工作流模式: 左轨六步. 每一步只露出它需要的面板和图层.
 // ------------------------------------------------------------
 // evo: true = 逐时预报序列; false = 同化观测之后的分布
+// 左轨六步; 每步的图层可见性由 LAYERS 注册表推导 (见下方 MODES 初始化)
 const MODES = {
-  forecast: { kicker: "01 · 预测 FORECAST", evo: true,
-    layers: { density: true, sources: true, confidence: false, hotspots: false, recovery: false, tracks: false, observations: false } },
-  verify: { kicker: "02 · 核实 VERIFY", evo: false,
-    layers: { density: true, sources: false, confidence: true, hotspots: false, recovery: false, tracks: true, observations: true } },
-  intercept: { kicker: "03 · 拦截 INTERCEPT", evo: false,
-    layers: { density: true, sources: true, confidence: false, hotspots: false, recovery: true, tracks: false, observations: false } },
-  trace: { kicker: "04 · 溯源 TRACE", evo: false,
-    layers: { density: true, sources: true, confidence: false, hotspots: false, recovery: false, tracks: false, observations: false } },
-  outlook: { kicker: "05 · 归趋 OUTLOOK", evo: true, layers: null },
-  report: { kicker: "06 · 报告 REPORT", evo: null, layers: null },
+  forecast: { kicker: "01 · 预测 FORECAST", evo: true },
+  verify: { kicker: "02 · 核实 VERIFY", evo: false },
+  intercept: { kicker: "03 · 拦截 INTERCEPT", evo: false },
+  trace: { kicker: "04 · 溯源 TRACE", evo: false },
+  outlook: { kicker: "05 · 归趋 OUTLOOK", evo: true },
+  report: { kicker: "06 · 报告 REPORT", evo: null },
 };
+
+// 逐模式开关: 只包含注册表声明过该模式的图层; 都没声明 → null (切模式不动图层)
+for (const [mode, cfg] of Object.entries(MODES)) {
+  cfg.layers = layerModeVisibility(mode);
+}
 
 function setEvoEnabled(on) {
   const has = !!(S.evolution && Array.isArray(S.evolution.prob) && S.evolution.prob.length);
