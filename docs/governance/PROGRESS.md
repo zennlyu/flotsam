@@ -144,3 +144,25 @@ and the builder.
 Verified: both node logic suites pass (`refineField.isolines` is asserted
 directly); console pytest subset green.
 
+
+### Batch 10 - analysis panels share one skeleton (E-20, partial)
+
+The two halves of E-20 are now: the Python preamble (done in batch 7) and the
+JS side (this batch). Ten panels each hand-built the same four pieces of markup
+and each repeated a 15-line fetch/status/finally body.
+
+`panelHead` / `panelRow` (optional progress bar + optional extra cell) /
+`panelSummary` / `panelConserved` / `panelNote` / `fillPanel` now own the markup,
+and `runPanel({btn, status, path, render, busy})` owns the fetch lifecycle - the
+only things that ever differed. Each panel still composes its own sections
+because the summaries and extra blocks genuinely differ; the deliberately
+un-unified pieces are the two-column comparison row in trend-slope-map and the
+per-panel summary prose.
+
+`console.js` 3577 -> 3475 lines (ratchet lowered), and a new panel now costs a
+mapper plus ~8 lines instead of ~45. `tests` gained a skeleton section that pins
+the emitted markup (head/row/bar/extra/note/summary/conserved).
+
+Remaining for E-20: the ten near-identical `index.html` panel blocks and an
+optional declarative `PAYLOAD_SPECS` table.
+

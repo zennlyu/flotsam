@@ -1218,5 +1218,32 @@ console.log("\n[runLabel]");
   assert(ctx.runLabel({ key: "latest", region: "旧布局" }) === "旧布局", "无时间戳的键 → 只有区域名");
 }
 
+
+console.log("\n[panel skeleton: 归趋/趋势面板共用标记]");
+{
+  assert(
+    ctx.panelHead("T") === '<div class="bt-attr-head">T</div>',
+    "标题标记"
+  );
+  const row = ctx.panelRow({ label: "L", pct: "12%" });
+  assert(
+    row.includes('class="bt-attr-row"') && row.includes(">L<") && row.includes(">12%<"),
+    "行: 标签 + 数值"
+  );
+  assert(!row.includes("bt-attr-bar"), "无 bar 时不画进度条");
+  const barRow = ctx.panelRow({ label: "L", bar: 42, pct: "p" });
+  assert(barRow.includes('style="width:42.0%"'), "空 bar 保留一位小数");
+  const extraRow = ctx.panelRow({ label: "L", pct: "p", extra: "峰值 9" });
+  assert(
+    extraRow.indexOf("峰值 9") > extraRow.indexOf(">p<"),
+    "extra 单元格在数值之后"
+  );
+  assert(ctx.panelNote("") === "", "无诚实边界 → 空串");
+  assert(ctx.panelNote("x").includes("诚实边界: x"), "诚实边界标记");
+  assert(ctx.panelSummary("s").includes('class="sf-summary"'), "摘要标记");
+  assert(ctx.panelConserved("c").includes('class="sf-conserved"'), "守恒标记");
+}
+
+
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);

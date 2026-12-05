@@ -79,6 +79,51 @@ const BASE_RATE = 60; // 1× = 60 仿真秒 / 真实秒
 // ------------------------------------------------------------
 function $(id) { return document.getElementById(id); }
 
+// ------------------------------------------------------------
+// 分析面板骨架 (十个归趋/趋势面板共用: 行/标题/摘要/守恒/诚实边界)
+// ------------------------------------------------------------
+// 面板之间真正相同的只有这些标记; 摘要文案、要不要进度条、附加小节由各面板
+// 自己组合, 不强行统一成语义不同的"通用面板".
+function panelHead(title) { return `<div class="bt-attr-head">${title}</div>`; }
+
+function panelRow({ label = "", bar, pct, extra } = {}) {
+  const barHtml = bar == null ? "" :
+    `<span class="bt-attr-bar"><span class="bt-attr-fill" style="width:${Number(bar).toFixed(1)}%"></span></span>`;
+  return `<div class="bt-attr-row"><span class="bt-attr-label">${label}</span>`
+    + barHtml
+    + (pct == null ? "" : `<span class="bt-attr-pct">${pct}</span>`)
+    + (extra == null ? "" : `<span class="bt-attr-label">${extra}</span>`)
+    + `</div>`;
+}
+
+function panelSummary(html) { return `<div class="sf-summary">${html}</div>`; }
+function panelConserved(text) { return `<div class="sf-conserved">${text}</div>`; }
+function panelNote(note) { return note ? `<div class="sf-note">诚实边界: ${note}</div>` : ""; }
+
+/** 面板写入: html 为空/缺数据时显示占位文案. */
+function fillPanel(bodyId, emptyText, html) {
+  const el = $(bodyId);
+  if (!el) return;
+  el.innerHTML = html || emptyText;
+}
+
+/** 按需计算面板: 取数 → 状态提示 → 渲染. 十个 runX 的唯一差异是这几个参数. */
+async function runPanel({ btn, status, path, render, busy }) {
+  if (!S.runKey) return;
+  const b = $(btn);
+  const st = $(status);
+  if (b) b.disabled = true;
+  if (st) st.textContent = busy;
+  try {
+    render(await getJSON(`/api/run/${S.runKey}/${path}`));
+    if (st) st.textContent = "";
+  } catch (err) {
+    if (st) st.textContent = `不可用: ${err.message}`;
+  } finally {
+    if (b) b.disabled = false;
+  }
+}
+
 function toast(msg, ms = 3200) {
   const el = $("toast");
   el.textContent = msg;
@@ -1145,50 +1190,34 @@ function describeSeasonalFate(sf) {
   };
 }
 
-async function runSeasonalFate() {
-  if (!S.runKey) return;
-  const btn = $("sf-run");
-  const status = $("sf-status");
-  btn.disabled = true;
-  status.textContent = "季节归趋计算中（按需 ~1s）…";
-  try {
-    const j = await getJSON(`/api/run/${S.runKey}/seasonal-fate`);
-    renderSeasonalFate(j);
-    status.textContent = "";
-  } catch (e) {
-    status.textContent = `不可用: ${e.message}`;
-  } finally {
-    btn.disabled = false;
-  }
+function runSeasonalFate() {
+  return runPanel({
+    btn: "sf-run",
+    status: "sf-status",
+    path: "seasonal-fate",
+    render: renderSeasonalFate,
+    busy: "季节归趋计算中（按需 ~1s）…",
+  });
 }
 
 function renderSeasonalFate(j) {
-  const body = $("sf-body");
   const d = describeSeasonalFate(j);
-  if (!d) {
-    body.innerHTML = "无季节归趋数据";
-    return;
-  }
-  let html = `<div class="bt-attr-head">季节搁浅份额 BEACHED FRACTION BY SEASON</div>`;
-  for (const s of d.seasons) {
-    html += `<div class="bt-attr-row">
-      <span class="bt-attr-label">${s.label}</span>
-      <span class="bt-attr-bar"><span class="bt-attr-fill" style="width:${s.bar.toFixed(1)}%"></span></span>
-      <span class="bt-attr-pct">${s.pct}</span>
-    </div>`;
-  }
-  html += `<div class="sf-summary">年度均值 <b>${d.annual}</b> · 季节性指数 <b>${d.seasonality}</b> · 峰值 <b>${d.peakMonth}</b></div>`;
-  html += `<div class="bt-attr-head">岸段年度搁浅通量 COASTAL FLUX (粒/年)</div>`;
-  for (const r of d.fluxRows) {
-    html += `<div class="bt-attr-row">
-      <span class="bt-attr-label">${r.seg === "north" ? "北段 NORTH" : "南段 SOUTH"}</span>
-      <span class="bt-attr-pct">${r.annual}</span>
-      <span class="bt-attr-label">峰值 ${r.peak}</span>
-    </div>`;
-  }
-  html += `<div class="sf-conserved">总搁浅 ${d.totalBeached} 粒 · 守恒 ${d.conserved ? "是" : "否"}</div>`;
-  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
-  body.innerHTML = html;
+  if (!d) return fillPanel("sf-body", "无季节归趋数据");
+  fillPanel("sf-body", "", [
+    panelHead("季节搁浅份额 BEACHED FRACTION BY SEASON"),
+    ...d.seasons.map((s) => panelRow({ label: s.label, bar: s.bar, pct: s.pct })),
+    panelSummary(
+      `年度均值 <b>${d.annual}</b> · 季节性指数 <b>${d.seasonality}</b> · 峰值 <b>${d.peakMonth}</b>`
+    ),
+    panelHead("岸段年度搁浅通量 COASTAL FLUX (粒/年)"),
+    ...d.fluxRows.map((r) => panelRow({
+      label: r.seg === "north" ? "北段 NORTH" : "南段 SOUTH",
+      pct: r.annual,
+      extra: `峰值 ${r.peak}`,
+    })),
+    panelConserved(`总搁浅 ${d.totalBeached} 粒 · 守恒 ${d.conserved ? "是" : "否"}`),
+    panelNote(d.note),
+  ].join(""));
 }
 
 // ------------------------------------------------------------
@@ -1231,49 +1260,30 @@ function describeMultiyearFate(my) {
   };
 }
 
-async function runMultiyearFate() {
-  if (!S.runKey) return;
-  const btn = $("my-run");
-  const status = $("my-status");
-  btn.disabled = true;
-  status.textContent = "多年归趋计算中（按需 ~数秒）…";
-  try {
-    const j = await getJSON(`/api/run/${S.runKey}/multiyear-fate`);
-    renderMultiyearFate(j);
-    status.textContent = "";
-  } catch (e) {
-    status.textContent = `不可用: ${e.message}`;
-  } finally {
-    btn.disabled = false;
-  }
+function runMultiyearFate() {
+  return runPanel({
+    btn: "my-run",
+    status: "my-status",
+    path: "multiyear-fate",
+    render: renderMultiyearFate,
+    busy: "多年归趋计算中（按需 ~数秒）…",
+  });
 }
 
 function renderMultiyearFate(j) {
-  const body = $("my-body");
   const d = describeMultiyearFate(j);
-  if (!d) {
-    body.innerHTML = "无多年归趋数据";
-    return;
-  }
-  let html = `<div class="bt-attr-head">逐年搁浅份额 ANNUAL BEACHED BY YEAR</div>`;
-  for (const r of d.rows) {
-    html += `<div class="bt-attr-row">
-      <span class="bt-attr-label">${r.year}</span>
-      <span class="bt-attr-bar"><span class="bt-attr-fill" style="width:${r.bar.toFixed(1)}%"></span></span>
-      <span class="bt-attr-pct">${r.pct}</span>
-    </div>`;
-  }
-  html += `<div class="sf-summary">${d.nYears} 年气候态 <b>${d.mean}</b> ${d.sem} · 年际 CV <b>${d.cv}</b> · 区间 <b>${d.interval}</b></div>`;
-  html += `<div class="bt-attr-head">年际分位 QUANTILES</div>`;
-  for (const q of d.quantileRows) {
-    html += `<div class="bt-attr-row">
-      <span class="bt-attr-label">${q.q}</span>
-      <span class="bt-attr-pct">${q.pct}</span>
-    </div>`;
-  }
-  html += `<div class="sf-conserved">极端年: 最多 ${d.extremeMax} · 最少 ${d.extremeMin}</div>`;
-  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
-  body.innerHTML = html;
+  if (!d) return fillPanel("my-body", "无多年归趋数据");
+  fillPanel("my-body", "", [
+    panelHead("逐年搁浅份额 ANNUAL BEACHED BY YEAR"),
+    ...d.rows.map((r) => panelRow({ label: r.year, bar: r.bar, pct: r.pct })),
+    panelSummary(
+      `${d.nYears} 年气候态 <b>${d.mean}</b> ${d.sem} · 年际 CV <b>${d.cv}</b> · 区间 <b>${d.interval}</b>`
+    ),
+    panelHead("年际分位 QUANTILES"),
+    ...d.quantileRows.map((q) => panelRow({ label: q.q, pct: q.pct })),
+    panelConserved(`极端年: 最多 ${d.extremeMax} · 最少 ${d.extremeMin}`),
+    panelNote(d.note),
+  ].join(""));
 }
 
 // ------------------------------------------------------------
@@ -1320,47 +1330,31 @@ function describeMultiyearEnsemble(e) {
   };
 }
 
-async function runMultiyearEnsemble() {
-  if (!S.runKey) return;
-  const btn = $("me-run");
-  const status = $("me-status");
-  btn.disabled = true;
-  status.textContent = "多年集合计算中（成员×年×月，按需 ~数秒）…";
-  try {
-    const j = await getJSON(`/api/run/${S.runKey}/multiyear-ensemble`);
-    renderMultiyearEnsemble(j);
-    status.textContent = "";
-  } catch (err) {
-    status.textContent = `不可用: ${err.message}`;
-  } finally {
-    btn.disabled = false;
-  }
+function runMultiyearEnsemble() {
+  return runPanel({
+    btn: "me-run",
+    status: "me-status",
+    path: "multiyear-ensemble",
+    render: renderMultiyearEnsemble,
+    busy: "多年集合计算中（成员×年×月，按需 ~数秒）…",
+  });
 }
 
 function renderMultiyearEnsemble(j) {
-  const body = $("me-body");
   const d = describeMultiyearEnsemble(j);
-  if (!d) {
-    body.innerHTML = "无多年集合数据";
-    return;
-  }
-  let html = `<div class="bt-attr-head">方差分解 VARIANCE DECOMPOSITION</div>`;
-  html += `<div class="bt-attr-row">
-    <span class="bt-attr-label">年际占比</span>
-    <span class="bt-attr-bar"><span class="bt-attr-fill" style="width:${d.ratioBar.toFixed(1)}%"></span></span>
-    <span class="bt-attr-pct">${d.ratioPct}</span>
-  </div>`;
-  html += `<div class="sf-summary">${d.nYears} 年 × ${d.nMembers} 成员 · 主导来源 <b>${d.dominant}</b> · 年际方差 ${d.interannualVar} / 参数方差 ${d.paramVar}</div>`;
-  html += `<div class="bt-attr-head">逐年成员中位 + 参数区间 ANNUAL MEDIAN (IQR)</div>`;
-  for (const r of d.rows) {
-    html += `<div class="bt-attr-row">
-      <span class="bt-attr-label">${r.year}</span>
-      <span class="bt-attr-bar"><span class="bt-attr-fill" style="width:${r.bar.toFixed(1)}%"></span></span>
-      <span class="bt-attr-pct">${r.pct} (${r.iqr})</span>
-    </div>`;
-  }
-  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
-  body.innerHTML = html;
+  if (!d) return fillPanel("me-body", "无多年集合数据");
+  fillPanel("me-body", "", [
+    panelHead("方差分解 VARIANCE DECOMPOSITION"),
+    panelRow({ label: "年际占比", bar: d.ratioBar, pct: d.ratioPct }),
+    panelSummary(
+      `${d.nYears} 年 × ${d.nMembers} 成员 · 主导来源 <b>${d.dominant}</b> · 年际方差 ${d.interannualVar} / 参数方差 ${d.paramVar}`
+    ),
+    panelHead("逐年成员中位 + 参数区间 ANNUAL MEDIAN (IQR)"),
+    ...d.rows.map((r) => panelRow({
+      label: r.year, bar: r.bar, pct: `${r.pct} (${r.iqr})`,
+    })),
+    panelNote(d.note),
+  ].join(""));
 }
 
 // ------------------------------------------------------------
@@ -1400,41 +1394,27 @@ function describeTrendFate(t) {
   };
 }
 
-async function runTrendFate() {
-  if (!S.runKey) return;
-  const btn = $("tf-run");
-  const status = $("tf-status");
-  btn.disabled = true;
-  status.textContent = "趋势情景计算中（按需 ~数秒）…";
-  try {
-    const j = await getJSON(`/api/run/${S.runKey}/trend-fate`);
-    renderTrendFate(j);
-    status.textContent = "";
-  } catch (err) {
-    status.textContent = `不可用: ${err.message}`;
-  } finally {
-    btn.disabled = false;
-  }
+function runTrendFate() {
+  return runPanel({
+    btn: "tf-run",
+    status: "tf-status",
+    path: "trend-fate",
+    render: renderTrendFate,
+    busy: "趋势情景计算中（按需 ~数秒）…",
+  });
 }
 
 function renderTrendFate(j) {
-  const body = $("tf-body");
   const d = describeTrendFate(j);
-  if (!d) {
-    body.innerHTML = "无趋势情景数据";
-    return;
-  }
-  let html = `<div class="bt-attr-head">逐年搁浅份额 ANNUAL BEACHED (TREND)</div>`;
-  for (const r of d.rows) {
-    html += `<div class="bt-attr-row">
-      <span class="bt-attr-label">${r.year}</span>
-      <span class="bt-attr-bar"><span class="bt-attr-fill" style="width:${r.bar.toFixed(1)}%"></span></span>
-      <span class="bt-attr-pct">${r.pct}</span>
-    </div>`;
-  }
-  html += `<div class="sf-summary">${d.nYears} 年趋势 <b>${d.slopePctPerYr}</b> · 方向 <b>${d.direction}</b> · 年际 CV ${d.cv}</div>`;
-  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
-  body.innerHTML = html;
+  if (!d) return fillPanel("tf-body", "无趋势情景数据");
+  fillPanel("tf-body", "", [
+    panelHead("逐年搁浅份额 ANNUAL BEACHED (TREND)"),
+    ...d.rows.map((r) => panelRow({ label: r.year, bar: r.bar, pct: r.pct })),
+    panelSummary(
+      `${d.nYears} 年趋势 <b>${d.slopePctPerYr}</b> · 方向 <b>${d.direction}</b> · 年际 CV ${d.cv}`
+    ),
+    panelNote(d.note),
+  ].join(""));
 }
 
 // ------------------------------------------------------------
@@ -1462,44 +1442,34 @@ function describeTrendSlopeMap(s) {
   };
 }
 
-async function runTrendSlopeMap() {
-  if (!S.runKey) return;
-  const btn = $("ts-run");
-  const status = $("ts-status");
-  btn.disabled = true;
-  status.textContent = "趋势斜率图计算中（按需 ~数秒）…";
-  try {
-    const j = await getJSON(`/api/run/${S.runKey}/trend-slope-map`);
-    renderTrendSlopeMap(j);
-    status.textContent = "";
-  } catch (err) {
-    status.textContent = `不可用: ${err.message}`;
-  } finally {
-    btn.disabled = false;
-  }
+function runTrendSlopeMap() {
+  return runPanel({
+    btn: "ts-run",
+    status: "ts-status",
+    path: "trend-slope-map",
+    render: renderTrendSlopeMap,
+    busy: "趋势斜率图计算中（按需 ~数秒）…",
+  });
 }
 
 function renderTrendSlopeMap(j) {
-  const body = $("ts-body");
   const d = describeTrendSlopeMap(j);
-  if (!d) {
-    body.innerHTML = "无趋势斜率图数据";
-    return;
-  }
-  let html = `<div class="bt-attr-head">逐格趋势 TREND SLOPE MAP</div>`;
-  html += `<div class="bt-attr-row">
-    <span class="bt-attr-label">恶化格</span>
-    <span class="bt-attr-pct">${d.nWorsening}</span>
-    <span class="bt-attr-label">缓解格</span>
-    <span class="bt-attr-pct">${d.nImproving}</span>
-  </div>`;
-  html += `<div class="bt-attr-row">
-    <span class="bt-attr-label">最恶化格</span>
-    <span class="bt-attr-pct">${d.worstCell}</span>
-  </div>`;
-  html += `<div class="sf-summary">最大斜率 <b>${d.maxSlope}</b> · 最小 <b>${d.minSlope}</b> · 非零均值 ${d.meanNonzero} (粒/年²) · 守恒 ${d.conserved ? "是" : "否"}</div>`;
-  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
-  body.innerHTML = html;
+  if (!d) return fillPanel("ts-body", "无趋势斜率图数据");
+  fillPanel("ts-body", "", [
+    panelHead("逐格趋势 TREND SLOPE MAP"),
+    // 唯一的两列对比行 (恶化格 | 缓解格): 骨架表达不了, 保留原样
+    `<div class="bt-attr-row">
+      <span class="bt-attr-label">恶化格</span>
+      <span class="bt-attr-pct">${d.nWorsening}</span>
+      <span class="bt-attr-label">缓解格</span>
+      <span class="bt-attr-pct">${d.nImproving}</span>
+    </div>`,
+    panelRow({ label: "最恶化格", pct: d.worstCell }),
+    panelSummary(
+      `最大斜率 <b>${d.maxSlope}</b> · 最小 <b>${d.minSlope}</b> · 非零均值 ${d.meanNonzero} (粒/年²) · 守恒 ${d.conserved ? "是" : "否"}`
+    ),
+    panelNote(d.note),
+  ].join(""));
 }
 
 // ------------------------------------------------------------
@@ -1526,40 +1496,27 @@ function describeTrendFluxSlope(f) {
   };
 }
 
-async function runTrendFluxSlope() {
-  if (!S.runKey) return;
-  const btn = $("tfs-run");
-  const status = $("tfs-status");
-  btn.disabled = true;
-  status.textContent = "趋势岸段通量计算中（按需 ~数秒）…";
-  try {
-    const j = await getJSON(`/api/run/${S.runKey}/trend-flux-slope`);
-    renderTrendFluxSlope(j);
-    status.textContent = "";
-  } catch (err) {
-    status.textContent = `不可用: ${err.message}`;
-  } finally {
-    btn.disabled = false;
-  }
+function runTrendFluxSlope() {
+  return runPanel({
+    btn: "tfs-run",
+    status: "tfs-status",
+    path: "trend-flux-slope",
+    render: renderTrendFluxSlope,
+    busy: "趋势岸段通量计算中（按需 ~数秒）…",
+  });
 }
 
 function renderTrendFluxSlope(j) {
-  const body = $("tfs-body");
   const d = describeTrendFluxSlope(j);
-  if (!d) {
-    body.innerHTML = "无趋势岸段通量数据";
-    return;
-  }
-  let html = `<div class="bt-attr-head">岸段通量趋势斜率 FLUX SLOPE (粒/年²)</div>`;
-  for (const r of d.rows) {
-    html += `<div class="bt-attr-row">
-      <span class="bt-attr-label">${r.label}${r.worst ? " ⚠" : ""}</span>
-      <span class="bt-attr-pct">${r.slope}</span>
-    </div>`;
-  }
-  html += `<div class="sf-summary">最恶化段 <b>${d.worstSegment}</b> · 守恒 ${d.conserved ? "是" : "否"}</div>`;
-  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
-  body.innerHTML = html;
+  if (!d) return fillPanel("tfs-body", "无趋势岸段通量数据");
+  fillPanel("tfs-body", "", [
+    panelHead("岸段通量趋势斜率 FLUX SLOPE (粒/年²)"),
+    ...d.rows.map((r) => panelRow({
+      label: `${r.label}${r.worst ? " ⚠" : ""}`, pct: r.slope,
+    })),
+    panelSummary(`最恶化段 <b>${d.worstSegment}</b> · 守恒 ${d.conserved ? "是" : "否"}`),
+    panelNote(d.note),
+  ].join(""));
 }
 
 // ------------------------------------------------------------
@@ -1604,49 +1561,33 @@ function describeTrendBasinSlope(f) {
   };
 }
 
-async function runTrendBasinSlope() {
-  if (!S.runKey) return;
-  const btn = $("tbs-run");
-  const status = $("tbs-status");
-  btn.disabled = true;
-  status.textContent = "趋势跨盆地输运计算中（按需 ~数秒）…";
-  try {
-    const j = await getJSON(`/api/run/${S.runKey}/trend-basin-slope`);
-    renderTrendBasinSlope(j);
-    status.textContent = "";
-  } catch (err) {
-    status.textContent = `不可用: ${err.message}`;
-  } finally {
-    btn.disabled = false;
-  }
+function runTrendBasinSlope() {
+  return runPanel({
+    btn: "tbs-run",
+    status: "tbs-status",
+    path: "trend-basin-slope",
+    render: renderTrendBasinSlope,
+    busy: "趋势跨盆地输运计算中（按需 ~数秒）…",
+  });
 }
 
 function renderTrendBasinSlope(j) {
-  const body = $("tbs-body");
   const d = describeTrendBasinSlope(j);
-  if (!d) {
-    body.innerHTML = "无趋势跨盆地输运数据";
-    return;
-  }
-  let html = `<div class="bt-attr-head">跨盆地输运份额趋势斜率 (份额/年)</div>`;
-  for (const r of d.rows) {
-    html += `<div class="bt-attr-row">
-      <span class="bt-attr-label">${r.pair}${r.worst ? " ⚠" : ""} ${r.tag}</span>
-      <span class="bt-attr-pct">${r.slope}</span>
-    </div>`;
-  }
-  html += `<div class="sf-summary">增强 ${d.nStrengthening} 对 · 减弱 ${d.nWeakening} 对 · 最强增强 <b>${d.worstPair}</b> · 守恒 ${d.conserved ? "是" : "否"}</div>`;
-  if (d.shifts.length) {
-    html += `<div class="bt-attr-head">主导去向翻转（首年 → 末年）</div>`;
-    for (const sh of d.shifts) {
-      html += `<div class="bt-attr-row">
-        <span class="bt-attr-label">${sh.origin}${sh.shifted ? " ⚠" : ""}</span>
-        <span class="bt-attr-pct">${sh.from} → ${sh.to}</span>
-      </div>`;
-    }
-  }
-  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
-  body.innerHTML = html;
+  if (!d) return fillPanel("tbs-body", "无趋势跨盆地输运数据");
+  fillPanel("tbs-body", "", [
+    panelHead("跨盆地输运份额趋势斜率 (份额/年)"),
+    ...d.rows.map((r) => panelRow({
+      label: `${r.pair}${r.worst ? " ⚠" : ""} ${r.tag}`, pct: r.slope,
+    })),
+    panelSummary(
+      `增强 ${d.nStrengthening} 对 · 减弱 ${d.nWeakening} 对 · 最强增强 <b>${d.worstPair}</b> · 守恒 ${d.conserved ? "是" : "否"}`
+    ),
+    d.shifts.length ? panelHead("主导去向翻转（首年 → 末年）") : "",
+    ...d.shifts.map((sh) => panelRow({
+      label: `${sh.origin}${sh.shifted ? " ⚠" : ""}`, pct: `${sh.from} → ${sh.to}`,
+    })),
+    panelNote(d.note),
+  ].join(""));
 }
 
 // ------------------------------------------------------------
@@ -1689,49 +1630,31 @@ function describeReturnPeriodRisk(f) {
   };
 }
 
-async function runReturnPeriodRisk() {
-  if (!S.runKey) return;
-  const btn = $("rpr-run");
-  const status = $("rpr-status");
-  btn.disabled = true;
-  status.textContent = "重现期风险计算中（按需 ~数秒）…";
-  try {
-    const j = await getJSON(`/api/run/${S.runKey}/return-period-risk`);
-    renderReturnPeriodRisk(j);
-    status.textContent = "";
-  } catch (err) {
-    status.textContent = `不可用: ${err.message}`;
-  } finally {
-    btn.disabled = false;
-  }
+function runReturnPeriodRisk() {
+  return runPanel({
+    btn: "rpr-run",
+    status: "rpr-status",
+    path: "return-period-risk",
+    render: renderReturnPeriodRisk,
+    busy: "重现期风险计算中（按需 ~数秒）…",
+  });
 }
 
 function renderReturnPeriodRisk(j) {
-  const body = $("rpr-body");
   const d = describeReturnPeriodRisk(j);
-  if (!d) {
-    body.innerHTML = "无重现期风险数据";
-    return;
-  }
-  let html = `<div class="bt-attr-head">重现期搁浅水平 RETURN LEVEL (% 份额)</div>`;
-  for (const r of d.rows) {
-    html += `<div class="bt-attr-row">
-      <span class="bt-attr-label">${r.label}${r.extrap ? " ⚠" : ""} ${r.tag}</span>
-      <span class="bt-attr-pct">${r.level}%</span>
-    </div>`;
-  }
-  html += `<div class="sf-summary">观测最大 <b>${d.observedMax}%</b>（${d.worstYear} 年）· 样本 ${d.nYears} 年</div>`;
-  if (d.exceed.length) {
-    html += `<div class="bt-attr-head">逐年超越概率（Weibull 绘图位置）</div>`;
-    for (const e of d.exceed) {
-      html += `<div class="bt-attr-row">
-        <span class="bt-attr-label">${e.year}${e.worst ? " ⚠" : ""}</span>
-        <span class="bt-attr-pct">${e.prob}</span>
-      </div>`;
-    }
-  }
-  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
-  body.innerHTML = html;
+  if (!d) return fillPanel("rpr-body", "无重现期风险数据");
+  fillPanel("rpr-body", "", [
+    panelHead("重现期搁浅水平 RETURN LEVEL (% 份额)"),
+    ...d.rows.map((r) => panelRow({
+      label: `${r.label}${r.extrap ? " ⚠" : ""} ${r.tag}`, pct: `${r.level}%`,
+    })),
+    panelSummary(`观测最大 <b>${d.observedMax}%</b>（${d.worstYear} 年）· 样本 ${d.nYears} 年`),
+    d.exceed.length ? panelHead("逐年超越概率（Weibull 绘图位置）") : "",
+    ...d.exceed.map((e) => panelRow({
+      label: `${e.year}${e.worst ? " ⚠" : ""}`, pct: e.prob,
+    })),
+    panelNote(d.note),
+  ].join(""));
 }
 
 // ------------------------------------------------------------
@@ -1770,40 +1693,28 @@ function describeTransportEntropy(f) {
   };
 }
 
-async function runTransportEntropy() {
-  if (!S.runKey) return;
-  const btn = $("te-run");
-  const status = $("te-status");
-  btn.disabled = true;
-  status.textContent = "输运路径熵计算中（按需 ~数秒）…";
-  try {
-    const j = await getJSON(`/api/run/${S.runKey}/transport-entropy`);
-    renderTransportEntropy(j);
-    status.textContent = "";
-  } catch (err) {
-    status.textContent = `不可用: ${err.message}`;
-  } finally {
-    btn.disabled = false;
-  }
+function runTransportEntropy() {
+  return runPanel({
+    btn: "te-run",
+    status: "te-status",
+    path: "transport-entropy",
+    render: renderTransportEntropy,
+    busy: "输运路径熵计算中（按需 ~数秒）…",
+  });
 }
 
 function renderTransportEntropy(j) {
-  const body = $("te-body");
   const d = describeTransportEntropy(j);
-  if (!d) {
-    body.innerHTML = "无输运路径熵数据";
-    return;
-  }
-  let html = `<div class="bt-attr-head">去向分散度 PATH ENTROPY (log${d.base}, bit)</div>`;
-  for (const r of d.rows) {
-    html += `<div class="bt-attr-row">
-      <span class="bt-attr-label">${r.origin}${r.most ? " ⚑" : ""}${r.least ? " ⚠" : ""} ${r.tag}</span>
-      <span class="bt-attr-pct">${r.entropy} (归一 ${r.normalized})</span>
-    </div>`;
-  }
-  html += `<div class="sf-summary">最可预测 <b>${d.mostPredictable}</b> · 最弥散 <b>${d.leastPredictable}</b></div>`;
-  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
-  body.innerHTML = html;
+  if (!d) return fillPanel("te-body", "无输运路径熵数据");
+  fillPanel("te-body", "", [
+    panelHead(`去向分散度 PATH ENTROPY (log${d.base}, bit)`),
+    ...d.rows.map((r) => panelRow({
+      label: `${r.origin}${r.most ? " ⚑" : ""}${r.least ? " ⚠" : ""} ${r.tag}`,
+      pct: `${r.entropy} (归一 ${r.normalized})`,
+    })),
+    panelSummary(`最可预测 <b>${d.mostPredictable}</b> · 最弥散 <b>${d.leastPredictable}</b>`),
+    panelNote(d.note),
+  ].join(""));
 }
 
 // ------------------------------------------------------------
@@ -1840,40 +1751,29 @@ function describeEntropyTrend(f) {
   };
 }
 
-async function runEntropyTrend() {
-  if (!S.runKey) return;
-  const btn = $("et-run");
-  const status = $("et-status");
-  btn.disabled = true;
-  status.textContent = "年际熵变率计算中（按需 ~数秒）…";
-  try {
-    const j = await getJSON(`/api/run/${S.runKey}/entropy-trend`);
-    renderEntropyTrend(j);
-    status.textContent = "";
-  } catch (err) {
-    status.textContent = `不可用: ${err.message}`;
-  } finally {
-    btn.disabled = false;
-  }
+function runEntropyTrend() {
+  return runPanel({
+    btn: "et-run",
+    status: "et-status",
+    path: "entropy-trend",
+    render: renderEntropyTrend,
+    busy: "年际熵变率计算中（按需 ~数秒）…",
+  });
 }
 
 function renderEntropyTrend(j) {
-  const body = $("et-body");
   const d = describeEntropyTrend(j);
-  if (!d) {
-    body.innerHTML = "无年际熵变率数据";
-    return;
-  }
-  let html = `<div class="bt-attr-head">可预测性漂移 ENTROPY SLOPE (bit/年)</div>`;
-  for (const r of d.rows) {
-    html += `<div class="bt-attr-row">
-      <span class="bt-attr-label">${r.origin}${r.most ? " ⚠" : ""} ${r.tag}</span>
-      <span class="bt-attr-pct">${r.slope}</span>
-    </div>`;
-  }
-  html += `<div class="sf-summary">最趋弥散 <b>${d.mostDispersing}</b> · ${d.years.length} 年 · 守恒 ${d.conserved ? "是" : "否"}</div>`;
-  if (d.note) html += `<div class="sf-note">诚实边界: ${d.note}</div>`;
-  body.innerHTML = html;
+  if (!d) return fillPanel("et-body", "无年际熵变率数据");
+  fillPanel("et-body", "", [
+    panelHead("可预测性漂移 ENTROPY SLOPE (bit/年)"),
+    ...d.rows.map((r) => panelRow({
+      label: `${r.origin}${r.most ? " ⚠" : ""} ${r.tag}`, pct: r.slope,
+    })),
+    panelSummary(
+      `最趋弥散 <b>${d.mostDispersing}</b> · ${d.years.length} 年 · 守恒 ${d.conserved ? "是" : "否"}`
+    ),
+    panelNote(d.note),
+  ].join(""));
 }
 
 // ------------------------------------------------------------
