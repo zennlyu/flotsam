@@ -27,55 +27,19 @@ from flotsam_pipeline.numpy_advector import CurrentField2D  # noqa: E402
 T0 = float(pd.Timestamp("2024-06-01").timestamp())
 
 
-def _uniform_field_val(u=0.10):
-    lon = np.linspace(120.0, 126.0, 61)
-    lat = np.linspace(29.0, 33.0, 41)
-    times = pd.date_range("2024-06-01", periods=48, freq="h").values
-    LON, LAT = np.meshgrid(lon, lat)
-    ds = xr.Dataset(
-        {
-            "U": (
-                ("lat", "lon", "time"),
-                np.full_like(np.repeat(LON[:, :, None], 48, axis=2), u),
-            ),
-            "V": (
-                ("lat", "lon", "time"),
-                np.zeros_like(np.repeat(LON[:, :, None], 48, axis=2)),
-            ),
-        },
-        coords={"lon": lon, "lat": lat, "time": times},
-    )
-    return CurrentField2D(ds)
+from tests.pipeline_helpers import uniform_field  # noqa: E402
 
-
-def _coast_field():
-    """向东流 u=0.10, lon>123.0 陆地 (NaN); 0.05° 步长 (触岸几何探针预验证).
-
-    基线: 冻结线 ~122.975 (最近格翻转), 6h/步位移 0.00648° — 粒子在
-    冻结线停住但不跨线 → 不触发搁浅. 加 0.05 m/s 向岸速度后单步
-    位移 0.00864° → 跨过 123.0 触发搁浅. 这正是参数化设计的边际效应.
-    """
-    lon = np.linspace(121.5, 124.0, 51)
-    lat = np.linspace(30.0, 32.0, 41)
-    times = pd.date_range("2024-06-01", periods=60, freq="h").values
-    LON, LAT = np.meshgrid(lon, lat)
-    U = np.full_like(LON, 0.10)
-    V = np.zeros_like(LON)
-    U[LON >= 123.0] = np.nan  # 注意 >= : 123.0 恰在格点上
-    V[LON >= 123.0] = np.nan
-    ds = xr.Dataset(
-        {
-            "U": (("lat", "lon", "time"), np.repeat(U[:, :, None], 60, axis=2)),
-            "V": (("lat", "lon", "time"), np.repeat(V[:, :, None], 60, axis=2)),
-        },
-        coords={"lon": lon, "lat": lat, "time": times},
-    )
-    return CurrentField2D(ds)
+_uniform_field_val = uniform_field  # noqa: E402  共用 fixture
 
 
 # ============================================================
 # AL1 — 拖伞分段与实验编排
 # ============================================================
+
+
+from flotsam_pipeline.opendrift_crossval import (
+    coast_field as _coast_field,
+)  # noqa: E402
 
 
 class TestDrogueSplit:

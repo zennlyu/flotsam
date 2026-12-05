@@ -60,18 +60,10 @@ from flotsam_pipeline.probability_field import build_probability_field  # noqa: 
 START_S = float(pd.Timestamp("2000-01-01", tz="UTC").timestamp())
 
 
-def _prior():
-    """手工先验: 主热点 (15,15) + 次热点 (5,25), 其余零 (同 W5 夹具)."""
-    lon = np.linspace(121, 124, 31)
-    lat = np.linspace(30, 33, 31)
-    prob = np.zeros((31, 31))
-    prob[15, 15] = 0.5
-    prob[16, 15] = 0.2
-    prob[5, 25] = 0.3
-    prob /= prob.sum()
-    return ProbabilityField(
-        lon=lon, lat=lat, prob=prob, uncertainty=np.zeros_like(prob)
-    )
+from tests.pipeline_helpers import make_current_field, make_prob_field  # noqa: E402
+
+_prior = make_prob_field  # noqa: E402  共用 fixture
+_make_current_field = make_current_field  # noqa: E402  共用 fixture
 
 
 def _plan_over(lon, lat, drone_id=0, t_start=0.0, t_end=100.0):
@@ -79,23 +71,6 @@ def _plan_over(lon, lat, drone_id=0, t_start=0.0, t_end=100.0):
     wp = Waypoint(lon=lon, lat=lat, t_arrive=t_start + 10)
     s = Sortie(drone_id=drone_id, waypoints=[wp], t_start=t_start, t_end=t_end)
     return MissionPlan(sorties=[s], wind_windows=[])
-
-
-def _make_current_field(u_const=0.3, v_const=0.1):
-    """合成均匀流场 (同 test_pipeline.make_current_field)."""
-    lon = np.linspace(120, 125, 51)
-    lat = np.linspace(29, 34, 51)
-    U = np.full((len(lat), len(lon)), u_const)
-    V = np.full_like(U, v_const)
-    times = pd.date_range("2000-01-01", periods=5, freq="D").values
-    ds = xr.Dataset(
-        {
-            "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 5, axis=2)),
-            "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 5, axis=2)),
-        },
-        coords={"lon": lon, "lat": lat, "time": times},
-    )
-    return CurrentField2D(ds)
 
 
 # ============================================================

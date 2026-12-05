@@ -42,6 +42,8 @@ from pathlib import Path
 import sys
 
 import numpy as np
+
+from tests.pipeline_helpers import patch_targets  # noqa: E402
 import pytest
 
 REPO_ROOT = Path(__file__).parent.parent
@@ -70,23 +72,15 @@ from flotsam_pipeline.models import (  # noqa: E402
 # (中纬度 dlon_km≈9.43, dlat_km≈11.13, 格面积≈105 km²)
 
 
-def _prior():
-    """手工先验: 主热点 (15,15) + 次热点 (5,25), 其余零 (同 AW 夹具)."""
-    lon = np.linspace(121, 124, 31)
-    lat = np.linspace(30, 33, 31)
-    prob = np.zeros((31, 31))
-    prob[15, 15] = 0.5
-    prob[16, 15] = 0.2
-    prob[5, 25] = 0.3
-    prob /= prob.sum()
-    return ProbabilityField(
-        lon=lon, lat=lat, prob=prob, uncertainty=np.zeros_like(prob)
-    )
-
-
 # 目标格 (25,25): 零先验 — 检出/虚警注入与证伪试验场
 TGT = (25, 25)
 SWATH_KM = 0.5
+
+
+from tests.pipeline_helpers import distribution_field, make_prob_field  # noqa: E402
+
+_prior = make_prob_field  # noqa: E402  共用 fixture
+_make_dist = distribution_field  # noqa: E402  共用 fixture
 
 
 def _plan_line(lon_c, lat_c, drone_id, t_start, t_end, half_span_deg=0.05):
@@ -484,32 +478,11 @@ def _make_field(lon, lat, n_time=3):
     return CurrentField2D(ds)
 
 
-def _make_dist(lon, lat, confidence=0.1, meta=None):
-    nlat, nlon = len(lat), len(lon)
-    density = np.zeros((nlat, nlon))
-    density[nlat // 2, nlon // 2] = 1.0
-    return DistributionField(
-        lon=lon,
-        lat=lat,
-        density=density,
-        confidence=np.full((nlat, nlon), confidence),
-        meta=meta or {},
-    )
-
-
 class TestExplorerSpread:
     @pytest.fixture()
     def patch_setup(self):
-        lon = np.round(np.arange(121.0, 122.0, 0.1), 6)  # 10
-        lat = np.round(np.arange(30.0, 31.0, 0.1), 6)  # 10
-        dist = _make_dist(lon, lat, confidence=0.1)
-        stack = np.zeros((2, 10, 10))
-        for yi, xi in [(2, 2), (2, 3), (3, 2), (3, 3)]:
-            stack[0, yi, xi] = 1.0  # 区块 A
-        for yi, xi in [(7, 7), (7, 8), (8, 7), (8, 8)]:
-            stack[1, yi, xi] = 1.0  # 区块 B (~55km 外)
-        water = np.ones((10, 10), dtype=bool)
-        return dist, stack, water
+        # 双假设区块场: 与 BC 的 setup 共用 pipeline_helpers.patch_targets
+        return patch_targets()
 
     def test_spread_prefers_farthest_from_swept(self, patch_setup):
         """cov_cum 标记区块 A 已扫 → 最远优先选点先探区块 B (铺展)."""

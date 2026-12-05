@@ -24,22 +24,9 @@ BN 诊断 (先测量后设计) 的结论, 用固定种子钉住:
 import numpy as np
 
 
-def _common():
-    return dict(
-        region_key="yangtze",
-        duration_h=24.0,
-        rounds=3,
-        n_drones=4,
-        horizon_h=12.0,
-        radii_km=(10.0,),
-        n_truth=8000,
-        n_random=20,
-        truth_source_offset_deg=(0.3, -0.2),
-        exploration=True,
-        false_alarm_robust_explore=True,  # BM 修复开启
-        return_artifacts=True,
-        verbose=False,
-    )
+from tests.pipeline_helpers import recovery_twin_kwargs  # noqa: E402
+
+_common = recovery_twin_kwargs  # noqa: E402  共用 fixture
 
 
 def _zones_off_truth(res, truth_radius_km=25.0, min_truth=50):

@@ -32,17 +32,7 @@ BJ 改动 (最小侵入, recovery_validation.py):
 import numpy as np
 
 
-def _load_field(tmp_path, monkeypatch):
-    from flotsam_pipeline.hycom_currents import load_current_field
-    from flotsam_pipeline.regions import get_region
-    from flotsam_pipeline.sample_data import generate_sample_data
-
-    sample_nc = tmp_path / "sample.nc"
-    generate_sample_data(sample_nc, verbose=False)
-    monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
-    region = get_region("yangtze")
-    field, _ = load_current_field(source="ecco", bbox=region.bbox)
-    return field
+from tests.pipeline_helpers import sample_current_field as _load_field  # noqa: E402
 
 
 class TestPerturbTransportField:

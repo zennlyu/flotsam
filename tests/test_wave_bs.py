@@ -23,22 +23,9 @@ BS 承接 BN/BO/BQ: 输运法 (前向重叠 BO、回溯源一致性 BQ) 已被�
 import numpy as np
 
 
-def _common():
-    return dict(
-        region_key="yangtze",
-        duration_h=24.0,
-        rounds=3,
-        n_drones=4,
-        horizon_h=12.0,
-        radii_km=(10.0,),
-        n_truth=8000,
-        n_random=20,
-        truth_source_offset_deg=(0.3, -0.2),
-        exploration=True,
-        false_alarm_robust_explore=True,  # BM 修复开启
-        return_artifacts=True,
-        verbose=False,
-    )
+from tests.pipeline_helpers import recovery_twin_kwargs  # noqa: E402
+
+_common = recovery_twin_kwargs  # noqa: E402  共用 fixture
 
 
 def _cluster_confirmed(dist, cluster_km=15.0):

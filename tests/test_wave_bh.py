@@ -30,6 +30,8 @@ BH 改动 (最小侵入, recovery.py):
 
 import numpy as np
 
+from tests.pipeline_helpers import sample_current_field  # noqa: E402
+
 
 def _dist_field(lon, lat, density, confidence, meta=None):
     from flotsam_pipeline.models import DistributionField
@@ -111,6 +113,9 @@ class TestSamplePosterior:
 class TestPlanRecoveryExpectedInterception:
     """plan_recovery 的 BH 开关: 默认关 (成本防护), 开启后结构自洽."""
 
+    # 合成样例场构造器与 BJ 共用 (此前两份逐字相同)
+    _sample_field = staticmethod(sample_current_field)
+
     def _two_blob_dist(self, field):
         """在流场水域上造两个相距 >20km 的已确认密度团 (2 个回收区)."""
         from flotsam_pipeline.recovery import _water_mask_from_field
@@ -135,18 +140,6 @@ class TestPlanRecoveryExpectedInterception:
         confidence[y1, x1] = 0.9
         confidence[y2, x2] = 0.9
         return _dist_field(lon, lat, density, confidence, {"grid_res_deg": 0.1})
-
-    def _sample_field(self, tmp_path, monkeypatch):
-        from flotsam_pipeline.hycom_currents import load_current_field
-        from flotsam_pipeline.regions import get_region
-        from flotsam_pipeline.sample_data import generate_sample_data
-
-        sample_nc = tmp_path / "sample.nc"
-        generate_sample_data(sample_nc, verbose=False)
-        monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
-        region = get_region("yangtze")
-        field, _ = load_current_field(source="ecco", bbox=region.bbox)
-        return field
 
     def test_default_off_no_tradeoff_in_meta(self, tmp_path, monkeypatch):
         """默认 expected_interception=False: meta 无权衡键 (生产不额外付费)."""

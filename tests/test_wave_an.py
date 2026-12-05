@@ -29,30 +29,14 @@ import flotsam_pipeline.opendrift_crossval as odc  # noqa: E402
 T0 = float(pd.Timestamp("2024-06-01").timestamp())
 
 
-def _uniform_field(u=0.10):
-    lon = np.linspace(120.0, 126.0, 61)
-    lat = np.linspace(29.0, 33.0, 41)
-    times = pd.date_range("2024-06-01", periods=48, freq="h").values
-    LON, LAT = np.meshgrid(lon, lat)
-    ds = xr.Dataset(
-        {
-            "U": (
-                ("lat", "lon", "time"),
-                np.full_like(np.repeat(LON[:, :, None], 48, axis=2), u),
-            ),
-            "V": (
-                ("lat", "lon", "time"),
-                np.zeros_like(np.repeat(LON[:, :, None], 48, axis=2)),
-            ),
-        },
-        coords={"lon": lon, "lat": lat, "time": times},
-    )
-    return CurrentField2D(ds)
-
-
 # ============================================================
 # CF NetCDF 导出
 # ============================================================
+from tests.pipeline_helpers import uniform_field  # noqa: E402
+
+_uniform_field = uniform_field  # noqa: E402  共用 fixture
+
+
 class TestExportField:
     def test_cf_structure(self, tmp_path):
         f = _uniform_field()

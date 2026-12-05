@@ -46,37 +46,12 @@ T0 = float(pd.Timestamp("2024-06-01").timestamp())
 # ============================================================
 # 合成数据工厂
 # ============================================================
-def _uniform_field(u=0.10):
-    lon = np.linspace(120.0, 126.0, 61)
-    lat = np.linspace(29.0, 33.0, 41)
-    times = pd.date_range("2024-06-01", periods=48, freq="h").values
-    LON, LAT = np.meshgrid(lon, lat)
-    ds = xr.Dataset(
-        {
-            "U": (
-                ("lat", "lon", "time"),
-                np.full_like(np.repeat(LON[:, :, None], 48, axis=2), u),
-            ),
-            "V": (
-                ("lat", "lon", "time"),
-                np.zeros_like(np.repeat(LON[:, :, None], 48, axis=2)),
-            ),
-        },
-        coords={"lon": lon, "lat": lat, "time": times},
-    )
-    return CurrentField2D(ds)
 
 
-def _vr(did, skill, w=0.0):
-    return ValidationResult(
-        drifter_id=did,
-        forecast_h=24.0,
-        separation_km=10.0,
-        baseline_km=20.0,
-        skill=skill,
-        predicted=(122.0, 31.0),
-        observed=(122.1, 31.0),
-    )
+from tests.pipeline_helpers import uniform_field, validation_result  # noqa: E402
+
+_uniform_field = uniform_field  # noqa: E402  共用 fixture
+_vr = validation_result  # noqa: E402  共用 fixture
 
 
 def _window(key="w1", name="win1"):

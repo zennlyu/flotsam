@@ -253,7 +253,7 @@ def run_oracle_check(
 # ---------------------------------------------------------------- selfcheck
 
 
-def _selfcheck_field(nonlinear: bool):
+def selfcheck_field(nonlinear: bool):
     """标准自检合成场 (与测试同构): 线性剪切 (+ 可选 sin 调制), 25h 时间窗."""
     lon = np.linspace(120.0, 124.0, 81)
     lat = np.linspace(29.0, 33.0, 81)
@@ -288,7 +288,7 @@ def run_selfcheck_benchmark(
     """
     cases = []
     for name, nl in (("linear-shear", False), ("nonlinear-sinusoidal", True)):
-        field = _selfcheck_field(nl)
+        field = selfcheck_field(nl)
         for dt in (1800.0, 600.0):
             res = run_oracle_check(
                 field,

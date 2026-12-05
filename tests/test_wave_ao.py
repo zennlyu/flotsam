@@ -29,29 +29,14 @@ import flotsam_pipeline.opendrift_crossval as odc  # noqa: E402
 T0 = float(pd.Timestamp("2024-06-01").timestamp())
 
 
-def _coast_field():
-    """东向 u=0.10, lon>=123.0 陆地 (NaN), 0.05° 网格 (与模块 _coast_field 同构)."""
-    lon = np.linspace(121.5, 124.0, 51)
-    lat = np.linspace(30.0, 32.0, 41)
-    times = pd.date_range("2024-06-01", periods=60, freq="h").values
-    LON, LAT = np.meshgrid(lon, lat)
-    U = np.full_like(LON, 0.10)
-    V = np.zeros_like(LON)
-    U[LON >= 123.0] = np.nan
-    V[LON >= 123.0] = np.nan
-    ds = xr.Dataset(
-        {
-            "U": (("lat", "lon", "time"), np.repeat(U[:, :, None], 60, axis=2)),
-            "V": (("lat", "lon", "time"), np.repeat(V[:, :, None], 60, axis=2)),
-        },
-        coords={"lon": lon, "lat": lat, "time": times},
-    )
-    return CurrentField2D(ds)
-
-
 # ============================================================
 # 导出层: fill_nan
 # ============================================================
+from flotsam_pipeline.opendrift_crossval import (
+    coast_field as _coast_field,
+)  # noqa: E402
+
+
 class TestExportFillNan:
     def test_fill_nan_replaces_land(self, tmp_path):
         f = _coast_field()

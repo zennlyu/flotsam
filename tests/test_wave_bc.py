@@ -31,6 +31,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
+from tests.pipeline_helpers import patch_targets  # noqa: E402
+
 REPO_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
@@ -48,6 +50,11 @@ from flotsam_pipeline.models import (  # noqa: E402
     ProbabilityField,
     ReleaseSource,
 )
+
+
+from tests.pipeline_helpers import distribution_field  # noqa: E402
+
+_make_dist = distribution_field  # noqa: E402  共用 fixture
 
 
 def _make_field(lon, lat, n_time=3, land=()):
@@ -69,19 +76,6 @@ def _make_field(lon, lat, n_time=3, land=()):
     from flotsam_pipeline.numpy_advector import CurrentField2D
 
     return CurrentField2D(ds)
-
-
-def _make_dist(lon, lat, confidence=0.1, meta=None):
-    nlat, nlon = len(lat), len(lon)
-    density = np.zeros((nlat, nlon))
-    density[nlat // 2, nlon // 2] = 1.0
-    return DistributionField(
-        lon=lon,
-        lat=lat,
-        density=density,
-        confidence=np.full((nlat, nlon), confidence),
-        meta=meta or {},
-    )
 
 
 # ============================================================
@@ -273,17 +267,8 @@ class TestSelectExplorationTargets:
 class TestSelectPatchTargets:
     @pytest.fixture()
     def setup(self):
-        lon = np.round(np.arange(121.0, 122.0, 0.1), 6)  # 10
-        lat = np.round(np.arange(30.0, 31.0, 0.1), 6)  # 10
-        dist = _make_dist(lon, lat, confidence=0.1)
-        stack = np.zeros((2, 10, 10))
-        # hyp0: 区块 A (2,2) 附近; hyp1: 区块 B (7,7) 附近 (~55km 外)
-        for yi, xi in [(2, 2), (2, 3), (3, 2), (3, 3)]:
-            stack[0, yi, xi] = 1.0
-        for yi, xi in [(7, 7), (7, 8), (8, 7), (8, 8)]:
-            stack[1, yi, xi] = 1.0
-        water = np.ones((10, 10), dtype=bool)
-        return dist, stack, water
+        # 双假设区块场: 与 BE 的 patch_setup 共用 pipeline_helpers.patch_targets
+        return patch_targets()
 
     def test_highest_weight_hypothesis_patch_first(self, setup):
         dist, stack, water = setup

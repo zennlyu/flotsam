@@ -37,18 +37,9 @@ from flotsam_pipeline.probability_field import (  # noqa: E402
 START_S = 1_700_000_000.0  # 任意固定起点 (回放测试用)
 
 
-def _make_prob_field():
-    """手工构造一个小概率场 (不跑粒子)."""
-    lon = np.linspace(121, 124, 31)
-    lat = np.linspace(30, 33, 31)
-    prob = np.zeros((31, 31))
-    prob[15, 15] = 0.5
-    prob[16, 15] = 0.2
-    prob[5, 25] = 0.3
-    prob /= prob.sum()
-    return ProbabilityField(
-        lon=lon, lat=lat, prob=prob, uncertainty=np.zeros_like(prob)
-    )
+from tests.pipeline_helpers import make_prob_field  # noqa: E402
+
+_make_prob_field = make_prob_field  # noqa: E402  共用 fixture
 
 
 def _run_offline_pipeline(tmp_path, monkeypatch, *extra_args):

@@ -8,7 +8,13 @@ import pandas as pd
 import xarray as xr
 
 from flotsam_pipeline.evolution import ProbabilityEvolution, save_evolution_nc
-from flotsam_pipeline.models import Observation, ProbabilityField, ReleaseSource
+from flotsam_pipeline.models import (
+    DistributionField,
+    Observation,
+    ProbabilityField,
+    ReleaseSource,
+)
+from flotsam_pipeline.external_validation import ValidationResult
 from flotsam_pipeline.numpy_advector import CurrentField2D
 
 START = np.datetime64("2000-01-01")
@@ -196,3 +202,97 @@ def coast_field(u_const: float = 0.05, n_periods: int = 3):
         coords={"lon": lon, "lat": lat, "time": times},
     )
     return CurrentField2D(ds)
+
+
+def uniform_field(u: float = 0.10, n_hours: int = 48):
+    """合成均匀东向流场 (61x41 网格, 2024-06-01 起逐小时) — 拖伞/深海战役测试共用."""
+    lon = np.linspace(120.0, 126.0, 61)
+    lat = np.linspace(29.0, 33.0, 41)
+    times = pd.date_range("2024-06-01", periods=n_hours, freq="h").values
+    lon_grid, _ = np.meshgrid(lon, lat)
+    shape = np.repeat(lon_grid[:, :, None], n_hours, axis=2)
+    ds = xr.Dataset(
+        {
+            "U": (("lat", "lon", "time"), np.full_like(shape, u)),
+            "V": (("lat", "lon", "time"), np.zeros_like(shape)),
+        },
+        coords={"lon": lon, "lat": lat, "time": times},
+    )
+    return CurrentField2D(ds)
+
+
+def distribution_field(lon, lat, confidence: float = 0.1, meta=None):
+    """单格质量的极简后验场 (逐格归趋/同化测试共用)."""
+    nlat, nlon = len(lat), len(lon)
+    density = np.zeros((nlat, nlon))
+    density[nlat // 2, nlon // 2] = 1.0
+    return DistributionField(
+        lon=lon,
+        lat=lat,
+        density=density,
+        confidence=np.full((nlat, nlon), confidence),
+        meta=meta or {},
+    )
+
+
+def validation_result(drifter_id, skill: float, separation_km: float = 10.0):
+    """单条浮标对照结果 (技能评分测试共用)."""
+    return ValidationResult(
+        drifter_id=drifter_id,
+        forecast_h=24.0,
+        separation_km=separation_km,
+        baseline_km=20.0,
+        skill=skill,
+        predicted=(122.0, 31.0),
+        observed=(122.1, 31.0),
+    )
+
+
+def recovery_twin_kwargs():
+    """回收孪生实验的公共参数集 (BS/BN 两波次测试共用)."""
+    return dict(
+        region_key="yangtze",
+        duration_h=24.0,
+        rounds=3,
+        n_drones=4,
+        horizon_h=12.0,
+        radii_km=(10.0,),
+        n_truth=8000,
+        n_random=20,
+        truth_source_offset_deg=(0.3, -0.2),
+        exploration=True,
+        false_alarm_robust_explore=True,
+        return_artifacts=True,
+        verbose=False,
+    )
+
+
+def sample_current_field(tmp_path, monkeypatch):
+    """生成合成样例场并设为 ECCO 入口, 返回 (区域 bbox 内) 的 CurrentField2D.
+
+    两个验证波次的测试原先各写一份 (一个类方法 + 一个模块函数), 逐字相同.
+    """
+    from flotsam_pipeline.hycom_currents import load_current_field
+    from flotsam_pipeline.regions import get_region
+    from flotsam_pipeline.sample_data import generate_sample_data
+
+    sample_nc = tmp_path / "sample.nc"
+    generate_sample_data(sample_nc, verbose=False)
+    monkeypatch.setenv("FLOTSAM_ECCO_NC", str(sample_nc))
+    region = get_region("yangtze")
+    field, _ = load_current_field(source="ecco", bbox=region.bbox)
+    return field
+
+
+def patch_targets():
+    """双假设区块场: dist + (2, 10, 10) 假设栈 + 全水掩码 (A/B 相距 ~55km)."""
+    lon = np.round(np.arange(121.0, 122.0, 0.1), 6)
+    lat = np.round(np.arange(30.0, 31.0, 0.1), 6)
+    dist = distribution_field(lon, lat, confidence=0.1)
+    stack = np.zeros((2, 10, 10))
+    for yi, xi in [(2, 2), (2, 3), (3, 2), (3, 3)]:
+        stack[0, yi, xi] = 1.0
+    for yi, xi in [(7, 7), (7, 8), (8, 7), (8, 8)]:
+        stack[1, yi, xi] = 1.0
+    water = np.ones((10, 10), dtype=bool)
+    return dist, stack, water

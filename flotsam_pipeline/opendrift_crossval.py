@@ -448,7 +448,7 @@ def run_opendrift_crossval_masked(
     }
 
 
-def _coast_field():
+def coast_field():
     """标准掩码自检场: 东向 u=0.10, lon>=123.0 陆地 (NaN), 0.05° 网格.
 
     与 test_wave_al._coast_field 同构 (冻结线几何): 粒子从西侧释放向东
@@ -482,16 +482,16 @@ def run_opendrift_selfcheck_benchmark(
 ) -> dict:
     """标准自检基准: 线性 + 非线性 + (可选) 掩码海岸场 × OpenDrift 对照.
 
-    与 oracle_crossval.run_selfcheck_benchmark 同口径 (同 _selfcheck_field),
+    与 oracle_crossval.run_selfcheck_benchmark 同口径 (同 selfcheck_field),
     便于 numpy-vs-Parcels 与 numpy-vs-OpenDrift 两组实现一致性数字并排。
     with_masked=True 时追加一个含陆地 NaN 的海岸场案例 (AO, 对称 AI1
     Parcels masked)。OpenDrift 不可用时各 case 如实标 available=False。
     """
-    from .oracle_crossval import _selfcheck_field
+    from .oracle_crossval import selfcheck_field
 
     cases = []
     for name, nl in (("linear-shear", False), ("nonlinear-sinusoidal", True)):
-        field = _selfcheck_field(nl)
+        field = selfcheck_field(nl)
         res = run_opendrift_crossval(
             field,
             release=(122.0, 30.0),
@@ -507,7 +507,7 @@ def run_opendrift_selfcheck_benchmark(
 
     if with_masked:
         mres = run_opendrift_crossval_masked(
-            _coast_field(),
+            coast_field(),
             release=(122.92, 31.0),
             t0=float(pd.Timestamp("2024-06-01").timestamp()),
             duration_h=40.0,

@@ -35,20 +35,13 @@ from flotsam_pipeline.drogue_campaign import (  # noqa: E402
 )
 from flotsam_pipeline.external_validation import ValidationResult  # noqa: E402
 
-
 # ============================================================
 # 合成 fixture (与 test_wave_am 同构)
 # ============================================================
-def _vr(did, skill, w=0.0):
-    return ValidationResult(
-        drifter_id=did,
-        forecast_h=24.0,
-        separation_km=10.0,
-        baseline_km=20.0,
-        skill=skill,
-        predicted=(122.0, 31.0),
-        observed=(122.1, 31.0),
-    )
+
+from tests.pipeline_helpers import validation_result  # noqa: E402
+
+_vr = validation_result  # noqa: E402  共用 fixture
 
 
 def _window(key="w1"):

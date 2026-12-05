@@ -27,6 +27,11 @@ from flotsam_pipeline.numpy_advector import CurrentField2D  # noqa: E402
 # ============================================================
 
 
+from flotsam_pipeline.oracle_crossval import (
+    selfcheck_field as _make_field,
+)  # noqa: E402
+
+
 class TestStokesWindFallback:
     def test_speed_formula_pm_fully_developed(self):
         """u_s = K·U10, K = 4π³a²/(g·b³) ≈ 0.013724 (探针实测)."""
@@ -277,29 +282,6 @@ class TestParticleClassProvenance:
 # ============================================================
 # AH4 — 独立后端交叉验证
 # ============================================================
-
-
-def _make_field(nonlinear: bool) -> CurrentField2D:
-    """合成场: 线性剪切 (+ 可选 sin 调制); 时间窗 25h 覆盖 12h 积分."""
-    lon = np.linspace(120.0, 124.0, 81)
-    lat = np.linspace(29.0, 33.0, 81)
-    times = pd.date_range("2024-06-01", periods=25, freq="h").values
-    LON, LAT = np.meshgrid(lon, lat)
-    U = 0.05 + 0.01 * (LAT - 31.0)
-    V = 0.03 + 0.01 * (LON - 122.0)
-    if nonlinear:
-        U = U + 0.02 * np.sin(3.0 * np.deg2rad(LON - 120.0)) * np.cos(
-            np.deg2rad(LAT - 29.0)
-        )
-        V = V + 0.02 * np.cos(2.5 * np.deg2rad(LAT - 29.0))
-    ds = xr.Dataset(
-        {
-            "U": (("lat", "lon", "time"), np.repeat(U[:, :, None], 25, axis=2)),
-            "V": (("lat", "lon", "time"), np.repeat(V[:, :, None], 25, axis=2)),
-        },
-        coords={"lon": lon, "lat": lat, "time": times},
-    )
-    return CurrentField2D(ds)
 
 
 class TestOracleCrossvalOffline:

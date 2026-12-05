@@ -496,3 +496,24 @@ defaults are now explicit with a comment naming the trap.
 `test_seasonal_fate.py` 3251 -> 2999, `test_beaching.py` 1131 -> 1120,
 `test_analysis_planners.py` 2542 -> 2530.
 
+
+### Batch 26 - the duplicate scan now returns zero (E-46)
+
+All remaining fixture duplication in the legacy `test_wave_*.py` files is gone.
+Shared constructors live in `tests/pipeline_helpers.py` (`uniform_field`,
+`distribution_field`, `validation_result`, `recovery_twin_kwargs`,
+`sample_current_field`, `patch_targets`); the wave files import them instead of
+re-declaring them: `_uniform_field` x3, `_make_prob_field`/`_prior` x4,
+`_make_current_field` x2, `_common` x2, `_vr` x2, `_make_dist` x2,
+`_sample_field`/`_load_field` x2, `setup`/`patch_setup` x2.
+
+Two tests were re-implementing *production* fixtures; those helpers are now
+public in their owning module (`oracle_crossval.selfcheck_field`,
+`opendrift_crossval.coast_field`) and the tests import them, so a change to the
+selfcheck field can no longer leave a test on a stale copy.
+
+**The AST duplicate scan (>=8-line identical bodies across files) now reports
+zero groups**, down from 16 when this pass began.
+
+`pipeline_helpers.py` 198 -> 298 lines; the eleven wave files shrink by ~180.
+
