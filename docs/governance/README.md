@@ -17,9 +17,18 @@ parallel; the rules below are what keeps that possible.
 | 4 | Each versioned JSON schema value is defined exactly once | One source of truth per contract |
 | 5 | `flotsam_watershed` imports `flotsam_pipeline` through a frozen module surface | Cross-package coupling must be a decision, not an accident |
 | 6 | Oversized modules may only shrink | Ratchet against god-module growth |
+| 7 | No function body (>=8 lines, docstring-insensitive) is implemented in two files | Deletion over accumulation: one implementation per concept |
 
-Plus, from `tests/test_pipeline.py::TestPackaging`: the drift kernel and the
-wind providers exist exactly once in the repository (in `flotsam_pipeline`).
+Plus, from `tests/test_cli.py::TestPackaging`: the drift kernel and the wind
+providers exist exactly once in the repository (in `flotsam_pipeline`).
+
+**Guards must not pass on an empty corpus.** Every repo-wide scan asserts it
+inspected a plausible number of files before asserting the absence of
+violations. This is not hypothetical: the packaging guard compared excluded
+directories against absolute path components, so inside a `.worktrees/<name>`
+checkout *every* file carried `.worktrees` and the scan matched nothing — it
+advertised coverage it never had. A guard that quietly scans zero files is
+worse than no guard.
 
 If a rule must change, change it **deliberately**: edit the constant in the
 test, and record why in an ADR under `adr/`. Never weaken an assertion to make

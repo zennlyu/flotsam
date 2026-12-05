@@ -549,3 +549,46 @@ the vm sandbox cannot see the const `S`).
 
 待产品决策（未擅自实施）：E-36 / E-13 / E-33 / E-47 / E-32。
 
+
+### Batch 28 - merged into `main`, and the merge exposed two dishonest guards
+
+`governance/arch-hardening` fast-forwarded into `main` (182 files). Running the
+suite **in the main checkout** — not the worktree — surfaced two guards that were
+green for the wrong reason:
+
+1. `test_cli.TestPackaging::test_single_kernel_and_wind_implementation` compared
+   excluded directories against *absolute* path components. Inside a
+   `.worktrees/<name>` checkout every file carries `.worktrees`, so the scan
+   matched nothing and the test passed vacuously for the entire refactor. It also
+   flagged its own source (which contains the symbol literals). Fixed: exclusions
+   are relative to the checkout root, the checker excludes itself, and the scan
+   asserts it covered >50 files (161 today).
+2. Two OpenDrift end-to-end tests were skipped in the worktree (no interpreter
+   there) and so never exercised the batch-26 renames; with OpenDrift available
+   they failed on `_selfcheck_field` / `_coast_field`. Updated to the public
+   names.
+
+### Batch 29 - guards cannot pass on an empty corpus
+
+Every repo-wide scan now asserts a plausible corpus before asserting absence:
+import graph >90 modules (97), kernel/wind duplicates >50 files (161),
+`sys.path`→`web_demo` >50 modules (79), pipeline→watershed >50 modules (79),
+heavy geo/solver imports >10 modules (18), live-class date guard >50 test files
+(74). Rule written into `docs/governance/README.md`.
+
+### Batch 30 - "one implementation per concept" is now invariant 7
+
+The duplicate scan lived in a throwaway script that each round ran by hand. It is
+now `test_no_duplicate_implementations`: >=8-line function bodies compared by
+docstring-insensitive AST fingerprint across `flotsam_pipeline`,
+`flotsam_watershed`, `web_console`, `web_demo`, `scripts` and `tests`; any body
+appearing in two files fails the build. Current state: 0 groups (16 when this
+pass began).
+
+Known blind spot, documented in the test: it compares bodies, not signatures —
+the four classes that differed only in a default current parameter were invisible
+to it, which is how three tests broke when the fixtures were merged.
+
+Also fixed: `tests/test_wave_ch1.py` had a docstring with `\w` in it, emitting a
+`SyntaxWarning` on every parse; it is a raw string now.
+

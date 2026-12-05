@@ -16,12 +16,15 @@ Rules encoded:
   5. flotsam_watershed depends on flotsam_pipeline through a frozen module
      surface (currently 5 modules) — new edges are a design decision.
   6. Oversized modules may only shrink (ratchet).
+  7. No function body is implemented twice in different files (>=8 lines,
+     docstring-insensitive AST comparison) — "deletion over accumulation".
 """
 
 from __future__ import annotations
 
 import ast
 import collections
+import hashlib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -245,4 +248,72 @@ def test_module_size_ratchet():
     assert not over, (
         "module grew past its size ceiling (split it, or lower the ceiling "
         f"once you do): {over}"
+    )
+
+
+_DUP_SCAN_ROOTS = (
+    "flotsam_pipeline",
+    "flotsam_watershed",
+    "web_console",
+    "web_demo",
+    "scripts",
+    "tests",
+)
+_DUP_MIN_LINES = 8
+
+
+def _body_fingerprint(node: ast.FunctionDef) -> str | None:
+    """函数体 (去 docstring) 的 AST 指纹; 空体返回 None."""
+    body = node.body
+    if (
+        body
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+        and isinstance(body[0].value.value, str)
+    ):
+        body = body[1:]
+    if not body:
+        return None
+    return hashlib.md5(
+        ast.dump(ast.Module(body=body, type_ignores=[])).encode()
+    ).hexdigest()
+
+
+def test_no_duplicate_implementations():
+    """Invariant 7: 同一实现不得在第二个文件里存副本.
+
+    ≥8 行、docstring 之外的 AST 同构即视为平行实现. 这条守卫把每轮人工跑的
+    重复扫描固定下来 (治理期间 16 组 → 0 组). 已知盲点: 只看函数体不看签名,
+    所以"同一份体 + 不同默认参数"不会被它判为重复 — 迁移时仍须逐个人工比对.
+    """
+    groups: dict[str, list[str]] = collections.defaultdict(list)
+    scanned = 0
+    for root in _DUP_SCAN_ROOTS:
+        base = REPO_ROOT / root
+        if not base.exists():
+            continue
+        for path in base.rglob("*.py"):
+            if "__pycache__" in path.parts:
+                continue
+            scanned += 1
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="ignore"))
+            rel = path.relative_to(REPO_ROOT)
+            for node in ast.walk(tree):
+                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                if node.end_lineno - node.lineno + 1 < _DUP_MIN_LINES:
+                    continue
+                fp = _body_fingerprint(node)
+                if fp is None:
+                    continue
+                groups[fp].append(f"{rel}:{node.name}")
+
+    assert scanned > 100, f"只扫到 {scanned} 个文件 — 扫描根不对?"
+    dupes = [
+        locs for locs in groups.values() if len({loc.split(":")[0] for loc in locs}) > 1
+    ]
+    assert (
+        not dupes
+    ), f"发现 {len(dupes)} 组跨文件同构件数 (只留一份, 其余改为导入): " + "; ".join(
+        " | ".join(sorted(d)) for d in dupes[:5]
     )

@@ -54,7 +54,7 @@ class TestVerifyCIJob:
             assert f in m.group(1), f"verify job 漏选 oracle 测试文件 {f}"
 
     def test_no_continue_onerror(self):
-        """红就是信号: verify job 不静默失败 (ABI 风险显性化设计).
+        r"""红就是信号: verify job 不静默失败 (ABI 风险显性化设计).
 
         块边界 = 到下一个 job 声明 (行首两空格 + 标识符 + 冒号), 正则
         用 `^  \w+:` 前瞻截断 (首版 `\Z` 分支让 lazy 匹配抓过头到整个

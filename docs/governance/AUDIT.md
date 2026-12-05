@@ -34,13 +34,13 @@
 | 指标 | 现在 | 证据 |
 |---|---|---|
 | 导入环 (SCC>1) | **0** | `tests/test_architecture_contracts.py::test_import_graph_is_acyclic` |
-| 跨文件重复实现（≥8 行 AST 同构） | **0** 组（起点 16 组） | 重复扫描脚本，见 §6 |
+| 跨文件重复实现（≥8 行 AST 同构） | **0** 组（起点 16 组） | `test_no_duplicate_implementations`（不变式 7，机器强制） |
 | `flotsam.*` schema 值定义次数 | 16 个值，**各 1 处** | `test_schema_values_have_one_definition` |
 | `models.py` 纯净性（包内零依赖） | 强制 | `test_models_is_pure` |
 | 科学包 → Web 层反向依赖 | **0** 处 | `test_science_never_imports_web` |
 | watershed → pipeline 允许面 | 冻结为 5 个模块 | `test_watershed_surface_is_frozen` |
 | 模块体积上限 | 棘轮：只许降，涨需就地写明理由 | `test_module_size_ratchet` |
-| 测试 | **1304 passed / 4 skipped / 0 failed** | 全量运行，见 §6 |
+| 测试 | **1306 passed / 3 skipped / 0 failed**（主检出，OpenDrift 可用） | 全量运行，见 §6 |
 | 最大模块 | `console.js` 3,514 / `app.py` 2,212 / `recovery_validation` 2,085 / `seasonal_fate` **1,275** | `wc -l` |
 | 生产模块数 | 92 → 97（新增 9 个深模块，删除 4 个神模块/平行模块） | `git ls-tree` |
 
@@ -75,7 +75,7 @@
 | High Cohesion, Low Coupling | `models` 入度 34、`numpy_advector` 21、`geo` 14 的稳定底层；`run_pipeline`（出度 25）与 `app.py`（19）是仅有的两个宽适配层，方向始终向下；0 个环 |
 | Locality of Change | 改图层加一行 `LAYERS`；改面板加一行 `PANEL_RENDERERS`；改已评分时长改一个 Python 常量；改 CJK 字体策略改 `blueprint_rc` 一个函数 |
 | Deletion over Accumulation | 每个新抽象都在同一提交里迁走全部调用方并删掉旧实现；见 §3.2 |
-| Enforceable Architecture | 6 条架构不变式 + 3 个领域守卫（打包反向依赖、报告格式、清单溯源）+ 体积棘轮；CI 中 `black --check` 固定版本 |
+| Enforceable Architecture | 7 条架构不变式（含"同一实现不得有两份"）+ 3 个领域守卫（打包反向依赖、报告格式、清单溯源）+ 体积棘轮；每个全库扫描都断言了扫描量，防止"空集恒绿" |
 
 ## 5. 需要产品/数据决策（已记录，未擅自实施）
 
