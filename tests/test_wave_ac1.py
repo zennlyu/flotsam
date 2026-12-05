@@ -30,7 +30,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from tests.test_pipeline import START_S, make_current_field
+from tests.pipeline_helpers import START_S, make_current_field
 
 
 def _field_with_land():

@@ -141,7 +141,7 @@ class TestAdaptiveLoopRoundStamping:
         from flotsam_pipeline.drone_simulator import DroneSimulator, GroundTruthField
         from flotsam_pipeline.models import DroneSpec, ReleaseSource
         from flotsam_pipeline.probability_field import build_probability_field
-        from tests.test_pipeline import START_S, make_current_field
+        from tests.pipeline_helpers import START_S, make_current_field
 
         field = make_current_field()
         src = ReleaseSource(lon=122.0, lat=31.0, n_particles=800, label="src")

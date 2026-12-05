@@ -225,3 +225,32 @@ The `fetch` parameter keeps the existing monkeypatch seams working
 Net: `validation_campaign` -60 lines, `drogue_campaign` -16, `drogue_windage` -13;
 the 1.5-degree margin and +6h tail are now written once.
 
+
+### Batch 14 - the test monolith is split by domain (E-31)
+
+`tests/test_pipeline.py` was 15,278 lines in one module - 121 classes and 49% of
+the whole suite - so two contributors editing tests collided, and a red run said
+only "test_pipeline failed".
+
+It is now nine domain files plus `tests/pipeline_helpers.py` (the synthetic
+current/probability-field constructors and `START_S`, single-sourced):
+
+| file | domain |
+|---|---|
+| `test_pipeline_core.py` | five-layer pipeline + its contracts |
+| `test_analysis_planners.py` | ensemble / bayes / EIG / VRP / backtrack / adapters |
+| `test_seasonal_fate.py` | seasonal, interannual, trend, entropy products |
+| `test_console_api.py` | console REST + PDF endpoints |
+| `test_cli.py` | --dry-run / --json / reproducibility / packaging |
+| `test_forcing.py` | wind / currents / stokes / river + NetCDF round-trip |
+| `test_beaching.py` | beaching model + OSPAR + windage calibration |
+| `test_recovery.py` | recovery planning/siting/records/accounting |
+| `test_validation.py` | NOAA drifter + campaign statistics |
+
+The split is class-preserving: 1291 collected before and after, 1286 passed /
+5 skipped. The two cross-file imports that reached into `tests.test_pipeline`
+now import from `tests.pipeline_helpers`; the size ratchet pins each part.
+
+An unused `md_table`/`fmt_opt` pair started for E-10 was reverted rather than
+committed as speculative API: E-10 will land as one complete batch.
+

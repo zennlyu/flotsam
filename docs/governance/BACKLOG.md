@@ -44,7 +44,7 @@ behavioural equivalence come first.
 | id | finding | evidence | status |
 |---|---|---|---|
 | E-30 | CI lint is not reproducible: 'pip install black' was unpinned - black 26.1 wanted to reformat 53 files, so the lint job could not be green | .github/workflows/ci.yml lint job | done (batch 5: pinned black==26.1.0, one repo-wide reformat) |
-| E-31 | tests/test_pipeline.py is a 15.3k-line monolith (49% of the test suite); sys.path bootstraps repeated in the remaining test files. The 27 dead `web_demo` bootstraps are gone (batches 1, 4); splitting the monolith is still open | tests/test_pipeline.py; grep -l 'sys.path.insert' tests/*.py | in-progress |
+| E-31 | tests/test_pipeline.py was a 15.3k-line monolith (49% of the test suite); dead `web_demo` sys.path bootstraps are gone (batches 1, 4) | tests/test_pipeline.py (pre-refactor); grep -l 'sys.path.insert' tests/*.py | done (batch 14: split into 9 domain files + `tests/pipeline_helpers.py`; ratchet now pins each part) |
 | E-32 | pipeline_output/*.{json,md,png} are tracked AND rewritten by every run - generated artifacts churn every commit and can serve stale truth | git status after any pipeline run | todo |
 | E-33 | Three version tracks coexist: ADVECTOR 0.1.0 (distribution), flotsam_pipeline 0.2.0, flotsam_watershed 0.1.0 | setup.cfg, flotsam_pipeline/__init__.py:209, flotsam_watershed/__init__.py:112 | blocked:decision |
 | E-34 | Historical naming: 56 tests named after internal 'waves' (test_wave_xx), no mapping to behaviour | ls tests/test_wave_*.py | todo |

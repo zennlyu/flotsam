@@ -63,7 +63,15 @@ SIZE_CEILINGS = {
     # 新增能力而非新增熵; 之后只许降.
     "web_console/static/console.js": 3418,
     "web_console/static/watershed.js": 1149,
-    "tests/test_pipeline.py": 15278,
+    # E-31: the 15.3k-line test monolith was split by domain; these are its parts.
+    "tests/test_seasonal_fate.py": 3251,
+    "tests/test_console_api.py": 2905,
+    "tests/test_analysis_planners.py": 2597,
+    "tests/test_pipeline_core.py": 1764,
+    "tests/test_cli.py": 1397,
+    "tests/test_beaching.py": 1131,
+    "tests/test_recovery.py": 1058,
+    "tests/test_forcing.py": 984,
 }
 
 
