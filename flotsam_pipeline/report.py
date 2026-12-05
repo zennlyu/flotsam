@@ -233,9 +233,13 @@ def _write_manifest(
     """
     from .river_flux import REFERENCES, get_flux
 
+    from .entity_graph import observation_source
+
     meta = dist.meta or {}
     plan_meta = plan.meta or {}
     n_drones = len({s.drone_id for s in plan.sorties})
+    # 溯源标注 (轮次/来源) 由写方给出 — 控制台不再按 drone_id 自行推算
+    round_of_drone = {int(s.drone_id): s.round for s in plan.sorties}
     total_detected = sum(o.count for o in observations)
 
     # 文献塑料通量上下文 (W2): 区域级物理单位, 无数据时如实置 null
@@ -324,6 +328,10 @@ def _write_manifest(
                 "count": int(o.count),
                 "confidence": float(o.confidence),
                 "drone_id": int(o.drone_id),
+                # 溯源: 轮次取自该架次的 sortie.round (CA4), 来源类别取自
+                # entity_graph.observation_source — 都是写方的事实, 不是读方的猜测
+                "round": round_of_drone.get(int(o.drone_id)),
+                "source": observation_source(int(o.drone_id)),
             }
             for o in observations
         ],

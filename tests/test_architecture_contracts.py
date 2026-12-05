@@ -59,7 +59,9 @@ SIZE_CEILINGS = {
     "flotsam_watershed/run_sandbox.py": 898,
     "flotsam_watershed/autonomy_bridge.py": 803,
     "web_console/app.py": 2206,
-    "web_console/static/console.js": 3414,
+    # 3418: +4 行是 E-25 的观测溯源 (读服务端 round/source + 旧归档回退),
+    # 新增能力而非新增熵; 之后只许降.
+    "web_console/static/console.js": 3418,
     "web_console/static/watershed.js": 1149,
     "tests/test_pipeline.py": 15278,
 }

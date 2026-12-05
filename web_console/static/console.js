@@ -1081,14 +1081,19 @@ function describeAisIntersection(payload) {
 // ------------------------------------------------------------
 // 时间线轮次标注 (CA9): 回放中的证据溯源 — 观测点按轮/源着色
 // ------------------------------------------------------------
-// 纯函数: drone_id → 轮次/源 CSS 类 (vm 可测).
-// 轮次推断契约: adaptive_loop 跨轮 drone_id 全局唯一 —
-// round = floor(drone_id / nDrones) + 1; 卫星 (W11, -100) 与
-// 未署名 (<0 其余) 不猜轮次.
-function obsRoundClass(droneId, nDrones) {
-  if (droneId === -100) return "satellite";
-  if (droneId < 0 || !(nDrones > 0)) return "unattributed";
-  return `r${Math.floor(droneId / nDrones) + 1}`;
+// 纯函数: 观测 → 轮次/源 CSS 类 (vm 可测).
+// 权威来源是 run_manifest 的逐条标注 (report._write_manifest 写入
+// round=sortie.round, source=observation_source). 旧归档没有这两个字段时,
+// 才按 adaptive_loop 的全局唯一 drone_id 约定回退 — 回退只在这里发生一次.
+function obsRoundClass(obs, perRound) {
+  if (!obs || typeof obs !== "object") return "unattributed";
+  const id = Number(obs.drone_id);
+  if (obs.source === "satellite" || id === -100) return "satellite";
+  const round = Number(obs.round);
+  if (Number.isFinite(round) && round >= 1) return `r${round}`;
+  const per = Number(perRound);
+  if (!(per > 0) || !(id >= 0)) return "unattributed";
+  return `r${Math.floor(id / per) + 1}`;
 }
 
 // 纯函数: sorties → 时间轴轮段 [{round, left, right}] (0-1 归一, vm 可测).
@@ -2455,14 +2460,13 @@ function renderMapLayers() {
   clearLayerGroup("observations");
   const obsGroup = L.layerGroup();
   S.obsMarkers = [];
-  // CA9 轮次/源着色: 由 drone_id 推断轮次 — summary.n_drones 是**总机数**
-  // (跨轮唯一 id 契约: round = drone_id // perRound + 1), 故须除以 n_rounds
-  // 得每轮机数; 轮数缺失 → 不猜轮次 (unattributed, 如实)
+  // 轮次/源着色: 观测自带 round/source 标注; 旧归档缺字段时才用
+  // summary 的 n_drones/n_rounds 推出每轮机数走回退路径
   const sum = S.manifest.summary || {};
   const nRounds = Number(sum.n_rounds || 0);
   const perRound = nRounds > 0 ? Math.floor(Number(sum.n_drones || 0) / nRounds) : 0;
   for (const o of S.manifest.observations || []) {
-    const cls = obsRoundClass(o.drone_id, perRound);
+    const cls = obsRoundClass(o, perRound);
     const icon = L.divIcon({
       className: "",
       html: `<div class="obs-marker obs-${cls}"></div>`,

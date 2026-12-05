@@ -186,3 +186,24 @@ Deliberately rejected: generating the ten `index.html` blocks from JS. They are
 4 declarative lines each and hold the panel titles; moving them into JS would
 make the page skeleton depend on script and move content, not remove it.
 
+
+### Batch 12 - provenance is shipped, not re-derived (E-25)
+
+`console.js` re-derived two facts the pipeline already knew: an observation's
+round (`floor(drone_id / perRound) + 1`, with `perRound` computed in a second
+place from `n_drones / n_rounds`) and its source (`drone_id === -100` vs
+`entity_graph.observation_source`). The audit had already found the arithmetic
+drifting between the two sites.
+
+`report._write_manifest` now annotates every observation with `round` (= the
+owning sortie's `sortie.round`, CA4) and `source` (= `observation_source`).
+`obsRoundClass(obs, perRound)` prefers those fields; the id convention survives
+only as a documented fallback for archives written before the annotation
+existed, and that fallback now lives in exactly one place.
+
+New guard: `tests/test_manifest_provenance.py` pins the writer side (drone round
+labels, satellite = null round, unattributed = null rather than a guess).
+
+Ratchet: `console.js` 3414 -> 3418 (+4 lines of shipped-fact handling and the
+fallback comment), recorded as a deliberate one-off in the ceiling comment.
+

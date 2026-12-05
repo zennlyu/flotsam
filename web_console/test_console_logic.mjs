@@ -1107,23 +1107,36 @@ console.log("\n[describeAisIntersection]");
   assert(c.ships[0].first.length > 0, "首触时刻非空");
 }
 
-console.log("\n[obsRoundClass CA9]");
+console.log("\n[obsRoundClass: 观测自带的轮次/来源标注]");
 {
   const f = ctx.obsRoundClass;
-  // 卫星观测 (W11 契约 -100) → 专用类
-  assert(f(-100, 2) === "satellite", "drone_id=-100 → satellite 类");
-  // 未署名 (默认 -1) → 不猜轮次
-  assert(f(-1, 2) === "unattributed", "drone_id=-1 → unattributed 类");
-  // 无人机: round = drone_id // nDrones + 1 (跨轮全局唯一 id 契约)
-  assert(f(0, 2) === "r1", "drone_id=0/nDrones=2 → r1");
-  assert(f(1, 2) === "r1", "drone_id=1/nDrones=2 → r1");
-  assert(f(2, 2) === "r2", "drone_id=2/nDrones=2 → r2");
-  assert(f(5, 2) === "r3", "drone_id=5/nDrones=2 → r3");
-  assert(f(3, 3) === "r2", "drone_id=3/nDrones=3 → r2 (三机队)");
-  // 越界防御: 负 nDrones → unattributed (不抛错)
-  assert(f(0, 0) === "unattributed", "nDrones=0 → unattributed (防御)");
+  // 服务端标注 (report._write_manifest) 优先于任何推算
+  assert(
+    f({ drone_id: 0, round: 2, source: "drone" }, 4) === "r2",
+    "自带 round 优先于 id 推算"
+  );
+  assert(
+    f({ drone_id: 5, round: 1, source: "drone" }, 4) === "r1",
+    "round=1 不被 id 覆盖"
+  );
+  // 卫星契约 (W11): 标注与旧 -100 常量都认
+  assert(
+    f({ drone_id: -100, round: null, source: "satellite" }, 4) === "satellite",
+    "source=satellite → satellite 类"
+  );
+  assert(f({ drone_id: -100 }, 4) === "satellite", "-100 → satellite (旧归档)");
+  assert(
+    f({ drone_id: -1, round: null, source: "unattributed" }, 4) === "unattributed",
+    "未署名 → unattributed"
+  );
+  // 旧归档 (无 round/source): 按跨轮全局唯一 id 约定回退
+  assert(f({ drone_id: 0 }, 2) === "r1", "回退: 0//2 → r1");
+  assert(f({ drone_id: 2 }, 2) === "r2", "回退: 2//2 → r2");
+  assert(f({ drone_id: 5 }, 2) === "r3", "回退: 5//2 → r3");
+  assert(f({ drone_id: 3 }, 3) === "r2", "回退: 3//3 → r2 (三机队)");
+  assert(f({ drone_id: 0 }, 0) === "unattributed", "回退: 无每轮机数 → unattributed");
+  assert(f(null, 2) === "unattributed", "null → unattributed");
 }
-
 console.log("\n[timelineRoundSpans CA9]");
 {
   const f = ctx.timelineRoundSpans;
