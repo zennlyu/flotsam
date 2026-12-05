@@ -2985,3 +2985,85 @@ class TestRunIndex:
             )
             == []
         )
+
+
+class TestManifestFallbackFromPlan:
+    """早期归档缺 run_manifest.json 时, 清单形状由 Python 兜底 (E-26).
+
+    控制台曾自带一份 JS 版清单形状 (synthesizeManifest) 去补洞 — 等于把
+    run-manifest 契约维护在两种语言里. 现在 /manifest 在缺清单但有计划时
+    自己产出 (report.manifest_from_plan), 前端只消费 JSON.
+    """
+
+    @pytest.fixture()
+    def client(self, tmp_path, monkeypatch):
+        import web_console.app as wc
+        from fastapi.testclient import TestClient
+
+        runs_dir = tmp_path / "runs"
+        runs_dir.mkdir()
+        monkeypatch.setattr(wc, "PIPELINE_OUTPUT", tmp_path)
+        monkeypatch.setattr(wc, "RUNS_DIR", runs_dir)
+        return TestClient(wc.app)
+
+    @staticmethod
+    def _write_plan(run):
+        from flotsam_pipeline.models import MissionPlan, Sortie, Waypoint
+        from flotsam_pipeline.plan_io import plan_to_json
+
+        plan = MissionPlan(
+            sorties=[
+                Sortie(
+                    drone_id=0,
+                    waypoints=[Waypoint(lon=122.0, lat=31.0, t_arrive=1.7e9)],
+                    t_start=1.7e9,
+                    t_end=1.7e9 + 600,
+                    round=2,
+                )
+            ],
+            wind_windows=[],
+            meta={"region": "yangtze", "n_rounds": 2},
+        )
+        plan_to_json(plan, run / "mission_plan.json")
+
+    def test_manifest_synthesized_when_only_plan_exists(self, client, tmp_path):
+        import web_console.app as wc
+
+        run = wc.RUNS_DIR / "legacy-run"
+        run.mkdir(parents=True)
+        self._write_plan(run)
+
+        r = client.get("/api/run/legacy-run/manifest")
+        assert r.status_code == 200
+        d = r.json()
+        assert d["synthesized"] is True
+        assert d["schema"] == "flotsam.run-manifest/v1"
+        assert d["summary"]["n_sorties"] == 1
+        assert d["summary"]["n_drones"] == 1
+        assert d["summary"]["n_rounds"] == 2
+        # 没有观测/热点 → None 而非 0 (读方不得当真)
+        assert d["summary"]["n_observations"] is None
+        assert d["summary"]["coverage_percent"] is None
+        assert d["hotspots"] == [] and d["observations"] == []
+        assert d["sorties"][0]["round"] == 2
+
+    def test_real_manifest_wins_over_fallback(self, client, tmp_path):
+        import json
+
+        import web_console.app as wc
+
+        run = wc.RUNS_DIR / "real-run"
+        run.mkdir(parents=True)
+        self._write_plan(run)
+        manifest = {"schema": "flotsam.run-manifest/v1", "region": {"name": "真清单"}}
+        (run / "run_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+        d = client.get("/api/run/real-run/manifest").json()
+        assert "synthesized" not in d
+        assert d["region"]["name"] == "真清单"
+
+    def test_missing_both_artifacts_404(self, client, tmp_path):
+        import web_console.app as wc
+
+        (wc.RUNS_DIR / "bare-run").mkdir(parents=True)
+        assert client.get("/api/run/bare-run/manifest").status_code == 404

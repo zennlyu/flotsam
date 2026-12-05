@@ -406,3 +406,28 @@ Learned the hard way and written into ARCHITECTURE.md:
 so new Chinese prose there - even in a comment - fails the bundled-font coverage
 guard unless the subset is rebuilt. The new docstrings are ASCII for that reason.
 
+
+### Batch 22 - the run-manifest shape lives in one language (E-26)
+
+`console.js` carried `synthesizeManifest` — a 30-line JavaScript copy of the
+`run-manifest` contract — used only when `/api/run/{key}/manifest` returned 404
+for an old archive. The server owns that contract everywhere else.
+
+The endpoint now falls back to `report.manifest_from_plan(plan)`: a
+manifest-shaped view built from `mission_plan.json`, marked
+`"synthesized": true`, with observation/hotspot/coverage fields explicitly
+`None` (not 0) so a reader cannot mistake them for measurements. The JS copy is
+deleted; `console.js` 3535 -> 3505 lines and drops out of the contract business
+entirely.
+
+Three focused tests pin the fallback: only-plan → synthesized manifest, a real
+manifest still wins, and neither artifact → 404.
+
+Also in this batch: the orphan `id="ws-anim-bar"` (a container no JS reads) is
+gone.
+
+Left parked (needs a wording decision): the two *static* status chips in
+`watershed.html` — `ws-conn` reads "OFFLINE READY" and `ws-maturity-chip` reads
+"B/C · 物理守恒已核对"; both are hardcoded marketing copy styled as live status
+and no JS ever updates them. Deleting or wiring them is a product call.
+

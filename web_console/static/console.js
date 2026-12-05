@@ -674,38 +674,6 @@ async function loadRuns() {
   }
 }
 
-function synthesizeManifest(plan, field) {
-  // 旧版运行无 run_manifest.json 时的前端兜底
-  const sorties = plan.sorties || [];
-  return {
-    schema: "flotsam.run-manifest/v1 (synthesized)",
-    region: { key: "", name: plan.region || "目标海域", bbox: null },
-    forcing: (plan.meta) || {},
-    sources: [],
-    summary: {
-      total_estimated: null,
-      total_detected: null,
-      n_observations: null,
-      n_sorties: plan.n_sorties || sorties.length,
-      n_drones: new Set(sorties.map((s) => s.drone_id)).size,
-      total_distance_km: plan.total_distance_km || 0,
-      coverage_percent: null,
-      n_rounds: (plan.meta || {}).n_rounds,
-    },
-    hotspots: [],
-    wind_windows: plan.wind_windows || [],
-    sorties: sorties.map((s) => ({
-      drone_id: s.drone_id,
-      t_start: s.t_start,
-      t_end: s.t_end,
-      duration_h: s.duration_h,
-      distance_km: s.distance_km,
-      n_waypoints: (s.waypoints || []).length,
-      n_observations: null,
-    })),
-  };
-}
-
 async function loadRun(key) {
   S.runKey = key;
   stopPlayback();
@@ -717,11 +685,12 @@ async function loadRun(key) {
       getJSON(`/api/run/${key}/plan`),
       getJSON(`/api/run/${key}/field`),
     ]);
-    let manifest;
+    // 清单缺失时服务端按计划兜底 (report.manifest_from_plan); 前端不自带形状
+    let manifest = null;
     try {
       manifest = await getJSON(`/api/run/${key}/manifest`);
     } catch {
-      manifest = synthesizeManifest(plan, field);
+      manifest = null;
     }
     let recovery = null;
     try {
@@ -922,6 +891,7 @@ function renderFlowCard() {
 
 function renderHeader() {
   const m = S.manifest;
+  if (!m) return; // 无清单 (服务端也没法兜底): 头部保持占位, 不抛错
   $("region-name").textContent = (m.region && m.region.name) || "—";
   const f = m.forcing || {};
   const badges = [];

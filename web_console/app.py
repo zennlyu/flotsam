@@ -201,11 +201,24 @@ async def runs():
 
 @app.get("/api/run/{key}/manifest")
 async def run_manifest(key: str):
+    """运行清单; 早期归档缺 run_manifest.json 时由计划兜底 (Python 侧唯一形状)."""
     d = _run_dir(key)
     p = d / "run_manifest.json"
-    if not p.exists():
-        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json (旧版运行?)")
-    return json.loads(p.read_text("utf-8"))
+    if p.exists():
+        return json.loads(p.read_text("utf-8"))
+    plan_path = d / "mission_plan.json"
+    if not plan_path.exists():
+        raise HTTPException(
+            404, f"运行 {key} 缺少 run_manifest.json 与 mission_plan.json (旧版运行?)"
+        )
+    from flotsam_pipeline.plan_io import plan_from_json
+    from flotsam_pipeline.report import manifest_from_plan
+
+    plan = plan_from_json(plan_path)
+    name = (
+        (plan.meta or {}).get("region_name") or (plan.meta or {}).get("region") or key
+    )
+    return manifest_from_plan(plan, region_name=name)
 
 
 @app.get("/api/run/{key}/plan")

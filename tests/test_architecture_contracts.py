@@ -66,15 +66,17 @@ SIZE_CEILINGS = {
     "flotsam_watershed/geo_importer.py": 988,
     "flotsam_watershed/run_sandbox.py": 898,
     "flotsam_watershed/autonomy_bridge.py": 803,
-    "web_console/app.py": 2206,
+    # 2206 -> 2212: /manifest 增加了"仅有计划"的旧归档兜底 (E-26); 之后只许降.
+    "web_console/app.py": 2212,
     # 3418 -> 3506: 图层注册表 (E-24) 把四处声明收敛成一张表 + 生成式开关面板;
     # 3506 -> 3535: 模态/状态行/图标 helper (E-23) 替掉 35 处手写 style/className.
     # 两次都是"声明 + 封装"换掉会漂移的重复, 之后只许降.
-    "web_console/static/console.js": 3535,
+    # 3535 -> 3505: 删掉前端自带的一份 run-manifest 形状 (E-26)
+    "web_console/static/console.js": 3505,
     "web_console/static/watershed.js": 1156,
     # E-31: the 15.3k-line test monolith was split by domain; these are its parts.
     "tests/test_seasonal_fate.py": 3251,
-    "tests/test_console_api.py": 2987,
+    "tests/test_console_api.py": 3069,
     "tests/test_analysis_planners.py": 2597,
     "tests/test_pipeline_core.py": 1764,
     "tests/test_cli.py": 1397,

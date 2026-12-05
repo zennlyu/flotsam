@@ -517,6 +517,73 @@ def _render_map(
     plt.close(fig)
 
 
+def manifest_from_plan(plan, region_name: str = "目标海域") -> dict:
+    """仅由任务计划推出的运行清单 (旧归档兜底, 单一契约所有者在 Python 侧).
+
+    背景: 早期归档没有 run_manifest.json. 控制台曾经自带一份 JS 版清单形状
+    (synthesizeManifest) 去补, 等于把契约维护在两种语言里. 现在由本模块
+    (run-manifest 契约的所有者) 按同一字段名产出, 读方只消费 JSON.
+
+    Args:
+        plan: MissionPlan (含 sorties / wind_windows / meta)
+        region_name: 展示用区域名 (计划里没有时用默认)
+
+    Returns:
+        run-manifest 形状的 dict, 带 "synthesized": True 标记 (诚实边界:
+        本清单没有观测/热点/覆盖率, 这些字段为 None 而非 0, 读方不得当真).
+    """
+    plan_meta = plan.meta or {}
+    sorties = list(plan.sorties)
+    return {
+        "schema": "flotsam.run-manifest/v1",
+        "synthesized": True,
+        "generated_at": pd.Timestamp.now(tz="UTC").isoformat(),
+        "region": {
+            "key": plan_meta.get("region", ""),
+            "name": region_name,
+            "bbox": None,
+            "flux": None,
+        },
+        "forcing": {},
+        "sources": [],
+        "summary": {
+            "total_estimated": None,
+            "total_detected": None,
+            "n_observations": None,
+            "n_sorties": plan.n_sorties,
+            "n_drones": len({s.drone_id for s in sorties}),
+            "total_distance_km": float(plan.total_distance_km),
+            "coverage_percent": None,
+            "n_rounds": plan_meta.get("n_rounds"),
+        },
+        "hotspots": [],
+        "wind_windows": [
+            {
+                "t_start": w.t_start,
+                "t_end": w.t_end,
+                "start_iso": pd.Timestamp(w.t_start, unit="s").isoformat() + "Z",
+                "end_iso": pd.Timestamp(w.t_end, unit="s").isoformat() + "Z",
+                "max_wind_ms": float(w.max_wind_ms),
+            }
+            for w in plan.wind_windows
+        ],
+        "sorties": [
+            {
+                "drone_id": int(s.drone_id),
+                "t_start": s.t_start,
+                "t_end": s.t_end,
+                "duration_h": float(s.duration_h),
+                "distance_km": float(s.distance_km),
+                "n_waypoints": len(s.waypoints),
+                "n_observations": None,
+                "round": s.round,
+            }
+            for s in sorties
+        ],
+        "observations": [],
+    }
+
+
 def _render_markdown(
     dist,
     plan,
