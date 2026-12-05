@@ -16,6 +16,7 @@ flotsam_watershed Sprint 1 全量测试套件
 
 from __future__ import annotations
 
+import ast
 import json
 import subprocess
 import sys
@@ -95,10 +96,20 @@ class TestArchitectureBoundaries:
         pipeline_dir = REPO_ROOT / "flotsam_pipeline"
         modules = sorted(pipeline_dir.glob("*.py"))
         assert len(modules) > 50, f"只扫到 {len(modules)} 个模块 — 扫描根不对?"
+        # 按 **import** 判断, 不是按文本: 注释/文档里提到对方包名不算依赖
+        # (这条守卫曾把一句 docstring 判成违规).
         offenders = []
         for py in modules:
-            if "flotsam_watershed" in py.read_text(encoding="utf-8"):
-                offenders.append(py.name)
+            tree = ast.parse(py.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                names = []
+                if isinstance(node, ast.Import):
+                    names = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    names = [node.module]
+                if any("flotsam_watershed" in n for n in names):
+                    offenders.append(py.name)
+                    break
         assert offenders == []
 
     def test_zero_heavy_geo_or_solver_imports(self):

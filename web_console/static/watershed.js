@@ -672,8 +672,17 @@
     }
   }
 
+  /** 连接态: 只反映真实请求结果, 不预先宣称 (E-47). */
+  function setConnState(ok) {
+    const el = document.getElementById("ws-conn");
+    if (!el) return;
+    el.textContent = ok ? "本地后端已连接" : "后端不可用";
+    el.dataset.state = ok ? "ok" : "offline";
+  }
+
   async function loadRuns(preferKey) {
     const resp = await fetch("/api/watershed/runs");
+    setConnState(resp.ok);
     const data = await resp.json();
     const sel = document.getElementById("ws-run-select");
     const runs = data.runs || [];
@@ -1151,6 +1160,10 @@
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
   loadCustomGraphs();
-  loadRuns();
-  loadCalibrationCheck();
+  // 首屏请求失败也要落到"后端不可用", 而不是静默保持占位
+  loadRuns().catch(() => setConnState(false));
+  loadCalibrationCheck().catch(() => {
+    const badge = document.getElementById("ws-calib-badge");
+    if (badge) badge.textContent = "不可用";
+  });
 })();

@@ -206,9 +206,6 @@
       <span class="ctx-key">预算 BUDGET</span>
       <span class="ctx-val" id="ws-budget">—</span>
     </div>
-    <button class="evidence-chip" id="ws-maturity-chip" type="button" data-level="demo" title="科学成熟度审计">
-      <span class="evidence-dot"></span><span id="ws-maturity-text">B/C · 物理守恒已核对</span>
-    </button>
   </div>
 
   <div class="top-actions">
@@ -218,7 +215,8 @@
     <button class="btn" id="ws-open-import" type="button" title="上传自定义 ESRI ASCII DEM + GeoJSON 构建本地流域拓扑">导入 DEM</button>
     <button class="btn" id="ws-open-replay" type="button" title="回放外部 3D/视觉识别观测并即时重新规划清运与拦截工单">外部回放</button>
     <button class="btn btn-primary" id="ws-open-run" type="button">推演新暴雨</button>
-    <div class="link-state"><span class="pulse-dot"></span><span id="ws-conn">OFFLINE READY</span></div>
+    <!-- 连接态由 JS 按真实请求结果填写 (E-47): 未连上之前不宣称任何状态 -->
+    <div class="link-state"><span class="pulse-dot"></span><span id="ws-conn">—</span></div>
   </div>
 </header>
 
