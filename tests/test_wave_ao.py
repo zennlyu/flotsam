@@ -314,7 +314,7 @@ class TestRealMaskedEndToEnd:
     def test_real_masked_separation_is_one_grid_cell(self):
         """numpy 冻结 vs OpenDrift 爬行: 分离 O(1 格), 探针实测 ~2.2 km."""
         res = odc.run_opendrift_crossval_masked(
-            odc._coast_field(),
+            odc.coast_field(),
             release=(122.92, 31.0),
             duration_h=40.0,
             dt_s=3600.0,

@@ -80,7 +80,9 @@ SIZE_CEILINGS = {
     "tests/test_console_api.py": 3069,
     "tests/test_analysis_planners.py": 2530,
     "tests/test_pipeline_core.py": 1764,
-    "tests/test_cli.py": 1397,
+    # 1397 -> 1410: 打包守卫改为按相对路径排除 + 排除自身 + 扫描量断言
+    # (此前在 .worktrees/ 检出里静默失效, 整个重构期间没执行过)
+    "tests/test_cli.py": 1410,
     "tests/test_beaching.py": 1120,
     "tests/test_recovery.py": 1058,
     "tests/test_forcing.py": 984,

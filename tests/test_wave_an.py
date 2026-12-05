@@ -335,9 +335,9 @@ class TestBenchmarkAndReport:
 )
 class TestRealEndToEnd:
     def test_real_crossval_small_separation(self):
-        from flotsam_pipeline.oracle_crossval import _selfcheck_field
+        from flotsam_pipeline.oracle_crossval import selfcheck_field
 
-        field = _selfcheck_field(nonlinear=False)
+        field = selfcheck_field(nonlinear=False)
         res = odc.run_opendrift_crossval(
             field,
             release=(122.0, 30.0),

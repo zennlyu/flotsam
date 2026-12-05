@@ -1343,18 +1343,31 @@ class TestPackaging:
 
         防回归 — web_demo/ 曾是内核的原始实现并靠副本同步; 任何人重新
         "复制一份" (而非导入 flotsam_pipeline) 都会让此测试变红.
+
+        两个曾经让本守卫静默失效的细节:
+        1. 排除项按**相对检出根**的首段判断. 用绝对路径判断时, 在
+           `.worktrees/<name>` 里的检出中每个文件都含 ".worktrees" →
+           扫描恒空 → 测试永远绿 (实际发生过: 整个重构期间它没跑过).
+        2. 必须排除本文件自身: 它含有被搜索的符号字面量.
         """
-        excluded_dirs = {".git", ".venv", "build", "__pycache__", ".worktrees"}
+        excluded_top = {".git", ".venv", "build", ".worktrees"}
+        self_path = Path(__file__).resolve()
         offenders = []
+        scanned = 0
         for py in REPO_ROOT.rglob("*.py"):
-            if excluded_dirs & set(py.parts):
+            rel = py.relative_to(REPO_ROOT)
+            if rel.parts and rel.parts[0] in excluded_top:
                 continue
-            if py.parent == self.PKG_DIR or self.PKG_DIR in py.parents:
+            if "__pycache__" in rel.parts or py == self_path:
                 continue
+            if self.PKG_DIR in py.parents:
+                continue
+            scanned += 1
             text = py.read_text(encoding="utf-8", errors="ignore")
             hits = [sym for sym in self.KERNEL_SYMBOLS if sym in text]
             if hits:
-                offenders.append(f"{py.relative_to(REPO_ROOT)}: {hits}")
+                offenders.append(f"{rel}: {hits}")
+        assert scanned > 50, f"扫描范围异常 (只看 {scanned} 个文件) — 是否从子目录运行?"
         assert (
             not offenders
         ), "内核/风场出现第二份实现 (应导入 flotsam_pipeline): " + str(offenders)
