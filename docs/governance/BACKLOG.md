@@ -28,6 +28,9 @@ behavioural equivalence come first.
 
 | E-40 | `seasonal_fate.py` had grown to 2,354 lines / 32 top-level functions spanning scenarios, climatology, spatial maps, basin transport, entropy, ensembles and markdown formatters — the last god module | flotsam_pipeline/seasonal_fate.py (pre-refactor) | done (batch 19: split into seasonal_fate (core scenarios/climatology, 1275) + seasonal_fate_maps (424) + seasonal_fate_transport (713); shared `_centered_year_slope` stays in core) |
 
+| E-42 | Gridded-field sampling implemented twice (`wind_era5.Era5WindGrid.sample` and `stokes_drift.StokesDriftGrid.sample`, 35 identical lines incl. the nested `_interp`/`bilinear`), and `_build_grid_coords` twice | wind_era5.py:52, stokes_drift.py:74 (pre-refactor) | done (batch 23: `gridding.sample_series` + `gridding.build_grid_coords`) |
+| E-43 | Two identical advection wrappers (`recovery._advect_trajectories` and `recovery_validation.advect_truth`) on top of the same `transport.advect_particles` call | recovery.py:427, recovery_validation.py:65 (pre-refactor) | done (batch 23: both deleted, call sites call transport directly) |
+
 ## Console / web layer
 
 | id | finding | evidence | status |

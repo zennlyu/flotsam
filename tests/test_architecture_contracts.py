@@ -54,9 +54,9 @@ SIZE_CEILINGS = {
     "flotsam_pipeline/seasonal_fate.py": 1275,
     "flotsam_pipeline/seasonal_fate_transport.py": 713,
     "flotsam_pipeline/seasonal_fate_maps.py": 424,
-    "flotsam_pipeline/recovery_validation.py": 2124,
+    "flotsam_pipeline/recovery_validation.py": 2085,
     "flotsam_pipeline/run_pipeline.py": 1447,
-    "flotsam_pipeline/recovery.py": 1082,
+    "flotsam_pipeline/recovery.py": 1049,
     "flotsam_pipeline/validation_campaign.py": 1016,
     "flotsam_pipeline/drogue_campaign.py": 983,
     # 904 -> 930: blueprint_rc 的字体策略参数与说明 (E-41); 之后只许降.

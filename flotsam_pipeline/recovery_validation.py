@@ -62,34 +62,6 @@ REPO_ROOT = Path(__file__).parent.parent
 # 本模块只做验证消费 — 不再持有第二份公式.
 
 
-def advect_truth(
-    field,
-    lons: np.ndarray,
-    lats: np.ndarray,
-    t_start: float,
-    horizon_h: float,
-    windage: float = 0.0,
-    wind_uv_fn=None,
-    dt: float = 1800.0,
-) -> tuple[np.ndarray, np.ndarray]:
-    """真值粒子前向平流, 返回全轨迹 (n, T) — 确定性 (无随机扩散).
-
-    拦截几何评分针对确定性输运路径; 扩散展宽由捕获半径 R 扫描吸收.
-    数值在 transport.advect_particles 里只有一份.
-    """
-    return advect_particles(
-        field,
-        lons,
-        lats,
-        t_start,
-        horizon_h,
-        dt=dt,
-        windage=windage,
-        wind_uv_fn=wind_uv_fn,
-        trajectories=True,
-    )
-
-
 def perturb_transport_field(field, amplitude_ms: float, seed: int):
     """BJ: 名义流场 + 无散度合成涡扰动 (打破孪生'同流场'循环验证).
 
@@ -562,7 +534,7 @@ def run_twin_experiment(
     # ---- 真值从决策时刻前向平流 ----
     # BJ/BK: truth_transport_error_ms>0 时真值用扰动输运场平流 (预测/同化/拦截
     #     点仍用名义场). BJ 只打破回收阶段; BK 另在真值生成处打破预测窗口.
-    traj_lon, traj_lat = advect_truth(
+    traj_lon, traj_lat = advect_particles(
         truth_transport_field,
         gt.lons,
         gt.lats,
@@ -570,6 +542,7 @@ def run_twin_experiment(
         horizon_h,
         windage=0.02,
         wind_uv_fn=climate_wind_u_v,
+        trajectories=True,
     )
 
     # ---- 基线点集 ----

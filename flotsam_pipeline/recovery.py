@@ -424,30 +424,6 @@ def _sample_posterior(
     )
 
 
-def _advect_trajectories(
-    field,
-    lons: np.ndarray,
-    lats: np.ndarray,
-    t_start: float,
-    horizon_h: float,
-    windage: float = 0.0,
-    wind_uv_fn=None,
-    dt: float = 1800.0,
-) -> tuple[np.ndarray, np.ndarray]:
-    """把粒子沿流场前向平流, 返回全轨迹 (n, T) — 确定性 (无随机扩散)."""
-    return advect_particles(
-        field,
-        lons,
-        lats,
-        t_start,
-        horizon_h,
-        dt=dt,
-        windage=windage,
-        wind_uv_fn=wind_uv_fn,
-        trajectories=True,
-    )
-
-
 def capture_fraction(
     traj_lon: np.ndarray,
     traj_lat: np.ndarray,
@@ -516,7 +492,8 @@ def expected_interception_tradeoff(
             for k in range(1, len(intercepts) + 1)
         ]
     lons, lats = sampled
-    traj_lon, traj_lat = _advect_trajectories(
+    # 全轨迹 (拦截是过程量): 数值在 transport.advect_particles 里只有一份
+    traj_lon, traj_lat = advect_particles(
         current_field,
         lons,
         lats,
@@ -524,6 +501,7 @@ def expected_interception_tradeoff(
         horizon_h,
         windage=windage,
         wind_uv_fn=wind_uv_fn,
+        trajectories=True,
     )
     tradeoff = []
     for k in range(1, len(intercepts) + 1):

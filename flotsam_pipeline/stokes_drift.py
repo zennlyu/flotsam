@@ -25,6 +25,9 @@ stokes_drift — 波浪 Stokes 漂移接入 (Open-Meteo Marine API)
 
 from __future__ import annotations
 
+from .gridding import build_grid_coords
+from .gridding import sample_series
+
 import json
 import urllib.parse
 import urllib.request
@@ -72,50 +75,11 @@ class StokesDriftGrid:
         self.v = np.asarray(v, dtype=np.float64)
 
     def sample(self, lat_q, lon_q, t_q):
-        """双线性空间 + 线性时间插值. 输入可为标量或数组."""
-        lat_q = np.atleast_1d(np.asarray(lat_q, dtype=np.float64))
-        lon_q = np.atleast_1d(np.asarray(lon_q, dtype=np.float64))
-        t_q = np.atleast_1d(np.asarray(t_q, dtype=np.float64))
-
-        # 时间索引 (线性插值, 越界 clamp)
-        t_idx = np.interp(t_q, self.time, np.arange(len(self.time)))
-        t0 = np.clip(np.floor(t_idx).astype(int), 0, len(self.time) - 2)
-        t1 = t0 + 1
-        wt = np.clip(t_idx - t0, 0.0, 1.0)
-
-        # 空间索引 (双线性, 越界 clamp)
-        y_idx = np.interp(lat_q, self.lat, np.arange(len(self.lat)))
-        x_idx = np.interp(lon_q, self.lon, np.arange(len(self.lon)))
-        y0 = np.clip(np.floor(y_idx).astype(int), 0, len(self.lat) - 2)
-        y1 = y0 + 1
-        x0 = np.clip(np.floor(x_idx).astype(int), 0, len(self.lon) - 2)
-        x1 = x0 + 1
-        wy = np.clip(y_idx - y0, 0.0, 1.0)
-        wx = np.clip(x_idx - x0, 0.0, 1.0)
-
-        def _interp(arr):
-            def bilinear(ti):
-                c00 = arr[y0, x0, ti]
-                c01 = arr[y0, x1, ti]
-                c10 = arr[y1, x0, ti]
-                c11 = arr[y1, x1, ti]
-                top = c00 * (1 - wx) + c01 * wx
-                bot = c10 * (1 - wx) + c11 * wx
-                return top * (1 - wy) + bot * wy
-
-            return bilinear(t0) * (1 - wt) + bilinear(t1) * wt
-
-        return _interp(self.u), _interp(self.v)
-
-
-def _build_grid_coords(lat: float, lon: float, radius_deg: float, step_deg: float):
-    """以 (lat, lon) 为中心生成规则网格坐标 (升序)."""
-    n = int(np.floor(radius_deg / step_deg))
-    lats = np.clip([lat + i * step_deg for i in range(-n, n + 1)], -89.9, 89.9)
-    lons = np.sort(
-        ((np.array([lon + i * step_deg for i in range(-n, n + 1)]) + 180) % 360) - 180
-    )
-    return np.asarray(lats), lons
+        """双线性空间 + 线性时间插值 (实现在 gridding.sample_series)."""
+        return (
+            sample_series(self.lat, self.lon, self.time, self.u, lat_q, lon_q, t_q),
+            sample_series(self.lat, self.lon, self.time, self.v, lat_q, lon_q, t_q),
+        )
 
 
 def fetch_stokes_drift(
@@ -151,7 +115,7 @@ def fetch_stokes_drift(
                 print(f"[stokes] 使用缓存 {cache_path.name}")
                 return StokesDriftGrid(**hit)
 
-    lats, lons = _build_grid_coords(lat, lon, radius_deg, step_deg)
+    lats, lons = build_grid_coords(lat, lon, radius_deg, step_deg)
     start_date = pd.Timestamp(start_unix, unit="s").strftime("%Y-%m-%d")
     end_date = pd.Timestamp(end_unix, unit="s").strftime("%Y-%m-%d")
 

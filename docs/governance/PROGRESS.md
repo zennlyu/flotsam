@@ -431,3 +431,23 @@ Left parked (needs a wording decision): the two *static* status chips in
 "B/C · 物理守恒已核对"; both are hardcoded marketing copy styled as live status
 and no JS ever updates them. Deleting or wiring them is a product call.
 
+
+### Batch 23 - one gridded-field sampler, one advection call (E-42, E-43)
+
+A fresh duplicate scan after the earlier batches found two survivors:
+
+1. `wind_era5.Era5WindGrid.sample` and `stokes_drift.StokesDriftGrid.sample`
+   were 35 identical lines (bilinear in space, linear in time, clamped, with the
+   same nested `_interp`/`bilinear` closures), and `_build_grid_coords` existed
+   twice. They serve *different* forcing paths (wind vs waves) - exactly the
+   shape where someone changes one and forgets the other.
+2. `recovery._advect_trajectories` and `recovery_validation.advect_truth` were
+   identical wrappers over the same `transport.advect_particles(...)` call.
+
+`flotsam_pipeline/gridding.py` now owns `sample_series()` and
+`build_grid_coords()`; both grid classes delegate and their local copies are
+gone. Both advection wrappers are deleted - call sites call transport directly.
+
+`wind_era5.py` 221 -> 183, `stokes_drift.py` 255 -> 219, `recovery.py`
+1082 -> 1049, `recovery_validation.py` 2124 -> 2085; ceilings lowered.
+
