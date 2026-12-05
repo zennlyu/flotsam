@@ -474,3 +474,25 @@ but keeps each class's default explicit.
 
 `test_analysis_planners.py` 2597 -> 2542, `fvcom_coops.py` 338 -> 328.
 
+
+### Batch 25 - one coast-field fixture for every class that needs it (E-45)
+
+The last large fixture duplication: 17 classes across `test_seasonal_fate.py`,
+`test_beaching.py` and `test_analysis_planners.py` each carried their own
+`_coast_field` (plus a `_slow_coast_field`), all building the same 51x51 field
+with `lon>123` as land.
+
+A per-file `CoastFieldMixin` delegates to the shared
+`pipeline_helpers.coast_field()`; only the per-class *default current* stayed
+explicit, because it genuinely differs: 0.0 for the wind-driven seasonal
+classes, 0.03 for the slow trend/entropy classes, 0.05 for the planner classes,
+1.5 for beaching.
+
+That difference is exactly what a body-only duplicate scan cannot see: the first
+pass gave every class the 0.0 default and three trend tests failed (a basin
+destination flipped from 'outside' to 'north_sea'). The suite caught it; the
+defaults are now explicit with a comment naming the trap.
+
+`test_seasonal_fate.py` 3251 -> 2999, `test_beaching.py` 1131 -> 1120,
+`test_analysis_planners.py` 2542 -> 2530.
+

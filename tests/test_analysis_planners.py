@@ -75,6 +75,23 @@ from tests.pipeline_helpers import (  # noqa: E402
 )
 
 
+class CoastFieldMixin:
+    """合成海岸流场 (lon>123 为陆地, U 常量东向流) — 本文件归趋测试类共用.
+
+    这些类原先各写一份 _coast_field (逐字相同), 改一处实验设置要改多处;
+    现在只保留"默认背景流多快"这一处差异, 构造逻辑共用
+    pipeline_helpers.coast_field. 注意默认值不同: 慢流实验用 0.03/0.0,
+    常规用 0.05 — 复制时只比对函数体不看签名会漏掉这一点.
+    """
+
+    def _coast_field(self, u_const=0.05):
+        return coast_field(u_const)
+
+    def _slow_coast_field(self, u_const=0.03):
+        """慢速东向流: 到岸时间跨月, 用于逐格归趋统计."""
+        return coast_field(u_const)
+
+
 class TestEnsemble:
     """ensemble.py — 扰动物理集合预报与概率评分"""
 
@@ -1597,27 +1614,8 @@ class TestNesting:
         assert np.isfinite(end_lon) and np.isfinite(end_lat)
 
 
-class TestFateStats:
+class TestFateStats(CoastFieldMixin):
     """W17: 跨月搁浅累积 + 跨盆地输运矩阵 + 质量账本闭合."""
-
-    def _slow_coast_field(self, u_const=0.03):
-        """合成海岸: 东侧 lon>123 陆地, 慢速东向流 (到岸时间跨月)."""
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _particles(self, field, n=100):
         """释放经度展开 (120.5-122.5) → 到岸时间跨月."""
@@ -1830,16 +1828,6 @@ class TestFateStats:
         p0, t0 = self._particles(field, n=5)
         with pytest.raises(ValueError):
             run_long_term_fate(field, p0, t0, horizon_days=0.001, dt_s=6 * 3600)
-
-
-class CoastFieldMixin:
-    """合成海岸流场 (lon>123 为陆地, U 常量东向流) — 四个归趋测试类共用.
-
-    这四个类原先各写一份 _coast_field (逐字相同), 改一处实验设置要改四处.
-    """
-
-    def _coast_field(self, u_const=0.05):
-        return coast_field(u_const)
 
 
 class TestClassFate(CoastFieldMixin):

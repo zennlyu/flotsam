@@ -65,7 +65,19 @@ from flotsam_pipeline.plan_io import (  # noqa: E402
 )
 from flotsam_pipeline.wind import get_wind_uv_fn  # noqa: E402
 
+from tests.pipeline_helpers import coast_field  # noqa: E402
 from tests.pipeline_helpers import START, START_S  # noqa: E402
+
+
+class CoastFieldMixin:
+    """合成海岸流场 (东侧 lon>123 为陆地, NaN) — 本文件 15 个归趋测试类共用.
+
+    原先每个类各写一份 _coast_field, 默认 u_const=0 (纯风驱); 现在只保留
+    默认值这一处差异, 构造逻辑共用 pipeline_helpers.coast_field.
+    """
+
+    def _coast_field(self, u_const=0.0):
+        return coast_field(u_const)
 
 
 class TestSeasonal:
@@ -479,27 +491,8 @@ class TestSeasonalValidation:
         assert skill["sign_agreement"] >= 0.5
 
 
-class TestSeasonalFate:
+class TestSeasonalFate(CoastFieldMixin):
     """G1: 季节化长期归趋 (W16 季风风 × W17 长期搁浅引擎耦合)."""
-
-    def _coast_field(self, u_const=0.0):
-        """合成海岸: 东侧 lon>123 陆地; u_const=0 → 纯风驱场景."""
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _particles(self, field, n=40, lon0=122.5, lat0=31.5):
         t0 = float(field.time[0])
@@ -844,27 +837,8 @@ class TestSeasonalBasinTransport:
         assert summer_total == sum(tm7["matrix"].values())
 
 
-class TestCoastalBeachingFlux:
+class TestCoastalBeachingFlux(CoastFieldMixin):
     """G3: 逐岸段年度搁浅通量 (岸线污染风险产品) + markdown 报告段."""
-
-    def _coast_field(self, u_const=0.0):
-        """东海岸 lon>123 陆地; u_const=0 → 纯风驱."""
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _scenarios(self, field, months):
         from flotsam_pipeline.models import ReleaseSource
@@ -957,26 +931,8 @@ class TestCoastalBeachingFlux:
         assert md.count("\n| ") >= 2
 
 
-class TestSeasonalFateMaps:
+class TestSeasonalFateMaps(CoastFieldMixin):
     """H1: 季节化动力学归趋图 (G1 季节风 × N3 拉格朗日归趋图)."""
-
-    def _coast_field(self, u_const=0.0):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def test_start_unix_backward_compatible(self):
         """向后兼容: start_unix=None 与显式 field.time[0] 逐位一致."""
@@ -1101,26 +1057,8 @@ class TestSeasonalFateMaps:
             seasonal_fate_map_diff({**maps, 7: maps2[7]}, 1, 7)
 
 
-class TestSeasonalDynamicTransport:
+class TestSeasonalDynamicTransport(CoastFieldMixin):
     """H2: 季节动力学输运 (G1 情景 × N3 归趋图 dest × G2 聚合结构)."""
-
-    def _coast_field(self, u_const=0.0):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _setup(self):
         """归趋图 (7 月向岸) + G1 情景 (1/7 月). 先数值核算的方向性场景."""
@@ -1346,26 +1284,8 @@ class TestFloatingSubbasins:
             cluster_floating_subbasins(fm, n_clusters=0)
 
 
-class TestSeasonalSubbasinComparison:
+class TestSeasonalSubbasinComparison(CoastFieldMixin):
     """I2: 亚盆地季节对比 (I1 聚类 × H1 季节归趋图)."""
-
-    def _coast_field(self, u_const=0.0):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _maps(self, field, months=(1, 7), horizon_days=5, p_beach=0.0):
         from flotsam_pipeline.seasonal_fate_maps import seasonal_fate_maps
@@ -1463,26 +1383,8 @@ class TestSeasonalSubbasinComparison:
         assert np.isnan(out["centroid_shift_km"][(1, 7)])
 
 
-class TestInterannualSeasonalFate:
+class TestInterannualSeasonalFate(CoastFieldMixin):
     """J1: 年际调制风 + 多年季节归趋 (G1 × 年际变率)."""
-
-    def _coast_field(self, u_const=0.0):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _sources(self):
         from flotsam_pipeline.models import ReleaseSource
@@ -1643,26 +1545,8 @@ class TestInterannualSeasonalFate:
             )
 
 
-class TestMultiyearFateClimatology:
+class TestMultiyearFateClimatology(CoastFieldMixin):
     """J2: 多年归趋气候态 (多年均值/分位区间 + 逐月气候态 + markdown)."""
-
-    def _coast_field(self, u_const=0.0):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _sources(self):
         from flotsam_pipeline.models import ReleaseSource
@@ -1778,26 +1662,8 @@ class TestMultiyearFateClimatology:
             multiyear_fate_climatology(my, quantiles=())
 
 
-class TestMultiyearBeachingClimatologyMap:
+class TestMultiyearBeachingClimatologyMap(CoastFieldMixin):
     """K1: 多年搁浅热点气候态图 (J1 × 空间网格化)."""
-
-    def _coast_field(self):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.zeros((len(lat), len(lon)))
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
@@ -1939,26 +1805,8 @@ class TestMultiyearBeachingClimatologyMap:
             multiyear_beaching_climatology_map(my, self.BBOX, grid_res_deg=0.0)
 
 
-class TestMultiyearCoastalFluxClimatology:
+class TestMultiyearCoastalFluxClimatology(CoastFieldMixin):
     """L1: 多年岸段搁浅通量气候态 (G3 × J1 年际)."""
-
-    def _coast_field(self):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.zeros((len(lat), len(lon)))
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
@@ -2095,26 +1943,8 @@ class TestMultiyearCoastalFluxClimatology:
         assert "诚实边界" in md
 
 
-class TestMultiyearBasinTransportClimatology:
+class TestMultiyearBasinTransportClimatology(CoastFieldMixin):
     """M1: 跨盆地输运年际气候态 (G2 × J1 年际)."""
-
-    def _coast_field(self):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.zeros((len(lat), len(lon)))
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
@@ -2245,26 +2075,8 @@ class TestMultiyearBasinTransportClimatology:
             )
 
 
-class TestTrendMultiyearFate:
+class TestTrendMultiyearFate(CoastFieldMixin):
     """P1: 年代际趋势归趋 (J1 × 线性趋势)."""
-
-    def _coast_field(self, u_const=0.0):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
@@ -2406,26 +2218,8 @@ class TestTrendMultiyearFate:
             )
 
 
-class TestTrendBeachingSlopeMap:
+class TestTrendBeachingSlopeMap(CoastFieldMixin):
     """R1: 逐格搁浅热点趋势斜率图 (P1 × K1)."""
-
-    def _coast_field(self, u_const=0.0):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
@@ -2536,26 +2330,8 @@ class TestTrendBeachingSlopeMap:
             trend_beaching_slope_map(tr, self.BBOX, grid_res_deg=0.0)
 
 
-class TestTrendCoastalFluxSlope:
+class TestTrendCoastalFluxSlope(CoastFieldMixin):
     """T1: 岸段搁浅通量趋势斜率 (P1 × L1)."""
-
-    def _coast_field(self, u_const=0.0):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
@@ -2643,26 +2419,12 @@ class TestTrendCoastalFluxSlope:
         assert out["worst_segment"] == "north"
 
 
-class TestTrendBasinTransportSlope:
+class TestTrendBasinTransportSlope(CoastFieldMixin):
     """V1: 跨盆地输运份额趋势斜率 (P1 × M1)."""
 
     def _coast_field(self, u_const=0.03):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
+        """本类用更慢的背景流 (0.03 m/s): 趋势/熵对慢流更敏感."""
+        return coast_field(u_const)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource
@@ -3133,26 +2895,12 @@ class TestBasinTransportRowSumInvariant:
                     assert s == pytest.approx(1.0, abs=1e-12), (o, season)
 
 
-class TestInterannualEntropyTrend:
+class TestInterannualEntropyTrend(CoastFieldMixin):
     """Z1: 年际熵变率·可预测性漂移 (Y1 × J1/P1)."""
 
     def _coast_field(self, u_const=0.03):
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
+        """本类用更慢的背景流 (0.03 m/s): 趋势/熵对慢流更敏感."""
+        return coast_field(u_const)
 
     def _sources(self, n=60):
         from flotsam_pipeline.models import ReleaseSource

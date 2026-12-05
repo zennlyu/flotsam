@@ -65,7 +65,15 @@ from flotsam_pipeline.plan_io import (  # noqa: E402
 )
 from flotsam_pipeline.wind import get_wind_uv_fn  # noqa: E402
 
+from tests.pipeline_helpers import coast_field  # noqa: E402
 from tests.pipeline_helpers import START, START_S  # noqa: E402
+
+
+class CoastFieldMixin:
+    """合成海岸流场 (东侧 lon>123 为陆地) — 搁浅测试共用."""
+
+    def _coast_field(self, u_const=1.5):
+        return coast_field(u_const)
 
 
 class TestBeachLitterIO:
@@ -744,27 +752,8 @@ class TestOsparBeachingCampaign:
         assert out.exists() and out.stat().st_size > 1000
 
 
-class TestBeaching:
+class TestBeaching(CoastFieldMixin):
     """W10: 概率搁浅三态状态机 + 质量守恒账本."""
-
-    def _coast_field(self, u_const=1.5):
-        """合成海岸: 东侧 lon>123 为陆地 (NaN), 均匀东向流推向岸."""
-        lon = np.linspace(120, 125, 51)
-        lat = np.linspace(29, 34, 51)
-        U = np.full((len(lat), len(lon)), u_const)
-        V = np.zeros_like(U)
-        land = lon > 123.0
-        U[:, land] = np.nan
-        V[:, land] = np.nan
-        times = pd.date_range("2000-01-01", periods=3, freq="D").values
-        ds = xr.Dataset(
-            {
-                "U": (["lat", "lon", "time"], np.repeat(U[:, :, None], 3, axis=2)),
-                "V": (["lat", "lon", "time"], np.repeat(V[:, :, None], 3, axis=2)),
-            },
-            coords={"lon": lon, "lat": lat, "time": times},
-        )
-        return CurrentField2D(ds)
 
     def _particles(self, field, n=10):
         t0 = float(field.time[0])

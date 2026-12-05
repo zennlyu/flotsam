@@ -75,12 +75,12 @@ SIZE_CEILINGS = {
     "web_console/static/console.js": 3505,
     "web_console/static/watershed.js": 1156,
     # E-31: the 15.3k-line test monolith was split by domain; these are its parts.
-    "tests/test_seasonal_fate.py": 3251,
+    "tests/test_seasonal_fate.py": 2999,
     "tests/test_console_api.py": 3069,
-    "tests/test_analysis_planners.py": 2542,
+    "tests/test_analysis_planners.py": 2530,
     "tests/test_pipeline_core.py": 1764,
     "tests/test_cli.py": 1397,
-    "tests/test_beaching.py": 1131,
+    "tests/test_beaching.py": 1120,
     "tests/test_recovery.py": 1058,
     "tests/test_forcing.py": 984,
 }
