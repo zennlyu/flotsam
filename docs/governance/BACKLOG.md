@@ -31,7 +31,7 @@ behavioural equivalence come first.
 | id | finding | evidence | status |
 |---|---|---|---|
 | E-20 | Ten analysis panels = ten hand-written describeX/renderX/runX triples (766 JS L, 21% of the file) + 10 identical HTML blocks + a 510-L Python preamble copy - one responsibility implemented 30x | console.js:1105-1870, index.html:348-387, app.py:588-1818 | todo |
-| E-21 | Fate endpoint preamble (404 checks, month parsing, source list, six kwargs) duplicated across 10 routes; two of them are 53/54 lines identical | app.py:1246-1299 vs app.py:1377-1430 | todo |
+| E-21 | Fate endpoint preamble (404 checks, month parsing, source list, six kwargs) duplicated across 10 routes; two of them were 53/54 lines identical | app.py:1246-1299 vs app.py:1377-1430 (pre-refactor) | done (batch 7: `_fate_inputs` + FateInputs; app.py 2434 -> 2206) |
 | E-22 | Contour level-building .map() block copied 7x with different 'major' rules | console.js:376,2052,2214,2224,2475,2515,2533 | todo |
 | E-23 | Imperative modal/status layer: 21 .style.display sites, 14 hand-typed className = 'upload-status ...' | console.js:3119-3357, watershed.js:814-1119 | todo |
 | E-24 | Map-layer registry declared in 4 places (S.layers, S.visible, MODES, index.html) and already drifted (compare has no toggle; grid/ensemble missing from every MODES.layers) | console.js:35-58,3366; index.html:92-100 | todo |

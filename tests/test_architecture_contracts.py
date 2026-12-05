@@ -58,7 +58,7 @@ SIZE_CEILINGS = {
     "flotsam_watershed/geo_importer.py": 988,
     "flotsam_watershed/run_sandbox.py": 898,
     "flotsam_watershed/autonomy_bridge.py": 803,
-    "web_console/app.py": 2434,
+    "web_console/app.py": 2206,
     "web_console/static/console.js": 3577,
     "web_console/static/watershed.js": 1149,
     "tests/test_pipeline.py": 15278,

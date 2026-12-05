@@ -110,3 +110,24 @@ bug is inert, which is why it survived a year of use. `stats.rankdata` matches
 Behaviour change is limited to tie-containing inputs; the pinned twin digest
 and every existing Spearman assertion still pass unchanged.
 
+
+### Batch 7 - console fate endpoints share one input builder (E-21)
+
+Ten analysis endpoints (seasonal-fate, multiyear-fate, multiyear-ensemble,
+trend-fate, trend-slope-map, trend-flux-slope, trend-basin-slope,
+return-period-risk, transport-entropy, entropy-trend) each opened with the same
+~50 lines: currents 404, manifest 404, month parsing, horizon range, manifest
+parse, per-source particle cap, field load. Two of those blocks were 53/54
+lines identical.
+
+`_fate_inputs()` + `FateInputs` (NamedTuple) now do that once, parameterised by
+the only three things that actually differed: the endpoint's Chinese name (error
+messages), the per-source particle cap (150/100/60), and whether the endpoint
+needs the region bbox (a manifest without `region` stays valid for the
+endpoints that never read it). Each endpoint keeps its own request-parameter
+validation and its algorithm. `web_console/app.py` 2434 -> 2206 lines.
+
+Verified: 96 console tests (every fate endpoint's 200/404/422 paths), the two
+node logic suites, and the full pytest suite green; the ratchet ceiling for
+app.py was lowered in the same commit.
+

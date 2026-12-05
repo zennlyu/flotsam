@@ -28,6 +28,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Request
@@ -564,6 +565,100 @@ async def run_ais_intersect(key: str, request: Request):
     return intersection_to_dict(res)
 
 
+# ---------------------------------------------------------------------------
+# 归档运行的按需计算输入 (十个归趋/趋势端点共用)
+# ---------------------------------------------------------------------------
+# 每个端点原先各写一遍: 目录/流场/清单的 404 检查、月份解析、horizon 范围、
+# 清单解析、每源粒子上限. 现在这些只有一份; 端点只管自己的参数校验与算法.
+FATE_HORIZON_RANGE = (7.0, 90.0)
+
+
+class FateInputs(NamedTuple):
+    """一个归档运行按需计算需要的输入 (控制台归趋/趋势端点共用)."""
+
+    field: object
+    sources: list
+    month_list: list[int]
+    region_bbox: tuple | None
+    manifest: dict
+
+
+def _parse_months(months: str) -> list[int]:
+    """'1,4,7' → [1, 4, 7] (去重升序); 非整数或越界 → 422."""
+    try:
+        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
+    except ValueError as e:
+        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
+    if not month_list or any(m < 1 or m > 12 for m in month_list):
+        raise HTTPException(422, "months 每项须在 [1, 12]")
+    return month_list
+
+
+def _fate_inputs(
+    key: str,
+    months: str,
+    horizon_days: float,
+    *,
+    max_particles: int,
+    purpose: str,
+    need_bbox: bool = False,
+):
+    """归档运行 → (field, sources, month_list, region_bbox, manifest).
+
+    缺件 → 404 (信息含端点名), 非法参数/清单 → 422. 每源粒子数按端点上限
+    截断 (按需计算, 保持响应秒级).
+
+    Args:
+        max_particles: 每源粒子上限 (各异端点不同: 150 / 100 / 60).
+        purpose: 中文端点名, 只出现在错误信息里.
+        need_bbox: 端点是否用区域 bbox (不用则清单缺 region 不算错).
+    """
+    d = _run_dir(key)
+    currents_path = d / "currents.nc"
+    if not currents_path.exists():
+        raise HTTPException(
+            404, f"运行 {key} 缺少 currents.nc — {purpose}需要归档流场 (旧版运行?)"
+        )
+    manifest_path = d / "run_manifest.json"
+    if not manifest_path.exists():
+        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
+
+    month_list = _parse_months(months)
+    if not (FATE_HORIZON_RANGE[0] <= horizon_days <= FATE_HORIZON_RANGE[1]):
+        raise HTTPException(422, "horizon_days 须在 [7, 90]")
+
+    try:
+        m = json.loads(manifest_path.read_text("utf-8"))
+        raw_sources = m["sources"]
+        region_bbox = (
+            tuple(float(x) for x in m["region"]["bbox"]) if need_bbox else None
+        )
+    except (KeyError, json.JSONDecodeError) as e:
+        if need_bbox:
+            raise HTTPException(
+                422, f"run_manifest.json 缺 region.bbox/sources: {e}"
+            ) from e
+        raise HTTPException(422, f"run_manifest.json 缺 sources: {e}") from e
+    if not raw_sources:
+        raise HTTPException(422, f"运行清单无释放源, 无法计算{purpose}")
+
+    from flotsam_pipeline.hycom_currents import load_current_field_nc
+    from flotsam_pipeline.models import ReleaseSource
+
+    field = load_current_field_nc(currents_path)
+    sources = [
+        ReleaseSource(
+            lon=float(s_["lon"]),
+            lat=float(s_["lat"]),
+            strength=float(s_.get("strength", 1.0)),
+            n_particles=min(int(s_.get("n_particles", max_particles)), max_particles),
+            label=str(s_.get("label", "")),
+        )
+        for s_ in raw_sources
+    ]
+    return FateInputs(field, sources, month_list, region_bbox, m)
+
+
 @app.get("/api/run/{key}/seasonal-fate")
 async def run_seasonal_fate(
     key: str, months: str = "1,4,7,10", horizon_days: float = 30.0
@@ -585,57 +680,22 @@ async def run_seasonal_fate(
     诚实边界: 季节风为一阶谐波参数化 + 海流稳态 + 搁浅常数假设;
     产品是相对风险排序, 非绝对通量预报 (见 seasonal_fate 模块).
     """
-    d = _run_dir(key)
-    currents_path = d / "currents.nc"
-    if not currents_path.exists():
-        raise HTTPException(
-            404, f"运行 {key} 缺少 currents.nc — 季节归趋需要归档流场 (旧版运行?)"
-        )
-    manifest_path = d / "run_manifest.json"
-    if not manifest_path.exists():
-        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
+    ctx = _fate_inputs(
+        key,
+        months,
+        horizon_days,
+        max_particles=150,
+        purpose="季节归趋",
+        need_bbox=True,
+    )
+    field, sources, month_list = ctx.field, ctx.sources, ctx.month_list
+    region_bbox = ctx.region_bbox
 
-    # 解析月份子集
-    try:
-        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
-    except ValueError as e:
-        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
-    if not month_list or any(m < 1 or m > 12 for m in month_list):
-        raise HTTPException(422, "months 每项须在 [1, 12]")
-    if not (7.0 <= horizon_days <= 90.0):
-        raise HTTPException(422, "horizon_days 须在 [7, 90]")
-
-    try:
-        m = json.loads(manifest_path.read_text("utf-8"))
-        region_bbox = m["region"]["bbox"]
-        raw_sources = m["sources"]
-    except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(
-            422, f"run_manifest.json 缺 region.bbox/sources: {e}"
-        ) from e
-    if not raw_sources:
-        raise HTTPException(422, "运行清单无释放源, 无法计算季节归趋")
-
-    from flotsam_pipeline.hycom_currents import load_current_field_nc
-    from flotsam_pipeline.models import ReleaseSource
     from flotsam_pipeline.seasonal_fate import (
         aggregate_seasonal_fate,
         coastal_beaching_flux,
         monthly_release_fate_scenarios,
     )
-
-    field = load_current_field_nc(currents_path)
-    # 端点限速: 每源粒子上限 150 (按需计算, 保持响应 <1s 量级)
-    sources = [
-        ReleaseSource(
-            lon=float(s["lon"]),
-            lat=float(s["lat"]),
-            strength=float(s.get("strength", 1.0)),
-            n_particles=min(int(s.get("n_particles", 150)), 150),
-            label=str(s.get("label", "")),
-        )
-        for s in raw_sources
-    ]
 
     sc = monthly_release_fate_scenarios(
         field,
@@ -717,56 +777,24 @@ async def run_multiyear_fate(
     变率的幅度起伏), 不是真实 ENSO/再分析; 季节风一阶谐波 + 海流稳态 +
     搁浅常数假设; 产品是相对风险排序, 非绝对通量预报.
     """
-    d = _run_dir(key)
-    currents_path = d / "currents.nc"
-    if not currents_path.exists():
-        raise HTTPException(
-            404, f"运行 {key} 缺少 currents.nc — 多年归趋需要归档流场 (旧版运行?)"
-        )
-    manifest_path = d / "run_manifest.json"
-    if not manifest_path.exists():
-        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
-
+    ctx = _fate_inputs(
+        key,
+        months,
+        horizon_days,
+        max_particles=100,
+        purpose="多年归趋",
+        need_bbox=False,
+    )
+    field, sources, month_list = ctx.field, ctx.sources, ctx.month_list
     if not (1 <= n_years <= 50):
         raise HTTPException(422, "n_years 须在 [1, 50]")
     if not (0.0 <= eps < 1.0):
         raise HTTPException(422, "eps 须在 [0, 1)")
-    try:
-        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
-    except ValueError as e:
-        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
-    if not month_list or any(m < 1 or m > 12 for m in month_list):
-        raise HTTPException(422, "months 每项须在 [1, 12]")
-    if not (7.0 <= horizon_days <= 90.0):
-        raise HTTPException(422, "horizon_days 须在 [7, 90]")
 
-    try:
-        m = json.loads(manifest_path.read_text("utf-8"))
-        raw_sources = m["sources"]
-    except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(422, f"run_manifest.json 缺 sources: {e}") from e
-    if not raw_sources:
-        raise HTTPException(422, "运行清单无释放源, 无法计算多年归趋")
-
-    from flotsam_pipeline.hycom_currents import load_current_field_nc
-    from flotsam_pipeline.models import ReleaseSource
     from flotsam_pipeline.seasonal_fate import (
         multiyear_fate_climatology,
         multiyear_seasonal_fate,
     )
-
-    field = load_current_field_nc(currents_path)
-    # 端点限速: 每源粒子上限 100 (n_years × 月数情景, 保持响应秒级)
-    sources = [
-        ReleaseSource(
-            lon=float(s["lon"]),
-            lat=float(s["lat"]),
-            strength=float(s.get("strength", 1.0)),
-            n_particles=min(int(s.get("n_particles", 100)), 100),
-            label=str(s.get("label", "")),
-        )
-        for s in raw_sources
-    ]
 
     my = multiyear_seasonal_fate(
         field,
@@ -847,55 +875,24 @@ async def run_multiyear_ensemble(
     诚实边界: 成员只扰动 windage/扩散 (parameter uncertainty), 不含流场/
     模型结构误差; 年际为伪随机调制; 方差分解是描述性样本方差, 非统计推断.
     """
-    d = _run_dir(key)
-    currents_path = d / "currents.nc"
-    if not currents_path.exists():
-        raise HTTPException(
-            404, f"运行 {key} 缺少 currents.nc — 多年集合需要归档流场 (旧版运行?)"
-        )
-    manifest_path = d / "run_manifest.json"
-    if not manifest_path.exists():
-        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
-
+    ctx = _fate_inputs(
+        key,
+        months,
+        horizon_days,
+        max_particles=60,
+        purpose="多年集合",
+        need_bbox=False,
+    )
+    field, sources, month_list = ctx.field, ctx.sources, ctx.month_list
     if not (1 <= n_years <= 20):
         raise HTTPException(422, "n_years 须在 [1, 20]")
     if not (0.0 <= eps < 1.0):
         raise HTTPException(422, "eps 须在 [0, 1)")
     if not (1 <= n_members <= 8):
         raise HTTPException(422, "n_members 须在 [1, 8]")
-    try:
-        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
-    except ValueError as e:
-        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
-    if not month_list or any(m < 1 or m > 12 for m in month_list):
-        raise HTTPException(422, "months 每项须在 [1, 12]")
-    if not (7.0 <= horizon_days <= 90.0):
-        raise HTTPException(422, "horizon_days 须在 [7, 90]")
-
-    try:
-        m = json.loads(manifest_path.read_text("utf-8"))
-        raw_sources = m["sources"]
-    except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(422, f"run_manifest.json 缺 sources: {e}") from e
-    if not raw_sources:
-        raise HTTPException(422, "运行清单无释放源, 无法计算多年集合")
 
     from flotsam_pipeline.ensemble import EnsembleConfig
-    from flotsam_pipeline.hycom_currents import load_current_field_nc
-    from flotsam_pipeline.models import ReleaseSource
     from flotsam_pipeline.seasonal_fate import ensemble_multiyear_fate
-
-    field = load_current_field_nc(currents_path)
-    sources = [
-        ReleaseSource(
-            lon=float(s["lon"]),
-            lat=float(s["lat"]),
-            strength=float(s.get("strength", 1.0)),
-            n_particles=min(int(s.get("n_particles", 60)), 60),
-            label=str(s.get("label", "")),
-        )
-        for s in raw_sources
-    ]
 
     cfg = EnsembleConfig(n_members=n_members)
     ens = ensemble_multiyear_fate(
@@ -971,54 +968,23 @@ async def run_trend_fate(
     变化), 不是真实气候模式投影; 伪随机年际 + 一阶谐波 + 稳态海流 +
     常数搁浅; 相对风险排序, 非绝对通量预报.
     """
-    d = _run_dir(key)
-    currents_path = d / "currents.nc"
-    if not currents_path.exists():
-        raise HTTPException(
-            404, f"运行 {key} 缺少 currents.nc — 趋势情景需要归档流场 (旧版运行?)"
-        )
-    manifest_path = d / "run_manifest.json"
-    if not manifest_path.exists():
-        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
-
+    ctx = _fate_inputs(
+        key,
+        months,
+        horizon_days,
+        max_particles=100,
+        purpose="趋势情景",
+        need_bbox=False,
+    )
+    field, sources, month_list = ctx.field, ctx.sources, ctx.month_list
     if not (1 <= n_years <= 50):
         raise HTTPException(422, "n_years 须在 [1, 50]")
     if not (0.0 <= eps < 1.0):
         raise HTTPException(422, "eps 须在 [0, 1)")
     if abs(trend) > 1.0:
         raise HTTPException(422, "|trend| 须在 [0, 1]")
-    try:
-        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
-    except ValueError as e:
-        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
-    if not month_list or any(m < 1 or m > 12 for m in month_list):
-        raise HTTPException(422, "months 每项须在 [1, 12]")
-    if not (7.0 <= horizon_days <= 90.0):
-        raise HTTPException(422, "horizon_days 须在 [7, 90]")
 
-    try:
-        m = json.loads(manifest_path.read_text("utf-8"))
-        raw_sources = m["sources"]
-    except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(422, f"run_manifest.json 缺 sources: {e}") from e
-    if not raw_sources:
-        raise HTTPException(422, "运行清单无释放源, 无法计算趋势情景")
-
-    from flotsam_pipeline.hycom_currents import load_current_field_nc
-    from flotsam_pipeline.models import ReleaseSource
     from flotsam_pipeline.seasonal_fate import trend_multiyear_fate
-
-    field = load_current_field_nc(currents_path)
-    sources = [
-        ReleaseSource(
-            lon=float(s["lon"]),
-            lat=float(s["lat"]),
-            strength=float(s.get("strength", 1.0)),
-            n_particles=min(int(s.get("n_particles", 100)), 100),
-            label=str(s.get("label", "")),
-        )
-        for s in raw_sources
-    ]
 
     tr = trend_multiyear_fate(
         field,
@@ -1100,16 +1066,16 @@ async def run_trend_slope_map(
     诚实边界: bbox 外搁浅不计入; 逐格斜率是描述性最小二乘 (低自由度,
     不做显著性推断); trend 为人为线性参数化; 计数为粒子数非质量.
     """
-    d = _run_dir(key)
-    currents_path = d / "currents.nc"
-    if not currents_path.exists():
-        raise HTTPException(
-            404, f"运行 {key} 缺少 currents.nc — 趋势斜率图需要归档流场 (旧版运行?)"
-        )
-    manifest_path = d / "run_manifest.json"
-    if not manifest_path.exists():
-        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
-
+    ctx = _fate_inputs(
+        key,
+        months,
+        horizon_days,
+        max_particles=100,
+        purpose="趋势斜率图",
+        need_bbox=True,
+    )
+    field, sources, month_list = ctx.field, ctx.sources, ctx.month_list
+    region_bbox = ctx.region_bbox
     if not (1 <= n_years <= 50):
         raise HTTPException(422, "n_years 须在 [1, 50]")
     if not (0.0 <= eps < 1.0):
@@ -1118,44 +1084,11 @@ async def run_trend_slope_map(
         raise HTTPException(422, "|trend| 须在 [0, 1]")
     if not (0.1 <= grid_res_deg <= 2.0):
         raise HTTPException(422, "grid_res_deg 须在 [0.1, 2.0]")
-    try:
-        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
-    except ValueError as e:
-        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
-    if not month_list or any(m < 1 or m > 12 for m in month_list):
-        raise HTTPException(422, "months 每项须在 [1, 12]")
-    if not (7.0 <= horizon_days <= 90.0):
-        raise HTTPException(422, "horizon_days 须在 [7, 90]")
 
-    try:
-        m = json.loads(manifest_path.read_text("utf-8"))
-        region_bbox = m["region"]["bbox"]
-        raw_sources = m["sources"]
-    except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(
-            422, f"run_manifest.json 缺 region.bbox/sources: {e}"
-        ) from e
-    if not raw_sources:
-        raise HTTPException(422, "运行清单无释放源, 无法计算趋势斜率图")
-
-    from flotsam_pipeline.hycom_currents import load_current_field_nc
-    from flotsam_pipeline.models import ReleaseSource
     from flotsam_pipeline.seasonal_fate import (
         trend_beaching_slope_map,
         trend_multiyear_fate,
     )
-
-    field = load_current_field_nc(currents_path)
-    sources = [
-        ReleaseSource(
-            lon=float(s["lon"]),
-            lat=float(s["lat"]),
-            strength=float(s.get("strength", 1.0)),
-            n_particles=min(int(s.get("n_particles", 100)), 100),
-            label=str(s.get("label", "")),
-        )
-        for s in raw_sources
-    ]
 
     tr = trend_multiyear_fate(
         field,
@@ -1243,60 +1176,27 @@ async def run_trend_flux_slope(
     诚实边界: 年化沿用 G3 约定; 几何岸段; 逐段斜率描述性最小二乘 (低
     自由度, 不做显著性推断); trend 为人为线性参数化; 计数为粒子数非质量.
     """
-    d = _run_dir(key)
-    currents_path = d / "currents.nc"
-    if not currents_path.exists():
-        raise HTTPException(
-            404, f"运行 {key} 缺少 currents.nc — 趋势岸段通量需要归档流场 (旧版运行?)"
-        )
-    manifest_path = d / "run_manifest.json"
-    if not manifest_path.exists():
-        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
-
+    ctx = _fate_inputs(
+        key,
+        months,
+        horizon_days,
+        max_particles=100,
+        purpose="趋势岸段通量",
+        need_bbox=True,
+    )
+    field, sources, month_list = ctx.field, ctx.sources, ctx.month_list
+    region_bbox = ctx.region_bbox
     if not (1 <= n_years <= 50):
         raise HTTPException(422, "n_years 须在 [1, 50]")
     if not (0.0 <= eps < 1.0):
         raise HTTPException(422, "eps 须在 [0, 1)")
     if abs(trend) > 1.0:
         raise HTTPException(422, "|trend| 须在 [0, 1]")
-    try:
-        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
-    except ValueError as e:
-        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
-    if not month_list or any(m < 1 or m > 12 for m in month_list):
-        raise HTTPException(422, "months 每项须在 [1, 12]")
-    if not (7.0 <= horizon_days <= 90.0):
-        raise HTTPException(422, "horizon_days 须在 [7, 90]")
 
-    try:
-        m = json.loads(manifest_path.read_text("utf-8"))
-        region_bbox = m["region"]["bbox"]
-        raw_sources = m["sources"]
-    except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(
-            422, f"run_manifest.json 缺 region.bbox/sources: {e}"
-        ) from e
-    if not raw_sources:
-        raise HTTPException(422, "运行清单无释放源, 无法计算趋势岸段通量")
-
-    from flotsam_pipeline.hycom_currents import load_current_field_nc
-    from flotsam_pipeline.models import ReleaseSource
     from flotsam_pipeline.seasonal_fate import (
         trend_coastal_flux_slope,
         trend_multiyear_fate,
     )
-
-    field = load_current_field_nc(currents_path)
-    sources = [
-        ReleaseSource(
-            lon=float(s["lon"]),
-            lat=float(s["lat"]),
-            strength=float(s.get("strength", 1.0)),
-            n_particles=min(int(s.get("n_particles", 100)), 100),
-            label=str(s.get("label", "")),
-        )
-        for s in raw_sources
-    ]
 
     tr = trend_multiyear_fate(
         field,
@@ -1374,60 +1274,27 @@ async def run_trend_basin_slope(
     自由度, 不做显著性推断); trend 为人为线性参数化; 斜率单位份额/年;
     主导去向翻转只比较首尾年.
     """
-    d = _run_dir(key)
-    currents_path = d / "currents.nc"
-    if not currents_path.exists():
-        raise HTTPException(
-            404, f"运行 {key} 缺少 currents.nc — 趋势跨盆地输运需要归档流场 (旧版运行?)"
-        )
-    manifest_path = d / "run_manifest.json"
-    if not manifest_path.exists():
-        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
-
+    ctx = _fate_inputs(
+        key,
+        months,
+        horizon_days,
+        max_particles=100,
+        purpose="趋势跨盆地输运",
+        need_bbox=True,
+    )
+    field, sources, month_list = ctx.field, ctx.sources, ctx.month_list
+    region_bbox = ctx.region_bbox
     if not (1 <= n_years <= 50):
         raise HTTPException(422, "n_years 须在 [1, 50]")
     if not (0.0 <= eps < 1.0):
         raise HTTPException(422, "eps 须在 [0, 1)")
     if abs(trend) > 1.0:
         raise HTTPException(422, "|trend| 须在 [0, 1]")
-    try:
-        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
-    except ValueError as e:
-        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
-    if not month_list or any(m < 1 or m > 12 for m in month_list):
-        raise HTTPException(422, "months 每项须在 [1, 12]")
-    if not (7.0 <= horizon_days <= 90.0):
-        raise HTTPException(422, "horizon_days 须在 [7, 90]")
 
-    try:
-        m = json.loads(manifest_path.read_text("utf-8"))
-        region_bbox = m["region"]["bbox"]
-        raw_sources = m["sources"]
-    except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(
-            422, f"run_manifest.json 缺 region.bbox/sources: {e}"
-        ) from e
-    if not raw_sources:
-        raise HTTPException(422, "运行清单无释放源, 无法计算趋势跨盆地输运")
-
-    from flotsam_pipeline.hycom_currents import load_current_field_nc
-    from flotsam_pipeline.models import ReleaseSource
     from flotsam_pipeline.seasonal_fate import (
         trend_basin_transport_slope,
         trend_multiyear_fate,
     )
-
-    field = load_current_field_nc(currents_path)
-    sources = [
-        ReleaseSource(
-            lon=float(s["lon"]),
-            lat=float(s["lat"]),
-            strength=float(s.get("strength", 1.0)),
-            n_particles=min(int(s.get("n_particles", 100)), 100),
-            label=str(s.get("label", "")),
-        )
-        for s in raw_sources
-    ]
 
     tr = trend_multiyear_fate(
         field,
@@ -1514,61 +1381,32 @@ async def run_return_period_risk(
     诚实边界: 重现期水平是确定性伪随机年际样本的经验分位 (非真实海洋
     抽样); T > n_years 为样本外插值, 仅作排序参考; 未拟合极值分布.
     """
-    d = _run_dir(key)
-    currents_path = d / "currents.nc"
-    if not currents_path.exists():
-        raise HTTPException(
-            404, f"运行 {key} 缺少 currents.nc — 重现期风险需要归档流场 (旧版运行?)"
-        )
-    manifest_path = d / "run_manifest.json"
-    if not manifest_path.exists():
-        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
-
+    ctx = _fate_inputs(
+        key,
+        months,
+        horizon_days,
+        max_particles=100,
+        purpose="重现期风险",
+        need_bbox=False,
+    )
+    field, sources, month_list = ctx.field, ctx.sources, ctx.month_list
     if not (1 <= n_years <= 50):
         raise HTTPException(422, "n_years 须在 [1, 50]")
     if not (0.0 <= eps < 1.0):
         raise HTTPException(422, "eps 须在 [0, 1)")
-    try:
-        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
-    except ValueError as e:
-        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
-    if not month_list or any(m < 1 or m > 12 for m in month_list):
-        raise HTTPException(422, "months 每项须在 [1, 12]")
-    if not (7.0 <= horizon_days <= 90.0):
-        raise HTTPException(422, "horizon_days 须在 [7, 90]")
     try:
         rp_list = sorted({float(x) for x in return_periods.split(",") if x.strip()})
     except ValueError as e:
         raise HTTPException(422, f"return_periods 不是合法数值列表: {e}") from e
     if not rp_list or any(T < 1 for T in rp_list):
         raise HTTPException(422, "return_periods 每项须 ≥ 1")
+    if not rp_list or any(T < 1 for T in rp_list):
+        raise HTTPException(422, "return_periods 每项须 ≥ 1")
 
-    try:
-        m = json.loads(manifest_path.read_text("utf-8"))
-        raw_sources = m["sources"]
-    except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(422, f"run_manifest.json 缺 sources: {e}") from e
-    if not raw_sources:
-        raise HTTPException(422, "运行清单无释放源, 无法计算重现期风险")
-
-    from flotsam_pipeline.hycom_currents import load_current_field_nc
-    from flotsam_pipeline.models import ReleaseSource
     from flotsam_pipeline.seasonal_fate import (
         multiyear_seasonal_fate,
         return_period_risk,
     )
-
-    field = load_current_field_nc(currents_path)
-    sources = [
-        ReleaseSource(
-            lon=float(s["lon"]),
-            lat=float(s["lat"]),
-            strength=float(s.get("strength", 1.0)),
-            n_particles=min(int(s.get("n_particles", 100)), 100),
-            label=str(s.get("label", "")),
-        )
-        for s in raw_sources
-    ]
 
     my = multiyear_seasonal_fate(
         field,
@@ -1635,55 +1473,22 @@ async def run_transport_entropy(
     诚实边界: 熵是份额矩阵分散度 (几何盆地), 非动力学混沌/真实海洋
     不确定性; 归一化用活跃 dest 数; 0·log0 = 0; 份额为粒子数比例.
     """
-    d = _run_dir(key)
-    currents_path = d / "currents.nc"
-    if not currents_path.exists():
-        raise HTTPException(
-            404, f"运行 {key} 缺少 currents.nc — 输运路径熵需要归档流场 (旧版运行?)"
-        )
-    manifest_path = d / "run_manifest.json"
-    if not manifest_path.exists():
-        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
+    ctx = _fate_inputs(
+        key,
+        months,
+        horizon_days,
+        max_particles=150,
+        purpose="输运路径熵",
+        need_bbox=True,
+    )
+    field, sources, month_list = ctx.field, ctx.sources, ctx.month_list
+    region_bbox = ctx.region_bbox
 
-    try:
-        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
-    except ValueError as e:
-        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
-    if not month_list or any(m < 1 or m > 12 for m in month_list):
-        raise HTTPException(422, "months 每项须在 [1, 12]")
-    if not (7.0 <= horizon_days <= 90.0):
-        raise HTTPException(422, "horizon_days 须在 [7, 90]")
-
-    try:
-        m = json.loads(manifest_path.read_text("utf-8"))
-        region_bbox = m["region"]["bbox"]
-        raw_sources = m["sources"]
-    except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(
-            422, f"run_manifest.json 缺 region.bbox/sources: {e}"
-        ) from e
-    if not raw_sources:
-        raise HTTPException(422, "运行清单无释放源, 无法计算输运路径熵")
-
-    from flotsam_pipeline.hycom_currents import load_current_field_nc
-    from flotsam_pipeline.models import ReleaseSource
     from flotsam_pipeline.seasonal_fate import (
         monthly_release_fate_scenarios,
         seasonal_basin_transport,
         transport_path_entropy,
     )
-
-    field = load_current_field_nc(currents_path)
-    sources = [
-        ReleaseSource(
-            lon=float(s["lon"]),
-            lat=float(s["lat"]),
-            strength=float(s.get("strength", 1.0)),
-            n_particles=min(int(s.get("n_particles", 150)), 150),
-            label=str(s.get("label", "")),
-        )
-        for s in raw_sources
-    ]
 
     sc = monthly_release_fate_scenarios(
         field,
@@ -1762,60 +1567,27 @@ async def run_entropy_trend(
     诚实边界: 熵斜率描述性最小二乘 (低自由度不做显著性推断); 几何盆地;
     trend 人为线性参数化; 熵单位 bit.
     """
-    d = _run_dir(key)
-    currents_path = d / "currents.nc"
-    if not currents_path.exists():
-        raise HTTPException(
-            404, f"运行 {key} 缺少 currents.nc — 年际熵变率需要归档流场 (旧版运行?)"
-        )
-    manifest_path = d / "run_manifest.json"
-    if not manifest_path.exists():
-        raise HTTPException(404, f"运行 {key} 缺少 run_manifest.json")
-
+    ctx = _fate_inputs(
+        key,
+        months,
+        horizon_days,
+        max_particles=100,
+        purpose="年际熵变率",
+        need_bbox=True,
+    )
+    field, sources, month_list = ctx.field, ctx.sources, ctx.month_list
+    region_bbox = ctx.region_bbox
     if not (1 <= n_years <= 50):
         raise HTTPException(422, "n_years 须在 [1, 50]")
     if not (0.0 <= eps < 1.0):
         raise HTTPException(422, "eps 须在 [0, 1)")
     if abs(trend) > 1.0:
         raise HTTPException(422, "|trend| 须在 [0, 1]")
-    try:
-        month_list = sorted({int(x) for x in months.split(",") if x.strip()})
-    except ValueError as e:
-        raise HTTPException(422, f"months 不是合法整数列表: {e}") from e
-    if not month_list or any(m < 1 or m > 12 for m in month_list):
-        raise HTTPException(422, "months 每项须在 [1, 12]")
-    if not (7.0 <= horizon_days <= 90.0):
-        raise HTTPException(422, "horizon_days 须在 [7, 90]")
 
-    try:
-        m = json.loads(manifest_path.read_text("utf-8"))
-        region_bbox = m["region"]["bbox"]
-        raw_sources = m["sources"]
-    except (KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(
-            422, f"run_manifest.json 缺 region.bbox/sources: {e}"
-        ) from e
-    if not raw_sources:
-        raise HTTPException(422, "运行清单无释放源, 无法计算年际熵变率")
-
-    from flotsam_pipeline.hycom_currents import load_current_field_nc
-    from flotsam_pipeline.models import ReleaseSource
     from flotsam_pipeline.seasonal_fate import (
         interannual_entropy_trend,
         trend_multiyear_fate,
     )
-
-    field = load_current_field_nc(currents_path)
-    sources = [
-        ReleaseSource(
-            lon=float(s["lon"]),
-            lat=float(s["lat"]),
-            strength=float(s.get("strength", 1.0)),
-            n_particles=min(int(s.get("n_particles", 100)), 100),
-            label=str(s.get("label", "")),
-        )
-        for s in raw_sources
-    ]
 
     tr = trend_multiyear_fate(
         field,
