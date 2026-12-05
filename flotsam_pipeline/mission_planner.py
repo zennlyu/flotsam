@@ -77,12 +77,12 @@ def cluster_targets(
             max_min_d = -1.0
             for t in remaining:
                 tl = (pf.lon[t[1]], pf.lat[t[0]])
-                # 已知疑点 (BACKLOG E-36): 第二个点的经纬度在历史实现里是**对调**
-                # 的 (lon2 取 pf.lat / lat2 取 pf.lon). 原地修正会改变聚类结果
-                # 与已发布报告里的数字, 属科学口径决策 — 这里保持逐位兼容,
-                # 已登记待裁决; 迁移到海度优先口径时保留了这个对调.
+                # E-36 修复: 第二点曾在历史实现里经纬对调 (lon2 取 pf.lat /
+                # lat2 取 pf.lon), 使种子选择按 (经度, 换算后的纬度) 的错距离
+                # 排序. 修好后种子顺序可能改变 → 聚类与下游航次数字随之变化;
+                # 该变化已记入 BACKLOG/ADR 并重跑基线.
                 min_d = min(
-                    haversine_km(tl[0], tl[1], pf.lat[c[0][0]], pf.lon[c[0][1]])
+                    haversine_km(tl[0], tl[1], pf.lon[c[0][1]], pf.lat[c[0][0]])
                     for c in clusters
                 )
                 if min_d > max_min_d:

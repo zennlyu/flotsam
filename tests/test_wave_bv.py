@@ -103,9 +103,13 @@ class TestTwinDeterminismAndPin:
         assert d1 == d2
         # 数字钉住 (合成样例场, offset Δ≈12km, 2 轮): 若未来代码改动使孪生
         # 结果变化, 此处失败 — 改动者须有意识重生成报告并在 CHANGELOG 说明.
+        #
+        # 2026-12: E-36 修复 (mission_planner.cluster_targets 种子选择里第二点
+        # 经纬度对调) 改变种子顺序 → 航次覆盖略有不同. 影响: 回收区 2 (不变),
+        # 检出 23 → 22, overlap70 0.209 (不变); 摘要哈希随之更新.
         n_zones, n_obs, overlap70, obs_hash = d1
         assert n_zones > 0 and n_obs > 0, "offset 口径应非退化 (有检出有回收区)"
-        assert d1 == (2, 23, 0.209, "06f9281541fb44e0624c7ee80a7ca9a0")
+        assert d1 == (2, 22, 0.209, "d11bfe50800577781f956760c110ebd1")
 
 
 def _km(a, b):
