@@ -22,6 +22,13 @@
     lastFrameTs: 0,
   };
 
+  // 模态层开关: 两个控制台是各自独立的页面 bundle (没有模块系统/构建步骤),
+  // 所以各带一个三行 helper — 但每个 bundle 内部只有这一处写法.
+  function setModal(id, open) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = open ? "flex" : "none";
+  }
+
   function interpolatePolyline(coords, frac) {
     if (!coords || !coords.length) return null;
     if (coords.length === 1 || frac <= 0) return coords[0];
@@ -811,7 +818,7 @@
         st.textContent = "推演失败：" + (data.detail || JSON.stringify(data));
       } else {
         st.textContent = `完成：${data.run_key}`;
-        document.getElementById("ws-run-modal").style.display = "none";
+        setModal("ws-run-modal", false);
         await loadRuns(data.run_key);
       }
     } catch (e) {
@@ -866,10 +873,10 @@
   });
 
   document.getElementById("ws-open-run").addEventListener("click", () => {
-    document.getElementById("ws-run-modal").style.display = "flex";
+    setModal("ws-run-modal", true);
   });
   document.getElementById("ws-run-close").addEventListener("click", () => {
-    document.getElementById("ws-run-modal").style.display = "none";
+    setModal("ws-run-modal", false);
   });
   document.getElementById("ws-run-submit").addEventListener("click", () => {
     const omEl = document.getElementById("in-openmeteo");
@@ -1012,13 +1019,13 @@
       }
       document.getElementById("ws-replay-status").textContent = "";
       document.getElementById("ws-replay-result").innerHTML = "";
-      document.getElementById("ws-replay-modal").style.display = "flex";
+      setModal("ws-replay-modal", true);
     });
   }
   const closeReplayBtn = document.getElementById("ws-replay-close");
   if (closeReplayBtn) {
     closeReplayBtn.addEventListener("click", () => {
-      document.getElementById("ws-replay-modal").style.display = "none";
+      setModal("ws-replay-modal", false);
     });
   }
   const submitReplayBtn = document.getElementById("ws-replay-submit");
@@ -1054,13 +1061,13 @@
   if (openImportBtn) {
     openImportBtn.addEventListener("click", () => {
       document.getElementById("ws-import-status").textContent = "";
-      document.getElementById("ws-import-modal").style.display = "flex";
+      setModal("ws-import-modal", true);
     });
   }
   const closeImportBtn = document.getElementById("ws-import-close");
   if (closeImportBtn) {
     closeImportBtn.addEventListener("click", () => {
-      document.getElementById("ws-import-modal").style.display = "none";
+      setModal("ws-import-modal", false);
     });
   }
   const demoImportBtn = document.getElementById("ws-import-demo");
@@ -1116,8 +1123,8 @@
         }
         st.textContent = `导入成功：${d.n_reaches} 河段 / ${d.n_road_nodes} 路网节点`;
         await loadCustomGraphs(d.watershed_source);
-        document.getElementById("ws-import-modal").style.display = "none";
-        document.getElementById("ws-run-modal").style.display = "flex";
+        setModal("ws-import-modal", false);
+        setModal("ws-run-modal", true);
       } catch (e) {
         st.textContent = "请求异常：" + e;
       } finally {

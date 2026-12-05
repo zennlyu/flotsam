@@ -1318,5 +1318,37 @@ console.log("\n[layer registry: 图层名只有一处来源]");
     }
   }
 }
+
+console.log("\n[ui helpers: 模态/状态行/图标]");
+{
+  // 模态层: 只有 flex / none 两种态, 由 helper 决定
+  ctx.openModal("run-overlay");
+  assert(getEl("run-overlay").style.display === "flex", "openModal → flex");
+  ctx.closeModal("run-overlay");
+  assert(getEl("run-overlay").style.display === "none", "closeModal → none");
+
+  // 行/按钮: 显示时恢复 CSS 默认 (空串), 隐藏 → none
+  ctx.showEl("compare-clear", true);
+  assert(getEl("compare-clear").style.display === "", "showEl(true) → 恢复默认");
+  ctx.showEl("compare-clear", false);
+  assert(getEl("compare-clear").style.display === "none", "showEl(false) → none");
+
+  // 状态行: 文案 + 语气, 类名只有 helper 一处产生
+  ctx.setStatus("run-status", "… 进行中");
+  assert(getEl("run-status").textContent === "… 进行中", "setStatus 写文案");
+  assert(getEl("run-status").className === "upload-status", "无语气 → 基础类名");
+  ctx.setStatus("run-status", "✗ 失败", "err");
+  assert(getEl("run-status").className === "upload-status err", "err 语气");
+  ctx.setStatus("run-status", "✓ 完成", "ok");
+  assert(getEl("run-status").className === "upload-status ok", "ok 语气");
+
+  // play/pause 双图标互斥
+  ctx.setPlayIcons("icon-play", "icon-pause", true);
+  assert(getEl("icon-play").style.display === "none", "播放中: play 图标隐藏");
+  assert(getEl("icon-pause").style.display === "block", "播放中: pause 图标显示");
+  ctx.setPlayIcons("icon-play", "icon-pause", false);
+  assert(getEl("icon-play").style.display === "block", "停止: play 图标显示");
+  assert(getEl("icon-pause").style.display === "none", "停止: pause 图标隐藏");
+}
 console.log(`\n== 结果: ${failures === 0 ? "全部通过" : failures + " 项失败"} ==`);
 process.exit(failures === 0 ? 0 : 1);

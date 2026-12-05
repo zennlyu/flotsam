@@ -248,6 +248,47 @@ async function runPanel({ btn, status, path, render, busy }) {
   }
 }
 
+// ------------------------------------------------------------
+// 模态框 / 状态行 / 图标开关 (手写 style.display 与 className 的收敛)
+// ------------------------------------------------------------
+/** 显示或隐藏一个元素 (显示时恢复 CSS 默认 display). */
+function showEl(id, visible) {
+  const el = $(id);
+  if (el) el.style.display = visible ? "" : "none";
+}
+
+/** 显示/隐藏一个块级图标 (play/pause 这类显式 block 的元素). */
+function showIcon(id, visible) {
+  const el = $(id);
+  if (el) el.style.display = visible ? "block" : "none";
+}
+
+/** 打开模态层 (overlay 用 flex 居中). */
+function openModal(id) {
+  const el = $(id);
+  if (el) el.style.display = "flex";
+}
+
+/** 关闭模态层. */
+function closeModal(id) {
+  const el = $(id);
+  if (el) el.style.display = "none";
+}
+
+/** 状态行: 文案 + 语气 ("", "ok", "err") — 类名只有这一个来源. */
+function setStatus(elOrId, msg, kind = "") {
+  const el = typeof elOrId === "string" ? $(elOrId) : elOrId;
+  if (!el) return;
+  el.textContent = msg;
+  el.className = "upload-status" + (kind ? " " + kind : "");
+}
+
+/** play/pause 双图标切换. */
+function setPlayIcons(playId, pauseId, playing) {
+  showIcon(playId, !playing);
+  showIcon(pauseId, playing);
+}
+
 function toast(msg, ms = 3200) {
   const el = $("toast");
   el.textContent = msg;
@@ -2028,8 +2069,7 @@ function startEvoPlayback() {
   S.evoPlaying = true;
   S.evoPos = S.evoFrame % nFrames;
   S.evoLastTick = -1; // 哨兵: 首个 rAF 回调只校时不推进
-  $("evo-icon-play").style.display = "none";
-  $("evo-icon-pause").style.display = "block";
+  setPlayIcons("evo-icon-play", "evo-icon-pause", true);
   ensureEvoLayers();
   S.evoRafId = requestAnimationFrame(evoStep);
 }
@@ -2084,9 +2124,7 @@ function stopEvoPlayback() {
       renderDensityContours();
     }
   }
-  const ip = $("evo-icon-play"), iq = $("evo-icon-pause");
-  if (ip) ip.style.display = "block";
-  if (iq) iq.style.display = "none";
+  setPlayIcons("evo-icon-play", "evo-icon-pause", false);
 }
 
 // ------------------------------------------------------------
@@ -2122,7 +2160,7 @@ function clearCompare() {
     S.layers.compare = null;
   }
   $("compare-stats").innerHTML = "";
-  $("compare-clear").style.display = "none";
+  showEl("compare-clear", false);
 }
 
 async function runCompare() {
@@ -2178,7 +2216,7 @@ function renderCompare(cmp) {
   }
 
   S.layers.compare = group.addTo(S.map);
-  $("compare-clear").style.display = "block";
+  showIcon("compare-clear", true);
 
   // 数值统计 (诚实数值, 无视觉判断)
   const moved = stats.moved_mass_fraction;
@@ -2241,7 +2279,7 @@ function clearBt() {
     S.btLayer = null;
   }
   $("bt-attribution").innerHTML = "";
-  $("bt-clear").style.display = "none";
+  showEl("bt-clear", false);
   setBtPicking(false);
   updateBtRunBtn();
 }
@@ -2291,7 +2329,7 @@ function renderBtResult(j) {
     }).bindTooltip(`回溯终点 #${i + 1}`).addTo(group);
   });
   S.btLayer = group.addTo(S.map);
-  $("bt-clear").style.display = "block";
+  showIcon("bt-clear", true);
 
   // 归因面板
   const a = j.attribution;
@@ -2464,7 +2502,7 @@ function renderMapLayers() {
   clearLayerGroup("ensemble");
   const ensRow = $("ensemble-toggle-row");
   if (S.ensemble && S.ensemble.spread) {
-    ensRow.style.display = "";
+    showEl("ensemble-toggle-row", true);
     const sp = S.ensemble.spread;
     let spmax = 0;
     for (const row of sp) for (const v of row) if (v > spmax) spmax = v;
@@ -2481,7 +2519,7 @@ function renderMapLayers() {
       S.layers.ensemble.addTo(m);
     }
   } else {
-    ensRow.style.display = "none";
+    showEl("ensemble-toggle-row", false);
     const cb = ensRow.querySelector("input");
     if (cb) cb.checked = false;
     S.visible.ensemble = false;
@@ -2857,8 +2895,7 @@ function startPlayback() {
   if (S.playing) return;
   S.playing = true;
   S.lastFrame = performance.now();
-  $("icon-play").style.display = "none";
-  $("icon-pause").style.display = "block";
+  setPlayIcons("icon-play", "icon-pause", true);
   const step = (now) => {
     if (!S.playing) return;
     const dt = (now - S.lastFrame) / 1000;
@@ -2879,8 +2916,7 @@ function startPlayback() {
 function stopPlayback() {
   S.playing = false;
   if (S.rafId) cancelAnimationFrame(S.rafId);
-  $("icon-play").style.display = "block";
-  $("icon-pause").style.display = "none";
+  setPlayIcons("icon-play", "icon-pause", false);
 }
 
 // ------------------------------------------------------------
@@ -3050,9 +3086,8 @@ function buildObservationPayload(observations, regionName, planRef) {
 }
 
 function openUploadModal() {
-  $("upload-overlay").style.display = "flex";
-  $("upload-status").textContent = "";
-  $("upload-status").className = "upload-status";
+  openModal("upload-overlay");
+  setStatus("upload-status", "");
   $("upload-replay-hint").textContent =
     `python -m flotsam_pipeline.run_pipeline --region ` +
     `${(S.manifest && S.manifest.region && S.manifest.region.key) || "<key>"} ` +
@@ -3061,7 +3096,7 @@ function openUploadModal() {
 }
 
 function closeUploadModal() {
-  $("upload-overlay").style.display = "none";
+  closeModal("upload-overlay");
 }
 
 async function downloadUploadTemplate() {
@@ -3086,15 +3121,16 @@ async function submitUpload() {
   try {
     obs = parseObservationLines($("upload-input").value);
   } catch (e) {
-    status.textContent = `✗ ${e.message}`;
-    status.className = "upload-status err";
+    setStatus(status, `✗ ${e.message}`, "err");
     return;
   }
   btn.disabled = true;
-  status.textContent = obs.length
-    ? `… 校验并归档 ${obs.length} 条观测`
-    : "… 归档空观测批次 (无发现飞行)";
-  status.className = "upload-status";
+  setStatus(
+    status,
+    obs.length
+      ? `… 校验并归档 ${obs.length} 条观测`
+      : "… 归档空观测批次 (无发现飞行)"
+  );
   const region = S.manifest && S.manifest.region ? S.manifest.region.name : "";
   const payload = buildObservationPayload(obs, region, "mission_plan.json");
   try {
@@ -3106,18 +3142,18 @@ async function submitUpload() {
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {
       const detail = data.detail || `HTTP ${r.status}`;
-      status.textContent = `✗ ${detail}`;
-      status.className = "upload-status err";
+      setStatus(status, `✗ ${detail}`, "err");
       return;
     }
-    status.textContent =
+    setStatus(
+      status,
       `✓ 已归档 ${data.n_observations} 条观测 (共 ${data.total_count} 件) → ${data.saved_to}\n` +
-      `回放 (终端): ${data.replay_command}`;
-    status.className = "upload-status ok";
+        `回放 (终端): ${data.replay_command}`,
+      "ok"
+    );
     toast(`观测已归档: ${data.n_observations} 条`);
   } catch (e) {
-    status.textContent = `✗ 上传失败: ${e.message}`;
-    status.className = "upload-status err";
+    setStatus(status, `✗ 上传失败: ${e.message}`, "err");
   } finally {
     btn.disabled = false;
   }
@@ -3186,7 +3222,7 @@ async function pollJobStatus(statusEl, btnEl) {
     }
   } catch (e) {
     statusEl.textContent = `✗ 状态查询失败: ${e.message}`;
-    statusEl.className = "upload-status err";
+    setStatus(statusEl, `✗ 状态查询失败`, "err");
   } finally {
     if (!keepDisabled) btnEl.disabled = false;
   }
@@ -3196,22 +3232,19 @@ async function startReplay() {
   const status = $("upload-status");
   const btn = $("upload-replay-btn");
   btn.disabled = true;
-  status.textContent = "… 启动离线回放 (后台子进程)";
-  status.className = "upload-status";
+  setStatus(status, "… 启动离线回放 (后台子进程)");
   try {
     const r = await fetch(`/api/run/${S.runKey}/replay`, { method: "POST" });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {
-      status.textContent = `✗ ${data.detail || `HTTP ${r.status}`}`;
-      status.className = "upload-status err";
+      setStatus(status, `✗ ${data.detail || `HTTP ${r.status}`}`, "err");
       btn.disabled = false;
       return;
     }
     status.textContent = `… 回放进行中 (${data.region}, pid ${data.pid})`;
     pollJobStatus($("upload-status"), $("upload-replay-btn"));
   } catch (e) {
-    status.textContent = `✗ 回放启动失败: ${e.message}`;
-    status.className = "upload-status err";
+    setStatus(status, `✗ 回放启动失败: ${e.message}`, "err");
     btn.disabled = false;
   }
 }
@@ -3220,14 +3253,13 @@ async function startReplay() {
 // 新运行 (控制台触发完整管线闭环)
 // ------------------------------------------------------------
 function openRunModal() {
-  $("run-overlay").style.display = "flex";
-  $("run-status").textContent = "";
-  $("run-status").className = "upload-status";
+  openModal("run-overlay");
+  setStatus("run-status", "");
   $("run-region").focus();
 }
 
 function closeRunModal() {
-  $("run-overlay").style.display = "none";
+  closeModal("run-overlay");
 }
 
 async function loadRunRegions() {
@@ -3260,8 +3292,7 @@ async function startPipelineRun() {
     rounds: Number($("run-rounds").value),
   };
   btn.disabled = true;
-  status.textContent = "… 启动管线运行 (后台子进程)";
-  status.className = "upload-status";
+  setStatus(status, "… 启动管线运行 (后台子进程)");
   try {
     const r = await fetch("/api/pipeline-run", {
       method: "POST",
@@ -3270,8 +3301,7 @@ async function startPipelineRun() {
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {
-      status.textContent = `✗ ${data.detail || `HTTP ${r.status}`}`;
-      status.className = "upload-status err";
+      setStatus(status, `✗ ${data.detail || `HTTP ${r.status}`}`, "err");
       btn.disabled = false;
       return;
     }
@@ -3280,8 +3310,7 @@ async function startPipelineRun() {
       `冷启动需拉流场/风场, 缓存命中秒级)`;
     pollJobStatus($("run-status"), $("run-start"));
   } catch (e) {
-    status.textContent = `✗ 运行启动失败: ${e.message}`;
-    status.className = "upload-status err";
+    setStatus(status, `✗ 运行启动失败: ${e.message}`, "err");
     btn.disabled = false;
   }
 }

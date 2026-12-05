@@ -59,10 +59,11 @@ SIZE_CEILINGS = {
     "flotsam_watershed/run_sandbox.py": 898,
     "flotsam_watershed/autonomy_bridge.py": 803,
     "web_console/app.py": 2206,
-    # 3418 -> 3506: 图层注册表 (E-24) 把四处声明收敛成一张表 + 生成式开关面板,
-    # 多出的行是声明本身; 换掉的是 4 处会漂移的平行清单. 之后只许降.
-    "web_console/static/console.js": 3506,
-    "web_console/static/watershed.js": 1149,
+    # 3418 -> 3506: 图层注册表 (E-24) 把四处声明收敛成一张表 + 生成式开关面板;
+    # 3506 -> 3535: 模态/状态行/图标 helper (E-23) 替掉 35 处手写 style/className.
+    # 两次都是"声明 + 封装"换掉会漂移的重复, 之后只许降.
+    "web_console/static/console.js": 3535,
+    "web_console/static/watershed.js": 1156,
     # E-31: the 15.3k-line test monolith was split by domain; these are its parts.
     "tests/test_seasonal_fate.py": 3251,
     "tests/test_console_api.py": 2987,

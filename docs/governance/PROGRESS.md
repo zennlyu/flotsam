@@ -321,3 +321,23 @@ Five unit tests pin it (newest-first with key tie-break, corrupt bundle skipped,
 directory without a bundle is not a run, latest appended last, no latest when the
 probe returns None).
 
+
+### Batch 18 - modal/status UI through helpers (E-23)
+
+Thirty-five UI mutations were hand-written: `el.style.display = "flex"/"none"`
+to open and close modals, `el.className = "upload-status err"` to set a status
+tone, and play/pause icon pairs toggled with two assignments each. Every site
+re-decided the same three-state contract.
+
+`openModal` / `closeModal` / `showEl` / `showIcon` / `setStatus(el, msg, kind)` /
+`setPlayIcons(play, pause, playing)` now own those states in `console.js`,
+replacing all 21 display sites and 14 class-name sites. `watershed.js` is a
+separate page bundle with no module system (its page does not load console.js),
+so it carries its own three-line `setModal` for nine sites - documented rather
+than pretended away.
+
+`console.js` 3506 -> 3535, `watershed.js` 1149 -> 1156: the helpers cost more
+lines than the mutations they replace, but they are the only place the state
+machine is written. Ratchet notes record the trade. Twelve mjs assertions pin
+every state (flex/none, restored default display, three status tones, icon pair).
+
