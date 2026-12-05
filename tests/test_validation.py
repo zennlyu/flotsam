@@ -455,3 +455,53 @@ class TestLeadtimeStudy:
         monkeypatch.setattr(vc, "fetch_gdp_drifters", lambda *a, **k: [])
         camp = vc.Campaign(key="e", name="空", bbox=(0, 1, 0, 1), start="2024-01-01")
         assert vc.run_leadtime_study(camp, verbose=False) == {}
+
+
+class TestCampaignWindowConsistency:
+    """两张区域表 (验证战役 / 拖伞窗口) 的共有区域必须口径一致.
+
+    它们曾被当成"同一份数据的两个副本"而静默漂移: us_east_shelf 在战役侧
+    是 30 天、拖伞侧是 14 天. 事实核查后确认这是**有意的**: 战役侧 30 天
+    才能取到 n=11 条浮标 (docs/VALIDATION.md 的 0.313 技巧就来自它), 而
+    拖伞侧 14 天在该区域是 0 条 (报告记"该窗口/区域无浮标").
+
+    所以这里不强行统一数字, 而是要求**差异必须显式登记**: 未登记的 days
+    差异会失败, 登记项一旦不再差异也会失败 (防止注释过期).
+    """
+
+    # key -> 为什么两侧天数不同 (登记即声明, 不是豁免黑洞)
+    DECLARED_DAY_DIVERGENCE = {
+        "us_east_shelf": (
+            "战役侧 30 天取到 n=11 浮标 (docs/VALIDATION.md 0.313); "
+            "拖伞侧 14 天该区域 0 条 (drogue_windage 报告)"
+        ),
+    }
+
+    def test_shared_regions_agree_on_bbox_and_start(self):
+        from flotsam_pipeline.drogue_campaign import DROGUE_WINDOWS
+        from flotsam_pipeline.validation_campaign import CAMPAIGNS
+
+        shared = set(CAMPAIGNS) & set(DROGUE_WINDOWS)
+        assert len(shared) >= 3, f"两表共同区域太少 ({len(shared)}) - 表结构变了?"
+        for key in sorted(shared):
+            c, d = CAMPAIGNS[key], DROGUE_WINDOWS[key]
+            assert c.bbox == d.bbox, f"{key}: bbox 不一致 {c.bbox} vs {d.bbox}"
+            assert c.start == d.start, f"{key}: start 不一致 {c.start} vs {d.start}"
+
+    def test_day_differences_are_declared_and_still_real(self):
+        from flotsam_pipeline.drogue_campaign import DROGUE_WINDOWS
+        from flotsam_pipeline.validation_campaign import CAMPAIGNS
+
+        for key in set(CAMPAIGNS) & set(DROGUE_WINDOWS):
+            differs = CAMPAIGNS[key].days != DROGUE_WINDOWS[key].days
+            declared = key in self.DECLARED_DAY_DIVERGENCE
+            assert differs == declared, (
+                f"{key}: days 差异={differs} 但登记={declared} — "
+                "要么补登记理由, 要么删掉过期登记"
+            )
+
+    def test_us_east_shelf_window_supports_published_sample(self):
+        """回归: us_east_shelf 战役窗口必须仍是 30 天 (11 条浮标来自它)."""
+        from flotsam_pipeline.validation_campaign import CAMPAIGNS
+
+        assert CAMPAIGNS["us_east_shelf"].days == 30

@@ -301,6 +301,9 @@ DROGUE_WINDOWS: dict[str, DrogueWindow] = {
         start="2024-07-01",
         days=14,
     ),
+    # 14 天快窗: 该区域此窗口内 0 条可用浮标 (报告记"该窗口/区域无浮标").
+    # validation_campaign 的同名区域用 30 天 (取到 n=11); 差异是有意的,
+    # 由 tests/test_validation.py::TestCampaignWindowConsistency 显式登记.
     "us_east_shelf": DrogueWindow(
         key="us_east_shelf",
         name="美国东岸陆架 (近岸)",
