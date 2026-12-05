@@ -30,11 +30,11 @@ plan_mission(multi_window=True) opt-in 接入, 供 A/B 对比.
 
 from __future__ import annotations
 
+from .geo import KM_PER_DEG_LAT
+
 import numpy as np
 
 from .models import DroneSpec, ProbabilityField, WindWindow
-
-KM_PER_DEG = 111.32
 
 
 def _cluster_xy_km(
@@ -48,8 +48,8 @@ def _cluster_xy_km(
     lons = np.array([float(pf.lon[xi]) for yi, xi, v in cluster])
     lat0 = float(lats.mean())
     lon0 = float(lons.mean())
-    x = (lons - lon0) * KM_PER_DEG * np.cos(np.deg2rad(lat0))
-    y = (lats - lat0) * KM_PER_DEG
+    x = (lons - lon0) * KM_PER_DEG_LAT * np.cos(np.deg2rad(lat0))
+    y = (lats - lat0) * KM_PER_DEG_LAT
     return x, y, lon0, lat0
 
 
@@ -94,7 +94,7 @@ def pca_sweep_lines(
         res = float(abs(pf.lat[1] - pf.lat[0]))
     if res <= 0:
         res = 0.1
-    res_km = res * KM_PER_DEG
+    res_km = res * KM_PER_DEG_LAT
 
     x, y, lon0, lat0 = _cluster_xy_km(cluster, pf)
     vals = np.array([v for _, _, v in cluster])
@@ -135,8 +135,8 @@ def pca_sweep_lines(
         for xe in (x_min, x_max):
             xb = xe * ca2 - y_line * sa2
             yb = xe * sa2 + y_line * ca2
-            lon = lon0 + xb / (KM_PER_DEG * coslat)
-            lat = lat0 + yb / KM_PER_DEG
+            lon = lon0 + xb / (KM_PER_DEG_LAT * coslat)
+            lat = lat0 + yb / KM_PER_DEG_LAT
             ends.append((float(lon), float(lat)))
         lines.append((ends[0], ends[1]))
     return lines
@@ -178,7 +178,7 @@ def cells_under_segments(
         res = float(abs(pf.lat[1] - pf.lat[0]))
     if res <= 0:
         res = 0.1
-    tol = max(swath_km, res * KM_PER_DEG) / 2 + 1e-9
+    tol = max(swath_km, res * KM_PER_DEG_LAT) / 2 + 1e-9
 
     lat0 = float(pf.lat.mean())
     coslat = np.cos(np.deg2rad(lat0))
@@ -186,8 +186,8 @@ def cells_under_segments(
 
     def to_xy(lon, lat):
         return (
-            (lon - lon0) * KM_PER_DEG * coslat,
-            (lat - lat0) * KM_PER_DEG,
+            (lon - lon0) * KM_PER_DEG_LAT * coslat,
+            (lat - lat0) * KM_PER_DEG_LAT,
         )
 
     seg_xy = [(*to_xy(w[0], w[1]), *to_xy(e[0], e[1])) for w, e in segments]
@@ -208,8 +208,8 @@ def total_line_length_km(
     total = 0.0
     for (lon1, lat1), (lon2, lat2) in lines:
         total += np.hypot(
-            (lon2 - lon1) * KM_PER_DEG * np.cos(np.deg2rad((lat1 + lat2) / 2)),
-            (lat2 - lat1) * KM_PER_DEG,
+            (lon2 - lon1) * KM_PER_DEG_LAT * np.cos(np.deg2rad((lat1 + lat2) / 2)),
+            (lat2 - lat1) * KM_PER_DEG_LAT,
         )
     return float(total)
 

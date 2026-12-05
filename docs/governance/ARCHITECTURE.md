@@ -38,7 +38,9 @@ L2 forcing & IO    hycom_currents, cmems_currents, fvcom_coops, unstructured_io,
                    satellite_io, citizen_io, beach_litter_io, river_*
 L1 kernel/physics  numpy_advector, beaching, ensemble, particle_classes,
                    seasonal_fate, class_fate, fate_stats, dynamic_basins, nesting
-L0 contracts       flotsam_pipeline/models.py, flotsam_watershed/models.py
+L0 primitives      geo.py (great-circle distance, km-per-degree) and
+                   models.py (both packages) — the only modules every layer
+                   may import, and they import nothing internal
 ```
 
 Measured facts (see rule 1-3): the internal import graph has **no cycles**, both
@@ -54,6 +56,7 @@ quick orientation.
 | Responsibility | Modules |
 |---|---|
 | Contracts & serialisation | models, plan_io, observation_io, recovery_records, decision_trace |
+| Shared primitives | geo (haversine, km-per-degree — the only distance implementation) |
 | Kernel & physics | numpy_advector, beaching, ensemble, particle_classes, fate_stats, class_fate, dynamic_basins, nesting, seasonal_fate |
 | Forcing & data sources | hycom_currents, cmems_currents, fvcom_coops, unstructured_io, wind, wind_era5, wind_climate, stokes_drift, stokes_cmems, stokes_fallback, river_forcing, river_flux, forcing_cache, sample_data |
 | Observation adapters | satellite_io, citizen_io, beach_litter_io, observation_io |

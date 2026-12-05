@@ -67,6 +67,8 @@ class ProbabilityField:
         dlon = np.abs(np.diff(self.lon)).mean() if len(self.lon) > 1 else 0.0
         dlat = np.abs(np.diff(self.lat)).mean() if len(self.lat) > 1 else 0.0
         # 1 度纬度 ≈ 111.32 km; 1 度经度 ≈ 111.32 * cos(lat) km
+        # 数值与 flotsam_pipeline.geo.KM_PER_DEG_LAT 同源但刻意内联:
+        # 本模块是零内部依赖的数据契约 (架构规则 2).
         lat_km = dlat * 111.32
         lon_km = dlon * 111.32 * np.cos(np.deg2rad(self.lat))
         return np.outer(lon_km, lat_km)  # (nlat, nlon)

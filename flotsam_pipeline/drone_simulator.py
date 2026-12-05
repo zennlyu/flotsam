@@ -15,6 +15,8 @@ ground-truth 塑料粒子, 按检测概率抽样生成 Observation.
 
 from __future__ import annotations
 
+from .geo import KM_PER_DEG_LAT, haversine_km
+
 from typing import Protocol, runtime_checkable
 
 import numpy as np
@@ -89,8 +91,8 @@ class GroundTruthField:
 
         简化: 用垂直于航向的横向距离判定 (小范围平面近似).
         """
-        km_per_deg_lat = 111.32
-        km_per_deg_lon = 111.32 * np.cos(np.deg2rad(lat))
+        km_per_deg_lat = KM_PER_DEG_LAT
+        km_per_deg_lon = KM_PER_DEG_LAT * np.cos(np.deg2rad(lat))
         dx = (self.lons - lon) * km_per_deg_lon
         dy = (self.lats - lat) * km_per_deg_lat
         # 航向单位向量 (北为 0°, 顺时针)
@@ -138,7 +140,7 @@ class DroneSimulator:
         t = sortie.t_start
         for i in range(len(wps) - 1):
             a, b = wps[i], wps[i + 1]
-            leg_km = _haversine_km(a.lat, a.lon, b.lat, b.lon)
+            leg_km = haversine_km(a.lon, a.lat, b.lon, b.lat)
             if leg_km < 1e-6:
                 continue
             heading = _bearing_deg(a.lat, a.lon, b.lat, b.lon)
@@ -260,17 +262,6 @@ class ReplayExecutor:
             return []
         self._replayed = True
         return list(self.observations)
-
-
-def _haversine_km(lat1, lon1, lat2, lon2) -> float:
-    R = 6371.0
-    dlat = np.deg2rad(lat2 - lat1)
-    dlon = np.deg2rad(lon2 - lon1)
-    a = (
-        np.sin(dlat / 2) ** 2
-        + np.cos(np.deg2rad(lat1)) * np.cos(np.deg2rad(lat2)) * np.sin(dlon / 2) ** 2
-    )
-    return float(2 * R * np.arcsin(np.sqrt(a)))
 
 
 def _bearing_deg(lat1, lon1, lat2, lon2) -> float:

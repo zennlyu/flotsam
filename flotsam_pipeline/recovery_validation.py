@@ -631,7 +631,7 @@ def run_twin_experiment(
             break
         cand = (float(pf.lon[xi]), float(pf.lat[yi]))
         if all(
-            haversine_km(cand[1], cand[0], p[1], p[0]) > 15.0 for p in peaks
+            haversine_km(cand[0], cand[1], p[0], p[1]) > 15.0 for p in peaks
         ):
             peaks.append(cand)
     pts_prior = (
@@ -902,15 +902,15 @@ def rescore_archived_runs(runs_dir: str | Path | None = None) -> list[dict]:
         for nz in new.zones:
             for oz in old_zones:
                 if (
-                    haversine_km(nz.lat, nz.lon, oz["lat"], oz["lon"])
+                    haversine_km(nz.lon, nz.lat, oz["lon"], oz["lat"])
                     <= 5.0
                 ):
                     shifts.append(
                         haversine_km(
-                            nz.intercept_lat,
                             nz.intercept_lon,
-                            oz["intercept_lat"],
+                            nz.intercept_lat,
                             oz["intercept_lon"],
+                            oz["intercept_lat"],
                         )
                     )
                     break

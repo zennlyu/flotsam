@@ -34,9 +34,10 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+# 公共名: 交叉验证 API 用 separation_km (opendrift_crossval / source_crossval /
+# tests 均按此名导入). 实现只有 flotsam_pipeline.geo 一份.
+from .geo import haversine_km as separation_km
 from .numpy_advector import CurrentField2D
-
-_EARTH_RADIUS_KM = 6371.0088
 
 
 def integrate_endpoints(
@@ -83,29 +84,6 @@ def integrate_endpoints(
         seed=seed,
     )
     return out.lon.values[:, -1], out.lat.values[:, -1]
-
-
-def separation_km(
-    lon_a: np.ndarray,
-    lat_a: np.ndarray,
-    lon_b: np.ndarray,
-    lat_b: np.ndarray,
-) -> np.ndarray:
-    """逐粒子大圆距离 (km), 输入为度."""
-    la1, lo1, la2, lo2 = (
-        np.deg2rad(np.asarray(a, dtype=np.float64))
-        for a in (lat_a, lon_a, lat_b, lon_b)
-    )
-    return (
-        2.0
-        * _EARTH_RADIUS_KM
-        * np.arcsin(
-            np.sqrt(
-                np.sin((la2 - la1) / 2.0) ** 2
-                + np.cos(la1) * np.cos(la2) * np.sin((lo2 - lo1) / 2.0) ** 2
-            )
-        )
-    )
 
 
 # ---------------------------------------------------------------- parcels

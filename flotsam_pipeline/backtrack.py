@@ -31,6 +31,8 @@
 
 from __future__ import annotations
 
+from .geo import haversine_km as _haversine_km
+
 from dataclasses import dataclass, field as dc_field
 
 import numpy as np
@@ -268,14 +270,6 @@ class SourceAttribution:
         if not self.fractions or max(self.fractions) <= 0:
             return None
         return self.source_labels[int(np.argmax(self.fractions))]
-
-
-def _haversine_km(lon1, lat1, lon2, lat2):
-    r = 6371.0
-    lon1, lat1, lon2, lat2 = map(np.deg2rad, (lon1, lat1, lon2, lat2))
-    dlon, dlat = lon2 - lon1, lat2 - lat1
-    a = np.sin(dlat / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2) ** 2
-    return 2 * r * np.arcsin(np.sqrt(np.clip(a, 0, 1)))
 
 
 def attribute_sources(

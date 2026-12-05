@@ -33,13 +33,13 @@
 
 from __future__ import annotations
 
+from .geo import KM_PER_DEG_LAT, haversine_km
+
 import numpy as np
 import pandas as pd
 import xarray as xr
 
 from .numpy_advector import advect_2d  # noqa: E402
-
-KM_PER_DEG = 111.32
 
 
 def _advect_points(
@@ -180,7 +180,7 @@ def convergence_intercept(
     # 质心 (对照) 与漂移距离
     clon = float(np.average(lons, weights=weights))
     clat = float(np.average(lats, weights=weights))
-    drift = _haversine(clat, clon, ila, ilo)
+    drift = haversine_km(clon, clat, ilo, ila)
 
     return {
         "intercept_lon": ilo,
@@ -194,17 +194,6 @@ def convergence_intercept(
         "drift_km": drift,
         "horizon_h": horizon_h,
     }
-
-
-def _haversine(lat1, lon1, lat2, lon2) -> float:
-    R = 6371.0
-    dlat = np.deg2rad(lat2 - lat1)
-    dlon = np.deg2rad(lon2 - lon1)
-    a = (
-        np.sin(dlat / 2) ** 2
-        + np.cos(np.deg2rad(lat1)) * np.cos(np.deg2rad(lat2)) * np.sin(dlon / 2) ** 2
-    )
-    return float(2 * R * np.arcsin(np.sqrt(np.clip(a, 0, 1))))
 
 
 # ============================================================
@@ -277,8 +266,8 @@ def ftle_field(
 
     # 局部 km 坐标差分 (以基准终点为原点)
     def dkm(lo, la):
-        dx = (lo - b_lon) * KM_PER_DEG * coslat
-        dy = (la - b_lat) * KM_PER_DEG
+        dx = (lo - b_lon) * KM_PER_DEG_LAT * coslat
+        dy = (la - b_lat) * KM_PER_DEG_LAT
         return dx, dy
 
     dx_px, dy_px = dkm(px_lon, px_lat)
@@ -287,8 +276,8 @@ def ftle_field(
     dx_my, dy_my = dkm(my_lon, my_lat)
 
     # 初始扰动在局部 km 的尺度
-    d0x = delta_deg * KM_PER_DEG * coslat  # 经向扰动 (km)
-    d0y = delta_deg * KM_PER_DEG  # 纬向扰动 (km)
+    d0x = delta_deg * KM_PER_DEG_LAT * coslat  # 经向扰动 (km)
+    d0y = delta_deg * KM_PER_DEG_LAT  # 纬向扰动 (km)
 
     # Jacobian 列: ∂φ/∂x0 ≈ (φ(x0+δx)−φ(x0−δx)) / (2δx)
     # 中心差分; 若任一侧 NaN (搁浅) 退化为单侧
@@ -375,8 +364,8 @@ def intercept_uncertainty_ellipse(
     lat0 = float(lats.mean())
     lon0 = float(lons.mean())
     coslat = np.cos(np.deg2rad(lat0))
-    x = (lons - lon0) * KM_PER_DEG * coslat
-    y = (lats - lat0) * KM_PER_DEG
+    x = (lons - lon0) * KM_PER_DEG_LAT * coslat
+    y = (lats - lat0) * KM_PER_DEG_LAT
 
     cov = np.cov(np.stack([x, y], axis=1).T)
     eigvals, eigvecs = np.linalg.eigh(cov)

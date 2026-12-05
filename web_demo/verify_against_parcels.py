@@ -31,6 +31,7 @@ import xarray as xr
 WEB_DEMO_DIR = Path(__file__).parent
 sys.path.insert(0, str(WEB_DEMO_DIR.parent))  # 仓库根 → flotsam_pipeline
 
+from flotsam_pipeline.geo import haversine_km  # noqa: E402
 from flotsam_pipeline.numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 
 try:
@@ -122,7 +123,7 @@ def test_uniform_flow():
     for scheme in ("taylor2", "eulerian"):
         n_lon, n_lat = run_numpy(nfield, [5.0], [0.0], dt, n, scheme)
         p_lon, p_lat = run_parcels(pfield, [5.0], [0.0], dt, dt * n)
-        d_km = haversine_km(n_lat[0], n_lon[0], p_lat[0], p_lon[0])
+        d_km = haversine_km(n_lon[0], n_lat[0], p_lon[0], p_lat[0])
         print(
             f"  {scheme:8s}: numpy=({n_lon[0]:.4f},{n_lat[0]:.4f}) "
             f"parcels=({p_lon[0]:.4f},{p_lat[0]:.4f})  差异={d_km:.2f} km"
@@ -229,7 +230,7 @@ def test_real_ecco():
     )
     p_lon, p_lat = np.array(pset.lon)[0], np.array(pset.lat)[0]
 
-    d_km = haversine_km(n_lat, n_lon, p_lat, p_lon)
+    d_km = haversine_km(n_lon, n_lat, p_lon, p_lat)
     print(f"  释放点: ({lon0}E, {lat0}N), 模拟 5 天")
     print(f"  numpy taylor2 终点 = ({n_lon:.3f}E, {n_lat:.3f}N)")
     print(f"  Parcels RK4   终点 = ({p_lon:.3f}E, {p_lat:.3f}N)")
@@ -237,17 +238,6 @@ def test_real_ecco():
     # 5 天漂移可能上百 km, 允许 <15 km 差异 (不同平流器 + 插值的合理偏差)
     assert d_km < 15.0, f"真实 ECCO 场差异过大: {d_km} km"
     print("  ✅ 真实 ECCO 场: numpy 与 Parcels 轨迹一致 (<15 km)")
-
-
-def haversine_km(lat1, lon1, lat2, lon2):
-    R = 6371.0
-    dlat = np.deg2rad(lat2 - lat1)
-    dlon = np.deg2rad(lon2 - lon1)
-    a = (
-        np.sin(dlat / 2) ** 2
-        + np.cos(np.deg2rad(lat1)) * np.cos(np.deg2rad(lat2)) * np.sin(dlon / 2) ** 2
-    )
-    return float(2 * R * np.arcsin(np.sqrt(a)))
 
 
 if __name__ == "__main__":

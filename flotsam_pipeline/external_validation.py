@@ -84,15 +84,9 @@ class ValidationResult:
 # ============================================================
 # 评分
 # ============================================================
-def haversine_km(lat1, lon1, lat2, lon2) -> float:
-    R = 6371.0
-    dlat = np.deg2rad(lat2 - lat1)
-    dlon = np.deg2rad(lon2 - lon1)
-    a = (
-        np.sin(dlat / 2) ** 2
-        + np.cos(np.deg2rad(lat1)) * np.cos(np.deg2rad(lat2)) * np.sin(dlon / 2) ** 2
-    )
-    return float(2 * R * np.arcsin(np.sqrt(a)))
+# 唯一实现: flotsam_pipeline.geo (经度优先); 历史调用点是 (lat, lon) 口径,
+# 已全部迁移 — 不再保留第二套参数顺序.
+from .geo import haversine_km  # noqa: E402
 
 
 def score_prediction(
@@ -109,8 +103,8 @@ def score_prediction(
     t_eval = track.t_start + forecast_h * 3600
     t_eval = min(t_eval, track.t_end)
     obs_lon, obs_lat = track.position_at(t_eval)
-    sep = haversine_km(obs_lat, obs_lon, predicted[1], predicted[0])
-    base = haversine_km(track.lat[0], track.lon[0], obs_lat, obs_lon)
+    sep = haversine_km(obs_lon, obs_lat, predicted[0], predicted[1])
+    base = haversine_km(track.lon[0], track.lat[0], obs_lon, obs_lat)
     if base > 1e-6:
         skill = 1.0 - sep / base
     else:

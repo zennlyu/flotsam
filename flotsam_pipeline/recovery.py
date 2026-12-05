@@ -223,7 +223,7 @@ def identify_recovery_zones(
         cluster = [seed]
         for c in list(remaining):
             clat, clon = float(dist.lat[c[0]]), float(dist.lon[c[1]])
-            if haversine_km(clat, clon, slat, slon) <= cluster_radius_km:
+            if haversine_km(clon, clat, slon, slat) <= cluster_radius_km:
                 cluster.append(c)
                 remaining.remove(c)
         clusters.append(cluster)
@@ -335,7 +335,7 @@ def compute_zone_evidence(
             wps = s.waypoints
             for i in range(len(wps) - 1):
                 a, b = wps[i], wps[i + 1]
-                leg_km = haversine_km(a.lat, a.lon, b.lat, b.lon)
+                leg_km = haversine_km(a.lon, a.lat, b.lon, b.lat)
                 if leg_km < 1e-6:
                     continue
                 leg_s = leg_km / (cruise_speed_ms / 1000.0)
@@ -840,7 +840,7 @@ def plan_recovery(
 
     zones = []
     for i, (z, (ilo, ila)) in enumerate(zip(raw_zones, endpoints)):
-        drift = haversine_km(z["lat"], z["lon"], ila, ilo)
+        drift = haversine_km(z["lon"], z["lat"], ilo, ila)
         zones.append(
             RecoveryZone(
                 zone_id=i,

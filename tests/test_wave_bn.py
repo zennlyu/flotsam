@@ -44,7 +44,7 @@ def _zones_off_truth(res, truth_radius_km=25.0, min_truth=50):
     for z in art["zones_raw"]:
         n_near = sum(
             1 for tl, ta in zip(tlons, tlats)
-            if haversine_km(z["lat"], z["lon"], float(ta), float(tl))
+            if haversine_km(z["lon"], z["lat"], float(tl), float(ta))
             <= truth_radius_km
         )
         if n_near < min_truth:

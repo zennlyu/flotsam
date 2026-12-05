@@ -742,10 +742,10 @@ class TestExternalValidation:
         from flotsam_pipeline.external_validation import haversine_km
 
         # 1 度纬度 ≈ 111.32 km
-        d = haversine_km(31.0, 122.0, 32.0, 122.0)
+        d = haversine_km(122.0, 31.0, 122.0, 32.0)
         assert abs(d - 111.32) < 1.0
         # 同点 = 0
-        assert haversine_km(31.0, 122.0, 31.0, 122.0) == 0.0
+        assert haversine_km(122.0, 31.0, 122.0, 31.0) == 0.0
 
     def test_score_prediction_perfect(self):
         """预测命中观测 → 分离 0, 技巧 1."""
@@ -9827,7 +9827,7 @@ class TestEmulator:
         for lo, la in [(122.0, 31.0), (123.0, 32.0), (121.5, 30.5)]:
             e_lon, e_lat = emu.predict_endpoint(field, lo, la)
             k_lon, k_lat = predict_endpoint(field, lo, la, float(field.time[0]), 48.0)
-            errs.append(haversine_km(e_lat, e_lon, k_lat, k_lon))
+            errs.append(haversine_km(e_lon, e_lat, k_lon, k_lat))
         assert np.mean(errs) < 3.0, f"代理终点平均偏差 {np.mean(errs):.2f}km 过大"
 
     def test_unfitted_predict_raises(self):

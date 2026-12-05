@@ -32,10 +32,11 @@ from __future__ import annotations
 
 import numpy as np
 
+from .geo import KM_PER_DEG_LAT
 from .seasonal import SEASON_DEF, seasonal_factor
 
 # 纬度→米 / 经度→米 (赤道), 与内核 geography 一致的近似
-M_PER_DEG_LAT = 111320.0
+M_PER_DEG_LAT = KM_PER_DEG_LAT * 1000.0
 
 
 def _month_to_season(season_def: dict[str, list[int]] | None = None) -> dict[int, str]:

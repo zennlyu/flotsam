@@ -31,8 +31,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-_EARTH_RADIUS_KM = 6371.0088
-
 
 def load_pair(bbox, start_unix: float, duration_h: float):
     """拉取 HYCOM + GLORYS12 同域同窗 → (field_a, field_b, err_a, err_b).

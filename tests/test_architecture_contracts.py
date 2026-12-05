@@ -53,7 +53,7 @@ SIZE_CEILINGS = {
     "flotsam_pipeline/validation_campaign.py": 1016,
     "flotsam_pipeline/drogue_campaign.py": 983,
     "flotsam_pipeline/report_pdf.py": 904,
-    "flotsam_pipeline/beaching_validation.py": 884,
+    "flotsam_pipeline/beaching_validation.py": 874,
     "flotsam_watershed/geo_importer.py": 988,
     "flotsam_watershed/run_sandbox.py": 898,
     "flotsam_watershed/autonomy_bridge.py": 803,

@@ -139,7 +139,7 @@ def confirmation_dominance(
         cluster_mass = seed[2]
         for c in list(remaining):
             clat, clon = float(dist.lat[c[0]]), float(dist.lon[c[1]])
-            if haversine_km(clat, clon, slat, slon) <= cluster_radius_km:
+            if haversine_km(clon, clat, slon, slat) <= cluster_radius_km:
                 cluster_mass += c[2]
                 remaining.remove(c)
         largest = max(largest, cluster_mass)

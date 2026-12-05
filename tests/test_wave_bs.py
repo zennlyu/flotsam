@@ -48,8 +48,8 @@ def _cluster_confirmed(dist, cluster_km=15.0):
         slat, slon = float(dist.lat[seed[0]]), float(dist.lon[seed[1]])
         cl = [seed]
         for c in list(remaining):
-            if haversine_km(float(dist.lat[c[0]]), float(dist.lon[c[1]]),
-                            slat, slon) <= cluster_km:
+            if haversine_km(float(dist.lon[c[1]]), float(dist.lat[c[0]]),
+                            slon, slat) <= cluster_km:
                 cl.append(c)
                 remaining.remove(c)
         clusters.append(cl)
@@ -128,8 +128,8 @@ class TestCountMagnitudeFilterFalsified:
             for cl in _cluster_confirmed(dist):
                 cellset = {(c[0], c[1]) for c in cl}
                 is_true = any(
-                    haversine_km(float(lat1d[y]), float(lon1d[x]),
-                                 float(ta), float(tl)) <= R_TRUE
+                    haversine_km(float(lon1d[x]), float(lat1d[y]),
+                                 float(tl), float(ta)) <= R_TRUE
                     for y, x in cellset for tl, ta in zip(tlons, tlats)
                 )
                 if not is_true:

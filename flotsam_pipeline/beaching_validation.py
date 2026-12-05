@@ -24,6 +24,8 @@ beaching_validation — 搁浅风险场 vs 真实海滩垃圾观测评分 (Wave 
 
 from __future__ import annotations
 
+from .geo import haversine_km as _haversine_km
+
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -337,18 +339,6 @@ def beaching_risk_by_beach(
             "onshore_band_km": onshore_band_km,
         },
     }
-
-
-def _haversine_km(lon1, lat1, lon2, lat2):
-    """haversine 大圆距离 (km), 支持标量 vs 数组."""
-    R = 6371.0
-    dla = np.radians(np.asarray(lat2) - lat1)
-    dlo = np.radians(np.asarray(lon2) - lon1)
-    a = (
-        np.sin(dla / 2) ** 2
-        + np.cos(np.radians(lat1)) * np.cos(np.radians(lat2)) * np.sin(dlo / 2) ** 2
-    )
-    return 2 * R * np.arcsin(np.sqrt(a))
 
 
 def campaign_pass_criteria(rho: float | None, p: float | None) -> bool:

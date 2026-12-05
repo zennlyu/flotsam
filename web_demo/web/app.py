@@ -34,6 +34,7 @@ WEB_DEMO_DIR = WEB_DIR.parent
 PROJECT_ROOT = WEB_DEMO_DIR.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from flotsam_pipeline.geo import haversine_km  # noqa: E402
 from flotsam_pipeline.numpy_advector import CurrentField2D, advect_2d  # noqa: E402
 from flotsam_pipeline.wind_climate import climate_wind_u_v  # noqa: E402
 from flotsam_pipeline.wind_era5 import make_era5_wind_fn  # noqa: E402
@@ -254,19 +255,7 @@ async def simulate(req: SimulateRequest):
     final_lons = lons_out[:, -1]
     ok_mask = ~np.isnan(final_lats) & ~np.isnan(final_lons)
 
-    def _haversine_km(lat1, lon1, lat2, lon2):
-        R = 6371.0
-        dlat = np.deg2rad(lat2 - lat1)
-        dlon = np.deg2rad(lon2 - lon1)
-        a = (
-            np.sin(dlat / 2) ** 2
-            + np.cos(np.deg2rad(lat1))
-            * np.cos(np.deg2rad(lat2))
-            * np.sin(dlon / 2) ** 2
-        )
-        return 2 * R * np.arcsin(np.sqrt(a))
-
-    drift_km = _haversine_km(lat, lon, final_lats[ok_mask], final_lons[ok_mask])
+    drift_km = haversine_km(lon, lat, final_lons[ok_mask], final_lats[ok_mask])
     stats = {
         "n_particles": req.n_particles,
         "n_reached_end": int(ok_mask.sum()),

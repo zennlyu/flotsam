@@ -29,16 +29,9 @@ from .models import (
     WindWindow,
 )
 
-
-def haversine_km(lat1, lon1, lat2, lon2) -> float:
-    R = 6371.0
-    dlat = np.deg2rad(lat2 - lat1)
-    dlon = np.deg2rad(lon2 - lon1)
-    a = (
-        np.sin(dlat / 2) ** 2
-        + np.cos(np.deg2rad(lat1)) * np.cos(np.deg2rad(lat2)) * np.sin(dlon / 2) ** 2
-    )
-    return float(2 * R * np.arcsin(np.sqrt(a)))
+# 唯一实现: flotsam_pipeline.geo (经度优先). 本模块历史上是 (lat, lon) 口径,
+# 调用点已全部改为经度优先 — 不再保留第二套参数顺序.
+from .geo import KM_PER_DEG_LAT, haversine_km  # noqa: E402
 
 
 def select_target_cells(
@@ -84,8 +77,12 @@ def cluster_targets(
             max_min_d = -1.0
             for t in remaining:
                 tl = (pf.lon[t[1]], pf.lat[t[0]])
+                # 已知疑点 (BACKLOG E-36): 第二个点的经纬度在历史实现里是**对调**
+                # 的 (lon2 取 pf.lat / lat2 取 pf.lon). 原地修正会改变聚类结果
+                # 与已发布报告里的数字, 属科学口径决策 — 这里保持逐位兼容,
+                # 已登记待裁决; 迁移到海度优先口径时保留了这个对调.
                 min_d = min(
-                    haversine_km(tl[1], tl[0], pf.lon[c[0][1]], pf.lat[c[0][0]])
+                    haversine_km(tl[0], tl[1], pf.lat[c[0][0]], pf.lon[c[0][1]])
                     for c in clusters
                 )
                 if min_d > max_min_d:
@@ -96,7 +93,7 @@ def cluster_targets(
         slon, slat = pf.lon[seed[1]], pf.lat[seed[0]]
         for t in list(remaining):
             if (
-                haversine_km(pf.lat[t[0]], pf.lon[t[1]], slat, slon)
+                haversine_km(pf.lon[t[1]], pf.lat[t[0]], slon, slat)
                 <= cluster_radius_km
             ):
                 cluster.append(t)
@@ -168,7 +165,7 @@ def _cells_under_lines(
     spec: DroneSpec,
 ) -> list[tuple[int, int]]:
     """返回被覆盖线条带扫过的簇内格 (用于 Sortie.target_cells)."""
-    swath_deg = (spec.swath_width_m / 1000.0) / 111.32
+    swath_deg = (spec.swath_width_m / 1000.0) / KM_PER_DEG_LAT
     res = float(pf.meta.get("grid_res_deg", 0.0))
     if res <= 0 and len(pf.lat) > 1:
         res = float(abs(pf.lat[1] - pf.lat[0]))
@@ -220,7 +217,7 @@ def plan_sortie(
         segs = []
         cur = (spec.base_lon, spec.base_lat)
         while unvisited:
-            nxt = min(unvisited, key=lambda p: haversine_km(cur[1], cur[0], p[1], p[0]))
+            nxt = min(unvisited, key=lambda p: haversine_km(cur[0], cur[1], p[0], p[1]))
             segs.append([nxt])
             unvisited.remove(nxt)
             cur = nxt
@@ -238,16 +235,16 @@ def plan_sortie(
         tentative = dist
         cur = route[-1]
         for pt in seg:
-            tentative += haversine_km(cur[1], cur[0], pt[1], pt[0])
+            tentative += haversine_km(cur[0], cur[1], pt[0], pt[1])
             cur = pt
-        back = haversine_km(cur[1], cur[0], spec.base_lat, spec.base_lon)
+        back = haversine_km(cur[0], cur[1], spec.base_lon, spec.base_lat)
         if tentative + back > max_range:
             break  # 再往前就回不来了, 停止扩展
         route.extend(seg)
         included.append(seg)
         dist = tentative
     # 加上返航段
-    back_leg = haversine_km(route[-1][1], route[-1][0], spec.base_lat, spec.base_lon)
+    back_leg = haversine_km(route[-1][0], route[-1][1], spec.base_lon, spec.base_lat)
     route.append((spec.base_lon, spec.base_lat))
     dist += back_leg
 
@@ -277,7 +274,7 @@ def plan_sortie(
     for i, (lo, la) in enumerate(route):
         waypoints.append(Waypoint(lon=lo, lat=la, t_arrive=t))
         if i + 1 < len(route):
-            leg = haversine_km(la, lo, route[i + 1][1], route[i + 1][0])
+            leg = haversine_km(lo, la, route[i + 1][0], route[i + 1][1])
             t += leg / speed_kmh * 3600
 
     return Sortie(

@@ -37,8 +37,10 @@ from __future__ import annotations
 
 import numpy as np
 
-# 地球半径 (m), 与 beaching_validation._haversine_km 同口径
-_R_EARTH = 6371.0
+from .geo import EARTH_RADIUS_KM, haversine_km
+
+# 地球半径 (m) — 换算只为速度差分, 唯一常量来自 geo
+_R_EARTH_M = EARTH_RADIUS_KM * 1e3
 
 
 def _track_velocities_ms(
@@ -69,11 +71,10 @@ def _track_velocities_ms(
     dx = (
         np.diff(lon)
         * (np.pi / 180.0)
-        * _R_EARTH
-        * 1e3
+        * _R_EARTH_M
         * np.cos(np.deg2rad((lat[:-1] + lat[1:]) / 2.0))
     )
-    dy = np.diff(lat) * (np.pi / 180.0) * _R_EARTH * 1e3
+    dy = np.diff(lat) * (np.pi / 180.0) * _R_EARTH_M
     dt = np.diff(t)
 
     u_seg = dx / dt
@@ -178,7 +179,7 @@ def fit_windage_differential(
     # 平均分离距离 (km) — 流场剪切污染指标
     lon_dr_i = np.interp(t_obj, t_dr, np.asarray(lon_drifter, dtype=np.float64))
     lat_dr_i = np.interp(t_obj, t_dr, np.asarray(lat_drifter, dtype=np.float64))
-    sep_km = float(np.mean(_haversine_km(lon_obj, lat_obj, lon_dr_i, lat_dr_i)))
+    sep_km = float(np.mean(haversine_km(lon_obj, lat_obj, lon_dr_i, lat_dr_i)))
 
     w_valid = w[valid]
     fit = float(np.median(w_valid)) if len(w_valid) else None
@@ -194,15 +195,6 @@ def fit_windage_differential(
             "风弱段 (|v_wind|<0.5 m/s) 已剔除; GPS 噪声进入速度差分"
         ),
     }
-
-
-def _haversine_km(lon1, lat1, lon2, lat2) -> np.ndarray:
-    """大圆距离 (km), 与 beaching_validation 同口径 (R=6371)."""
-    lon1, lat1, lon2, lat2 = map(np.deg2rad, (lon1, lat1, lon2, lat2))
-    dlon = lon2 - lon1
-    dlat = lat2 - lat1
-    a = np.sin(dlat / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2) ** 2
-    return 2 * _R_EARTH * 1e3 * np.arcsin(np.sqrt(np.clip(a, 0, 1))) / 1e3
 
 
 def fit_windage_campaign(

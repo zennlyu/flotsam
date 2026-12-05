@@ -11,8 +11,8 @@ behavioural equivalence come first.
 
 | id | finding | evidence | status |
 |---|---|---|---|
-| E-01 | Drift kernel + both wind providers existed twice (package copy + web_demo copy), held together by a byte-identical guard | web_demo/numpy_advector.py 646 L, web_demo/web/wind_era5.py 221 L, wind_climate.py 123 L, guard tests/test_pipeline.py:9468 | done (7b360ae) |
-| E-02 | Great-circle distance implemented 9x, in TWO argument orders, with TWO Earth radii (6371.0 vs 6371.0088); 5 of 9 omit the clip(0,1) so antipodal pairs yield NaN | mission_planner.py:33, external_validation.py:87, drone_simulator.py:265, recovery_siting.py:199, backtrack.py:273, ensemble.py:344, beaching_validation.py:342, beaching_trajectory_validation.py:149, windage_field_experiment.py:199 | in-progress |
+| E-01 | Drift kernel + both wind providers existed twice (package copy + web_demo copy), held together by a byte-identical guard | web_demo/numpy_advector.py 646 L, web_demo/web/wind_era5.py 221 L, wind_climate.py 123 L, guard tests/test_pipeline.py:9468 | done (batch 1) |
+| E-02 | Great-circle distance implemented 12x (9 in the package, 2 in web_demo, 1 in the demo verifier), in TWO argument orders, with TWO Earth radii (6371.0 vs 6371.0088); 5 of 9 omit the clip(0,1) so antipodal pairs yield NaN | mission_planner.py:33, external_validation.py:87, drone_simulator.py:265, recovery_siting.py:199, backtrack.py:273, ensemble.py:344, beaching_validation.py:342, beaching_trajectory_validation.py:149, windage_field_experiment.py:199, oracle_crossval.py:88, web_demo/web/app.py:257, web_demo/verify_against_parcels.py:242 | done (batch 3) |
 | E-03 | capture_fraction and interception_hit_rate are BYTE-IDENTICAL bodies (30 L) - the statistical kernel exists twice | recovery.py:521-543 vs recovery_validation.py:55-85 | todo |
 | E-04 | Deterministic point-set advection over a CurrentField2D implemented 3x (differ only in return shape) | recovery.py:382, recovery_siting.py:45, recovery_validation.py:88 | todo |
 | E-05 | Posterior-density -> particle ensemble sampling implemented 2x (same rng.choice + divmod + jitter) | recovery.py:449 vs drone_simulator.py:70 | todo |
@@ -21,8 +21,9 @@ behavioural equivalence come first.
 | E-08 | Grow-bbox-from-track-extent + fetch-HYCOM-archive copied 3x with identical magic numbers | validation_campaign.py:184, drogue_campaign.py:462, drogue_windage.py:260 | todo |
 | E-09 | Schema-check idiom split: startswith(name+'/') + version!='v1' (8x) vs exact != SCHEMA (3x) - same discipline, two upgrade semantics. Also flotsam.currents/v1 is an inline literal with no constant | plan_io.py:92, decision_trace.py:165, recovery_records.py:110, experiment_analysis.py:68, hycom_currents.py:198 | todo |
 | E-10 | Markdown report scaffold re-implemented in 15 renderers (41 hand-written table separators); the missing-value placeholder drifts between em-dash, 'nan' and float('nan') | external_validation.py:427, drogue_campaign.py:782, recovery_validation.py:1587, seasonal_fate.py:619, ... | todo |
-| E-11 | _MASKED_HONEST_BOUNDARY duplicated, differs only by backend name | oracle_crossval.py:439 vs opendrift_crossval.py:348 | todo |
-| E-12 | Naming drift for one concept: KM_PER_DEG / M_PER_DEG_LAT / inline 111.32; REPO_ROOT two spellings; hit_rate / hit_rates / prior_hit_box70 / coverage_{level} | models.py:70, recovery_siting.py:42, vrp_planner.py:37, seasonal_validation.py:38, ensemble.py:453 | todo |
+| E-11 | _MASKED_HONEST_BOUNDARY duplicated, differs only by backend name. (separation_km, the other oracle_crossval/opendrift_crossval clone, was removed in e6b2b1f) | oracle_crossval.py:415 vs opendrift_crossval.py:345 | todo |
+| E-12 | Naming drift for one concept: KM_PER_DEG / M_PER_DEG_LAT / inline 111.32; REPO_ROOT two spellings; hit_rate / hit_rates / prior_hit_box70 / coverage_{level}. Distance + km-per-degree done in batch 3 (models.py keeps its literal on purpose: it is a zero-dependency contract); hit-rate naming still open | models.py:70, ensemble.py:453, recovery_records.py:252 | in-progress |
+| E-36 | **Latent defect found during E-02**: `cluster_targets` passes the second point's longitude as `lat2` and latitude as `lon2` (a lat/lon swap). Fixing it changes clustering, and therefore twin-experiment numbers and every report generated from them — the pinned digest in `test_wave_bv` proves the change is observable. Kept **bug-compatible** on purpose; needs a science/product decision (regenerate reports vs keep history) | `mission_planner.py:78-88` (`min_d` computation) | blocked:decision |
 | E-13 | Campaign window registry drift: us_east_shelf days=30 in one registry, days=14 in the other - a LIVE inconsistency, not just duplication | validation_campaign.py:105 vs drogue_campaign.py:308 | blocked:decision |
 
 ## Console / web layer
@@ -52,10 +53,13 @@ behavioural equivalence come first.
 ## Needs a product decision (do not act unilaterally)
 
 1. E-13 - which 'days' value is correct for us_east_shelf (30 or 14)?
-2. E-33 - one version track: rename the distribution, align versions, or keep
+2. E-36 - fix the lat/lon swap in `cluster_targets` (correct science) and
+   regenerate the pinned twin digest + affected reports, or keep the current
+   numbers for continuity with published results?
+3. E-33 - one version track: rename the distribution, align versions, or keep
    the three tracks deliberately (the PyPI name 'flotsam' is taken).
-3. web_demo/ - keep as a minimal demo (current state: de-duplicated, imports
+4. web_demo/ - keep as a minimal demo (current state: de-duplicated, imports
    the package) or remove it once the console covers the same story.
-4. E-32 - are the root pipeline_output/ artifacts part of the published
+5. E-32 - are the root pipeline_output/ artifacts part of the published
    contract (docs link to them), or should only pipeline_output/runs/<ref>/
    stay tracked?

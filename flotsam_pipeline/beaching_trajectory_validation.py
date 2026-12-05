@@ -26,6 +26,8 @@ beaching_trajectory_validation — 单物体搁浅轨迹 vs 模型搁浅概率�
 
 from __future__ import annotations
 
+from .geo import haversine_km as _haversine_km
+
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -144,15 +146,6 @@ def beaching_footprint(
             "seed": seed,
         },
     }
-
-
-def _haversine_km(lon1, lat1, lon2, lat2) -> np.ndarray:
-    """大圆距离 (km), R=6371 (与 beaching_validation 同口径)."""
-    lon1, lat1, lon2, lat2 = map(np.deg2rad, (lon1, lat1, lon2, lat2))
-    dlon = lon2 - lon1
-    dlat = lat2 - lat1
-    a = np.sin(dlat / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2) ** 2
-    return 2 * 6371.0 * np.arcsin(np.sqrt(np.clip(a, 0, 1)))
 
 
 def score_observed_beaching(
