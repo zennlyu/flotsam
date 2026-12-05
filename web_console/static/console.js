@@ -3225,12 +3225,6 @@ function describeJobStatus(st) {
   }
 }
 
-/** 兼容旧名: 回放状态 (无 kind 字段时按回放处理). */
-function describeReplayStatus(st) {
-  if (st && typeof st === "object" && !st.kind) st = { ...st, kind: "replay" };
-  return describeJobStatus(st);
-}
-
 /**
  * 共享任务轮询 (回放与管线运行共用单任务槽, 故共用一个轮询器).
  * statusEl/btnEl: 状态显示元素与触发按钮 (轮询中保持禁用).

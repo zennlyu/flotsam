@@ -36,7 +36,7 @@ behavioural equivalence come first.
 | E-23 | Imperative modal/status layer: 21 .style.display sites, 14 hand-typed className = 'upload-status ...' | console.js:3119-3357, watershed.js:814-1119 | todo |
 | E-24 | Map-layer registry declared in 4 places (S.layers, S.visible, MODES, index.html) and already drifted (compare has no toggle; grid/ensemble missing from every MODES.layers) | console.js:35-58,3366; index.html:92-100 | todo |
 | E-25 | JS keeps oracle copies of Python rules that have drifted: observation validation, -100 satellite sentinel, drone->round formula, 48 h scored horizon | console.js:996,3049,3467,2611 vs observation_io.py:106, satellite_io.py:46, adaptive_loop.py:276 | todo |
-| E-26 | Dead code / zombie data: describeReplayStatus (no DOM caller), 5 orphan ids in watershed.html, unused payload fields, synthesizeManifest as a second copy of the run-manifest shape | console.js:3229, watershed.html:209-269, app.py:145-152,460 | todo |
+| E-26 | Dead code / zombie data: describeReplayStatus (no DOM caller - deleted in batch 8), 5 orphan ids in watershed.html (they render hardcoded marketing copy - needs a wording decision), unused payload fields, synthesizeManifest as a second copy of the run-manifest shape | watershed.html:209-269, app.py:145-152,460 | in-progress |
 | E-27 | Run-directory scanner duplicated between the two routers | app.py:135-164 vs watershed_routes.py:96-145 | todo |
 
 ## Tooling, tests, repo

@@ -480,9 +480,9 @@ console.log("\n[buildObservationPayload]");
   assert(p.meta.source === "web_console", "meta 标注来源");
 }
 
-console.log("\n[describeReplayStatus]");
+console.log("\n[describeJobStatus: 无 kind 按回放处理]");
 {
-  const d = ctx.describeReplayStatus;
+  const d = ctx.describeJobStatus;
   let r = d({ status: "running", region: "yangtze", elapsed_s: 3.2 });
   assert(r.cls === "" && /进行中/.test(r.text) && /yangtze/.test(r.text), "running → 进行中 + 区域");
   r = d({ status: "done", run_key: "yangtze_20260817T060000Z", elapsed_s: 8.1 });
@@ -512,9 +512,6 @@ console.log("\n[describeJobStatus]");
   assert(/回放进行中/.test(r.text), "replay running → 回放进行中");
   r = d({ kind: "replay", status: "failed", error: "进程退出码 3" });
   assert(r.cls === "err" && /退出码 3/.test(r.text), "replay failed → err");
-  // 兼容: describeReplayStatus 对无 kind 的状态按回放处理
-  const compat = ctx.describeReplayStatus({ status: "running", region: "x", elapsed_s: 1 });
-  assert(/回放进行中/.test(compat.text), "兼容包装: 无 kind → 回放措辞");
 }
 
 console.log("\n[describeDecisionTrace]");
