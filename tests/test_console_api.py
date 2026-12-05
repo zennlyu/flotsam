@@ -2903,3 +2903,85 @@ class TestReportPdfFieldRecovery:
         (d / "recovery_records.json").write_text("{not json", encoding="utf-8")
         out = render_run_pdf(d)
         assert len(PdfReader(out).pages) == 4  # 退回标准 4 页
+
+
+class TestRunIndex:
+    """run_index.scan_runs — 两个控制台共用的运行列表扫描 (E-27).
+
+    两份实现原先各写一遍: 遍历 → 读 bundle → 跳过损坏 → 组装 → 按生成时间
+    倒序 → 补"最近一次运行"伪条目. 这里钉住共用语义.
+    """
+
+    @staticmethod
+    def _run(tmp_path, name, payload, filename="run_manifest.json"):
+        d = tmp_path / "runs" / name
+        d.mkdir(parents=True)
+        (d / filename).write_text(json.dumps(payload), encoding="utf-8")
+        return d
+
+    def test_newest_first_and_key_breaks_ties(self, tmp_path):
+        from web_console.run_index import scan_runs
+
+        self._run(tmp_path, "a_old", {"generated_at": "2026-01-01T00:00:00"})
+        self._run(tmp_path, "b_new", {"generated_at": "2026-06-01T00:00:00"})
+        self._run(tmp_path, "c_tie", {"generated_at": "2026-01-01T00:00:00"})
+        out = scan_runs(
+            tmp_path / "runs",
+            filename="run_manifest.json",
+            describe=lambda m, name: {"generated_at": m.get("generated_at", "")},
+        )
+        assert [r["key"] for r in out] == ["b_new", "c_tie", "a_old"]
+        assert all(r["layout"] == "runs" for r in out)
+
+    def test_corrupt_bundle_is_skipped_not_fatal(self, tmp_path):
+        from web_console.run_index import scan_runs
+
+        self._run(tmp_path, "good", {"generated_at": "2026-01-01T00:00:00"})
+        bad = tmp_path / "runs" / "bad"
+        bad.mkdir(parents=True)
+        (bad / "run_manifest.json").write_text("{not json", encoding="utf-8")
+        out = scan_runs(
+            tmp_path / "runs",
+            filename="run_manifest.json",
+            describe=lambda m, name: {"generated_at": m.get("generated_at", "")},
+        )
+        assert [r["key"] for r in out] == ["good"]
+
+    def test_dir_without_bundle_is_not_a_run(self, tmp_path):
+        from web_console.run_index import scan_runs
+
+        (tmp_path / "runs" / "empty").mkdir(parents=True)
+        assert (
+            scan_runs(
+                tmp_path / "runs",
+                filename="run_manifest.json",
+                describe=lambda m, name: {},
+            )
+            == []
+        )
+
+    def test_latest_pseudo_entry_is_appended_last(self, tmp_path):
+        from web_console.run_index import scan_runs
+
+        self._run(tmp_path, "r1", {"generated_at": "2026-01-01T00:00:00"})
+        out = scan_runs(
+            tmp_path / "runs",
+            filename="run_manifest.json",
+            describe=lambda m, name: {"generated_at": m.get("generated_at", "")},
+            latest=lambda: {"key": "latest", "generated_at": "", "layout": "flat"},
+        )
+        assert [r["key"] for r in out] == ["r1", "latest"]
+        assert out[-1]["layout"] == "flat"
+
+    def test_latest_none_means_no_pseudo_entry(self, tmp_path):
+        from web_console.run_index import scan_runs
+
+        assert (
+            scan_runs(
+                tmp_path / "missing",
+                filename="run_manifest.json",
+                describe=lambda m, name: {},
+                latest=lambda: None,
+            )
+            == []
+        )

@@ -23,6 +23,8 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from .run_index import scan_runs
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 WATERSHED_OUTPUT = REPO_ROOT / "watershed_output"
@@ -93,56 +95,39 @@ def _resolve_run_dir(key: str) -> Path:
     return d
 
 
-def _list_watershed_runs() -> list[dict]:
-    runs: list[dict] = []
-    rdir = _runs_dir()
-    if rdir.is_dir():
-        for d in sorted(rdir.iterdir(), reverse=True):
-            bundle_path = d / "console_bundle.json"
-            if d.is_dir() and bundle_path.is_file():
-                try:
-                    data = json.loads(bundle_path.read_text("utf-8"))
-                    s = data.get("summary") or {}
-                    joint = (s.get("strategies") or {}).get("joint_milp_cvrp") or {}
-                    runs.append(
-                        {
-                            "key": d.name,
-                            "watershed_id": s.get("watershed_id", d.name),
-                            "budget_limit": s.get("budget_limit", 0.0),
-                            "river_reduction_pct": joint.get(
-                                "river_reduction_pct", 0.0
-                            ),
-                            "generated_at": (data.get("joint_plan") or {}).get(
-                                "generated_at", ""
-                            ),
-                            "layout": "runs",
-                        }
-                    )
-                except Exception:  # noqa: BLE001 - 损坏运行跳过
-                    continue
-    runs.sort(key=lambda r: (r["generated_at"], r["key"]), reverse=True)
+def _describe_watershed_run(data: dict, dir_name: str) -> dict:
+    """console_bundle.json → 列表里的展示字段 (除 key/layout)."""
+    s = data.get("summary") or {}
+    joint = (s.get("strategies") or {}).get("joint_milp_cvrp") or {}
+    return {
+        "watershed_id": s.get("watershed_id", dir_name),
+        "budget_limit": s.get("budget_limit", 0.0),
+        "river_reduction_pct": joint.get("river_reduction_pct", 0.0),
+        "generated_at": (data.get("joint_plan") or {}).get("generated_at", ""),
+    }
 
-    latest_bundle = _latest_dir() / "console_bundle.json"
-    if latest_bundle.is_file():
-        try:
-            data = json.loads(latest_bundle.read_text("utf-8"))
-            s = data.get("summary") or {}
-            joint = (s.get("strategies") or {}).get("joint_milp_cvrp") or {}
-            runs.append(
-                {
-                    "key": "sandbox_latest",
-                    "watershed_id": s.get("watershed_id", "sandbox_latest"),
-                    "budget_limit": s.get("budget_limit", 0.0),
-                    "river_reduction_pct": joint.get("river_reduction_pct", 0.0),
-                    "generated_at": (data.get("joint_plan") or {}).get(
-                        "generated_at", ""
-                    ),
-                    "layout": "latest",
-                }
-            )
-        except Exception:  # noqa: BLE001
-            pass
-    return runs
+
+def _latest_watershed_run() -> dict | None:
+    """旧版平铺布局: watershed_output/sandbox_latest/."""
+    bundle = _latest_dir() / "console_bundle.json"
+    if not bundle.is_file():
+        return None
+    try:
+        body = _describe_watershed_run(
+            json.loads(bundle.read_text("utf-8")), "sandbox_latest"
+        )
+    except Exception:  # noqa: BLE001 - 损坏 bundle: 不补伪条目
+        return None
+    return {"key": "sandbox_latest", "layout": "latest", **body}
+
+
+def _list_watershed_runs() -> list[dict]:
+    return scan_runs(
+        _runs_dir(),
+        filename="console_bundle.json",
+        describe=_describe_watershed_run,
+        latest=_latest_watershed_run,
+    )
 
 
 @router.get("/watershed")

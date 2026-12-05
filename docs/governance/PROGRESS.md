@@ -302,3 +302,22 @@ Enforcement: the mjs suite now pins the registry (state keys == registry keys,
 panel contains exactly the labelled layers, `compare` stays internal, and the
 derived forecast/verify/intercept maps identical to the old hand-written ones).
 
+
+### Batch 17 - one run-directory scanner (E-27)
+
+Both consoles listed runs with their own copy of the same loop: iterate the runs
+directory, read the bundle, skip corrupt ones, assemble `{key, generated_at,
+layout}`, sort newest-first, append a `latest` pseudo-entry for the old flat
+layout.
+
+`web_console/run_index.scan_runs(runs_dir, filename=, describe=, latest=)` owns
+that loop; each console keeps only what is genuinely its own - the bundle file
+name, how a bundle maps to display fields (`_describe_ocean_run` /
+`_describe_watershed_run`), and the optional latest-entry producer. Corruption
+handling and ordering are identical by construction rather than by imitation.
+
+`watershed_routes.py` 444 -> 429 lines; a 48-line module carries the shared rule.
+Five unit tests pin it (newest-first with key tie-break, corrupt bundle skipped,
+directory without a bundle is not a run, latest appended last, no latest when the
+probe returns None).
+

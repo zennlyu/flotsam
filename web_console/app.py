@@ -48,6 +48,7 @@ app = FastAPI(
     version="0.1.0",
 )
 
+from .run_index import scan_runs  # noqa: E402
 from .watershed_routes import router as watershed_router  # noqa: E402
 
 app.include_router(watershed_router)
@@ -133,36 +134,34 @@ def _run_dir(key: str) -> Path:
     return d
 
 
+def _describe_ocean_run(m: dict, dir_name: str) -> dict:
+    """run_manifest.json → 列表里的展示字段 (除 key/layout)."""
+    return {
+        "region": (m.get("region") or {}).get("name", dir_name),
+        "generated_at": m.get("generated_at", ""),
+    }
+
+
+def _latest_ocean_run() -> dict | None:
+    """旧版平铺布局: pipeline_output/ 根目录下那一次运行."""
+    if (PIPELINE_OUTPUT / "distribution_field.nc").exists():
+        return {
+            "key": "latest",
+            "region": "最近一次运行 (旧布局)",
+            "generated_at": "",
+            "layout": "flat",
+        }
+    return None
+
+
 def _list_runs() -> list[dict]:
     """所有可用运行 (新布局 runs/ + 旧布局 latest), 按时间倒序."""
-    runs: list[dict] = []
-    if RUNS_DIR.is_dir():
-        for d in sorted(RUNS_DIR.iterdir(), reverse=True):
-            if d.is_dir() and (d / "run_manifest.json").exists():
-                try:
-                    m = json.loads((d / "run_manifest.json").read_text("utf-8"))
-                except Exception:  # noqa: BLE001 - 损坏清单跳过
-                    continue
-                runs.append(
-                    {
-                        "key": d.name,
-                        "region": (m.get("region") or {}).get("name", d.name),
-                        "generated_at": m.get("generated_at", ""),
-                        "layout": "runs",
-                    }
-                )
-    # 目录名以区域键开头, 按名字排会把 yellow_* 永远排在最前. 按生成时间排.
-    runs.sort(key=lambda r: (r["generated_at"], r["key"]), reverse=True)
-    if (PIPELINE_OUTPUT / "distribution_field.nc").exists():
-        runs.append(
-            {
-                "key": "latest",
-                "region": "最近一次运行 (旧布局)",
-                "generated_at": "",
-                "layout": "flat",
-            }
-        )
-    return runs
+    return scan_runs(
+        RUNS_DIR,
+        filename="run_manifest.json",
+        describe=_describe_ocean_run,
+        latest=_latest_ocean_run,
+    )
 
 
 # ------------------------------------------------------------
