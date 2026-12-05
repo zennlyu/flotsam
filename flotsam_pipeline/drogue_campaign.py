@@ -59,6 +59,7 @@ import pandas as pd
 
 from .drogue_windage import mannwhitney_p, run_drogue_windage_experiment
 from .external_validation import ValidationResult
+from .report import fmt_opt
 
 # 池化后两组各自的最小段数 — 预注册可引用性判据 (见模块 docstring).
 CITABLE_MIN_N = 20
@@ -797,10 +798,10 @@ def render_drogue_campaign_report(campaign: dict) -> str:
         "|---|---|---|---|---|---|",
     ]
     for w, m in campaign["comparison"].items():
-        p_str = f"{m['p']:.3f}" if m["p"] is not None else "n/a"
+        p_str = fmt_opt(m["p"], ".3f", missing="n/a")
         lines.append(
-            f"| {w*100:.1f}% | {m['n_drogued']} | {m['drogued']:+.3f} "
-            f"| {m['n_undrogued']} | {m['undrogued']:+.3f} | {p_str} |"
+            f"| {w*100:.1f}% | {m['n_drogued']} | {fmt_opt(m['drogued'], '+.3f')} "
+            f"| {m['n_undrogued']} | {fmt_opt(m['undrogued'], '+.3f')} | {p_str} |"
         )
 
     if campaign["delta_comparison"]:
@@ -814,12 +815,12 @@ def render_drogue_campaign_report(campaign: dict) -> str:
             "|---|---|---|---|",
         ]
         for w, m in campaign["delta_comparison"].items():
-            p_str = f"{m['p']:.3f}" if m["p"] is not None else "n/a"
+            p_str = fmt_opt(m["p"], ".3f", missing="n/a")
             nd = campaign["delta_skill"][w]["drogued"]
             nu = campaign["delta_skill"][w]["undrogued"]
             lines.append(
-                f"| {w*100:.1f}% | {nd['median_delta']:+.3f} ({nd['n']}) "
-                f"| {nu['median_delta']:+.3f} ({nu['n']}) | {p_str} |"
+                f"| {w*100:.1f}% | {fmt_opt(nd['median_delta'], '+.3f')} ({nd['n']}) "
+                f"| {fmt_opt(nu['median_delta'], '+.3f')} ({nu['n']}) | {p_str} |"
             )
 
     paired = campaign["paired"]
@@ -836,8 +837,9 @@ def render_drogue_campaign_report(campaign: dict) -> str:
         for p in paired["pairs"]:
             lines.append(
                 f"| {p['window']} | {p['drifter']} | {p['windage']*100:.1f}% "
-                f"| {p['skill_drogued']:+.3f} | {p['skill_undrogued']:+.3f} "
-                f"| {p['delta']:+.3f} |"
+                f"| {fmt_opt(p['skill_drogued'], '+.3f')} "
+                f"| {fmt_opt(p['skill_undrogued'], '+.3f')} "
+                f"| {fmt_opt(p['delta'], '+.3f')} |"
             )
     else:
         lines.append(
@@ -869,7 +871,7 @@ def render_drogue_campaign_report(campaign: dict) -> str:
     rb = campaign.get("robustness")
     if rb:
         o = rb["outlier"]
-        p_str = f"{o['p']:.3f}" if o["p"] is not None else "n/a"
+        p_str = fmt_opt(o["p"], ".3f", missing="n/a")
         flip = (
             np.isfinite(o["observed_delta"])
             and np.isfinite(rb["pool_delta"])

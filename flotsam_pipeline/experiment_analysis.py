@@ -39,6 +39,7 @@ import numpy as np
 
 from .contracts import require_schema
 from .particle_classes import DEFAULT_CLASSES
+from .report import fmt_opt
 from .recovery_records import (
     SCHEMA as RECOVERY_SCHEMA,
     RecoveryRecord,
@@ -200,18 +201,16 @@ def render_experiment_report(res: dict) -> str:
             "|---|---|---|---|---|---|",
         ]
         for cls, c in w["comparison"].items():
-            prior = f"{c['prior'] * 100:g}%" if c["prior"] is not None else "—"
-            med = (
-                f"{c['measured_median'] * 100:.2f}%"
-                if c["measured_median"] is not None
-                else "—"
-            )
+            prior = fmt_opt(c["prior"], "g", scale=100, suffix="%")
+            med = fmt_opt(c["measured_median"], ".2f", scale=100, suffix="%")
             iqr = (
-                f"{c['q25'] * 100:.2f}–{c['q75'] * 100:.2f}%"
-                if c["q25"] is not None
+                fmt_opt(c["q25"], ".2f", scale=100)
+                + "–"
+                + fmt_opt(c["q75"], ".2f", scale=100, suffix="%")
+                if c["q25"] is not None and c["q75"] is not None
                 else "—"
             )
-            dev = f"{c['deviation'] * 100:+.2f}%" if c["deviation"] is not None else "—"
+            dev = fmt_opt(c["deviation"], "+.2f", scale=100, suffix="%")
             lines.append(
                 f"| {cls} | {prior} | {med} | {iqr} | {c['n_objects']} | {dev} |"
             )

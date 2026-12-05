@@ -32,6 +32,7 @@ import xarray as xr
 
 from . import stats
 from .beaching import BEACHED, advect_with_beaching, check_mass_conservation
+from .report import fmt_opt
 
 
 def beaching_risk_by_segment(
@@ -783,7 +784,7 @@ def render_beaching_report(res: dict) -> str:
     observed = res.get("observed", {})
     for bid in sorted(counts, key=lambda k: -counts[k]):
         obs = observed.get(bid)
-        obs_s = f"{obs:.0f}" if obs is not None else "—"
+        obs_s = fmt_opt(obs, ".0f")
         lines.append(f"| {bid} | {counts[bid]} | {obs_s} |")
 
     lines += [
@@ -839,7 +840,7 @@ def render_beaching_figure(res: dict, path):
         )
     ax.set_xlabel("模型搁浅计数 (粒, 均匀离岸代理源)", color="#8b949e", fontsize=10)
     ax.set_ylabel("OSPAR 观测塑料 (items/100m)", color="#8b949e", fontsize=10)
-    rho_s = "—" if rho is None else f"{rho:.3f}"
+    rho_s = fmt_opt(rho, ".3f")
     ax.set_title(
         f"搁浅预测 vs 真实海滩垃圾 — {res.get('region', '')} "
         f"(Spearman ρ={rho_s}, n={score.get('n_common', 0)})",

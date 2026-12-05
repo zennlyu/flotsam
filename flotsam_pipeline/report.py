@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +24,38 @@ from .models import (
     ReleaseSource,
     SurveyReport,
 )
+
+
+def fmt_opt(
+    value,
+    spec: str = ".2f",
+    *,
+    missing: str = "—",
+    scale: float = 1.0,
+    suffix: str = "",
+) -> str:
+    """可选数值 → 报告单元格文本: None / NaN / 非有限值一律渲染为 missing.
+
+    报告里的"缺值"曾有三种写法 (—, nan, 空字符串), 取决于哪段代码先到;
+    有的地方还会把 NaN 直接格式化出来 ("nan%" / "nan km"). 现在只有一种:
+    缺值就是 —, 数值就是按 spec 格式化.
+
+    Args:
+        value: 数值 / None
+        spec: Python format spec (".2f", "+.3f", "g", ...)
+        missing: 缺值时返回的文本 (默认 "—")
+        scale: 先乘的系数 (百分比报告传 100)
+        suffix: 追加的单位 ("%"; 空串表示无)
+    """
+    if value is None:
+        return missing
+    try:
+        v = float(value) * scale
+    except (TypeError, ValueError):
+        return missing
+    if not math.isfinite(v):
+        return missing
+    return format(v, spec) + suffix
 
 
 def generate_report(

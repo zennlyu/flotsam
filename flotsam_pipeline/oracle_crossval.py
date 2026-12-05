@@ -38,6 +38,7 @@ import xarray as xr
 # tests 均按此名导入). 实现只有 flotsam_pipeline.geo 一份.
 from .geo import haversine_km as separation_km
 from .numpy_advector import CurrentField2D
+from .report import fmt_opt
 
 
 def integrate_endpoints(
@@ -340,7 +341,7 @@ def render_oracle_report(results: dict) -> str:
             else f"自身 dt/{c['n_refinement']}"
         )
         lines.append(
-            f"| {c['case']} | {ref} | {c['separation_km_median']:.4f} "
+            f"| {c['case']} | {ref} | {fmt_opt(c['separation_km_median'], '.4f')} "
             f"| {c['separation_km_max']:.4f} |"
         )
     lines += [

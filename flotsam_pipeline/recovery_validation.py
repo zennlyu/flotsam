@@ -48,6 +48,7 @@ import numpy as np
 
 from . import stats
 from .recovery import capture_fraction
+from .report import fmt_opt
 from .transport import advect_particles
 
 REPO_ROOT = Path(__file__).parent.parent
@@ -905,11 +906,11 @@ def _hit_table(twin: dict) -> list[str]:
         "|---|---|---|---|---|---|",
     ]
     for key, h in twin["hit_rates"].items():
-        L.append(
-            f"| {key} | {h['plan'] * 100:.1f}% | {h['centroid'] * 100:.1f}% "
-            f"| {h['prior_top'] * 100:.1f}% | {h['random_mean'] * 100:.1f}% "
-            f"| {h['random_p95'] * 100:.1f}% |"
-        )
+        cells = [
+            fmt_opt(h[field], ".1f", scale=100, suffix="%")
+            for field in ("plan", "centroid", "prior_top", "random_mean", "random_p95")
+        ]
+        L.append(f"| {key} | " + " | ".join(cells) + " |")
     return L
 
 
@@ -1089,9 +1090,9 @@ def _bh_section(twin_bh: dict, sec: int) -> list[str]:
     for e_p, e_t in zip(tradeoff, truth_rows):
         row = f"| {e_p['k']}"
         for k in rkeys:
-            row += f" | {e_p['capture'].get(k, float('nan')) * 100:.1f}%"
+            row += f" | {fmt_opt(e_p['capture'].get(k), '.1f', scale=100, suffix='%')}"
         for k in rkeys:
-            row += f" | {e_t['capture'].get(k, float('nan')) * 100:.1f}%"
+            row += f" | {fmt_opt(e_t['capture'].get(k), '.1f', scale=100, suffix='%')}"
         L.append(row + " |")
     post, truth = _bh_pairs(twin_bh)
     p_arr = np.asarray(post)

@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from .report import fmt_opt
+
 DEFAULT_SPEEDS = (0.0, 0.01, 0.02, 0.03, 0.05)
 DEFAULT_BANDS = (10.0, 25.0, 50.0)
 
@@ -43,12 +45,13 @@ HONEST_BOUNDARY = (
 )
 
 
+# 缺值/非有限值一律 "—" (report.fmt_opt 一个策略); +号表示相关方向
 def _fmt_rho(rho) -> str:
-    return "—" if rho is None or not np.isfinite(rho) else f"{rho:+.3f}"
+    return fmt_opt(rho, "+.3f")
 
 
 def _fmt_p(p) -> str:
-    return "—" if p is None or not np.isfinite(p) else f"{p:.3f}"
+    return fmt_opt(p, ".3f")
 
 
 def run_onshore_sweep(

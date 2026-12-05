@@ -193,15 +193,16 @@ def render_drogue_report(res: dict, region: str = "") -> str:
     for g in ("drogued", "undrogued"):
         for w, s in res["summary"][g].items():
             lines.append(
-                f"| {g} | {w*100:.1f}% | {s['n']} | {s['median_skill']:+.3f} |"
+                f"| {g} | {w*100:.1f}% | {s['n']} "
+                f"| {fmt_opt(s['median_skill'], '+.3f')} |"
             )
     comp = res["comparison"]
     lines += ["", "## 组间判别", ""]
     for w, m in comp["median_skill"].items():
-        p_str = f"{m['p']:.3f}" if m["p"] is not None else "n/a"
+        p_str = fmt_opt(m["p"], ".3f", missing="n/a")
         lines.append(
-            f"- windage={w*100:.1f}%: 在位 {m['drogued']:+.3f} vs "
-            f"脱落 {m['undrogued']:+.3f} (MW-U p={p_str})"
+            f"- windage={w*100:.1f}%: 在位 {fmt_opt(m['drogued'], '+.3f')} vs "
+            f"脱落 {fmt_opt(m['undrogued'], '+.3f')} (MW-U p={p_str})"
         )
     lines.append(f"- 最优 windage: {comp['optimal_windage']}")
     lines += ["", "## 诚实边界", "", "- " + res["honest_boundary"], ""]

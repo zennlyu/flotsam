@@ -254,3 +254,27 @@ now import from `tests.pipeline_helpers`; the size ratchet pins each part.
 An unused `md_table`/`fmt_opt` pair started for E-10 was reverted rather than
 committed as speculative API: E-10 will land as one complete batch.
 
+
+### Batch 15 - one policy for a missing value in a report (E-10)
+
+Reports wrote "missing" three ways depending on which renderer you hit: the em
+dash, the string `nan` (from formatting a NaN float), or an empty cell. The NaN
+case is the harmful one - `nan%` / `nan km` reads like a computation bug and
+cannot be told apart from "not measured".
+
+`report.fmt_opt(value, spec, scale=, suffix=, missing="—")` is now the single
+entry point and is adopted by every renderer that can reach a missing value:
+`onshore_sweep` (its `_fmt_rho`/`_fmt_p` now delegate), `beaching_validation`
+(observation counts, ρ), `experiment_analysis` (prior/median/IQR/deviation),
+`recovery_validation` (capture tables and `_hit_table`), `drogue_campaign` and
+`drogue_windage` (per-group medians, MDE), and the three crossval reports.
+
+Enforcement: `tests/test_report_formatting.py` pins the helper semantics and
+renders two real report tables from NaN-bearing data, asserting that no "nan"
+reaches the output.
+
+Deliberately rejected: a shared `md_table(headers, rows)`. The 41 literal
+header/separator pairs cost two lines each and their content is per-report; the
+deletion test says removing that helper would not spread complexity, and
+rewriting 41 snapshot-tested renderers for it is churn, not simplification.
+

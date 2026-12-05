@@ -32,6 +32,7 @@ import numpy as np
 import pandas as pd
 
 from . import stats
+from .report import fmt_opt
 
 
 def load_pair(bbox, start_unix: float, duration_h: float):
@@ -215,7 +216,7 @@ def render_source_crossval_report(res: dict) -> str:
             "## 轨迹级 (同内核积分两场, 同抖动起点)",
             "",
             f"- 配对 {t['n_compared']}/{t['n_total']} 粒子",
-            f"- 终点分离: 中位 **{t['separation_km_median']:.2f} km**, "
+            f"- 终点分离: 中位 **{fmt_opt(t['separation_km_median'], '.2f')} km**, "
             f"最大 {t['separation_km_max']:.2f} km",
             (
                 f"- 平均终点: A ({ea[0]:.3f}, {ea[1]:.3f}) → "

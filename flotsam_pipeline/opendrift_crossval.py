@@ -54,6 +54,7 @@ import pandas as pd
 import xarray as xr
 
 from .numpy_advector import CurrentField2D
+from .report import fmt_opt
 from .oracle_crossval import (
     _pairwise_valid_mask,
     integrate_endpoints,
@@ -560,7 +561,7 @@ def render_opendrift_report(results: dict) -> str:
             if c.get("available"):
                 lines.append(
                     f"| {c['case']} | {c['n_compared']}/{c['n_particles']} "
-                    f"| {c['separation_km_median']:.4f} "
+                    f"| {fmt_opt(c['separation_km_median'], '.4f')} "
                     f"| {c['separation_km_max']:.4f} |"
                 )
             else:
