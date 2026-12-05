@@ -46,6 +46,11 @@ include-package-data = true
 [tool.setuptools.dynamic]
 version = { attr = "ADVECTOR._version.__version__" }
 
+[tool.black]
+# 与 CI lint job 的固定版本配套 (black==26.1.0). 行宽/目标版本在这里显式化,
+# 免得"某人的 black 恰好如此"成为事实规范.
+line-length = 88
+
 [tool.pytest.ini_options]
 # CE1 警告治理: 673 警告全量审计 — 11 唯一位置, 除 1 处仓库内已真修
 # (seasonal_fate.py 安全分母) 外全部为第三方库内部 (matplotlib cbook /

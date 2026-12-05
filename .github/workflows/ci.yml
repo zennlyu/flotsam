@@ -37,8 +37,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      # CA(CI) 固定版本: 之前是裸 `pip install black`, 上游发布新版本即
+      # 让这条 job 变红 (black 26.1 的一次风格变更就让 53 个文件"需要重排").
+      # 版本升级是显式动作: 改这里 + 全仓重排一个独立 commit.
       - name: Install black
-        run: pip install black
+        run: pip install "black==26.1.0"
       # 只检查自有代码 — vendored 上游 (ADVECTOR/ INTEGRATOR/ documentation/)
       # 保持原样, 不纳入格式化契约
       - name: Check formatting

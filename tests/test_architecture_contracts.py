@@ -47,13 +47,14 @@ WATERSHED_PIPELINE_SURFACE = {
 # file instead.
 SIZE_CEILINGS = {
     "flotsam_pipeline/seasonal_fate.py": 2354,
-    "flotsam_pipeline/recovery_validation.py": 2190,
-    "flotsam_pipeline/run_pipeline.py": 1455,
-    "flotsam_pipeline/recovery.py": 1162,
+    "flotsam_pipeline/recovery_validation.py": 2124,
+    "flotsam_pipeline/run_pipeline.py": 1447,
+    "flotsam_pipeline/recovery.py": 1082,
     "flotsam_pipeline/validation_campaign.py": 1016,
     "flotsam_pipeline/drogue_campaign.py": 983,
     "flotsam_pipeline/report_pdf.py": 904,
-    "flotsam_pipeline/beaching_validation.py": 874,
+    # 879: 一次性重排 (black 26.1 把长调用展开) 抬了 5 行; 之后只许降.
+    "flotsam_pipeline/beaching_validation.py": 879,
     "flotsam_watershed/geo_importer.py": 988,
     "flotsam_watershed/run_sandbox.py": 898,
     "flotsam_watershed/autonomy_bridge.py": 803,

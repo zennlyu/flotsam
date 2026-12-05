@@ -67,3 +67,26 @@ are green; full portable suite green twice at this commit (1277 collected, 0
 failed; 1273 passed / 4 skipped and 1272 / 5 - the skipped set depends on
 network reachability of OSPAR/OpenDrift). A rebuilt tree reproduces the baseline
 waypoints and observation set byte for byte.
+
+### Batch 4 - transport primitives (E-03/E-04/E-05)
+
+`flotsam_pipeline/transport.py` now owns the three primitives the recovery,
+siting and validation paths had each re-grown: `advect_particles` (the only
+`advect_2d(dt=1800, zero diffusion)` driver), `last_finite` (beached/NaN
+fallback) and `sample_density` (density-weighted sampling + half-cell jitter).
+`recovery.capture_fraction` absorbed the byte-identical
+`recovery_validation.interception_hit_rate`. Private helpers that now have
+multiple callers were promoted (`capture_fraction`, `advect_endpoints`).
+Verified: 1273 passed / 4 skipped, including the pinned twin digest that pins
+the exact observation set produced by sampling + advection.
+
+### Batch 5 - the lint gate can finally pass (E-30)
+
+The CI lint job installed whatever black was newest, so it drifted: black 26.1
+wanted to reformat 53 of 183 owned files, i.e. the gate was red by construction
+and nobody could trust it. Pinned `black==26.1.0`, declared the same knobs in
+`[tool.black]`, and reformatted the owned tree in a single dedicated commit
+(no logic touched). The size ratchet was re-baselined once for this reformat
+and `beaching_validation.py`'s ceiling is now 879 (was 874) with the reason
+recorded inline; it may only decrease from here.
+
