@@ -170,6 +170,15 @@ function contourSegments(lon, lat, values, level) {
   return segs;
 }
 
+// 等值线层级 → [{level, segs, major}] (控制台七处同一形状; 主/次层判定由调用方给)
+function buildLevels(lon, lat, values, levels, isMajor) {
+  return levels.map((lv, i) => ({
+    level: lv,
+    segs: contourSegments(lon, lat, values, lv),
+    major: isMajor(lv, i, levels.length),
+  }));
+}
+
 // 对数间隔等值层级 (密度场跨量级)
 function densityLevels(values) {
   let vmax = 0;
@@ -373,11 +382,9 @@ function refineField(lon, lat, values) {
     out = {
       lon: fLon, lat: fLat, values: fVal,
       lonMin: fLon[0], lonMax: fLon[W - 1], latMin, latMax,
-      isolines: [0.15, 0.4, 0.75].map((lv, i) => ({
-        level: lv,
-        segs: contourSegments(fLon, fLat, fVal, lv),
-        major: i === 2,
-      })),
+      isolines: buildLevels(
+        fLon, fLat, fVal, [0.15, 0.4, 0.75], (lv, i, n) => i === n - 1
+      ),
       raster: undefined,
     };
   }
@@ -2049,11 +2056,12 @@ function evoFrameLevels(f) {
   if (!S.evoCache.has(f)) {
     const prob = S.evolution.prob;
     const levels = densityLevels(prob[f]);
-    S.evoCache.set(f, levels.map((lv, i) => ({
-      level: lv,
-      segs: contourSegments(S.evolution.lon, S.evolution.lat, prob[f], lv),
-      major: i % 2 === 1,
-    })));
+    S.evoCache.set(
+      f,
+      buildLevels(
+        S.evolution.lon, S.evolution.lat, prob[f], levels, (lv, i) => i % 2 === 1
+      )
+    );
   }
   return S.evoCache.get(f);
 }
@@ -2211,22 +2219,18 @@ function renderCompare(cmp) {
     for (let i = 1; i <= n; i++) levels.push((dmax * i) / (n + 1));
 
     // 增加区 (diff > 0): 实线青
-    const posLevels = levels.map((lv, i) => ({
-      level: lv,
-      segs: contourSegments(lon, lat, diff, lv),
-      major: i === n - 1,
-    }));
+    const posLevels = buildLevels(
+      lon, lat, diff, levels, (lv, i, len) => i === len - 1
+    );
     const posLayer = new ContourLayer({ color: "#00c4dd", width: 1.2, alpha: 0.9 });
     posLayer.setData(posLevels);
     group.addLayer(posLayer);
 
     // 减少区 (diff < 0): 对 -diff 取等值线, 虚线琥珀
     const neg = diff.map((row) => row.map((v) => -v));
-    const negLevels = levels.map((lv, i) => ({
-      level: lv,
-      segs: contourSegments(lon, lat, neg, lv),
-      major: i === n - 1,
-    }));
+    const negLevels = buildLevels(
+      lon, lat, neg, levels, (lv, i, len) => i === len - 1
+    );
     const negLayer = new ContourLayer({
       color: "#ffb454", width: 1.2, alpha: 0.9, dash: [4, 3],
     });
@@ -2472,11 +2476,9 @@ function renderDensityContours() {
     values = S.evolution.prob[Math.min(S.evoFrame, S.evolution.prob.length - 1)];
   }
   const levels = densityLevels(values);
-  const levelsData = levels.map((lv, i) => ({
-    level: lv,
-    segs: contourSegments(lons, lats, values, lv),
-    major: i % 2 === 1,
-  }));
+  const levelsData = buildLevels(
+    lons, lats, values, levels, (lv, i) => i % 2 === 1
+  );
   S.layers.density = new ContourLayer({ color: "#7aebf5", width: 1.4, alpha: 0.95 });
   S.layers.density.setData(levelsData);
   S.layers.density.setWash(lons, lats, values);
@@ -2512,11 +2514,9 @@ function renderMapLayers() {
 
   // ---- 置信度等值线 (虚线) ----
   clearLayerGroup("confidence");
-  const confLevels = [0.25, 0.5, 0.75].map((lv) => ({
-    level: lv,
-    segs: contourSegments(field.lon, field.lat, field.confidence, lv),
-    major: lv === 0.5,
-  }));
+  const confLevels = buildLevels(
+    field.lon, field.lat, field.confidence, [0.25, 0.5, 0.75], (lv) => lv === 0.5
+  );
   S.layers.confidence = new ContourLayer({ color: "#8fa8b8", width: 1.0, alpha: 0.7, dash: [5, 4] });
   S.layers.confidence.setData(confLevels);
   S.layers.confidence.addTo(m);
@@ -2530,11 +2530,13 @@ function renderMapLayers() {
     let spmax = 0;
     for (const row of sp) for (const v of row) if (v > spmax) spmax = v;
     if (spmax > 0) {
-      const ensLevels = [0.25, 0.5, 0.75].map((f, i) => ({
-        level: spmax * f,
-        segs: contourSegments(S.ensemble.lon, S.ensemble.lat, sp, spmax * f),
-        major: i === 2,
-      }));
+      const ensLevels = buildLevels(
+        S.ensemble.lon,
+        S.ensemble.lat,
+        sp,
+        [0.25, 0.5, 0.75].map((f) => spmax * f),
+        (lv, i, n) => i === n - 1
+      );
       S.layers.ensemble = new ContourLayer({ color: "#4aa8ff", width: 1.0, alpha: 0.75, dash: [2, 3] });
       S.layers.ensemble.setData(ensLevels);
       S.layers.ensemble.addTo(m);

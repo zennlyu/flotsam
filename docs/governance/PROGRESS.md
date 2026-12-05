@@ -131,3 +131,16 @@ Verified: 96 console tests (every fate endpoint's 200/404/422 paths), the two
 node logic suites, and the full pytest suite green; the ratchet ceiling for
 app.py was lowered in the same commit.
 
+
+### Batch 9 - one contour level builder (E-22)
+
+Seven places built `[{level, segs: contourSegments(...), major}]` by hand, each
+with its own main/secondary rule (`i === 2`, `i % 2 === 1`, `i === n - 1`,
+`lv === 0.5`). `buildLevels(lon, lat, values, levels, isMajor)` takes that rule
+as a callback, so the shape is written once and the painted output is
+unchanged. `contourSegments(` now appears twice in console.js: its definition
+and the builder.
+
+Verified: both node logic suites pass (`refineField.isolines` is asserted
+directly); console pytest subset green.
+
