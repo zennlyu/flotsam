@@ -235,10 +235,10 @@ class TestTwinBHCalibration:
         """
         from flotsam_pipeline.recovery_validation import (
             _bh_pairs,
-            _rankdata,
             render_report,
             run_twin_experiment,
         )
+        from flotsam_pipeline.stats import rankdata as _rankdata
         from flotsam_pipeline.sample_data import generate_sample_data
 
         sample_nc = tmp_path / "sample.nc"

@@ -46,6 +46,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import stats
 from .recovery import capture_fraction
 from .transport import advect_particles
 
@@ -1045,20 +1046,6 @@ def _interpret_offset(twin: dict) -> list[str]:
     return L
 
 
-def _rankdata(x: np.ndarray) -> np.ndarray:
-    """均值秩 (并列取平均) — Spearman 用, 纯 numpy (对齐 recovery_records 体例)."""
-    x = np.asarray(x, dtype=float)
-    sorter = np.argsort(x, kind="mergesort")
-    inv = np.empty(len(x), dtype=int)
-    inv[sorter] = np.arange(len(x))
-    sx = x[sorter]
-    obs = np.concatenate(([True], sx[1:] != sx[:-1]))
-    dense = np.cumsum(obs)[inv]
-    cnt = np.bincount(dense)
-    cum = np.concatenate(([0], np.cumsum(cnt)))
-    return cum[dense - 1] + (cnt[dense] + 1) / 2.0
-
-
 def _bh_pairs(twin_bh: dict) -> tuple[list[float], list[float]]:
     """BH 标定样本: 逐 (k, R) 对齐的 (后验期望捕获, 真值捕获份额)."""
     post: list[float] = []
@@ -1111,8 +1098,8 @@ def _bh_section(twin_bh: dict, sec: int) -> list[str]:
     t_arr = np.asarray(truth)
     stats_lines = []
     if len(p_arr) >= 3 and np.std(p_arr) > 0 and np.std(t_arr) > 0:
-        pearson = float(np.corrcoef(p_arr, t_arr)[0, 1])
-        spearman = float(np.corrcoef(_rankdata(p_arr), _rankdata(t_arr))[0, 1])
+        pearson = stats.corr(p_arr, t_arr)
+        spearman = stats.spearman(p_arr, t_arr)
         nz = t_arr > 0
         ratio = float(np.mean(p_arr[nz] / t_arr[nz])) if nz.any() else float("nan")
         stats_lines = [

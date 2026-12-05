@@ -31,6 +31,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from . import stats
+
 
 def load_pair(bbox, start_unix: float, duration_h: float):
     """拉取 HYCOM + GLORYS12 同域同窗 → (field_a, field_b, err_a, err_b).
@@ -112,20 +114,14 @@ def compare_fields_stats(fa, fb, n_samples: int = 500, seed: int = 1) -> dict:
     ua, va = np.concatenate(us_a), np.concatenate(vs_a)
     ub, vb = np.concatenate(us_b), np.concatenate(vs_b)
 
-    def _corr(a, b):
-        sa, sb = np.std(a), np.std(b)
-        if sa <= 0 or sb <= 0:
-            return float("nan")
-        return float(np.corrcoef(a, b)[0, 1])
-
     return {
         "n_samples": int(len(ua)),
         "u_bias_ms": float(np.mean(ub - ua)),
         "v_bias_ms": float(np.mean(vb - va)),
         "u_rmse_ms": float(np.sqrt(np.mean((ub - ua) ** 2))),
         "v_rmse_ms": float(np.sqrt(np.mean((vb - va) ** 2))),
-        "u_corr": _corr(ua, ub),
-        "v_corr": _corr(va, vb),
+        "u_corr": stats.corr(ua, ub),
+        "v_corr": stats.corr(va, vb),
     }
 
 

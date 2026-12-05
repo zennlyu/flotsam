@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from . import stats
 from .geo import KM_PER_DEG_LAT
 from .seasonal import SEASON_DEF, seasonal_factor
 
@@ -196,10 +197,8 @@ def seasonal_reversal_skill(
     mod = np.array([model_anomaly[s] for s in seasons])
     obs_anom = obs_u - obs_u.mean()
 
-    if obs_anom.std() < 1e-15 or mod.std() < 1e-15:
-        r = 0.0
-    else:
-        r = float(np.corrcoef(obs_anom, mod)[0, 1])
+    # 一方无变异 → 0.0 (与 beaching 同口径: "无排序信息"而非"未定义")
+    r = stats.corr(obs_anom, mod, undefined=0.0)
     sign_agree = float(np.mean(np.sign(obs_anom) == np.sign(mod)))
     return {
         "correlation": r,

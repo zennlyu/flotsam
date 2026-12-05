@@ -90,3 +90,23 @@ and nobody could trust it. Pinned `black==26.1.0`, declared the same knobs in
 and `beaching_validation.py`'s ceiling is now 879 (was 874) with the reason
 recorded inline; it may only decrease from here.
 
+
+### Batch 6 - statistical primitives (E-06)
+
+`flotsam_pipeline/stats.py` owns `rankdata` (average ranks with ties), `corr`
+(Pearson with an explicit zero-variance fallback) and `spearman`. The two
+rank-transform copies and the four correlation guards are gone; the 0.0-vs-NaN
+drift is now an argument at each call site (`undefined=0.0` where "no ordering
+information" is the honest answer, default NaN where the value must not be
+compared).
+
+While consolidating, the copy that lived in `recovery_validation` turned out to
+compute **wrong average ranks** whenever ties exist: it indexed
+`cum[dense - 1]` instead of `cumcount[dense]`, so every group after the first
+was shifted down by the size of the preceding groups. With tie-free input the
+bug is inert, which is why it survived a year of use. `stats.rankdata` matches
+`scipy.stats.rankdata(method="average")` on tie-heavy inputs, and
+`tests/test_stats.py` pins that (including the exact regression case).
+Behaviour change is limited to tie-containing inputs; the pinned twin digest
+and every existing Spearman assertion still pass unchanged.
+

@@ -30,6 +30,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from . import stats
 from .beaching import BEACHED, advect_with_beaching, check_mass_conservation
 
 
@@ -420,20 +421,6 @@ def run_beaching_validation(
     }
 
 
-def _rankdata(x: np.ndarray) -> np.ndarray:
-    """平均秩 (ties 取平均), 纯 numpy 实现."""
-    order = np.argsort(x, kind="mergesort")
-    ranks = np.empty(len(x), dtype=np.float64)
-    ranks[order] = np.arange(1, len(x) + 1, dtype=np.float64)
-    # 处理 ties: 同值取平均秩
-    vals, inv, cnts = np.unique(x, return_inverse=True, return_counts=True)
-    for i, v in enumerate(vals):
-        if cnts[i] > 1:
-            idx = inv == i
-            ranks[idx] = ranks[idx].mean()
-    return ranks
-
-
 def _betacf(a: float, b: float, x: float) -> float:
     """正则化不完全 beta 函数的连分式 (Lentz 法, Numerical Recipes)."""
     MAXIT, EPS, FPMIN = 200, 3e-12, 1e-300
@@ -540,13 +527,8 @@ def score_beaching_vs_litter(
 
     m = np.array([float(model_counts[k]) for k in common])
     o = np.array([float(observed_items[k]) for k in common])
-    rm = _rankdata(m)
-    ro = _rankdata(o)
-    # Pearson on ranks
-    if rm.std() == 0 or ro.std() == 0:
-        rho = 0.0  # 一方无变异, 相关无定义, 取 0 (诚实: 无排序信息)
-    else:
-        rho = float(np.corrcoef(rm, ro)[0, 1])
+    # Spearman = Pearson on average ranks; 一方无变异 → 0.0 (诚实: 无排序信息)
+    rho = stats.spearman(m, o, undefined=0.0)
     p = _spearman_pvalue(rho, n)
 
     return {
