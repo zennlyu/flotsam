@@ -61,3 +61,6 @@ pipeline_output/runs/*
 
 # Local agent state
 .workbuddy-ai/
+
+# Watershed sandbox outputs (regenerable, kept out of git)
+watershed_output/

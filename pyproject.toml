@@ -28,6 +28,7 @@ Homepage = "https://github.com/zennlyu/flotsam"
 py-modules = []
 packages = [
     "flotsam_pipeline",
+    "flotsam_watershed",
     "ADVECTOR",
     "ADVECTOR.drivers",
     "ADVECTOR.enums",

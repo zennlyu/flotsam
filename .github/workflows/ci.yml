@@ -42,7 +42,7 @@ jobs:
       # 只检查自有代码 — vendored 上游 (ADVECTOR/ INTEGRATOR/ documentation/)
       # 保持原样, 不纳入格式化契约
       - name: Check formatting
-        run: black --check flotsam_pipeline web_demo web_console scripts tests
+        run: black --check flotsam_pipeline flotsam_watershed web_demo web_console scripts tests
 
   test:
     name: Pytest (portable suite)
@@ -72,4 +72,6 @@ jobs:
           FLOTSAM_ECCO_NC: simulation_output/sample_currents.nc
       # 控制台前端的纯逻辑断言 (vm 沙箱, 不需要浏览器). runner 自带 node.
       - name: Run console frontend logic tests
-        run: node web_console/test_console_logic.mjs
+        run: |
+          node web_console/test_console_logic.mjs
+          node web_console/test_watershed_logic.mjs

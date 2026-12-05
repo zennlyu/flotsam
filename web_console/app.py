@@ -47,6 +47,10 @@ app = FastAPI(
     version="0.1.0",
 )
 
+from .watershed_routes import router as watershed_router  # noqa: E402
+
+app.include_router(watershed_router)
+
 
 # ------------------------------------------------------------
 # 后台任务管理 (模式 3 回放 / 管线运行)

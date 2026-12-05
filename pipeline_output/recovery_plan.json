@@ -1,76 +1,19 @@
 {
   "schema": "flotsam.recovery-plan/v1",
-  "generated_at": "2026-08-25T01:44:02.343041+00:00",
+  "generated_at": "2026-11-21T10:02:23.431726+00:00",
   "region": "长江口—杭州湾海域",
-  "n_zones": 5,
-  "confirmed_mass_fraction": 0.19446109718038304,
-  "zones": [
-    {
-      "zone_id": 0,
-      "lon": 121.75175309596698,
-      "lat": 30.14917435829551,
-      "mass_fraction": 0.9998127217434445,
-      "confidence": 0.892884095082644,
-      "n_cells": 8,
-      "intercept_lon": 121.74986323047153,
-      "intercept_lat": 30.15372694086411,
-      "drift_km": 0.5378492198814229,
-      "horizon_h": 12.0
-    },
-    {
-      "zone_id": 1,
-      "lon": 121.84999999999994,
-      "lat": 31.55000000000003,
-      "mass_fraction": 4.9940868414731957e-05,
-      "confidence": 0.8999578958448461,
-      "n_cells": 4,
-      "intercept_lon": 121.84999999999994,
-      "intercept_lat": 31.55000000000003,
-      "drift_km": 0.0,
-      "horizon_h": 12.0
-    },
-    {
-      "zone_id": 2,
-      "lon": 121.59999999999995,
-      "lat": 30.05000000000001,
-      "mass_fraction": 2.4970434207365978e-05,
-      "confidence": 0.8999578958448461,
-      "n_cells": 2,
-      "intercept_lon": 121.59999999999995,
-      "intercept_lat": 30.05000000000001,
-      "drift_km": 0.0,
-      "horizon_h": 12.0
-    },
-    {
-      "zone_id": 3,
-      "lon": 121.99999999999996,
-      "lat": 30.05000000000001,
-      "mass_fraction": 2.4970434207365978e-05,
-      "confidence": 0.8999578958448461,
-      "n_cells": 2,
-      "intercept_lon": 121.99999999999996,
-      "intercept_lat": 30.05000000000001,
-      "drift_km": 0.0,
-      "horizon_h": 12.0
-    },
-    {
-      "zone_id": 4,
-      "lon": 121.99999999999996,
-      "lat": 31.55000000000003,
-      "mass_fraction": 2.4970434207365978e-05,
-      "confidence": 0.8999578958448461,
-      "n_cells": 2,
-      "intercept_lon": 121.99154551468928,
-      "intercept_lat": 31.568745740742806,
-      "drift_km": 2.2330564945064357,
-      "horizon_h": 12.0
-    }
-  ],
+  "n_zones": 0,
+  "confirmed_mass_fraction": 0.0,
+  "zones": [],
   "meta": {
     "conf_threshold": 0.7,
-    "horizon_h": 12.0,
-    "cluster_radius_km": 15.0,
-    "windage": 0.0,
-    "advection": "forward"
+    "horizon_h": 6.0,
+    "advection": "none (no confirmed zones)",
+    "beached_mass_fraction": 0.0,
+    "n_land_cells_excluded": 0,
+    "mass_coverage_target": 1.0,
+    "n_zones_available": 0,
+    "n_zones_kept": 0,
+    "mass_coverage_achieved": 0.0
   }
 }

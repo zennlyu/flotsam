@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Flotsam-Watershed · 流域清扫拟真沙盘</title>
+<link rel="stylesheet" href="/static/console.css" />
+<style>
+  .ws-shell {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr) 420px;
+  }
+  .ws-stage {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    background: radial-gradient(circle at 45% 40%, #0b131d 0%, #05080c 78%);
+    overflow: hidden;
+  }
+  #ws-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: crosshair;
+  }
+  .ws-panel {
+    border-left: 1px solid var(--line);
+    background: var(--bg-panel);
+    overflow-y: auto;
+    padding: 16px 18px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .ws-card {
+    border: 1px solid var(--line);
+    background: var(--bg-raise);
+    padding: 12px 14px;
+  }
+  .ws-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: var(--ink-dim);
+    text-transform: uppercase;
+  }
+  .ws-kpis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .ws-kpi {
+    border: 1px solid var(--line);
+    background: rgba(5, 8, 12, 0.55);
+    padding: 8px 10px;
+  }
+  .ws-kpi-val {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--white);
+    margin-top: 2px;
+  }
+  .ws-kpi-val.accent { color: var(--accent); }
+  .ws-kpi-val.green { color: var(--green); }
+  .ws-kpi-val.amber { color: var(--amber); }
+  .ws-kpi-sub { font-size: 11px; color: var(--ink-dim); margin-top: 2px; }
+
+  .strat-row { margin-bottom: 10px; }
+  .strat-row:last-child { margin-bottom: 0; }
+  .strat-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+  .strat-bar-bg {
+    height: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--line);
+    position: relative;
+  }
+  .strat-bar-fill {
+    height: 100%;
+    transition: width 260ms var(--ease);
+  }
+  .ws-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .ws-item {
+    border: 1px solid var(--line);
+    background: rgba(5, 8, 12, 0.45);
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  .ws-item-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .ws-badge {
+    padding: 1px 6px;
+    border: 1px solid currentColor;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+  }
+  .ws-badge.pass { color: var(--green); }
+  .ws-badge.fail { color: var(--red); }
+  .ws-badge.warn { color: var(--amber); }
+  .ws-badge.info { color: var(--accent); }
+  .ws-sub { color: var(--ink-dim); font-size: 11px; margin-top: 3px; }
+  .ws-chart { width: 100%; height: 110px; display: block; }
+  .ws-hover {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    background: var(--glass);
+    border: 1px solid var(--line-strong);
+    padding: 8px 12px;
+    font-family: var(--mono);
+    font-size: 11px;
+    pointer-events: none;
+    backdrop-filter: blur(8px);
+    min-width: 240px;
+  }
+  .ws-legend-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 12px;
+    font-size: 11px;
+    color: var(--ink-dim);
+  }
+  .ws-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .ws-anim-bar {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    background: var(--glass);
+    border: 1px solid var(--line-strong);
+    padding: 8px 12px;
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 390px;
+    max-width: 490px;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .ws-anim-slider {
+    flex: 1;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .ws-anim-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 120px;
+    line-height: 1.3;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+      <path d="M3 16l4-5 4 3 5-7 5 9" />
+      <path d="M3 20h18" opacity="0.5" />
+    </svg>
+    <div class="brand-text">
+      <div class="brand-name">FLOTSAM</div>
+      <div class="brand-sub">WATERSHED CONSOLE</div>
+    </div>
+  </div>
+
+  <div class="ctx">
+    <label class="ctx-item ctx-run">
+      <span class="ctx-key">流域沙盘 RUN</span>
+      <select id="ws-run-select" class="run-select"><option>—</option></select>
+    </label>
+    <div class="ctx-item">
+      <span class="ctx-key">示范流域 AREA</span>
+      <span class="ctx-val" id="ws-name">—</span>
+    </div>
+    <div class="ctx-item">
+      <span class="ctx-key">预算 BUDGET</span>
+      <span class="ctx-val" id="ws-budget">—</span>
+    </div>
+    <button class="evidence-chip" id="ws-maturity-chip" type="button" data-level="demo" title="科学成熟度审计">
+      <span class="evidence-dot"></span><span id="ws-maturity-text">B/C · 物理守恒已核对</span>
+    </button>
+  </div>
+
+  <div class="top-actions">
+    <a class="btn" href="/" style="text-decoration:none" title="返回海洋漂移任务控制台">海洋控制台</a>
+    <a class="btn" id="ws-export-plan" href="/api/watershed/run/sandbox_latest/mission-plan.json" download="sandbox_latest_mission_plan.json" style="text-decoration:none" title="导出标准无人机巡检航线契约 (flotsam.mission-plan/v1)">航线 JSON</a>
+    <a class="btn" id="ws-export-pdf" href="/api/watershed/run/sandbox_latest/report.pdf" target="_blank" rel="noopener" style="text-decoration:none" title="导出蓝图风离线 PDF 汇报">PDF 汇报</a>
+    <button class="btn" id="ws-open-import" type="button" title="上传自定义 ESRI ASCII DEM + GeoJSON 构建本地流域拓扑">导入 DEM</button>
+    <button class="btn" id="ws-open-replay" type="button" title="回放外部 3D/视觉识别观测并即时重新规划清运与拦截工单">外部回放</button>
+    <button class="btn btn-primary" id="ws-open-run" type="button">推演新暴雨</button>
+    <div class="link-state"><span class="pulse-dot"></span><span id="ws-conn">OFFLINE READY</span></div>
+  </div>
+</header>
+
+<div class="ws-shell">
+  <nav class="rail" aria-label="视图切换">
+    <button type="button" class="rail-step is-current" data-view="coupled">
+      <span class="rail-num">01</span><span class="rail-zh">全貌</span><span class="rail-en">LAND+LAKE</span>
+    </button>
+    <button type="button" class="rail-step" data-view="watershed">
+      <span class="rail-num">02</span><span class="rail-zh">陆河</span><span class="rail-en">WATERSHED</span>
+    </button>
+    <button type="button" class="rail-step" data-view="lake">
+      <span class="rail-num">03</span><span class="rail-zh">水库</span><span class="rail-en">RESERVOIR</span>
+    </button>
+  </nav>
+
+  <main class="ws-stage">
+    <canvas id="ws-canvas"></canvas>
+
+    <div class="hud hud-brief flow-card" id="ws-brief">
+      <div class="hud-kicker">L1 → L2 → L2.5 → L3 四态全自动清扫沙盘</div>
+      <p class="flow-sentence" id="ws-sentence">正在读取流域沙盘数据…</p>
+    </div>
+
+    <details class="hud hud-layers" open>
+      <summary>图层 LAYERS</summary>
+      <div class="layer-toggles" id="ws-layers">
+        <label class="layer-toggle"><input type="checkbox" data-layer="prior" checked /><span class="lt-line"></span>风险先验场</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="greenhouse" checked /><span class="lt-line"></span>大棚高虚警区</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="roads" checked /><span class="lt-line"></span>乡道路网</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="rivers" checked /><span class="lt-line"></span>1D 河网与拦截</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="routes" checked /><span class="lt-line"></span>清运车多趟路径</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="survey" /><span class="lt-line"></span>无人机双阶航格</label>
+        <label class="layer-toggle"><input type="checkbox" data-layer="lake" checked /><span class="lt-line"></span>下游水库聚拢</label>
+      </div>
+    </details>
+
+    <div class="ws-hover" id="ws-hover">
+      <div>悬停地图查看地形、河段流量、堆点逃逸率与库湾热点</div>
+      <div style="margin-top:6px;">
+        <span class="ws-legend-chip"><span class="ws-dot" style="background:#3ddc97"></span>清扫工单</span>
+        <span class="ws-legend-chip"><span class="ws-dot" style="background:#ffb454"></span>未清/拦截</span>
+        <span class="ws-legend-chip"><span class="ws-dot" style="background:#ff5c6c"></span>虚警/造假</span>
+        <span class="ws-legend-chip"><span class="ws-dot" style="background:#3fd8f0"></span>水体/USV热点</span>
+      </div>
+    </div>
+
+    <div class="ws-anim-bar" id="ws-anim-bar">
+      <button class="btn btn-sm" id="ws-anim-play" type="button">▶ 回放闭环</button>
+      <button class="btn btn-sm" id="ws-anim-speed" type="button">×1</button>
+      <input class="ws-anim-slider" id="ws-anim-slider" type="range" min="-24" max="48" step="0.5" value="48" />
+      <div class="ws-anim-meta">
+        <span id="ws-anim-clock" style="color:var(--accent)">T+48.0h</span>
+        <span id="ws-anim-phase" style="color:var(--ink-dim);font-size:10px;">终态校验</span>
+      </div>
+    </div>
+  </main>
+
+  <aside class="ws-panel">
+    <div class="ws-card">
+      <div class="ws-card-head">
+        <span>闭环核心指标</span>
+        <span id="ws-physics-tag">ΔM &lt; 1e-14 t</span>
+      </div>
+      <div class="ws-kpis">
+        <div class="ws-kpi">
+          <div class="kpi-key">入河总量削减</div>
+          <div class="ws-kpi-val green" id="kpi-red">—</div>
+          <div class="ws-kpi-sub" id="kpi-red-sub">—</div>
+        </div>
+        <div class="ws-kpi">
+          <div class="kpi-key">大棚误派抑制</div>
+          <div class="ws-kpi-val accent" id="kpi-fa">—</div>
+          <div class="ws-kpi-sub" id="kpi-fa-sub">—</div>
+        </div>
+        <div class="ws-kpi">
+          <div class="kpi-key">陆清 + 河拦预算</div>
+          <div class="ws-kpi-val" id="kpi-cost">—</div>
+          <div class="ws-kpi-sub" id="kpi-cost-sub">—</div>
+        </div>
+        <div class="ws-kpi">
+          <div class="kpi-key">复飞 3D 核销</div>
+          <div class="ws-kpi-val amber" id="kpi-verif">—</div>
+          <div class="ws-kpi-sub" id="kpi-verif-sub">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ws-card">
+      <div class="ws-card-head">
+        <span>四策略同预算公平对抗</span>
+        <span>L2 时域物理核算</span>
+      </div>
+      <div id="ws-strats"></div>
+    </div>
+
+    <div class="ws-card">
+      <div class="ws-card-head">
+        <span>48H 暴雨洪峰与河口出流对比</span>
+        <span>基线 vs 联合最优</span>
+      </div>
+      <canvas class="ws-chart" id="ws-hydro-chart" width="380" height="110"></canvas>
+    </div>
+
+    <div class="ws-card">
+      <div class="ws-card-head">
+        <span>陆域工单 · 河道拦截 · 复飞核销</span>
+        <span id="ws-orders-count">—</span>
+      </div>
+      <div class="ws-list" id="ws-orders-list"></div>
+    </div>
+
+    <div class="ws-card">
+      <div class="ws-card-head">
+        <span>水库富集热点与 USV 避障巡收 (L2.5)</span>
+        <span id="ws-lake-stats">—</span>
+      </div>
+      <div class="ws-list" id="ws-lake-list"></div>
+      <div class="ws-list" id="ws-usv-list" style="margin-top:6px;"></div>
+      <div class="ws-sub" id="ws-estuary-note" style="margin-top:6px;">—</div>
+    </div>
+
+    <div class="ws-card">
+      <div class="ws-card-head">
+        <span>4 周全自动闭环与反弹飞轮</span>
+        <button class="btn btn-sm" id="ws-mw-btn" type="button">运行 4 周推演</button>
+      </div>
+      <div class="ws-sub" id="ws-mw-summary">点击运行 4 周连续巡检—清扫—造假退单—反弹周期 τ 在线校准飞轮。</div>
+      <div class="ws-list" id="ws-mw-list" style="margin-top:8px;"></div>
+    </div>
+
+    <div class="ws-card">
+      <div class="ws-card-head">
+        <span>科学诚实与 B 级示踪核对</span>
+        <span id="ws-calib-badge">—</span>
+      </div>
+      <div class="ws-sub" id="ws-calib-note">正在核对 Newbould (2021) 步-歇等价性…</div>
+    </div>
+  </aside>
+</div>
+
+<!-- ═══ 推演新暴雨弹窗 ═══ -->
+<div class="upload-overlay" id="ws-run-modal" style="display:none">
+  <div class="upload-modal">
+    <div class="upload-head">
+      <span class="upload-title">推演新暴雨沙盘 NEW WATERSHED SANDBOX</span>
+      <button class="upload-close" id="ws-run-close" title="关闭">✕</button>
+    </div>
+    <div class="upload-body">
+      <div class="upload-hint">
+        支持在标杆小流域或「ESRI ASCII DEM + GeoJSON 自动提取的南方乡镇流域」上运行完整闭环：
+        L1-A 先验 → 双阶巡检 → 抗大棚虚警同化 → L1-B 暴雨脉冲 → L3 MILP+CVRP → L2.5 水库聚拢 → 3D 核销。
+      </div>
+      <div class="run-params">
+        <label class="run-param" style="grid-column: 1 / -1;">
+          <span class="run-param-key">流域底图来源</span>
+          <select class="upload-input run-select-input" id="in-source">
+            <option value="taihu_synthetic_36km2">长三角近郊标杆小流域 (36 km²)</option>
+            <option value="linan_township_imported">南方乡镇 DEM+GeoJSON 自动提取流域 (Priority-Flood + D8 水系)</option>
+          </select>
+        </label>
+        <label class="run-param">
+          <span class="run-param-key">应急总预算（元，500–50000）</span>
+          <input class="upload-input" id="in-budget" type="number" value="6500" min="500" max="50000" step="500" />
+        </label>
+        <label class="run-param">
+          <span class="run-param-key">暴雨峰值雨强（mm/h，0–120）</span>
+          <input class="upload-input" id="in-precip" type="number" value="34" min="0" max="120" step="2" />
+        </label>
+        <label class="run-param">
+          <span class="run-param-key">暴雨峰值阵风（m/s，1–30）</span>
+          <input class="upload-input" id="in-wind" type="number" value="14.5" min="1" max="30" step="0.5" />
+        </label>
+        <label class="run-param">
+          <span class="run-param-key">随机种子（0–9999）</span>
+          <input class="upload-input" id="in-seed" type="number" value="17" min="0" max="9999" step="1" />
+        </label>
+        <label class="run-param" style="grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 8px;">
+          <input id="in-openmeteo" type="checkbox" />
+          <span class="run-param-key" style="margin:0;">拉取 Open-Meteo 实时降雨与风场预报（离线自动降级）</span>
+        </label>
+      </div>
+      <div class="upload-status" id="ws-run-status"></div>
+      <div class="upload-actions">
+        <button class="upload-act primary" id="ws-run-submit" type="button">立即推演</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ 外部 3D/视觉观测回放弹窗 ═══ -->
+<div class="upload-overlay" id="ws-replay-modal" style="display:none">
+  <div class="upload-modal">
+    <div class="upload-head">
+      <span class="upload-title">外部观测回放与重调度 EXTERNAL REPLAY</span>
+      <button class="upload-close" id="ws-replay-close" title="关闭">✕</button>
+    </div>
+    <div class="upload-body">
+      <div class="upload-hint">
+        粘贴来自外部 3D 仿真 / 无人机视觉识别的 JSON 观测数组（每条至少含 <code>lon</code>、<code>lat</code>，可选 <code>volume_m3</code>、<code>confidence</code>、<code>waste_class</code>），直接驱动上下文过滤与 L3 MILP+CVRP 重求解。
+      </div>
+      <div class="run-params">
+        <label class="run-param" style="grid-column: 1 / -1;">
+          <span class="run-param-key">外部观测列表 JSON (list[dict])</span>
+          <textarea class="upload-input" id="in-replay-json" rows="6" style="font-family:var(--mono);font-size:11px;line-height:1.45;"></textarea>
+        </label>
+        <label class="run-param">
+          <span class="run-param-key">回放预算（元）</span>
+          <input class="upload-input" id="in-replay-budget" type="number" value="6500" min="500" max="50000" step="500" />
+        </label>
+        <label class="run-param">
+          <span class="run-param-key">暴雨峰值雨强（mm/h）</span>
+          <input class="upload-input" id="in-replay-precip" type="number" value="34" min="0" max="120" step="2" />
+        </label>
+      </div>
+      <div class="upload-status" id="ws-replay-status"></div>
+      <div class="ws-list" id="ws-replay-result" style="margin-top:8px;max-height:140px;overflow:auto;"></div>
+      <div class="upload-actions">
+        <button class="upload-act primary" id="ws-replay-submit" type="button">提交观测并重新求解</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ 自定义 ESRI ASCII DEM + GeoJSON 导入弹窗 ═══ -->
+<div class="upload-overlay" id="ws-import-modal" style="display:none">
+  <div class="upload-modal">
+    <div class="upload-head">
+      <span class="upload-title">导入本地流域地形与矢量路网 CUSTOM DEM + GEOJSON</span>
+      <button class="upload-close" id="ws-import-close" title="关闭">✕</button>
+    </div>
+    <div class="upload-body">
+      <div class="upload-hint">
+        上传标准 ESRI ASCII DEM（<code>.asc</code>）与 GeoJSON FeatureCollection（道路/村落/大棚/农田），系统将零依赖运行 Priority-Flood 填洼、D8 河网切分并保存为可选底图。
+      </div>
+      <div class="run-params">
+        <label class="run-param">
+          <span class="run-param-key">流域英文标识（仅字母/数字/_/-）</span>
+          <input class="upload-input" id="in-import-id" type="text" value="custom_township_demo" />
+        </label>
+        <label class="run-param">
+          <span class="run-param-key">流域显示名称</span>
+          <input class="upload-input" id="in-import-name" type="text" value="自定义乡镇小流域" />
+        </label>
+        <label class="run-param" style="grid-column: 1 / -1;">
+          <span class="run-param-key">ESRI ASCII DEM (.asc)</span>
+          <textarea class="upload-input" id="in-import-asc" rows="4" style="font-family:var(--mono);font-size:11px;"></textarea>
+        </label>
+        <label class="run-param" style="grid-column: 1 / -1;">
+          <span class="run-param-key">GeoJSON FeatureCollection</span>
+          <textarea class="upload-input" id="in-import-geojson" rows="5" style="font-family:var(--mono);font-size:11px;"></textarea>
+        </label>
+      </div>
+      <div class="upload-status" id="ws-import-status"></div>
+      <div class="upload-actions" style="gap:8px;">
+        <button class="btn" id="ws-import-demo" type="button">填入示范文本</button>
+        <button class="upload-act primary" id="ws-import-submit" type="button">解析并保存流域</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/watershed.js"></script>
+</body>
+</html>
