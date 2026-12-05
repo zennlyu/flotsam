@@ -21,17 +21,14 @@ import pytest
 import xarray as xr
 
 REPO_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 sys.path.insert(0, str(REPO_ROOT))
 
 from flotsam_pipeline.models import DistributionField  # noqa: E402
 from flotsam_pipeline.recovery import (  # noqa: E402
     _water_mask_from_field,
+    capture_fraction,
     identify_recovery_zones,
     plan_recovery,
-)
-from flotsam_pipeline.recovery_validation import (  # noqa: E402
-    interception_hit_rate,
 )
 
 
@@ -81,26 +78,26 @@ class TestHitRateGeometry:
         traj_lon = np.linspace(121.5, 122.5, 50)[None, :]
         traj_lat = np.full((1, 50), 31.0)
         pts = [(122.0, 31.03)]
-        assert interception_hit_rate(traj_lon, traj_lat, pts, 5.0) == 1.0
-        assert interception_hit_rate(traj_lon, traj_lat, pts, 2.0) == 0.0
+        assert capture_fraction(traj_lon, traj_lat, pts, 5.0) == 1.0
+        assert capture_fraction(traj_lon, traj_lat, pts, 2.0) == 0.0
 
     def test_process_not_endpoint(self):
         """拦截是过程量: 中途经过即算, 不要求终点在半径内."""
         traj_lon = np.array([[121.5, 122.0, 122.5]])
         traj_lat = np.array([[31.0, 31.0, 31.0]])
         pts = [(122.0, 31.0)]  # 中点经过, 终点已远离
-        assert interception_hit_rate(traj_lon, traj_lat, pts, 2.0) == 1.0
+        assert capture_fraction(traj_lon, traj_lat, pts, 2.0) == 1.0
 
     def test_empty_points_zero(self):
         traj_lon = np.array([[121.5, 122.0]])
         traj_lat = np.array([[31.0, 31.0]])
-        assert interception_hit_rate(traj_lon, traj_lat, [], 10.0) == 0.0
+        assert capture_fraction(traj_lon, traj_lat, [], 10.0) == 0.0
 
     def test_fraction_over_particles(self):
         """两粒子: 一个经过点旁, 一个远离 → 命中率 0.5."""
         traj_lon = np.array([[122.0, 122.01], [123.0, 123.01]])
         traj_lat = np.array([[31.0, 31.0], [31.0, 31.0]])
-        assert interception_hit_rate(traj_lon, traj_lat, [(122.0, 31.0)], 5.0) == 0.5
+        assert capture_fraction(traj_lon, traj_lat, [(122.0, 31.0)], 5.0) == 0.5
 
 
 # ============================================================

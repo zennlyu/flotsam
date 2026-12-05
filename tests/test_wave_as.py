@@ -24,7 +24,6 @@ import pandas as pd
 import pytest
 
 REPO_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 
 from flotsam_pipeline.drogue_campaign import DROGUE_WINDOWS  # noqa: E402
 

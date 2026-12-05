@@ -16,6 +16,7 @@ ground-truth 塑料粒子, 按检测概率抽样生成 Observation.
 from __future__ import annotations
 
 from .geo import KM_PER_DEG_LAT, haversine_km
+from .transport import sample_density
 
 from typing import Protocol, runtime_checkable
 
@@ -71,17 +72,21 @@ class GroundTruthField:
 
     @classmethod
     def from_probability_field(cls, pf, n_particles: int = 5000, seed: int = 7):
-        """从概率场采样生成 ground truth (仿真闭环用)."""
-        rng = np.random.default_rng(seed)
-        flat = pf.prob.ravel()
-        if flat.sum() <= 0:
-            raise ValueError("probability field is empty")
-        p = flat / flat.sum()
-        idx = rng.choice(len(flat), size=n_particles, p=p)
-        yi, xi = np.divmod(idx, pf.nlon)
-        res = pf.meta.get("grid_res_deg", 0.1)
-        lons = pf.lon[xi] + rng.uniform(-res / 2, res / 2, n_particles)
-        lats = pf.lat[yi] + rng.uniform(-res / 2, res / 2, n_particles)
+        """从概率场采样生成 ground truth (仿真闭环用).
+
+        采样规则在 transport.sample_density 里只有一份 (与后验采样同口径).
+        """
+        try:
+            lons, lats = sample_density(
+                pf.prob,
+                pf.lon,
+                pf.lat,
+                n_particles,
+                seed,
+                res=pf.meta.get("grid_res_deg", 0.1),
+            )
+        except ValueError as exc:  # 空概率场
+            raise ValueError("probability field is empty") from exc
         return cls(lons, lats)
 
     def query_swath(

@@ -46,43 +46,18 @@ from pathlib import Path
 
 import numpy as np
 
+from .recovery import capture_fraction
+from .transport import advect_particles
+
 REPO_ROOT = Path(__file__).parent.parent
 
 
 # ============================================================
 # ① 拦截命中率 (核心度量)
 # ============================================================
-def interception_hit_rate(
-    traj_lon: np.ndarray,
-    traj_lat: np.ndarray,
-    points: list[tuple[float, float]],
-    radius_km: float,
-) -> float:
-    """轨迹集中"至少有一个时刻进入某拦截点 radius_km 内"的粒子份额.
 
-    Args:
-        traj_lon, traj_lat: (n_particles, n_times) 轨迹
-        points: [(lon, lat)] 拦截点集 (空集 → 0.0)
-        radius_km: 捕获半径
-
-    区域尺度 (~4°×3.5°) 平面近似, 与查询点集同纬度参考.
-    """
-    if len(points) == 0:
-        return 0.0
-    traj_lon = np.asarray(traj_lon)
-    traj_lat = np.asarray(traj_lat)
-    lat0 = float(np.nanmean(traj_lat))
-    kx = 111.32 * np.cos(np.deg2rad(lat0))
-    ky = 111.32
-    best = np.full(traj_lon.shape[0], np.inf)
-    for plon, plat in points:
-        dx = (traj_lon - plon) * kx
-        dy = (traj_lat - plat) * ky
-        d = np.sqrt(dx * dx + dy * dy)
-        with np.errstate(invalid="ignore"):
-            dmin = np.nanmin(d, axis=1)
-        best = np.fmin(best, dmin)
-    return float((best <= radius_km).mean())
+# 拦截命中率: 权威实现是 recovery.capture_fraction (同一个平面近似口径).
+# 本模块只做验证消费 — 不再持有第二份公式.
 
 
 def advect_truth(
@@ -98,38 +73,19 @@ def advect_truth(
     """真值粒子前向平流, 返回全轨迹 (n, T) — 确定性 (无随机扩散).
 
     拦截几何评分针对确定性输运路径; 扩散展宽由捕获半径 R 扫描吸收.
+    数值在 transport.advect_particles 里只有一份.
     """
-    import pandas as pd
-    import xarray as xr
-
-    from .numpy_advector import advect_2d
-
-    n = len(lons)
-    p0 = xr.Dataset(
-        {
-            "lon": ("p_id", np.asarray(lons, dtype=np.float64)),
-            "lat": ("p_id", np.asarray(lats, dtype=np.float64)),
-            "release_date": (
-                "p_id",
-                np.full(n, pd.Timestamp(int(t_start), unit="s").to_datetime64()),
-            ),
-        },
-        coords={"p_id": np.arange(n, dtype=np.int64)},
-    )
-    num_steps = max(1, int(horizon_h * 3600 / dt))
-    out = advect_2d(
-        field=field,
-        p0=p0,
-        start_time=float(t_start),
+    return advect_particles(
+        field,
+        lons,
+        lats,
+        t_start,
+        horizon_h,
         dt=dt,
-        num_timesteps=num_steps,
-        save_every=1,  # 全轨迹 (拦截是过程量: 整个 horizon 内经过即算)
-        eddy_diffusivity=0.0,
-        seed=0,
         windage=windage,
         wind_uv_fn=wind_uv_fn,
+        trajectories=True,
     )
-    return out.lon.values, out.lat.values
 
 
 def perturb_transport_field(field, amplitude_ms: float, seed: int):
@@ -367,7 +323,7 @@ def run_twin_experiment(
     from .hycom_currents import load_current_field
     from .models import DroneSpec
     from .probability_field import build_probability_field
-    from .recovery import _advect_endpoints, _water_mask_from_field, plan_recovery
+    from .recovery import advect_endpoints, _water_mask_from_field, plan_recovery
     from .regions import get_region
     from .wind_climate import climate_wind_u_v
 
@@ -635,7 +591,7 @@ def run_twin_experiment(
         ):
             peaks.append(cand)
     pts_prior = (
-        _advect_endpoints(field, peaks, t_decision, horizon_h) if peaks else []
+        advect_endpoints(field, peaks, t_decision, horizon_h) if peaks else []
     )
 
     # 随机零分布: 仅水域 (dist 网格的水域格中心), n_random 次重抽 k 点
@@ -652,16 +608,16 @@ def run_twin_experiment(
             ]
             for r in radii_km:
                 null_rates[r].append(
-                    interception_hit_rate(traj_lon, traj_lat, pts, r)
+                    capture_fraction(traj_lon, traj_lat, pts, r)
                 )
 
     hit_rates = {}
     for r in radii_km:
         nr = np.array(null_rates[r]) if null_rates[r] else np.array([0.0])
         hit_rates[f"R={r}km"] = {
-            "plan": interception_hit_rate(traj_lon, traj_lat, pts_plan, r),
-            "centroid": interception_hit_rate(traj_lon, traj_lat, pts_cent, r),
-            "prior_top": interception_hit_rate(traj_lon, traj_lat, pts_prior, r),
+            "plan": capture_fraction(traj_lon, traj_lat, pts_plan, r),
+            "centroid": capture_fraction(traj_lon, traj_lat, pts_cent, r),
+            "prior_top": capture_fraction(traj_lon, traj_lat, pts_prior, r),
             "random_mean": float(nr.mean()),
             "random_p95": float(np.percentile(nr, 95)),
         }
@@ -678,7 +634,7 @@ def run_twin_experiment(
                 {
                     "k": k,
                     "capture": {
-                        key: interception_hit_rate(
+                        key: capture_fraction(
                             traj_lon, traj_lat, pts_k, float(key[:-2])
                         )
                         for key in entry["capture"]

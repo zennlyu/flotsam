@@ -47,15 +47,15 @@ class TestCaptureFractionStructure:
     """捕获份额的集合单调性 — 并集论证, 不依赖平流."""
 
     def test_empty_points_zero(self):
-        from flotsam_pipeline.recovery import _capture_fraction
+        from flotsam_pipeline.recovery import capture_fraction
 
         traj_lon = np.array([[122.0, 122.1], [122.5, 122.6]])
         traj_lat = np.array([[31.0, 31.0], [31.5, 31.5]])
-        assert _capture_fraction(traj_lon, traj_lat, [], 10.0) == 0.0
+        assert capture_fraction(traj_lon, traj_lat, [], 10.0) == 0.0
 
     def test_monotone_in_point_set(self):
         """拦截点集 A ⊂ B → capture(B) ≥ capture(A) (fmin  over 更多点)."""
-        from flotsam_pipeline.recovery import _capture_fraction
+        from flotsam_pipeline.recovery import capture_fraction
 
         rng = np.random.default_rng(0)
         traj_lon = 122.0 + rng.uniform(-0.5, 0.5, (200, 5))
@@ -63,17 +63,17 @@ class TestCaptureFractionStructure:
         a = [(122.0, 31.0)]
         b = a + [(122.3, 31.2), (121.8, 30.9)]
         for r in (2.5, 10.0, 30.0):
-            ca = _capture_fraction(traj_lon, traj_lat, a, r)
-            cb = _capture_fraction(traj_lon, traj_lat, b, r)
+            ca = capture_fraction(traj_lon, traj_lat, a, r)
+            cb = capture_fraction(traj_lon, traj_lat, b, r)
             assert cb >= ca, f"R={r}: 加点后捕获不得下降 ({cb} < {ca})"
 
     def test_full_capture_when_intercept_covers_all(self):
         """拦截点覆盖全部轨迹 → 份额 = 1.0 (口径自检)."""
-        from flotsam_pipeline.recovery import _capture_fraction
+        from flotsam_pipeline.recovery import capture_fraction
 
         traj_lon = np.full((50, 3), 122.0)
         traj_lat = np.full((50, 3), 31.0)
-        got = _capture_fraction(traj_lon, traj_lat, [(122.0, 31.0)], 1.0)
+        got = capture_fraction(traj_lon, traj_lat, [(122.0, 31.0)], 1.0)
         assert got == 1.0
 
 

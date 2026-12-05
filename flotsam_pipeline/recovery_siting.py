@@ -33,13 +33,12 @@
 
 from __future__ import annotations
 
-from .geo import KM_PER_DEG_LAT, haversine_km
-
 import numpy as np
 import pandas as pd
 import xarray as xr
 
-from .numpy_advector import advect_2d  # noqa: E402
+from .geo import KM_PER_DEG_LAT, haversine_km
+from .transport import advect_particles, last_finite
 
 
 def _advect_points(
@@ -54,49 +53,20 @@ def _advect_points(
 ) -> tuple[np.ndarray, np.ndarray]:
     """把一批点沿流场平流 horizon, 返回终点 (lon, lat) 数组.
 
-    搁浅/NaN 粒子回退到最后有效位置 (与 recovery._advect_endpoints 一致).
-    零扩散 (选址要确定性).
+    数值在 transport.advect_particles / transport.last_finite 里只有一份
+    (与 recovery 的拦截点平流同一实现).
     """
-    n = len(lons)
-    p0 = xr.Dataset(
-        {
-            "lon": ("p_id", np.asarray(lons, dtype=np.float64)),
-            "lat": ("p_id", np.asarray(lats, dtype=np.float64)),
-            "release_date": (
-                "p_id",
-                np.full(n, pd.Timestamp(int(t_start), unit="s").to_datetime64()),
-            ),
-        },
-        coords={"p_id": np.arange(n, dtype=np.int64)},
-    )
-    num_steps = max(1, int(horizon_h * 3600 / dt_s))
-    out = advect_2d(
-        field=field,
-        p0=p0,
-        start_time=float(t_start),
+    lon_arr, lat_arr = advect_particles(
+        field,
+        lons,
+        lats,
+        t_start,
+        horizon_h,
         dt=dt_s,
-        num_timesteps=num_steps,
-        save_every=num_steps,
-        eddy_diffusivity=0.0,
-        seed=0,
         windage=windage,
         wind_uv_fn=wind_uv_fn,
     )
-    lon_arr = out.lon.values
-    lat_arr = out.lat.values
-    end_lon = np.empty(n)
-    end_lat = np.empty(n)
-    for i in range(n):
-        lo, la = float(lon_arr[i, -1]), float(lat_arr[i, -1])
-        if np.isnan(lo) or np.isnan(la):
-            valid = ~np.isnan(lon_arr[i]) & ~np.isnan(lat_arr[i])
-            if valid.any():
-                j = int(np.where(valid)[0][-1])
-                lo, la = float(lon_arr[i, j]), float(lat_arr[i, j])
-            else:
-                lo, la = float(lons[i]), float(lats[i])
-        end_lon[i], end_lat[i] = lo, la
-    return end_lon, end_lat
+    return last_finite(lon_arr, lat_arr, lons, lats)
 
 
 # ============================================================

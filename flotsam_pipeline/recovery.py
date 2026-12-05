@@ -42,6 +42,7 @@ import pandas as pd
 
 from .mission_planner import haversine_km
 from .models import DistributionField
+from .transport import advect_particles, last_finite, sample_density
 
 RECOVERY_SCHEMA = "flotsam.recovery-plan/v1"
 ACCOUNTING_SCHEMA = "flotsam.recovery-accounting/v1"
@@ -379,7 +380,7 @@ def compute_zone_evidence(
 # ============================================================
 # 拦截点: 质心沿流场前向平流
 # ============================================================
-def _advect_endpoints(
+def advect_endpoints(
     field,
     points: list[tuple[float, float]],
     t_start: float,
@@ -387,60 +388,17 @@ def _advect_endpoints(
     windage: float = 0.0,
     wind_uv_fn=None,
 ) -> list[tuple[float, float]]:
-    """把若干点沿流场平流 horizon 小时, 返回终点 (lon, lat).
+    """把若干点沿流场平流 horizon 小时, 返回终点 (lon, lat) — 领域适配器.
 
-    复用包内 numpy_advector.advect_2d (与预测子系统同一内核).
-    搁浅/NaN 粒子回退到最后有效位置.
+    数值在 transport.advect_particles / transport.last_finite 里只有一份.
     """
-    import xarray as xr
-
-    from .numpy_advector import advect_2d  # noqa: E402
-
-    n = len(points)
     lons = np.array([p[0] for p in points], dtype=np.float64)
     lats = np.array([p[1] for p in points], dtype=np.float64)
-    p0 = xr.Dataset(
-        {
-            "lon": ("p_id", lons),
-            "lat": ("p_id", lats),
-            "release_date": (
-                "p_id",
-                np.full(n, pd.Timestamp(int(t_start), unit="s").to_datetime64()),
-            ),
-        },
-        coords={"p_id": np.arange(n, dtype=np.int64)},
+    lon_arr, lat_arr = advect_particles(
+        field, lons, lats, t_start, horizon_h, windage=windage, wind_uv_fn=wind_uv_fn
     )
-
-    dt = 1800.0
-    num_steps = max(1, int(horizon_h * 3600 / dt))
-    out = advect_2d(
-        field=field,
-        p0=p0,
-        start_time=float(t_start),
-        dt=dt,
-        num_timesteps=num_steps,
-        save_every=max(1, num_steps),  # 只要终点
-        eddy_diffusivity=0.0,  # 拦截点要确定性, 不加随机扩散
-        seed=0,
-        windage=windage,
-        wind_uv_fn=wind_uv_fn,
-    )
-
-    endpoints = []
-    lon_arr = out.lon.values  # (n_particles, n_times)
-    lat_arr = out.lat.values
-    for i in range(n):
-        lo, la = float(lon_arr[i, -1]), float(lat_arr[i, -1])
-        if np.isnan(lo) or np.isnan(la):
-            # 搁浅/出界: 回退到最后有效位置
-            valid = ~np.isnan(lon_arr[i]) & ~np.isnan(lat_arr[i])
-            if valid.any():
-                j = int(np.where(valid)[0][-1])
-                lo, la = float(lon_arr[i, j]), float(lat_arr[i, j])
-            else:
-                lo, la = float(lons[i]), float(lats[i])
-        endpoints.append((lo, la))
-    return endpoints
+    end_lon, end_lat = last_finite(lon_arr, lat_arr, lons, lats)
+    return list(zip(end_lon.tolist(), end_lat.tolist()))
 
 
 # ============================================================
@@ -455,24 +413,16 @@ def _sample_posterior(
     (按格密度加权抽样 + 格内 ±半格均匀抖动), 只是密度来自同化后验而非先验.
     格间距取 meta.grid_res_deg, 缺省用 lon 轴中位差分 (不硬编码).
     """
-    rng = np.random.default_rng(seed)
-    flat = np.asarray(dist.density, dtype=np.float64).ravel()
-    s = float(flat.sum())
-    if s <= 0:
+    if float(np.asarray(dist.density, dtype=np.float64).sum()) <= 0:
         return None
-    res = dist.meta.get("grid_res_deg")
-    if res is None and dist.nlon > 1:
-        res = float(np.median(np.diff(np.asarray(dist.lon, dtype=np.float64))))
-    res = float(res) if res else 0.1
-    idx = rng.choice(len(flat), size=n_particles, p=flat / s)
-    yi, xi = np.divmod(idx, dist.nlon)
-    lons = np.asarray(dist.lon[xi], dtype=np.float64) + rng.uniform(
-        -res / 2, res / 2, n_particles
+    return sample_density(
+        dist.density,
+        dist.lon,
+        dist.lat,
+        n_particles,
+        seed,
+        res=dist.meta.get("grid_res_deg"),
     )
-    lats = np.asarray(dist.lat[yi], dtype=np.float64) + rng.uniform(
-        -res / 2, res / 2, n_particles
-    )
-    return lons, lats
 
 
 def _advect_trajectories(
@@ -486,39 +436,20 @@ def _advect_trajectories(
     dt: float = 1800.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """把粒子沿流场前向平流, 返回全轨迹 (n, T) — 确定性 (无随机扩散)."""
-    import xarray as xr
-
-    from .numpy_advector import advect_2d  # noqa: E402
-
-    n = len(lons)
-    p0 = xr.Dataset(
-        {
-            "lon": ("p_id", np.asarray(lons, dtype=np.float64)),
-            "lat": ("p_id", np.asarray(lats, dtype=np.float64)),
-            "release_date": (
-                "p_id",
-                np.full(n, pd.Timestamp(int(t_start), unit="s").to_datetime64()),
-            ),
-        },
-        coords={"p_id": np.arange(n, dtype=np.int64)},
-    )
-    num_steps = max(1, int(horizon_h * 3600 / dt))
-    out = advect_2d(
-        field=field,
-        p0=p0,
-        start_time=float(t_start),
+    return advect_particles(
+        field,
+        lons,
+        lats,
+        t_start,
+        horizon_h,
         dt=dt,
-        num_timesteps=num_steps,
-        save_every=1,  # 全轨迹 (拦截是过程量)
-        eddy_diffusivity=0.0,
-        seed=0,
         windage=windage,
         wind_uv_fn=wind_uv_fn,
+        trajectories=True,
     )
-    return out.lon.values, out.lat.values
 
 
-def _capture_fraction(
+def capture_fraction(
     traj_lon: np.ndarray,
     traj_lat: np.ndarray,
     points: list[tuple[float, float]],
@@ -600,7 +531,7 @@ def expected_interception_tradeoff(
                 # 字符串键: meta 会经 json.dumps 导出, 显式字符串键避免
                 # float→str 隐式转换造成的回读歧义
                 "capture": {
-                    f"{float(r):g}km": _capture_fraction(
+                    f"{float(r):g}km": capture_fraction(
                         traj_lon, traj_lat, pts, r
                     )
                     for r in radii_km
@@ -823,7 +754,7 @@ def plan_recovery(
         if t_start is None:
             t_start = float(current_field.time[0])
         try:
-            endpoints = _advect_endpoints(
+            endpoints = advect_endpoints(
                 current_field,
                 centers,
                 t_start,

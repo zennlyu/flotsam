@@ -21,7 +21,6 @@ import pytest
 import xarray as xr
 
 REPO_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 
 
 # ============================================================

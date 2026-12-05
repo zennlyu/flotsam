@@ -27,7 +27,6 @@ import numpy as np
 import pytest
 
 REPO_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(REPO_ROOT / "web_demo"))
 sys.path.insert(0, str(REPO_ROOT))
 
 from flotsam_pipeline.bayes_assimilation import (  # noqa: E402
