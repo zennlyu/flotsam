@@ -23,8 +23,8 @@ behavioural equivalence come first.
 | E-10 | Markdown report scaffold re-implemented in 15 renderers (41 hand-written table separators); the missing-value placeholder drifted between em-dash, 'nan' and float('nan') | external_validation.py:451, drogue_campaign.py:783+, recovery_validation.py:905/1092, seasonal_fate.py:642, ... | done (batch 15: **fmt_opt** adopted everywhere a report can hit a missing/NaN value, plus a "no nan in rendered reports" guard. The 41 table separators stay hand-written: **rejected** — deleting an `md_table` helper would not spread complexity, each site spends 2 lines on a literal header+separator whose content is per-report, and 41 snapshot-tested renderers are not worth the churn. The substantive defect was the missing-value policy, which is now single-sourced) |
 | E-11 | _MASKED_HONEST_BOUNDARY duplicated, differs only by backend name. (separation_km, the other oracle_crossval/opendrift_crossval clone, was removed in e6b2b1f) | oracle_crossval.py:415 vs opendrift_crossval.py:345 | todo |
 | E-12 | Naming drift for one concept: KM_PER_DEG / M_PER_DEG_LAT / inline 111.32; REPO_ROOT two spellings; hit_rate / hit_rates / prior_hit_box70 / coverage_{level}. Distance + km-per-degree done in batch 3 (models.py keeps its literal on purpose: it is a zero-dependency contract); hit-rate naming still open | models.py:70, ensemble.py:453, recovery_records.py:252 | in-progress |
-| E-36 | **Latent defect found during E-02**: `cluster_targets` passes the second point's longitude as `lat2` and latitude as `lon2` (a lat/lon swap). Fixing it changes clustering, and therefore twin-experiment numbers and every report generated from them — the pinned digest in `test_wave_bv` proves the change is observable. Kept **bug-compatible** on purpose; needs a science/product decision (regenerate reports vs keep history) | `mission_planner.py:78-88` (`min_d` computation) | blocked:decision |
-| E-13 | Campaign window registry drift: us_east_shelf days=30 in one registry, days=14 in the other - a LIVE inconsistency, not just duplication | validation_campaign.py:105 vs drogue_campaign.py:308 | blocked:decision |
+| E-36 | **Latent defect found during E-02**: `cluster_targets` passes the second point's longitude as `lat2` and latitude as `lon2` (a lat/lon swap). Fixing it changes clustering, and therefore twin-experiment numbers and every report generated from them — the pinned digest in `test_wave_bv` proves the change is observable. Kept **bug-compatible** on purpose; needs a science/product decision (regenerate reports vs keep history) | `mission_planner.py:78-88` (`min_d` computation) | done (batch 31: fixed; twin digest regenerated 23 -> 22 detections, 0.209 overlap unchanged) |
+| E-13 | Campaign window registry drift: us_east_shelf days=30 in one registry, days=14 in the other - a LIVE inconsistency, not just duplication | validation_campaign.py:105 vs drogue_campaign.py:308 | done (batch 32: both values kept - they are load-bearing - divergence declared in both registries and machine-checked) |
 
 | E-40 | `seasonal_fate.py` had grown to 2,354 lines / 32 top-level functions spanning scenarios, climatology, spatial maps, basin transport, entropy, ensembles and markdown formatters — the last god module | flotsam_pipeline/seasonal_fate.py (pre-refactor) | done (batch 19: split into seasonal_fate (core scenarios/climatology, 1275) + seasonal_fate_maps (424) + seasonal_fate_transport (713); shared `_centered_year_slope` stays in core) |
 
@@ -50,8 +50,8 @@ behavioural equivalence come first.
 |---|---|---|---|
 | E-30 | CI lint is not reproducible: 'pip install black' was unpinned - black 26.1 wanted to reformat 53 files, so the lint job could not be green | .github/workflows/ci.yml lint job | done (batch 5: pinned black==26.1.0, one repo-wide reformat) |
 | E-31 | tests/test_pipeline.py was a 15.3k-line monolith (49% of the test suite); dead `web_demo` sys.path bootstraps are gone (batches 1, 4) | tests/test_pipeline.py (pre-refactor); grep -l 'sys.path.insert' tests/*.py | done (batch 14: split into 9 domain files + `tests/pipeline_helpers.py`; ratchet now pins each part) |
-| E-32 | pipeline_output/*.{json,md,png} are tracked AND rewritten by every run - generated artifacts churn every commit and can serve stale truth | git status after any pipeline run | todo |
-| E-33 | Three version tracks coexist: ADVECTOR 0.1.0 (distribution), flotsam_pipeline 0.2.0, flotsam_watershed 0.1.0 | setup.cfg, flotsam_pipeline/__init__.py:209, flotsam_watershed/__init__.py:112 | blocked:decision |
+| E-32 | pipeline_output/*.{json,md,png} are tracked AND rewritten by every run - generated artifacts churn every commit and can serve stale truth | git status after any pipeline run | done (batch 35: six root run products untracked + ignored by exact path; curated reports/runs stay tracked) |
+| E-33 | Three version tracks coexist: ADVECTOR 0.1.0 (distribution), flotsam_pipeline 0.2.0, flotsam_watershed 0.1.0 | setup.cfg, flotsam_pipeline/__init__.py:209, flotsam_watershed/__init__.py:112 | done (batch 33: `flotsam_pipeline/_version.py` is the only definition; both product packages report it; ADVECTOR keeps the upstream snapshot number) |
 | E-34 | Historical naming: 56 tests named after internal 'waves' (test_wave_xx), no mapping to behaviour | ls tests/test_wave_*.py | todo |
 | E-35 | Modules with no production caller (test-only): prob_validation, seasonal_validation, experiment_analysis - merge targets, not deletions | grep across web_console/, scripts/, run_pipeline.py | done (batch 20: prob_validation -> ensemble, seasonal_validation -> seasonal; experiment_analysis stays - it is a real orchestrator with a CLI) |
 
@@ -61,18 +61,8 @@ behavioural equivalence come first.
 
 | E-45 | 17 test classes across three domain files each carried their own `_coast_field` / `_slow_coast_field` builder, identical except for the default background current | test_seasonal_fate.py (15 copies), test_beaching.py, test_analysis_planners.py (pre-refactor) | done (batch 25: per-file `CoastFieldMixin` -> `pipeline_helpers.coast_field`; per-class defaults explicit) |
 | E-46 | Legacy `test_wave_*.py` files carried their own fixtures: `_uniform_field` x3, `_make_prob_field`/`_prior` x4, `_make_current_field` x2, `_common` x2, `_vr` x2, `_make_dist` x2, `_sample_field`/`_load_field` x2, `setup`/`patch_setup` x2, and two that re-implemented production helpers | tests/test_wave_*.py (pre-refactor) | done (batch 26: all in `pipeline_helpers`; the two production fixtures are now public in their owning modules. **AST duplicate scan: 16 -> 0 groups**) |
-| E-47 | Two static status chips in `watershed.html` render hardcoded claims ("OFFLINE READY", "B/C · 物理守恒已核对") styled as live status; no JS ever updates them | watershed.html:209-221 | blocked:decision |
+| E-47 | Two static status chips in `watershed.html` render hardcoded claims ("OFFLINE READY", "B/C · 物理守恒已核对") styled as live status; no JS ever updates them | watershed.html:209-221 | done (batch 34: dead chip removed; connection state written from real request outcome) |
 
 ## Needs a product decision (do not act unilaterally)
 
-1. E-13 - which 'days' value is correct for us_east_shelf (30 or 14)?
-2. E-36 - fix the lat/lon swap in `cluster_targets` (correct science) and
-   regenerate the pinned twin digest + affected reports, or keep the current
-   numbers for continuity with published results?
-3. E-33 - one version track: rename the distribution, align versions, or keep
-   the three tracks deliberately (the PyPI name 'flotsam' is taken).
-4. web_demo/ - keep as a minimal demo (current state: de-duplicated, imports
-   the package) or remove it once the console covers the same story.
-5. E-32 - are the root pipeline_output/ artifacts part of the published
-   contract (docs link to them), or should only pipeline_output/runs/<ref>/
-   stay tracked?
+(resolved in batches 31-35: see the E-13/E-32/E-33/E-36/E-47 rows above)
