@@ -501,7 +501,7 @@ class TestConsoleAPI:
 
 class TestArchiveRun:
     def test_archive_copies_artifacts(self, tmp_path):
-        from flotsam_pipeline.run_pipeline import archive_run
+        from flotsam_pipeline.run_store import archive_run
 
         out_dir = tmp_path / "pipeline_output"
         out_dir.mkdir()
@@ -532,7 +532,7 @@ class TestArchiveRun:
         assert (out_dir / "run_manifest.json").exists()
 
     def test_archive_skips_missing_files(self, tmp_path):
-        from flotsam_pipeline.run_pipeline import archive_run
+        from flotsam_pipeline.run_store import archive_run
 
         out_dir = tmp_path / "pipeline_output"
         out_dir.mkdir()

@@ -65,7 +65,7 @@ quick orientation.
 | Recovery | recovery, recovery_siting, recovery_records |
 | Investigation | entity_graph, backtrack, ais_intersect, crosssource_loop |
 | Evaluation | external_validation, beaching_validation, beaching_trajectory_validation, recovery_validation (experiment) + recovery_validation_report (markdown rendering), source_crossval, opendrift_crossval, oracle_crossval, validation_campaign, drogue_campaign, drogue_windage, windage_field_experiment, experiment_analysis, benchmark, onshore_sweep. (The proper scoring rules live in `ensemble` — they score its implied probabilities; the seasonal-reversal validation lives in `seasonal` next to the model it validates.) |
-| Orchestration & CLI | run_pipeline (1455 lines, 31 CLI flags), batch_regions, entity_graph CLI, preflight, emulator, ais_intersect |
+| Orchestration & CLI | run_pipeline (orchestration), run_cli (argparse, 31 flags), run_replay (offline replay / dry-run preview / --json summary), run_store (staging → runs/ → root-latest layout), batch_regions, entity_graph CLI, preflight, emulator, ais_intersect |
 
 `flotsam_watershed` — 18 modules, ~9k lines: contracts, models, land_prior,
 land_mobilization, river_network, river_calibration, lake_circulation,
@@ -80,7 +80,7 @@ stress_benchmark.
 | `flotsam.mission-plan/v1` | `SCHEMA` | plan_io |
 | `flotsam.observations/v1` | `SCHEMA` | observation_io |
 | `flotsam.decision-trace/v1` | `DECISION_TRACE_SCHEMA` | decision_trace |
-| `flotsam.run-summary/v1` | `RUN_SUMMARY_SCHEMA` | run_pipeline |
+| `flotsam.run-summary/v1` | `RUN_SUMMARY_SCHEMA` | run_replay |
 | `flotsam.recovery-plan/v1` | `RECOVERY_SCHEMA` | recovery |
 | `flotsam.recovery-accounting/v1` | `ACCOUNTING_SCHEMA` | recovery |
 | `flotsam.recovery-records/v1` | `SCHEMA` | recovery_records |

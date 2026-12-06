@@ -609,3 +609,22 @@ which moved with them.
 Three test files and the in-module call site migrated in the same commit, so the
 report module is now the only place a twin report is rendered.
 
+
+### Batch 38 - run_pipeline split into store / replay / cli (E-49)
+
+`run_pipeline.py` was 1,447 lines doing four unrelated jobs: the run-directory
+lifecycle (staging cleanup, archiving, root-latest promotion), offline replay,
+dry-run preview, and a 271-line argparse definition, all mixed with the closed
+loop orchestrator.
+
+| module | lines | role |
+|---|---|---|
+| `run_pipeline.py` | 731 | the closed loop (was 1,447) |
+| `run_replay.py` | 399 | offline replay, dry-run preview, `--json` summary |
+| `run_cli.py` | 290 | argparse definition |
+| `run_store.py` | 98 | staging → runs/ → root-latest layout |
+
+Left one schema value in one place: `RUN_SUMMARY_SCHEMA` moved with the code that
+emits it (`run_replay`), which the contract test caught immediately when the
+first cut left a copy behind.
+

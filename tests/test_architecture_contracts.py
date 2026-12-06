@@ -63,7 +63,11 @@ SIZE_CEILINGS = {
     # E-48: 渲染 (report) 从实验模块拆出
     "flotsam_pipeline/recovery_validation.py": 1178,
     "flotsam_pipeline/recovery_validation_report.py": 931,
-    "flotsam_pipeline/run_pipeline.py": 1447,
+    # 1447 -> 731: E-49 把目录生命周期/回放/CLI 定义拆成 run_store / run_replay / run_cli
+    "flotsam_pipeline/run_pipeline.py": 731,
+    "flotsam_pipeline/run_replay.py": 399,
+    "flotsam_pipeline/run_cli.py": 290,
+    "flotsam_pipeline/run_store.py": 98,
     "flotsam_pipeline/recovery.py": 1049,
     "flotsam_pipeline/validation_campaign.py": 1016,
     "flotsam_pipeline/drogue_campaign.py": 983,

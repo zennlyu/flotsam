@@ -27,7 +27,7 @@ REPO_ROOT = Path(__file__).parent.parent
 
 
 def _parser():
-    from flotsam_pipeline.run_pipeline import build_parser
+    from flotsam_pipeline.run_cli import build_parser
 
     return build_parser()
 
@@ -127,7 +127,7 @@ class TestGlorysFallbackSemantics:
 
     def test_ecco_failure_raises_no_silent_fallback(self):
         """ecco 自身失败不静默降级 (除 hycom/glorys 外无更低一级)."""
-        from flotsam_pipeline.run_pipeline import build_parser
+        from flotsam_pipeline.run_cli import build_parser
 
         args = build_parser().parse_args(["--region", "yangtze", "--currents", "ecco"])
         # 生产代码分支: 非 hycom/glorys 的失败 → raise (无 fallback)
