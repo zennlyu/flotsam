@@ -64,7 +64,7 @@ quick orientation.
 | Pipeline stages | probability_field, evolution, mission_planner, vrp_planner, flight_briefing, drone_simulator, assimilation, bayes_assimilation, eig_planner, exploration, adaptive_loop, report, report_pdf, font_subset |
 | Recovery | recovery, recovery_siting, recovery_records |
 | Investigation | entity_graph, backtrack, ais_intersect, crosssource_loop |
-| Evaluation | external_validation, beaching_validation, beaching_trajectory_validation, recovery_validation, source_crossval, opendrift_crossval, oracle_crossval, validation_campaign, drogue_campaign, drogue_windage, windage_field_experiment, experiment_analysis, benchmark, onshore_sweep. (The proper scoring rules live in `ensemble` — they score its implied probabilities; the seasonal-reversal validation lives in `seasonal` next to the model it validates.) |
+| Evaluation | external_validation, beaching_validation, beaching_trajectory_validation, recovery_validation (experiment) + recovery_validation_report (markdown rendering), source_crossval, opendrift_crossval, oracle_crossval, validation_campaign, drogue_campaign, drogue_windage, windage_field_experiment, experiment_analysis, benchmark, onshore_sweep. (The proper scoring rules live in `ensemble` — they score its implied probabilities; the seasonal-reversal validation lives in `seasonal` next to the model it validates.) |
 | Orchestration & CLI | run_pipeline (1455 lines, 31 CLI flags), batch_regions, entity_graph CLI, preflight, emulator, ais_intersect |
 
 `flotsam_watershed` — 18 modules, ~9k lines: contracts, models, land_prior,
