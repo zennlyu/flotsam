@@ -52,7 +52,7 @@ longitude-first order in the same commit; `separation_km` keeps its public name
 as a documented re-export because three modules and a test import it.
 
 Two compatibility details were discovered by the pinned digest in
-`tests/test_wave_bv.py` and are now deliberate:
+`tests/test_twin_pin_determinism.py` and are now deliberate:
 
 1. `geo` returns a Python `float` for scalar inputs (an `np.float64` repr
    changes the pinned observation fingerprint even though the value is
@@ -470,7 +470,7 @@ duplicate scan cannot see a differing *default*. The suite caught it (a
 wind-driven ensemble test collapsed to zero spread); the fix shares the builder
 but keeps each class's default explicit.
 
-`test_wave_aq.py`'s two unit tests for that helper now call `fcoops.to_float64`.
+`test_fvcom_coops.py`'s two unit tests for that helper now call `fcoops.to_float64`.
 
 `test_analysis_planners.py` 2597 -> 2542, `fvcom_coops.py` 338 -> 328.
 
@@ -589,7 +589,7 @@ Known blind spot, documented in the test: it compares bodies, not signatures —
 the four classes that differed only in a default current parameter were invisible
 to it, which is how three tests broke when the fixtures were merged.
 
-Also fixed: `tests/test_wave_ch1.py` had a docstring with `\w` in it, emitting a
+Also fixed: `tests/test_ci_verify_job_guard.py` had a docstring with `\w` in it, emitting a
 `SyntaxWarning` on every parse; it is a raw string now.
 
 

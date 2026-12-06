@@ -95,7 +95,7 @@ stress_benchmark.
 | `flotsam.cleanup-verification/v1` | `CLEANUP_VERIFICATION_SCHEMA` | watershed/models |
 
 Consumer-facing contract documentation lives in `docs/contracts.md`; the
-constants above are authoritative and `tests/test_wave_cd1.py` keeps the doc
+constants above are authoritative and `tests/test_contract_docs_sync.py` keeps the doc
 anchored to them. `flotsam.currents/v1` is still an inline dict literal in
 `hycom_currents.py` (tracked as backlog E-09).
 

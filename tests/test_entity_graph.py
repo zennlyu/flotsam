@@ -265,7 +265,7 @@ class TestEntityGraphBuild:
         assert g.count_vertices("attribution") == 1
         # CA1 夹具的 manifest 无 observations 键 (旧版布局) → 不虚构
         # 观测顶点, 如实记 data_gap. (CA3 修正: manifest 带 observations
-        # 的运行 — 如真实归档 run — 观测自动入图, 见 test_wave_ca3.py)
+        # 的运行 — 如真实归档 run — 观测自动入图, 见 test_observation_source_chain.py)
         assert g.count_vertices("observation") == 0
         assert "observations" in report["data_gaps"]
 

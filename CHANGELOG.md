@@ -1,169 +1,4 @@
-# Changelog
-
-All notable changes to Flotsam will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
 ## [Unreleased]
-
-### Fixed
-
-- **`mission_planner.cluster_targets` mis-ordered its seed selection: the second
-  point's longitude and latitude reached `haversine_km` swapped** (E-36). The bug
-  had been preserved bit-for-bit through an earlier refactor because fixing it
-  moves published numbers; it is fixed now, and the twin digest pinned in
-  `tests/test_wave_bv.py` was regenerated deliberately: recovery zones 2
-  (unchanged), detections 23 → 22, overlap70 0.209 (unchanged) on the synthetic
-  offset scenario.
-
-### Changed
-
-- **Distribution renamed to `flotsam-drift`** (E-33, continued). The wheel used to
-  be called `ADVECTOR` after the vendored upstream package, which named the
-  product after its ancestry. PyPI's `flotsam` is taken by an unrelated project,
-  so the distribution is `flotsam-drift`; version comes from
-  `flotsam_pipeline/_version.py`. Import package names are unchanged —
-  `flotsam_pipeline`, `flotsam_watershed`, and the vendored `ADVECTOR` package
-  (kept as lineage, no longer the distribution name).
-
-- **One version authority** (E-33): `pyproject.toml` now reads its version from
-  `flotsam_pipeline/_version.py`; `flotsam_pipeline` and `flotsam_watershed`
-  report that same number (one wheel, one track). The vendored snapshot
-  `ADVECTOR/_version.py` (0.1.0) stays as upstream lineage and is documented as
-  *not* the product version.
-- **Declared, guarded window divergence** (E-13): the two campaign registries
-  (`validation_campaign.CAMPAIGNS`, `drogue_campaign.DROGUE_WINDOWS`) shared
-  regions with silently different windows — `us_east_shelf` is 30 days in the
-  validation campaign (the window the published n=11 drifter sample came from)
-  and 14 days in the drogue campaign (which reports 0 drifters there). Both
-  values are kept;
-  the difference is now explicit and machine-checked in
-  `tests/test_validation.py::TestCampaignWindowConsistency`.
-- **Root run products are no longer version-controlled** (E-32):
-  `decision_trace.json`, `mission_plan.json`, `recovery_plan.json`,
-  `run_manifest.json`, `pollution_report.md` and `distribution_map.png` are
-  rewritten by every `run_pipeline` invocation, so tracking them left the working
-  tree dirty after any run and let the committed copy drift from the code that
-  produced it. Curated evidence (`*_report.md`, `*_figure.png`, campaign JSONs,
-  `pipeline_output/runs/`) is still tracked.
-
-### Removed
-
-- The dead, hard-coded maturity chip in the watershed console
-  (`ws-maturity-chip`, "B/C · 物理守恒已核对"): a static claim with no handler,
-  duplicating the live `/api/watershed/calibration-check` badge that already
-  reports the real self-check. The header connection state now stays silent until
-  a request actually succeeds or fails (E-47).
-- Flight-control translation layer (`flotsam_pipeline/hardware_adapter.py`)
-  and the field-experiment partnership proposal. This open-source tree is
-  the drift software only. See `docs/TECHNICAL_ROUTE.md` and
-  `docs/VALIDATION.md`.
-
-### Fixed
-
-- **Offline-ecco priors no longer collapse to point masses on land — a source
-  that falls on a land-masked (NaN-current) cell can now be relocated to the
-  nearest wet cell, closing the BV pre-registration (sub-grid correction,
-  opt-in; default stays bit-identical)** (Wave BZ): BV's secondary finding
-  showed that on the real-ECCO 1° climatology, 2 of the 3 Yangtze sources
-  (苏北口, 杭州湾) sit on land-masked cells, so their released particles never
-  move (NaN currents + tiny eddy diffusion) and each collapses into a stationary
-  point mass *on land* — re-measured here: per-source prior = 1 cell each, full
-  24 h prior = 10 cells (168 h: 15). BZ adds
-  `probability_field._relocate_dry_sources_to_water`, which detects any source
-  whose nearest field cell has U/V NaN at all times and moves it to the nearest
-  wet-cell center (equirectangular distance, longitude wrap-aware), recording the
-  move in `meta.relocated_sources` (declared positions stay in `meta.sources`);
-  `run_pipeline` prints a one-line summary per relocated source. Measured on the
-  real ECCO with the fix enabled: both dry sources relocate ~43 km to water; full
-  prior 24 h 10→17 cells, 168 h 15→36.
-  - **The relocation is opt-in (`build_probability_field(...,
-    relocate_dry_sources=True)`), enabled only for the production prior in
-    `run_pipeline`; the default is False = bit-identical for every existing
-    caller.** This is not a style choice — the first (universal) implementation
-    relocated dry sources in *every* prior, including the twin's offset *truth*
-    field, and silently broke three controlled experiments
-    (`test_wave_bd/be/bf`): the truth source list is the declared list shifted by
-    a known Δ, and an offset source can land on a dry cell, so relocating it moved
-    the ground truth and destroyed the "truth = prior sources + known Δ" geometry
-    (hit rates fell to 0). The test suite caught it; the fix is opt-in so the
-    production prior gets the correction while all controlled experiments and
-    library callers keep their exact behavior. Wet sources are never moved in any
-    mode, so the synthetic sample field and production HYCOM 1/12° are untouched
-    (the `relocated_sources` meta key is added only when a move actually happens).
-  - Honest boundary: this fixes the *degenerate point-mass-on-land* failure, not
-    the weak-current limitation — the ECCO climatology's regional currents are
-    still ~0.06–0.08 m/s, so offline-ecco mobility spreads slowly; that is a data
-    property, not a bug, and production defaults to `--currents hycom`. Validation
-    (`tests/test_wave_bz.py`, 6 tests): pure-function relocation (wet untouched;
-    dry→unique nearest wet with from/to/dist; all-land field returns unchanged
-    without crashing), opt-in behavior (mass leaves the land cell; meta recorded),
-    default-off bit-identity (dry source stays put, no meta key), and wet-source
-    no-op even when opted in. BD/BE/BF twins re-verified green. Offline suite
-    1105 passed, 1 skipped (the 4 live network tests were deselected this run —
-    the HYCOM thredds server was transiently unresponsive; they passed in the
-    prior full-suite run and are unrelated to this offline change).
-
-- **The offline-replay assimilation now models false alarms at the
-  operator-supplied `--replay-false-alarm` rate instead of a fixed 0.05 —
-  closing the caliber desync BX pre-registered (one sensor, one number)**
-  (Wave BY): BX wired the crew's false-alarm rate into the recovery-zone
-  evidence annotation, but the replay assimilation still modeled false alarms
-  at its calibration default 0.05 regardless — so the *same* uploaded
-  observations were denoised at one rate and evidence-flagged at another. BY
-  aligns them: `_run_offline_replay` now parses `--replay-false-alarm` once
-  (before assimilation) and passes it as `p_false_alarm` to
-  `assimilate_bayesian`, reusing the same value for the BT evidence annotation
-  (the duplicate computation near `plan_recovery` is removed). Default
-  `--replay-false-alarm=0` → assimilation falls back to the calibration default
-  0.05 and no annotation is emitted (bit-identical). Because BY now routes the
-  operator value into the assimilation's `0 < p_fa < p_d` constraint, a guard at
-  the CLI rejects `p_fa ≥ p_d` (replay detection rate p_d=0.75) with a readable
-  error instead of an assimilation traceback. Validation
-  (`tests/test_wave_bx.py`, +3 tests via a spy on `assimilate_bayesian`):
-  assimilation receives the operator rate when >0, receives 0.05 by default
-  (bit-identity), and an out-of-range rate exits cleanly. 1103 passed.
-
-- **The validation report is now reproducible — the twin's current field is
-  pinned to the deterministic synthetic sample field; before, it silently
-  depended on whether a gitignored real-ECCO file happened to exist locally
-  (NEGATIVE-FINDING SELF-AUDIT; this caught a real report/code desync before it
-  was committed as if nothing changed)** (Wave BV): regenerating
-  `recovery_validation_report.md` produced numbers that did NOT match the
-  committed report (e.g. 结果二 Δ12 km: committed 2 zones / 40 obs / 20.6%
-  prior-truth overlap vs regenerated 1 zone / 36 obs / 0.0%). Investigation
-  established the code itself is fully deterministic — prior- and offset-mode
-  twins reproduce bit-for-bit across separate processes, and the sample-field
-  generator is analytic (no RNG) hence deterministic. The discrepancy was the
-  **current field**: the twin reads `load_current_field(source="ecco")`, which
-  prefers the gitignored real-ECCO climatology `aligned_currents_2d.nc` when it
-  exists locally and only otherwise uses the synthetic sample field. The
-  committed report was generated on the synthetic field (the same field the
-  `test_wave_*` suite uses); regenerating on a machine that happens to have the
-  real-ECCO file silently switches fields and drifts. Left unfixed, every future
-  regeneration would have quietly desynced the report from the committed
-  evidence.
-  - **The fix**: `recovery_validation._pin_validation_field()` pins the report
-    twin to the deterministic synthetic sample field by default (generating it if
-    absent), honoring an explicit `FLOTSAM_ECCO_NC` override. This realizes the
-    twin's documented promise ("离线合成场, 同输入逐位复现") and matches the test
-    suite's field. After the fix, regeneration reproduces the committed numbers
-    exactly — the only diff vs the prior report is the BU text.
-  - **Guard** (`tests/test_wave_bv.py`, 4 tests): pin behavior (unset→synthetic
-    generated & exported; explicit→respected) plus offset-twin
-    bit-reproducibility with pinned n_zones / n_obs / overlap /
-    observation-fingerprint, so any future code change that alters twin results
-    fails loudly and forces a conscious report regeneration + changelog note
-    instead of a silent desync. Full suite 1096 passed.
-  - **Secondary finding (pre-registered, not fixed here)**: on the real-ECCO
-    climatology, 2 of the 3 Yangtze sources sit on land-masked (NaN-current)
-    cells and regional currents are weak (~0.06 m/s, under one 0.1° cell per
-    day), so offline `--currents ecco` advection is degenerate — the prior
-    spreads to only 8 cells in 24 h and 16 in 168 h. Production defaults to
-    `--currents hycom` and is unaffected, but any offline-ecco mobility analysis
-    is. Pre-registered: relocate sources to wet cells / validate coastal
-    advection before citing offline-ecco mobility results.
 
 ### Added
 
@@ -252,7 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   skips it. Honest boundary: the replay assimilation still models false alarms at
   a fixed p_fa=0.05; aligning it with the operator-supplied
   `--replay-false-alarm` is pre-registered follow-up. Validation
-  (`tests/test_wave_bx.py`, 3 tests): annotation present when enabled+plan,
+  (`tests/test_replay_zone_evidence.py`, 3 tests): annotation present when enabled+plan,
   absent by default, absent without plan. 1100 passed.
 
 - **The 8th residual-false-zone filter direction is falsified — weighting
@@ -336,7 +171,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     operators. Absent when no false alarms are modeled (no floor → nothing to
     flag). Offline-replay mode (uploaded observations, no flight track) cannot
     compute effort — pre-registered follow-up.
-  - **Validation** (`tests/test_wave_bt.py`, 8 tests): metric formula + guards
+  - **Validation** (`tests/test_recovery_zone_evidence.py`, 8 tests): metric formula + guards
     (effort=0→ratio 0, p_fa=0 raises); plan_recovery integration (present when
     enabled, absent by default = bit-identity); twin wiring (present at p_fa>0,
     absent at 0); capability pin (some zone exceeds the floor in every seed).
@@ -409,7 +244,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     bit-identical (`source_attribution.json` was added to `LATEST_ARTIFACTS`,
     which both archive and promote copy only `if src.exists()` and stale-delete,
     so an off run correctly leaves it absent).
-  - **Validation** (`tests/test_wave_br.py`, 5 tests): `attribution_to_dict`
+  - **Validation** (`tests/test_source_attribution_pipeline.py`, 5 tests): `attribution_to_dict`
     contract (None→None, full fields, optional context omitted); an end-to-end
     offline production run with `--attribute-source` writes a schema-correct
     artifact whose fractions + unattributed sum to 1 and appears in the `--json`
@@ -464,7 +299,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     so a consistency criterion would delete real zones. BQ therefore delivers the
     溯源 capability only; the residual false zone remains an open boundary
     awaiting a different mechanism.
-  - **Validation** (`tests/test_wave_bq.py`, 10 tests): mass-weighting
+  - **Validation** (`tests/test_source_attribution.py`, 10 tests): mass-weighting
     correctness + weights=None backward-compat + shape-mismatch raise +
     all-zero-weights honesty; `attribute_confirmed_plume` attributes a confirmed
     blob to its upstream source (not a distant one) and returns None with no
@@ -501,7 +336,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     "部署决策 (BP)" table: for each capture radius R and a sweep of ρ, the
     recommended k* — the deployment rule, shown without presuming any absolute
     costs (the operator reads off their own ρ).
-  - **Validation** (`tests/test_wave_bp.py`, 13 tests): argmax correctness on a
+  - **Validation** (`tests/test_recovery_asset_count.py`, 13 tests): argmax correctness on a
     hand-computed concave curve; k* non-decreasing in ρ; boundaries (tiny/zero ρ
     → k*=0, huge ρ → k*=K, empty tradeoff or missing radius → k*=0, negative ρ
     raises); concave-curve k* equals the marginal crossing; tie-break to smaller
@@ -588,7 +423,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     delivers a core feature and the false-zone cleanup together. Until it lands,
     the honest-boundary section keeps high-false-alarm + large-source-error
     recovery plans flagged for human review.
-  - **Wiring**: tests `tests/test_wave_bn.py` (4 tests) pin the artifacts
+  - **Wiring**: tests `tests/test_residual_false_zone_shape.py` (4 tests) pin the artifacts
     contract (default-off, field presence) and pin the residual boundary as
     current behavior — baseline emits zero off-truth zones, calibrated p_fa
     emits ≥1 per seed, and every residual zone is multi-cell (so isolation is
@@ -640,7 +475,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     honest-boundary section.
   - **Wiring**: validation report gains a BM section (before/after comparison
     against the matched BL arms; `--no-bm` disables). Tests:
-    `tests/test_wave_bm.py` (5 tests) — unit-pin `confirmation_dominance`
+    `tests/test_false_alarm_exploration_fix.py` (5 tests) — unit-pin `confirmation_dominance`
     (no confirmed cells → 0; one concentrated cluster → ≈1; four isolated cells
     → 0.25), end-to-end **invert the BL vulnerability test** (same Δ36 km +
     p_fa=0.05 + seed=1: with the fix, exploration fires, true detections >0, and
@@ -720,7 +555,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     sensor false alarms.
   - **Wiring**: validation report gains a BL section (default dose-response
     p_fa=0/0.05/0.10/0.20 × seeds 1/4/7; `--no-bl` disables). Tests:
-    `tests/test_wave_bl.py` (4 tests) pin the infrastructure (default-off
+    `tests/test_false_alarm_prior_interaction.py` (4 tests) pin the infrastructure (default-off
     bit-identity, injection + counter, three-layer meta self-attestation) and pin
     the failure mechanism as the current behavior — the vulnerability test asserts
     the blindness (exploration never fires, true detections collapse to 0) and is
@@ -778,7 +613,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     recovery-only and BK full-pipeline) with a joint interpretation;
     `main()` runs the BK arms (A=0.10/0.20 × seeds 1/4/7,
     `truth_transport_error_prediction=True`; `--no-bk` disables). Tests:
-    `tests/test_wave_bk.py` (3 tests) pin the isolation self-attestation
+    `tests/test_twin_prediction_window.py` (3 tests) pin the isolation self-attestation
     (prediction flag changes truth generation → observation counts differ
     from the matched BJ arm; flag inert at amplitude=0) and the localization
     robustness floor (A=0.10 wrong prior still escapes blindness and beats
@@ -834,7 +669,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Wiring**: validation report gains a BJ section (default compact
     matrix A=0/0.10/0.20 × seeds 1/4/7; `--no-bj` disables); the full
     5-amplitude curve above is the pre-registered record. Tests:
-    `tests/test_wave_bj.py` (6 tests) pin the perturbation-field
+    `tests/test_twin_transport_robustness.py` (6 tests) pin the perturbation-field
     properties (amplitude normalization, divergence-free, NaN
     preservation, determinism), the isolation self-attestation
     (observations unchanged, interception changed), and the robustness
@@ -944,7 +779,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     over more cells lowers the fraction that passes close to any single
     intercept. The correlation survives because the posterior still sits on
     the right transport pathway.
-  - **Tests**: `tests/test_wave_bh.py` (9 tests) pins the robust structural
+  - **Tests**: `tests/test_twin_expected_interception.py` (9 tests) pins the robust structural
     facts, not single-seed lucky values: capture fraction is monotone in
     the intercept set (union argument); posterior sampling is confined to
     the density support, deterministic, and empty-posterior-safe;
@@ -1036,7 +871,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     more drones, fly them in parallel rather than stretching the same
     sorties across more sequential rounds* — better interception at equal
     or lower flight distance.
-  - **Tests** (`tests/test_wave_bf.py`, 3): `n_drones<1` guard; fixed-
+  - **Tests** (`tests/test_swarm_size_dose_response.py`, 3): `n_drones<1` guard; fixed-
     rounds parallel-coverage advantage (4 drones strictly more detections
     than 2 at equal rounds) with cost self-attestation consistency
     (`total_sorties ≤ n_drones×rounds`, `total_flight_km > 0`, `meta`
@@ -1227,7 +1062,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     follow-up; until then the Δ≈36 km win is strengthened but still
     partly carried by filament geometry rather than fully
     evidence-confirmed zones.
-  - Tests: 13 new (`tests/test_wave_bd.py`) — truncation policy
+  - Tests: 13 new (`tests/test_recovery_truncation_prior_robustness.py`) — truncation policy
     contract + plan_recovery meta self-attestation, ε-contamination
     bit-compat/zero-support lift/detection-not-dismissed regression/
     validation guards/false-alarm falsifiability at ε>0, and twin E2E
@@ -1335,7 +1170,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `--no-exploration`; default offset scenarios now
     (0.1,−0.07)@3, (0.3,−0.2)@3, (0.3,−0.2)@6 — the paired Δ≈36 km
     entries show the dose-response inside the report.
-  - Tests: 24 new (`tests/test_wave_bc.py`) — offset-ring isotropy,
+  - Tests: 24 new (`tests/test_source_hypothesis_exploration.py`) — offset-ring isotropy,
     hypothesis-mass union/effective-count/empty-source honesty,
     exploration-target masking/ordering/shape guards, patch selector
     weight order/separation/zero-weight/resolved exclusion, explorer
@@ -1394,7 +1229,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Report: `recovery_validation_report.md` now carries one section
     per scenario with self-attested overlap + rule-driven verdicts.
     CLI: `--mode prior|offset|both`, repeatable `--truth-offset`.
-  - Tests: 15 new (`tests/test_wave_bb.py`) — perturb_sources
+  - Tests: 15 new (`tests/test_twin_source_offset.py`) — perturb_sources
     construction/bbox guard, perturbed-prior centroid shift, overlap
     diagnostic discriminability, offset-mode E2E structure + meta,
     prior-mode meta backward compatibility, and all five report
@@ -1453,7 +1288,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     3 of 5 twin zones carry <0.05% of confirmed mass — trace-density
     confirmed cells still cluster into zones; a minimum-mass cutoff is a
     candidate follow-up.
-  - New `tests/test_wave_ba.py` (13 tests, all offline: hit-rate
+  - New `tests/test_recovery_hit_rate.py` (13 tests, all offline: hit-rate
     geometry, water mask, land exclusion + beached meta, decision-time
     wiring, twin E2E vs random null).
 
@@ -1479,7 +1314,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Honest boundary: the cache freezes the FIRST fetch of each window —
     a reproducibility tool, not an "always latest" mechanism;
     `use_cache=False` or deleting the file forces a refresh.
-  - New `tests/test_wave_ay.py` (10 tests, all offline: round-trips,
+  - New `tests/test_forcing_cache_provenance.py` (10 tests, all offline: round-trips,
     cache-hit-no-network via urlopen poisoning, manifest self-attestation).
 
 - **Offline replay recovers non-detection evidence from the archived plan**
@@ -1508,7 +1343,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     an uploaded false alarm is not directly falsified by this change
     (shared with the satellite/citizen surface); what AZ restores is the
     negative evidence on the rest of the flown track.
-  - New `tests/test_wave_az.py` (8 tests, all offline); AX's replay
+  - New `tests/test_replay_plan_negative_evidence.py` (8 tests, all offline); AX's replay
     contract assertion updated for the extended `loop_config`.
 
 - **Real-ocean false-alarm robustness** (Wave AX): closes Wave AW's
@@ -1538,7 +1373,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `{assimilator, targeter, sim_false_alarm}` in
     `decision_trace.meta.loop_config` and `run_manifest.loop_config`
     (offline replay records the active assimilator only); absent for
-    legacy callers (backward-compatible). New `tests/test_wave_ax.py`
+    legacy callers (backward-compatible). New `tests/test_false_alarm_reproducibility.py`
     (6 tests, all offline). Honest boundary: river-dynamic input uses a
     live precipitation fetch (not archived), so the prior is not
     bit-reproducible across time — the A/B therefore replays one
@@ -1562,7 +1397,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (default 0 = bit-identical old behavior); `run_pipeline
     --sim-false-alarm P` generates false detections indistinguishable
     from real ones along the survey track — the data-side injection point
-    for closed-loop false-positive robustness (new `tests/test_wave_aw.py`,
+    for closed-loop false-positive robustness (new `tests/test_false_alarm_falsifiability.py`,
     15 tests: falsifiability, A/B suppression under a 30% false-alarm
     rate, pipeline wiring). Test baseline 894 → 909.
 - **Cross-source closed-loop experiment** (`crosssource_loop.py`, Wave AV):
@@ -2074,64 +1909,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     replay E2E, `--prior`-without-`--observations` error, missing-prior error).
     Suite now **184 passed**.
 
-### Fixed
-
-- The in-progress Wave AY `wind.py` rewrite (cached ERA5 fetch) removed the
-  module-level `make_era5_wind_fn` import, breaking the monkeypatch seam in
-  `test_era5_fallback_to_climate_offline` — the test now patches
-  `wind_era5.fetch_era5_wind` (the seam the lazy loader actually uses).
-  The ERA5→climate fallback behavior itself was intact.
-
-- **False alarms are now falsifiable in Bayesian assimilation**
-  (`bayes_assimilation.py`, Wave AW): three structural false-positive
-  vulnerabilities. (1) The non-detection mask excluded the entire 3σ
-  detection kernel from negative evidence, so a strong false alarm
-  immunized a ~3 km neighborhood against refutation forever — now
-  observations are attributed to their owning sortie (drone_id + time
-  window) and only that sortie skips its own detection core
-  (kernel weight ≥ 0.5); later independent re-flights accumulate negative
-  evidence normally, so false alarms can be surveyed down. Unattributable
-  observations (replay/satellite) keep the conservative full shield.
-  (2) Detection evidence is now capped — per-observation effective count
-  and per-cell total log-odds both bounded to `max_count_evidence`
-  (default 5) equivalent detections; uncapped, a single count=100
-  satellite-proxy detection (or ~25 correlated same-cell false alarms at
-  30 s sampling) pinned a cell at p≈1. (3) Confidence no longer
-  normalizes update counts by the global max — that let one heavily
-  re-detected cell (e.g. a false-alarm cell hit 25×) suppress every
-  other cell below the conf≥0.7 recovery gate; it now uses absolute
-  update gating, so single-pass-confirmed cells reach proper confidence.
-- **Adaptive-loop range-feasible targeting** (`adaptive_loop.py`): targets
-  farther than range/2 from base are filtered before clustering — they
-  could never satisfy `plan_sortie`'s segment+return range check and
-  degenerated into at-base waypoints, burning a whole round on zero
-  observations.
-- **Persistent plastic is re-detectable** (`drone_simulator.py`): the
-  consumed-particle set now resets per `execute_plan` (per round). Drones
-  photograph plastic, they don't collect it — previously a revisit to a
-  confirmed cell found nothing by construction and the Bayesian
-  non-detection update eroded genuinely confirmed mass round over round.
-
-- **`_local_spread` shape bug** (`probability_field.py`): the uncertainty
-  proxy returned `(H-1, W-1)` instead of `(H, W)` — one row/col short of the
-  probability grid. Latent because nothing consumed `uncertainty` with shape
-  validation; the new `prior.nc` writer (first code to persist both arrays)
-  caught it. Fixed by padding the integral image with a leading zero row/col
-  so the box-filter output aligns with the grid.
-- **Atomic run promotion** (`run_pipeline.py`): pipeline artifacts are now
-  written to a per-run staging dir (`pipeline_output/.staging/<region>_<pid>/`)
-  and promoted to the root "latest" layout only after the full run succeeds
-  (archive → promote → staging cleanup). Previously each step wrote straight
-  to the root, so any interrupted run (kill / ENOSPC / Ctrl-C) left a
-  half-written, region-inconsistent "latest" layout (e.g. region A's
-  `evolution.nc` next to region B's manifest) that the console served.
-  Stale staging dirs (>1 h) are reclaimed on the next run; `.staging/` is
-  gitignored. Tests: +1 full-run staging→promote→cleanup E2E; the replay-CLI
-  test now asserts an interrupted run leaves the root untouched. Suite now
-  **178 passed**.
-
-### Added
-
 - **Observation upload CLI** (`python -m flotsam_pipeline.observation_io`):
   crew-side tooling for the human-in-the-loop contract. `--template`
   generates a ready-to-fill upload file (empty observations + inline field
@@ -2287,15 +2064,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Tests: +16 (run-manifest schema/consistency, console API endpoints,
     `archive_run`). Suite now **117 passed**.
 
-### Changed
-
-- **Default forecast duration 72 h → 48 h** (`run_pipeline --duration`,
-  `build_probability_field(duration_h=)`): the lead-time study shows skill
-  decays toward zero by 72 h, so the demo default now sits inside the
-  validated 24-48 h planning window. Docs/docstrings updated to match.
-
-### Added
-
 - **Validation campaign** (`flotsam_pipeline/validation_campaign.py`):
   statistically meaningful multi-region, multi-period validation —
   6 regions (Kuroshio, Gulf Stream, North Atlantic Drift, Agulhas,
@@ -2409,12 +2177,232 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Test files renamed from wave numbers to domains** (E-34). All 56
+  `tests/test_wave_*.py` files were named after the internal hardening pass that
+  produced them (`test_wave_bv.py`), so finding the tests for a module meant
+  opening docstrings. They are now named after what they test —
+  `test_twin_pin_determinism.py`, `test_opendrift_crossval.py`,
+  `test_contract_docs_sync.py` — with every reference updated in the same commit
+  (CI's verify job, the oracle-file guard, docs, and one real cross-file import).
+  No test body changed: 1315 passed / 2 skipped before and after.
+
+- **Distribution renamed to `flotsam-drift`** (E-33, continued). The wheel used to
+  be called `ADVECTOR` after the vendored upstream package, which named the
+  product after its ancestry. PyPI's `flotsam` is taken by an unrelated project,
+  so the distribution is `flotsam-drift`; version comes from
+  `flotsam_pipeline/_version.py`. Import package names are unchanged —
+  `flotsam_pipeline`, `flotsam_watershed`, and the vendored `ADVECTOR` package
+  (kept as lineage, no longer the distribution name).
+
+- **One version authority** (E-33): `pyproject.toml` now reads its version from
+  `flotsam_pipeline/_version.py`; `flotsam_pipeline` and `flotsam_watershed`
+  report that same number (one wheel, one track). The vendored snapshot
+  `ADVECTOR/_version.py` (0.1.0) stays as upstream lineage and is documented as
+  *not* the product version.
+- **Declared, guarded window divergence** (E-13): the two campaign registries
+  (`validation_campaign.CAMPAIGNS`, `drogue_campaign.DROGUE_WINDOWS`) shared
+  regions with silently different windows — `us_east_shelf` is 30 days in the
+  validation campaign (the window the published n=11 drifter sample came from)
+  and 14 days in the drogue campaign (which reports 0 drifters there). Both
+  values are kept;
+  the difference is now explicit and machine-checked in
+  `tests/test_validation.py::TestCampaignWindowConsistency`.
+- **Root run products are no longer version-controlled** (E-32):
+  `decision_trace.json`, `mission_plan.json`, `recovery_plan.json`,
+  `run_manifest.json`, `pollution_report.md` and `distribution_map.png` are
+  rewritten by every `run_pipeline` invocation, so tracking them left the working
+  tree dirty after any run and let the committed copy drift from the code that
+  produced it. Curated evidence (`*_report.md`, `*_figure.png`, campaign JSONs,
+  `pipeline_output/runs/`) is still tracked.
+
+- **Default forecast duration 72 h → 48 h** (`run_pipeline --duration`,
+  `build_probability_field(duration_h=)`): the lead-time study shows skill
+  decays toward zero by 72 h, so the demo default now sits inside the
+  validated 24-48 h planning window. Docs/docstrings updated to match.
+
 - `run_pipeline.py`: `--stokes/--no-stokes` and
   `--river-dynamic/--no-river-dynamic` flags (both default on); the demo now
   runs HYCOM currents + ERA5 wind + Stokes drift + precipitation-driven
   river input end-to-end.
 
+### Removed
+
+- The dead, hard-coded maturity chip in the watershed console
+  (`ws-maturity-chip`, "B/C · 物理守恒已核对"): a static claim with no handler,
+  duplicating the live `/api/watershed/calibration-check` badge that already
+  reports the real self-check. The header connection state now stays silent until
+  a request actually succeeds or fails (E-47).
+- Flight-control translation layer (`flotsam_pipeline/hardware_adapter.py`)
+  and the field-experiment partnership proposal. This open-source tree is
+  the drift software only. See `docs/TECHNICAL_ROUTE.md` and
+  `docs/VALIDATION.md`.
+
 ### Fixed
+
+- **`mission_planner.cluster_targets` mis-ordered its seed selection: the second
+  point's longitude and latitude reached `haversine_km` swapped** (E-36). The bug
+  had been preserved bit-for-bit through an earlier refactor because fixing it
+  moves published numbers; it is fixed now, and the twin digest pinned in
+  `tests/test_twin_pin_determinism.py` was regenerated deliberately: recovery zones 2
+  (unchanged), detections 23 → 22, overlap70 0.209 (unchanged) on the synthetic
+  offset scenario.
+
+- **Offline-ecco priors no longer collapse to point masses on land — a source
+  that falls on a land-masked (NaN-current) cell can now be relocated to the
+  nearest wet cell, closing the BV pre-registration (sub-grid correction,
+  opt-in; default stays bit-identical)** (Wave BZ): BV's secondary finding
+  showed that on the real-ECCO 1° climatology, 2 of the 3 Yangtze sources
+  (苏北口, 杭州湾) sit on land-masked cells, so their released particles never
+  move (NaN currents + tiny eddy diffusion) and each collapses into a stationary
+  point mass *on land* — re-measured here: per-source prior = 1 cell each, full
+  24 h prior = 10 cells (168 h: 15). BZ adds
+  `probability_field._relocate_dry_sources_to_water`, which detects any source
+  whose nearest field cell has U/V NaN at all times and moves it to the nearest
+  wet-cell center (equirectangular distance, longitude wrap-aware), recording the
+  move in `meta.relocated_sources` (declared positions stay in `meta.sources`);
+  `run_pipeline` prints a one-line summary per relocated source. Measured on the
+  real ECCO with the fix enabled: both dry sources relocate ~43 km to water; full
+  prior 24 h 10→17 cells, 168 h 15→36.
+  - **The relocation is opt-in (`build_probability_field(...,
+    relocate_dry_sources=True)`), enabled only for the production prior in
+    `run_pipeline`; the default is False = bit-identical for every existing
+    caller.** This is not a style choice — the first (universal) implementation
+    relocated dry sources in *every* prior, including the twin's offset *truth*
+    field, and silently broke three controlled experiments
+    (`test_wave_bd/be/bf`): the truth source list is the declared list shifted by
+    a known Δ, and an offset source can land on a dry cell, so relocating it moved
+    the ground truth and destroyed the "truth = prior sources + known Δ" geometry
+    (hit rates fell to 0). The test suite caught it; the fix is opt-in so the
+    production prior gets the correction while all controlled experiments and
+    library callers keep their exact behavior. Wet sources are never moved in any
+    mode, so the synthetic sample field and production HYCOM 1/12° are untouched
+    (the `relocated_sources` meta key is added only when a move actually happens).
+  - Honest boundary: this fixes the *degenerate point-mass-on-land* failure, not
+    the weak-current limitation — the ECCO climatology's regional currents are
+    still ~0.06–0.08 m/s, so offline-ecco mobility spreads slowly; that is a data
+    property, not a bug, and production defaults to `--currents hycom`. Validation
+    (`tests/test_dry_source_relocation.py`, 6 tests): pure-function relocation (wet untouched;
+    dry→unique nearest wet with from/to/dist; all-land field returns unchanged
+    without crashing), opt-in behavior (mass leaves the land cell; meta recorded),
+    default-off bit-identity (dry source stays put, no meta key), and wet-source
+    no-op even when opted in. BD/BE/BF twins re-verified green. Offline suite
+    1105 passed, 1 skipped (the 4 live network tests were deselected this run —
+    the HYCOM thredds server was transiently unresponsive; they passed in the
+    prior full-suite run and are unrelated to this offline change).
+
+- **The offline-replay assimilation now models false alarms at the
+  operator-supplied `--replay-false-alarm` rate instead of a fixed 0.05 —
+  closing the caliber desync BX pre-registered (one sensor, one number)**
+  (Wave BY): BX wired the crew's false-alarm rate into the recovery-zone
+  evidence annotation, but the replay assimilation still modeled false alarms
+  at its calibration default 0.05 regardless — so the *same* uploaded
+  observations were denoised at one rate and evidence-flagged at another. BY
+  aligns them: `_run_offline_replay` now parses `--replay-false-alarm` once
+  (before assimilation) and passes it as `p_false_alarm` to
+  `assimilate_bayesian`, reusing the same value for the BT evidence annotation
+  (the duplicate computation near `plan_recovery` is removed). Default
+  `--replay-false-alarm=0` → assimilation falls back to the calibration default
+  0.05 and no annotation is emitted (bit-identical). Because BY now routes the
+  operator value into the assimilation's `0 < p_fa < p_d` constraint, a guard at
+  the CLI rejects `p_fa ≥ p_d` (replay detection rate p_d=0.75) with a readable
+  error instead of an assimilation traceback. Validation
+  (`tests/test_replay_zone_evidence.py`, +3 tests via a spy on `assimilate_bayesian`):
+  assimilation receives the operator rate when >0, receives 0.05 by default
+  (bit-identity), and an out-of-range rate exits cleanly. 1103 passed.
+
+- **The validation report is now reproducible — the twin's current field is
+  pinned to the deterministic synthetic sample field; before, it silently
+  depended on whether a gitignored real-ECCO file happened to exist locally
+  (NEGATIVE-FINDING SELF-AUDIT; this caught a real report/code desync before it
+  was committed as if nothing changed)** (Wave BV): regenerating
+  `recovery_validation_report.md` produced numbers that did NOT match the
+  committed report (e.g. 结果二 Δ12 km: committed 2 zones / 40 obs / 20.6%
+  prior-truth overlap vs regenerated 1 zone / 36 obs / 0.0%). Investigation
+  established the code itself is fully deterministic — prior- and offset-mode
+  twins reproduce bit-for-bit across separate processes, and the sample-field
+  generator is analytic (no RNG) hence deterministic. The discrepancy was the
+  **current field**: the twin reads `load_current_field(source="ecco")`, which
+  prefers the gitignored real-ECCO climatology `aligned_currents_2d.nc` when it
+  exists locally and only otherwise uses the synthetic sample field. The
+  committed report was generated on the synthetic field (the same field the
+  `test_wave_*` suite uses); regenerating on a machine that happens to have the
+  real-ECCO file silently switches fields and drifts. Left unfixed, every future
+  regeneration would have quietly desynced the report from the committed
+  evidence.
+  - **The fix**: `recovery_validation._pin_validation_field()` pins the report
+    twin to the deterministic synthetic sample field by default (generating it if
+    absent), honoring an explicit `FLOTSAM_ECCO_NC` override. This realizes the
+    twin's documented promise ("离线合成场, 同输入逐位复现") and matches the test
+    suite's field. After the fix, regeneration reproduces the committed numbers
+    exactly — the only diff vs the prior report is the BU text.
+  - **Guard** (`tests/test_twin_pin_determinism.py`, 4 tests): pin behavior (unset→synthetic
+    generated & exported; explicit→respected) plus offset-twin
+    bit-reproducibility with pinned n_zones / n_obs / overlap /
+    observation-fingerprint, so any future code change that alters twin results
+    fails loudly and forces a conscious report regeneration + changelog note
+    instead of a silent desync. Full suite 1096 passed.
+  - **Secondary finding (pre-registered, not fixed here)**: on the real-ECCO
+    climatology, 2 of the 3 Yangtze sources sit on land-masked (NaN-current)
+    cells and regional currents are weak (~0.06 m/s, under one 0.1° cell per
+    day), so offline `--currents ecco` advection is degenerate — the prior
+    spreads to only 8 cells in 24 h and 16 in 168 h. Production defaults to
+    `--currents hycom` and is unaffected, but any offline-ecco mobility analysis
+    is. Pre-registered: relocate sources to wet cells / validate coastal
+    advection before citing offline-ecco mobility results.
+
+- The in-progress Wave AY `wind.py` rewrite (cached ERA5 fetch) removed the
+  module-level `make_era5_wind_fn` import, breaking the monkeypatch seam in
+  `test_era5_fallback_to_climate_offline` — the test now patches
+  `wind_era5.fetch_era5_wind` (the seam the lazy loader actually uses).
+  The ERA5→climate fallback behavior itself was intact.
+
+- **False alarms are now falsifiable in Bayesian assimilation**
+  (`bayes_assimilation.py`, Wave AW): three structural false-positive
+  vulnerabilities. (1) The non-detection mask excluded the entire 3σ
+  detection kernel from negative evidence, so a strong false alarm
+  immunized a ~3 km neighborhood against refutation forever — now
+  observations are attributed to their owning sortie (drone_id + time
+  window) and only that sortie skips its own detection core
+  (kernel weight ≥ 0.5); later independent re-flights accumulate negative
+  evidence normally, so false alarms can be surveyed down. Unattributable
+  observations (replay/satellite) keep the conservative full shield.
+  (2) Detection evidence is now capped — per-observation effective count
+  and per-cell total log-odds both bounded to `max_count_evidence`
+  (default 5) equivalent detections; uncapped, a single count=100
+  satellite-proxy detection (or ~25 correlated same-cell false alarms at
+  30 s sampling) pinned a cell at p≈1. (3) Confidence no longer
+  normalizes update counts by the global max — that let one heavily
+  re-detected cell (e.g. a false-alarm cell hit 25×) suppress every
+  other cell below the conf≥0.7 recovery gate; it now uses absolute
+  update gating, so single-pass-confirmed cells reach proper confidence.
+- **Adaptive-loop range-feasible targeting** (`adaptive_loop.py`): targets
+  farther than range/2 from base are filtered before clustering — they
+  could never satisfy `plan_sortie`'s segment+return range check and
+  degenerated into at-base waypoints, burning a whole round on zero
+  observations.
+- **Persistent plastic is re-detectable** (`drone_simulator.py`): the
+  consumed-particle set now resets per `execute_plan` (per round). Drones
+  photograph plastic, they don't collect it — previously a revisit to a
+  confirmed cell found nothing by construction and the Bayesian
+  non-detection update eroded genuinely confirmed mass round over round.
+
+- **`_local_spread` shape bug** (`probability_field.py`): the uncertainty
+  proxy returned `(H-1, W-1)` instead of `(H, W)` — one row/col short of the
+  probability grid. Latent because nothing consumed `uncertainty` with shape
+  validation; the new `prior.nc` writer (first code to persist both arrays)
+  caught it. Fixed by padding the integral image with a leading zero row/col
+  so the box-filter output aligns with the grid.
+- **Atomic run promotion** (`run_pipeline.py`): pipeline artifacts are now
+  written to a per-run staging dir (`pipeline_output/.staging/<region>_<pid>/`)
+  and promoted to the root "latest" layout only after the full run succeeds
+  (archive → promote → staging cleanup). Previously each step wrote straight
+  to the root, so any interrupted run (kill / ENOSPC / Ctrl-C) left a
+  half-written, region-inconsistent "latest" layout (e.g. region A's
+  `evolution.nc` next to region B's manifest) that the console served.
+  Stale staging dirs (>1 h) are reclaimed on the next run; `.staging/` is
+  gitignored. Tests: +1 full-run staging→promote→cleanup E2E; the replay-CLI
+  test now asserts an interrupted run leaves the root untouched. Suite now
+  **178 passed**.
 
 - **GDP drifter fetch was broken by three query bugs** (previously reported
   as "endpoint unreachable"): ERDDAP constraint operators must be

@@ -91,7 +91,7 @@
 **应该处理**
 
 4. `CHANGELOG.md` 171 KB，是内部迭代流水账，满是 `Wave CA6` 这类外人看不懂的代号。对外应换成按版本写的短变更记录。
-5. 56 个测试文件叫 `test_wave_xx.py`，`test_pipeline.py` 单文件 576 KB。应按模块改名和拆分，否则贡献者找不到某个模块的测试在哪。
+5. ~~56 个测试文件叫 `test_wave_xx.py`，`test_pipeline.py` 单文件 576 KB。~~ **已处理**：测试已按领域拆成 9 个文件（+ `pipeline_helpers.py`），56 个波次文件名已改为领域名（如 `test_twin_pin_determinism.py`）。
 6. `web_demo/` 里的内核和风场模块与 `flotsam_pipeline/` 里的是两份拷贝。现在内容相同，但改一处忘另一处只是时间问题。保留一份。
 7. 英文 README 827 行。首页应该在一屏之内说清它是什么、怎么跑、能信多少，其余移到 `docs/`。
 8. 控制台里“估计件数”这类数字没有单位说明和不确定区间。

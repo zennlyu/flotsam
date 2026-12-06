@@ -9,7 +9,7 @@
 | 项 | 证据 |
 |---|---|
 | 包自洽 | `flotsam_pipeline` vendored 内核/风场，无 sys.path hack（N5，`tests/test_pipeline.py::TestPackaging`） |
-| wheel 可构建 | N5 隔离构建冒烟通过；CB1 修复后根配置 `python -m build --wheel` 不含 tests（`tests/test_wave_cb1.py`） |
+| wheel 可构建 | N5 隔离构建冒烟通过；CB1 修复后根配置 `python -m build --wheel` 不含 tests（`tests/test_packaging_wheel.py`） |
 | 契约双向 | 12 个版本化契约全部读写成对 + 未知版本严格拒绝（CA8 补齐最后三个读回器） |
 | 测试基线 | 见 README 的 pytest 命令。2026-10-06 从开源树移除飞控适配器及其测试，旧的 1236 计数不再有效 |
 | CI | GitHub Actions: pytest（非 OpenCL）+ lint（`.github/`） |

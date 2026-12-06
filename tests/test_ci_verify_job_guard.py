@@ -22,11 +22,11 @@ CI = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 
 # parcels/oracle 交叉验证的全部消费测试文件 (CH1 覆盖面清单)
 ORACLE_TEST_FILES = (
-    "test_wave_ah.py",  # AH4 Parcels oracle
-    "test_wave_ai.py",  # AI1 masked-field oracle 对照
-    "test_wave_aj.py",  # plasticparcels Leeway 内核
-    "test_wave_an.py",  # OpenDrift 独立进程交叉验证
-    "test_wave_ao.py",  # OpenDrift masked 对照
+    "test_forcing_stokes_wind_fallback.py",  # AH4 Parcels oracle
+    "test_oracle_masked_crossval.py",  # AI1 masked-field oracle 对照
+    "test_kernel_parcels_glorys.py",  # plasticparcels Leeway 内核
+    "test_opendrift_crossval.py",  # OpenDrift 独立进程交叉验证
+    "test_opendrift_masked_crossval.py",  # OpenDrift masked 对照
 )
 
 

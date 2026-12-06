@@ -68,7 +68,7 @@ from flotsam_pipeline.models import (  # noqa: E402
     Waypoint,
 )
 
-# 与 test_wave_aw 相同夹具: 31×31 格, dlon=dlat=0.1°
+# 与 test_false_alarm_falsifiability 相同夹具: 31×31 格, dlon=dlat=0.1°
 # (中纬度 dlon_km≈9.43, dlat_km≈11.13, 格面积≈105 km²)
 
 

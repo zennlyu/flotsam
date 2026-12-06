@@ -25,7 +25,7 @@ jobs:
       - name: Generate synthetic sample current field
         run: python -m flotsam_pipeline.sample_data
       - name: Run oracle-covered tests
-        run: pytest tests/test_wave_ah.py tests/test_wave_ai.py tests/test_wave_aj.py tests/test_wave_an.py tests/test_wave_ao.py -q -m "not opencl"
+        run: pytest tests/test_forcing_stokes_wind_fallback.py tests/test_oracle_masked_crossval.py tests/test_kernel_parcels_glorys.py tests/test_opendrift_crossval.py tests/test_opendrift_masked_crossval.py -q -m "not opencl"
         env:
           FLOTSAM_ECCO_NC: simulation_output/sample_currents.nc
 

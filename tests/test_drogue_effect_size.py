@@ -36,7 +36,7 @@ from flotsam_pipeline.drogue_campaign import (  # noqa: E402
 from flotsam_pipeline.external_validation import ValidationResult  # noqa: E402
 
 # ============================================================
-# 合成 fixture (与 test_wave_am 同构)
+# 合成 fixture (与 test_drogue_campaign 同构)
 # ============================================================
 
 from tests.pipeline_helpers import validation_result  # noqa: E402

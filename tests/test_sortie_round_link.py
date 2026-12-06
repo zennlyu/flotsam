@@ -32,7 +32,7 @@ REAL_RUN_DIR = REPO_ROOT / "pipeline_output" / "runs" / "yangtze_20260825T010429
 
 
 # ---- 复用 CA1 的最小 run 夹具 (本波只动 mission_plan.json) ----
-from tests.test_wave_ca import _write_min_run  # noqa: E402
+from tests.test_entity_graph import _write_min_run  # noqa: E402
 
 
 class TestSortieRoundField:

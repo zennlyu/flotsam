@@ -266,7 +266,7 @@ class TestBenchmarkAndReport:
 
         monkeypatch.setattr(odc, "run_opendrift_crossval", fake_run)
         # with_masked=False: 本测试只验两个光滑场案例的基准结构;
-        # 掩码案例由 test_wave_ao.py 覆盖 (避免此处真跑 OpenDrift)。
+        # 掩码案例由 test_opendrift_masked_crossval.py 覆盖 (避免此处真跑 OpenDrift)。
         res = odc.run_opendrift_selfcheck_benchmark(n_particles=50, with_masked=False)
         assert len(res["cases"]) == 2  # linear + nonlinear
         assert {c["case"] for c in res["cases"]} == {

@@ -25,7 +25,7 @@ Stokes/风速比带 (约 1–3%) 内.
 - 这是**量级保持**的降级路径, 不替代真实波浪数据 (CMEMS 波浪产品
   才是正式路径); meta 中始终携带 honest_boundary 说明;
 - 数值常数经探针预验证 (单调性 / 比值恒定 / 方向对齐), 断言值见
-  tests/test_wave_ah.py.
+  tests/test_forcing_stokes_wind_fallback.py.
 """
 
 from __future__ import annotations

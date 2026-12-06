@@ -83,7 +83,7 @@ class TestNoHardcodedDatesInLiveTests:
         files = [
             p
             for p in sorted(TESTS_DIR.glob("test_*.py"))
-            if p.name != "test_wave_cj1.py"  # 守卫自身内嵌负样本字符串, 非真实况测试
+            if p.name != "test_live_test_date_guard.py"  # 守卫自身内嵌负样本字符串, 非真实况测试
         ]
         assert len(files) > 50, f"只扫到 {len(files)} 个测试文件 — 扫描根不对?"
         for path in files:
