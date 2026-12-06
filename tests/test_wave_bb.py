@@ -23,9 +23,11 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from flotsam_pipeline.models import ReleaseSource  # noqa: E402
 from flotsam_pipeline.recovery_validation import (  # noqa: E402
-    _interpret_offset,
     perturb_sources,
     prior_truth_overlap,
+)
+from flotsam_pipeline.recovery_validation_report import (  # noqa: E402
+    _interpret_offset,
     render_report,
 )
 

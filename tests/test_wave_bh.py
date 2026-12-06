@@ -226,10 +226,10 @@ class TestTwinBHCalibration:
         预注册判据 (多种子标定): 相关 ≥0.7 可作排序代理; R15 保守 (安全方向).
         本测试为单种子 (seed7) 端到端钉方向, 不钉多种子 pooled 数值.
         """
-        from flotsam_pipeline.recovery_validation import (
+        from flotsam_pipeline.recovery_validation import run_twin_experiment
+        from flotsam_pipeline.recovery_validation_report import (
             _bh_pairs,
             render_report,
-            run_twin_experiment,
         )
         from flotsam_pipeline.stats import rankdata as _rankdata
         from flotsam_pipeline.sample_data import generate_sample_data

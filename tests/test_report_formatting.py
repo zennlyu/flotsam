@@ -46,7 +46,7 @@ class TestReportsNeverPrintNan:
     """
 
     def test_hit_table_renders_dash_for_missing_cells(self):
-        from flotsam_pipeline.recovery_validation import _hit_table
+        from flotsam_pipeline.recovery_validation_report import _hit_table
 
         twin = {
             "hit_rates": {

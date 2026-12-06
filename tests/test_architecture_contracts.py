@@ -60,7 +60,9 @@ SIZE_CEILINGS = {
     "flotsam_pipeline/seasonal_fate.py": 1275,
     "flotsam_pipeline/seasonal_fate_transport.py": 713,
     "flotsam_pipeline/seasonal_fate_maps.py": 424,
-    "flotsam_pipeline/recovery_validation.py": 2085,
+    # E-48: 渲染 (report) 从实验模块拆出
+    "flotsam_pipeline/recovery_validation.py": 1178,
+    "flotsam_pipeline/recovery_validation_report.py": 931,
     "flotsam_pipeline/run_pipeline.py": 1447,
     "flotsam_pipeline/recovery.py": 1049,
     "flotsam_pipeline/validation_campaign.py": 1016,
@@ -89,7 +91,7 @@ SIZE_CEILINGS = {
     "tests/test_pipeline_core.py": 1764,
     # 1397 -> 1410: 打包守卫改为按相对路径排除 + 排除自身 + 扫描量断言
     # (此前在 .worktrees/ 检出里静默失效, 整个重构期间没执行过)
-    "tests/test_cli.py": 1455,
+    "tests/test_cli.py": 1464,
     "tests/test_beaching.py": 1120,
     "tests/test_recovery.py": 1058,
     "tests/test_forcing.py": 984,

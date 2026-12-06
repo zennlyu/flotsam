@@ -592,3 +592,20 @@ to it, which is how three tests broke when the fixtures were merged.
 Also fixed: `tests/test_wave_ch1.py` had a docstring with `\w` in it, emitting a
 `SyntaxWarning` on every parse; it is a raw string now.
 
+
+### Batch 37 - recovery validation split: experiment vs report (E-48)
+
+`recovery_validation.py` was 2,085 lines mixing the twin experiment with ~875
+lines of markdown rendering. The nine report functions (`render_report`, the
+`_b*_section` renderers, `_hit_table`, `_interpret_offset`) were a clean seam:
+they referenced nothing else in the module except one constant (`_CN_NUM`),
+which moved with them.
+
+| module | lines | role |
+|---|---|---|
+| `recovery_validation.py` | 1,178 | perturbation, twin experiment, rescoring, CLI |
+| `recovery_validation_report.py` | 931 | markdown sections + `render_report` |
+
+Three test files and the in-module call site migrated in the same commit, so the
+report module is now the only place a twin report is rendered.
+
