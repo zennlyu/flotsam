@@ -19,6 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Distribution renamed to `flotsam-drift`** (E-33, continued). The wheel used to
+  be called `ADVECTOR` after the vendored upstream package, which named the
+  product after its ancestry. PyPI's `flotsam` is taken by an unrelated project,
+  so the distribution is `flotsam-drift`; version comes from
+  `flotsam_pipeline/_version.py`. Import package names are unchanged —
+  `flotsam_pipeline`, `flotsam_watershed`, and the vendored `ADVECTOR` package
+  (kept as lineage, no longer the distribution name).
+
 - **One version authority** (E-33): `pyproject.toml` now reads its version from
   `flotsam_pipeline/_version.py`; `flotsam_pipeline` and `flotsam_watershed`
   report that same number (one wheel, one track). The vendored snapshot

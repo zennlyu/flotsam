@@ -1434,13 +1434,22 @@ class TestVersionSingleSource:
         attr = d["tool"]["setuptools"]["dynamic"]["version"]["attr"]
         assert attr == "flotsam_pipeline._version.__version__"
 
+    def test_distribution_name_matches_the_product(self):
+        """发行版名 = 产品名 (flotsam-drift); PyPI 上的 "flotsam" 已被占用."""
+        import tomllib
+
+        d = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        assert d["project"]["name"] == "flotsam-drift"
+        # vendored 上游包名仍在 packages 里 (血统), 但那不是发行版名
+        assert "ADVECTOR" in d["tool"]["setuptools"]["packages"]
+
     def test_installed_metadata_matches_when_available(self):
         from importlib.metadata import PackageNotFoundError, version
 
         import flotsam_pipeline
 
         try:
-            dist_version = version("ADVECTOR")
+            dist_version = version("flotsam-drift")
         except PackageNotFoundError:
             return  # 未安装 (纯源码树) — 由 pyproject 断言覆盖
         assert dist_version == flotsam_pipeline.__version__

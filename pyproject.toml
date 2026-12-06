@@ -6,7 +6,10 @@ build-backend = "setuptools.build_meta"
 # setup.cfg find: + exclude 在 sdist 路径上反复失效 (tests 49 个 .py 曾
 # 进入 wheel); 显式列表无查找语义, 不可能误收. ADVECTOR 保留 (上游血统).
 [project]
-name = "ADVECTOR"
+# 发行版名与产品一致 (E-33 续): PyPI 上的 "flotsam" 已被无关项目占用, 故用
+# flotsam-drift. 导入包名 (flotsam_pipeline / flotsam_watershed / ADVECTOR)
+# 不受影响: ADVECTOR 是 vendored 上游包名 (血统), 不再充当发行版名.
+name = "flotsam-drift"
 description = "A computationally efficient and massively parallel marine litter transport model (Flotsam)"
 readme = "README.md"
 requires-python = ">=3.9"
