@@ -2254,6 +2254,34 @@
 
 ### Fixed
 
+- **CI was red for environment reasons, not code: three job-level fixes**
+  (CI). All three were already failing on the 2026-12-06 run; the academic
+  docs commit did not change any test input.
+  1. Python 3.12 virtualenvs no longer bundle `setuptools`, so the nine
+     dependency-guard tests that parse `setup.cfg` died with
+     `ModuleNotFoundError`. `setuptools` is now a `[test]` extra (and the guard
+     test asserts it stays one).
+  2. The emulator tests hard-failed without scikit-learn even though their
+     docstring promised to skip. They now skip when the optional dependency is
+     absent, and `scikit-learn` is in `[test]` so CI still exercises the
+     emulator instead of only skipping it.
+  3. The watershed report preferred system CJK fonts; on Linux CI (no CJK
+     fonts) matplotlib fell back to DejaVu, emitted missing-glyph warnings,
+     and the "zero warnings" acceptance test failed. The bundled Noto subset
+     vocabulary now includes `flotsam_watershed/report_pdf.py` and the modules
+     that generate the report's dynamic site/scenario names; the subset was
+     rebuilt (442 -> 870 CJK chars, 166 -> 268 KB) and the watershed report now
+     prefers the bundled font like the ocean report. Verified by rendering with
+     the system CJK fallback list emptied: zero glyph warnings.
+  4. The verify job installed `parcels>=3.0`, which resolved to Parcels 4.x;
+     Parcels 4 is a rewrite whose `FieldSet` no longer has
+     `from_xarray_dataset`, so the oracle suite failed on the API. The
+     `[verify]` extra now pins `parcels>=3.0,<4` — the cross-validation
+     coefficients in `docs/VALIDATION.md` were calibrated on Parcels 3.1.4.
+  Verified in clean venvs matching CI: the previously failing portable tests
+  23 passed; the verify suite 69 passed / 2 skipped; the full portable suite
+  1308 passed / 9 skipped.
+
 - **`mission_planner.cluster_targets` mis-ordered its seed selection: the second
   point's longitude and latitude reached `haversine_km` swapped** (E-36). The bug
   had been preserved bit-for-bit through an earlier refactor because fixing it

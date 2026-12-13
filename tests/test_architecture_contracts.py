@@ -92,7 +92,9 @@ SIZE_CEILINGS = {
     "tests/test_seasonal_fate.py": 2999,
     "tests/test_console_api.py": 3069,
     "tests/test_analysis_planners.py": 2530,
-    "tests/test_pipeline_core.py": 1764,
+    # CI 修复: emulator 测试的 skipif 守卫 (+1 行, 见 CHANGELOG CI 条目);
+    # 一次性抬升, 之后只许降.
+    "tests/test_pipeline_core.py": 1765,
     # 1397 -> 1410: 打包守卫改为按相对路径排除 + 排除自身 + 扫描量断言
     # (此前在 .worktrees/ 检出里静默失效, 整个重构期间没执行过)
     "tests/test_cli.py": 1464,

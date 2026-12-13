@@ -17,9 +17,13 @@ OFL Noto Sans SC 子集 (见 fonts/OFL.txt). 子集只含报告用到的字 —
     python -m flotsam_pipeline.font_subset --rebuild --source /tmp/NotoSansSC-Regular.otf
 
 字汇来源 (collect_vocab):
-    - flotsam_pipeline/report_pdf.py  (全部报告文案)
-    - flotsam_pipeline/regions.py     (区域名/源标签)
-    - ASCII 可打印字符 + 报告中的非 ASCII 符号 (°·—→≤ 等)
+    - flotsam_pipeline/report_pdf.py        (全部报告文案)
+    - flotsam_pipeline/regions.py           (区域名/源标签)
+    - flotsam_watershed/report_pdf.py       (流域 PDF 全部文案)
+    - flotsam_watershed 中生成报告动态名称的模块: 站点/情景名称
+      ("长三角近郊标杆小流域 (36 km²)"、"标准长三角 36 km² 48h 暴雨基准")
+      与村庄/中转站名称会进入 PDF 文本层, 必须一并计入字汇
+    - ASCII 可打印字符 + 报告中的非 ASCII 符号 (°·—→≤² 等)
 
 设计参考: docs/HANDOFF.md §9.10
 """
@@ -35,8 +39,20 @@ FONTS_DIR = PKG_DIR / "fonts"
 SUBSET_PATH = FONTS_DIR / "NotoSansSC-Subset.otf"
 VOCAB_PATH = FONTS_DIR / "vocab.txt"
 
-# 字汇来源文件 (相对包目录)
-VOCAB_SOURCES = ("report_pdf.py", "regions.py")
+# 字汇来源 (相对包目录). 除报告渲染模块外, 还要覆盖生成 console_bundle.json
+# 动态中文名称的模块 —— 这些字符串会原样进入 PDF 文本层. 逐文件列出而不是
+# 整包扫描: 整包扫描会把 CLI 日志里的 emoji / 注释里的数学符号也收进字汇,
+# 而 OFL Noto Sans SC 不含 emoji, 重建子集时会因"源字体缺字"失败.
+VOCAB_SOURCES = (
+    "report_pdf.py",
+    "regions.py",
+    "../flotsam_watershed/report_pdf.py",
+    "../flotsam_watershed/river_calibration.py",
+    "../flotsam_watershed/synthetic_watershed.py",
+    "../flotsam_watershed/stress_benchmark.py",
+    "../flotsam_watershed/geo_importer.py",
+    "../flotsam_watershed/run_sandbox.py",
+)
 
 
 def collect_vocab() -> set[str]:
@@ -50,7 +66,7 @@ def collect_vocab() -> set[str]:
     for rel in VOCAB_SOURCES:
         src = (PKG_DIR / rel).read_text("utf-8")
         for ch in src:
-            if ord(ch) > 127:  # CJK + 符号 (°·—→≤…) 全收
+            if ord(ch) > 127:  # CJK + 符号 (°·—→≤²…) 全收
                 chars.add(ch)
     return chars
 

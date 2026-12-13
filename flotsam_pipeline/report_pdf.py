@@ -84,10 +84,10 @@ def blueprint_rc(*, mono: bool = False, bundled_first: bool = True) -> dict:
 
     Args:
         mono: also give monospace a CJK fallback chain (watershed KPI labels).
-        bundled_first: whether the bundled Noto subset is preferred. The ocean
-            report prefers it for cross-platform consistency; the watershed
-            report's vocabulary exceeds the subset, so it must prefer system
-            fonts or matplotlib warns about missing glyphs.
+        bundled_first: whether the bundled Noto subset is preferred. Both
+            reports prefer it for cross-platform consistency; the bundled
+            subset is rebuilt from the union of their vocabulary, so a machine
+            without CJK system fonts still renders without missing glyphs.
     """
     sans = list(CJK_FALLBACK)
     bundled = _register_bundled_cjk()

@@ -47,8 +47,13 @@ RED = "#ff5c6c"
 
 
 def _watershed_rc() -> dict:
-    """流域 PDF rcParams: 共用 blueprint_rc, 额外为 monospace 配 CJK 回退链."""
-    return blueprint_rc(mono=True, bundled_first=False)
+    """流域 PDF rcParams: 共用 blueprint_rc, 额外为 monospace 配 CJK 回退链.
+
+    打包的 Noto 子集已覆盖流域报告字汇 (font_subset.VOCAB_SOURCES 含本文件),
+    因此和无系统中文字体的 Linux CI 一样, 优先用打包字体渲染 —— 不再依赖
+    系统 CJK 回退链.
+    """
+    return blueprint_rc(mono=True, bundled_first=True)
 
 
 def _header(fig, page_num: str, label: str, title: str, subtitle: str) -> None:

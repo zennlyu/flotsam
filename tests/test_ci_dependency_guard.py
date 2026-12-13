@@ -92,6 +92,11 @@ class TestCISingleSourceInstall:
         assert "uvicorn" in extras.get("web", set())
         assert "pydantic" in extras.get("web", set())
         assert "pytest" in extras.get("test", set())
+        # Python 3.12 venv 不再自带 setuptools: 打包清单守卫测试需要它
+        # (CI 3.12 曾因此 9 个测试 ModuleNotFoundError)
+        assert "setuptools" in extras.get("test", set())
+        # emulator (可选 ML 代理) 测试需要 scikit-learn; 见 [test] 注释
+        assert "scikit-learn" in extras.get("test", set())
 
     def test_ci_specific_tools_still_handwritten(self):
         """CI 专属工具 (black/httpx/fonttools/pypdf) 不属包依赖, 允许手写."""
