@@ -30,12 +30,26 @@ pip install -r web_demo/requirements.txt   # for the web demo
 ## Running tests
 
 ```bash
-pytest -m "not opencl"     # runs everywhere (NumPy kernel + pure Python)
-pytest                     # full suite — needs a working OpenCL runtime
+# portable pipeline + console suite (NumPy kernel, offline)
+python -m pytest tests/ -q --ignore=tests/src
+
+pytest -m "not opencl"     # upstream ADVECT tests that run without a GPU
+pytest                     # everything — needs a working OpenCL runtime
 ```
 
 The OpenCL tests exercise the upstream GPU kernels. If you don't have an
-OpenCL device, the `-m "not opencl"` subset is the expected green baseline.
+OpenCL device, the `--ignore=tests/src` and `-m "not opencl"` subsets are the
+expected green baseline. The CI workflow in `.github/workflows/ci.yml` is the
+authority on what must pass.
+
+## Documentation and figures
+
+- The documentation map is [docs/README.md](docs/README.md).
+- README and validation figures are generated, not hand-drawn:
+  `python scripts/make_figures.py` (requires matplotlib, numpy, xarray).
+- If you change a number in a report, regenerate the figure that plots it, and
+  keep [docs/VALIDATION.md](docs/VALIDATION.md) in sync.
+- Keep the English and Chinese READMEs structurally aligned.
 
 ## Code style
 

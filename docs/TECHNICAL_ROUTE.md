@@ -1,107 +1,109 @@
-# 技术路线
+# Technical route
 
-> 本文件是这个开源仓库往后做什么。范围只含软件。
-> 已验证的海域和数据集见 [VALIDATION.md](VALIDATION.md)。
+> English version. 中文原文: [TECHNICAL_ROUTE_zh.md](TECHNICAL_ROUTE_zh.md)
+>
+> This file is what this open-source repository does next. Scope covers software only.
+> Validated seas and datasets: [VALIDATION.md](VALIDATION.md).
 
-## 这个仓库是什么
+## What this repository is
 
-Flotsam 是海漂物漂移预测软件，建在 The Ocean Cleanup 的 ADVECT V1.0（MIT）之上。
+Flotsam is marine-debris drift-prediction software, built on The Ocean Cleanup's ADVECT V1.0 (MIT).
 
-仓库里有：
+The repository contains:
 
-1. 2D NumPy 漂移内核，以及上游 OpenCL 2D/3D 内核。
-2. 强迫场读取：HYCOM、ECCO、ERA5（Open-Meteo）、Stokes、降水—河流、可选的 GLORYS 与 FVCOM。离线时退回气候态风和合成样例场。
-3. 软件闭环：概率场 → 任务规划 → **仿真**巡测或回放已上传的 JSON 观测 → 贝叶斯同化 → Markdown / NetCDF / PDF 报告 → 拦截点**建议**。
-4. 反向追踪、季节统计、搁浅参数化、Mission Console、Docker 离线演示。
+1. A 2D NumPy drift kernel, plus the upstream OpenCL 2D/3D kernels.
+2. Forcing-field readers: HYCOM, ECCO, ERA5 (Open-Meteo), Stokes, precipitation–river, and optional GLORYS and FVCOM. Offline it falls back to climatological wind and a synthetic sample field.
+3. A software closed loop: probability field → mission planning → **simulated** survey, or replay of uploaded JSON observations → Bayesian assimilation → Markdown / NetCDF / PDF report → intercept-point **advice**.
+4. Reverse tracking, seasonal statistics, beaching parameterisation, Mission Console, an offline Docker demo.
 
-巡测在仓库里只有 `DroneSimulator`。外部观测只从 `flotsam.observations/v1` 进来。`satellite_io.py` 只做格式映射，不含遥感分类器。
+Surveying exists in the repository only as `DroneSimulator`. External observations come in only through `flotsam.observations/v1`. `satellite_io.py` only does format mapping; it contains no remote-sensing classifier.
 
-## 这个仓库不包含
+## What this repository does not include
 
-以下内容不在本开源版本中，也不接受把它们加进本仓库的补丁：
+The following are not in this open-source version, and patches that add them to this repository are not accepted:
 
-- 飞控、地面站协议、航线上传
-- 机载相机、视觉检测、训练数据与模型权重
-- 空域审批、飞行运营、客户 SLA
-- 拦网或打捞装置的控制程序
+- Flight control, ground-station protocols, route upload
+- Onboard cameras, visual detection, training data and model weights
+- Airspace approval, flight operations, customer SLAs
+- Control programs for barrier or recovery hardware
 
-回收模块写出的是选址建议和一份核算 JSON 契约。没有执行器实现。
+What the recovery module writes is siting advice and an accounting JSON contract. There is no executor implementation.
 
-## 接下来做（仍是软件）
+## What comes next (still software)
 
-按这个顺序。每一步都要留下可复现的报告，负结果照样写。
+In this order. Every step must leave a reproducible report; negative results get written up just the same.
 
-1. **把“能配置”和“已评分”分开写死。**
-   9 个河口注册表是演示配置。技巧数字来自另外 6 个海域的 75 条 GDP 浮标。下一步是给长江口、珠江口等注册区单独做浮标或近岸网格的技巧报告。没有报告之前，控制台里的河口图只称为演示。
+1. **Draw a hard line between "configurable" and "scored".**
+   The 9 estuary registry entries are demo configurations. The skill numbers come from 75 GDP drifters in another 6 seas. The next step is separate skill reports from drifters or nearshore grids for the registered regions such as the Yangtze and Pearl mouths. Until a report exists, the estuary maps in the console are called demos only.
 
-2. **搁浅继续沿着负结果走，不调参拧成正相关。**
-   南北海 12 个 OSPAR 海滩已经是不显著的负相关。下一条是源解析（河流与本地源分开）加上已有公开近岸流（FVCOM 一类）。SCHISM 解析器还缺一份真实输出文件，有文件再做端到端，没有文件就不宣称支持。
+2. **Beaching keeps following the negative result; do not tune parameters until the correlation turns positive.**
+   The 12 OSPAR beaches in the Southern North Sea are already a non-significant negative correlation. The next item is source attribution (separating river from local sources) plus existing public nearshore currents (FVCOM and the like). The SCHISM parser still lacks a real output file; do the end-to-end test once a file exists, and make no support claim without one.
 
-3. **风漂维持文献先验，直到有同址 GPS。**
-   GDP 拖伞浮标上，0–0.5% windage 优于塑料文献里的 2–5%。`windage_field_experiment.py` 只拟合别人已经记录好的成对轨迹。本仓库不组织投放，不接飞机。
+3. **Windage keeps the literature prior until there is same-site GPS.**
+   On drogued GDP drifters, 0–0.5% windage is better than the 2–5% of the plastic literature. `windage_field_experiment.py` only fits paired trajectories that others have already recorded. This repository does not organise deployments and does not interface with aircraft.
 
-4. **默认预报窗口改到与证据一致。**
-   湾流（n=29）和美国东岸陆架（n=11）的中位技巧在 72 h 接近 0。产品文案和新增演示以 24–48 h 为准。72 h 图若保留，必须标成外推，并指向 `docs/VALIDATION.md`。
+4. **Move the default forecast window to match the evidence.**
+   Median skill for the Gulf Stream (n=29) and the US East Coast shelf (n=11) is close to 0 by 72 h. Product copy and new demos should be based on 24–48 h. If 72 h figures are kept, they must be labelled extrapolation and point to `docs/VALIDATION.md`.
 
-5. **发 PyPI 之前统一名字。**
-   安装包名仍是 `ADVECTOR` 0.1.0，管线版本是 `flotsam_pipeline` 0.2.0。公开 GitHub 不依赖这一步。上传 PyPI 之前要合成一个名字、一个版本号。
+5. **Unify the name before releasing to PyPI.**
+   The install package name is still `ADVECTOR` 0.1.0, and the pipeline version is `flotsam_pipeline` 0.2.0. The public GitHub release does not depend on this step. Before uploading to PyPI, merge the name and the version number into one.
 
-## 扩展方向：从陆地到河口
+## Extension direction: from land to estuary
 
-> 这一节是方向，不是已有能力。现状见 [CAPABILITY_AUDIT.md](CAPABILITY_AUDIT.md)：陆地和河道输运目前一行代码都没有。
+> This section is a direction, not an existing capability. For the current state, see [CAPABILITY_AUDIT.md](CAPABILITY_AUDIT.md): land and river-channel transport currently have not one line of code.
 
-目标是把同一套“概率场 → 去看一眼 → 修正 → 在哪拦”的闭环，从海面往上游接到河道和陆地。大多数塑料在到达海洋之前就停下了：Meijer 等（2021）估计，流域内每年产生的管理不善塑料只有不到 2% 入海。拦截的便宜位置在上游。
+The goal is to carry the same "probability field → go and take a look → correct → where to intercept" loop from the sea surface upstream into river channels and land. Most plastic stops before it reaches the ocean: Meijer et al. (2021) estimate that less than 2% of the mismanaged plastic generated within river basins each year reaches the ocean. The cheap places to intercept are upstream.
 
-### L1 陆地：启动与搬运
+### L1 Land: initiation and transport
 
-文献基础：
+Literature basis:
 
-- Mellink 等（2022）的 Plastic Pathfinder：风和地表径流是驱动力，地表摩擦是阻力；摩擦由坡度和土地利用决定，换算成启动所需的风速和径流阈值。作者自己说明这是概念模型，还没有校准和验证。
-- Mellink、van Emmerik、Mani（2024，Scientific Reports）的人工坡面实验：瓶、杯、食品包装、袋四类，混凝土和草地，坡度 0°/10°/20°。3 级风下塑料袋 100% 启动，其余不到 50%；实测启动概率是已有模型假设的 1.4 倍（草地）到 5 倍（铺装面）；没有地表径流把垃圾浮起来时，雨本身搬不动它。
+- Mellink et al. (2022), Plastic Pathfinder: wind and surface runoff are the driving forces, surface friction is the resistance; friction is determined by slope and land use, and is converted into the wind-speed and runoff thresholds needed for initiation. The authors state themselves that this is a conceptual model, not yet calibrated or validated.
+- Mellink, van Emmerik, Mani (2024, Scientific Reports), the artificial-slope experiment: four categories — bottle, cup, food packaging, bag — on concrete and grass, at slopes of 0°/10°/20°. At wind force 3, plastic bags start moving 100% of the time, the rest under 50%; measured initiation probabilities are 1.4 times (grass) to 5 times (paved surfaces) what existing models assume; with no surface runoff to float the litter, rain alone cannot move it.
 
-要做的事：
+What to do:
 
-1. 栅格输入读取：DEM（坡度、流向）、土地利用（摩擦等级）、逐小时风和降水。全部有公开的全球数据集。
-2. 启动：按物品类别 × 地表类型的阈值表，直接取上面那篇实验的数值，在代码里注明出处和区间。
-3. 搬运：风驱动按风向走，径流驱动按 DEM 流向走，遇到高摩擦格子停下。输出和海洋部分同一种概率场，控制台不用改。
-4. 验证目标：先复现实验里的启动概率（这是唯一有实测的东西），再找一个有清理记录的小流域比空间排序。**没有对照之前，这个模块在控制台里标为未评分。**
+1. Gridded-input reading: DEM (slope, flow direction), land use (friction class), hourly wind and precipitation. All of these have public global datasets.
+2. Initiation: a threshold table by item category × surface type, taking the numbers directly from the experiment above, with the source and range noted in the code.
+3. Transport: wind-driven particles move with the wind direction, runoff-driven particles with the DEM flow direction, and they stop at high-friction cells. The output is the same kind of probability field as the ocean part, so the console needs no changes.
+4. Validation targets: first reproduce the initiation probabilities from the experiment (the only thing that has been measured), then find a small catchment with clean-up records and compare spatial ordering. **Until there is a comparison, this module is marked as unscored in the console.**
 
-### L2 河道：输运与滞留
+### L2 River channel: transport and retention
 
-文献基础：
+Literature basis:
 
-- van Emmerik 等（2022）“河流是塑料的蓄水池”：滞留发生在基础设施、植被、河岸和河口。
-- Newbould 等的概率行程模型：把输运看成一连串“被困住—放出来”事件，困住和释放的概率取决于植被类型、河宽、弯曲度；用 1.1 km 河段的示踪实验校准过。
-- Schreyers 等：水葫芦能困住接近 80% 的漂浮塑料。
-- Huthoff 等（2024）：主槽与洪泛区的水量交换决定沉积位置，在默兹河一次洪水后与实测堆积区吻合。
-- 荷兰两个河段的质量平衡：98% 的塑料质量存在洪泛区里。
+- van Emmerik et al. (2022), "rivers are plastic reservoirs": retention happens at infrastructure, vegetation, banks and river mouths.
+- Newbould et al.'s probabilistic travel model: transport as a chain of "trapped—released" events, with trapping and release probabilities depending on vegetation type, channel width and sinuosity; calibrated on tracer experiments in 1.1 km reaches.
+- Schreyers et al.: water hyacinth can trap nearly 80% of floating plastic.
+- Huthoff et al. (2024): water exchange between the main channel and the floodplain determines where deposition occurs; matched measured accumulation zones after a flood on the Meuse.
+- A mass balance for two Dutch reaches: 98% of the plastic mass is stored in the floodplain.
 
-要做的事：
+What to do:
 
-1. 河网读取（HydroRIVERS 一类）和流量时间序列。
-2. 一维河网上的粒子输运，每段河有困住概率和释放概率，洪水时释放概率升高。
-3. 河口出流接到现有的海洋释放源，取代现在按降水调制强度的线性水库。
-4. 验证目标：The Ocean Cleanup 和 Wageningen 都发表过河段尺度的示踪和计数数据。
+1. Read the river network (HydroRIVERS and the like) and discharge time series.
+2. Particle transport on a one-dimensional river network, where each reach has a trapping probability and a release probability, and the release probability rises during floods.
+3. Connect estuary outflow to the existing ocean release sources, replacing the current linear reservoir that modulates strength by precipitation.
+4. Validation targets: both The Ocean Cleanup and Wageningen have published reach-scale tracer and count data.
 
-### L3 拦截选址：带成本
+### L3 Interception siting: with cost
 
-现在的“拦截点”只是已确认团块顺流之后的位置，没有成本。要成为真正的选址工具，需要：
+The current "intercept points" are only positions downstream of a confirmed blob, with no cost. To become a real siting tool, it needs:
 
-- 目标函数：每单位成本拦到的质量，而不是拦到的质量。
-- 河道约束：通航、洪水时的过流、可达性。The Ocean Cleanup 公开的做法是沿自然汇集线布拦，不必横跨整条河。
-- 路径优化可参考 den Hertog 等（2025，Operations Research）：把清理系统的航线当成流场中的路径优化，报告比现行策略多收 60% 以上。那是开阔洋的结果，方法可以借到河口。
-- 目前没有找到同行评议的、联合优化成本的河道拦截选址模型。这是一个真实的空白。
+- An objective function: mass intercepted per unit cost, not mass intercepted.
+- Channel constraints: navigation, throughflow during floods, accessibility. The Ocean Cleanup's published approach is to place barriers along natural accumulation lines rather than across the whole river.
+- Route optimisation can draw on den Hertog et al. (2025, Operations Research): they treat cleanup-system routes as path optimisation in a flow field, and report collecting more than 60% more than current strategies. That is an open-ocean result; the method can be borrowed for estuaries.
+- No peer-reviewed in-channel interception siting model that jointly optimises cost has been found so far. This is a real gap.
 
-### L4 观测进入
+### L4 Observations entering
 
-巡测航线设计已经在仓库里（`mission_planner.py`、`vrp_planner.py`、`eig_planner.py`），输出是任务文件。接飞控不在本仓库范围内，这一点不变。
+Survey route design is already in the repository (`mission_planner.py`, `vrp_planner.py`, `eig_planner.py`), and the output is mission files. Interfacing with a flight controller is out of scope for this repository, and that does not change.
 
-要补的是让真实观测更容易进来：给 `flotsam.observations/v1` 写几个常见来源的转换器（无人机正射影像的检测结果、桥上相机计数、The Ocean Cleanup 的 ADIS 船载相机那一类产品的输出格式）。转换器只做格式映射，不含检测模型。
+What needs adding is making real observations easier to bring in: a few converters into `flotsam.observations/v1` for common sources (detections from drone orthophotos, bridge-camera counts, the output format of products such as The Ocean Cleanup's ADIS shipboard camera). Converters only do format mapping and contain no detection model.
 
-### 顺序
+### Ordering
 
-L2 先于 L1。河道有更多公开的实测数据可以对照，而且它直接接上现有的河口释放源。L3 依赖 L2。L4 可以并行。
+L2 before L1. River channels have more public measured data to compare against, and they connect directly to the existing estuary release sources. L3 depends on L2. L4 can run in parallel.
 
-## 明确不做的“下一步”
+## "Next steps" we explicitly do not do
 
-不把飞控或机载视觉写成路线图上的开源里程碑。观测若来自船、岸或已有检测产品，按 `flotsam.observations/v1` 交进同化层即可。检测模型和飞机留在本仓库之外。
+Do not write flight control or onboard vision into the roadmap as open-source milestones. If observations come from a boat, the shore or an existing detection product, just submit them to the assimilation layer as `flotsam.observations/v1`. Detection models and aircraft stay outside this repository.

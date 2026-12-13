@@ -1,31 +1,33 @@
-# Flotsam 数据契约参考（wire contracts）
+# Flotsam Data Contract Reference (wire contracts)
 
-> 面向 agentic 编排器与外部集成方的单一参考文档。
-> 所有契约均为**版本化 JSON**：顶层 `schema` 字段标识契约名与版本，
-> 解析方应先校验 `schema` 再取字段。模块间唯一耦合点即这些契约
-> （见 `docs/agentic_pipeline_architecture.md` §3）。
+> English version. 中文原文: [contracts_zh.md](contracts_zh.md)
+>
+> The single reference document for agentic orchestrators and external integrators.
+> All contracts are **versioned JSON**: the top-level `schema` field identifies the contract name and version;
+> consumers should validate `schema` before reading fields. These contracts are the only coupling point between modules
+> (see `docs/agentic_pipeline_architecture.md` §3).
 
-## 契约总览
+## Contract overview
 
-| 契约 | 方向 | 载体 | 定义模块 |
+| Contract | Direction | Carrier | Defining module |
 |---|---|---|---|
-| `flotsam.mission-plan/v1` | 出站（规划 → 任务文件 / 回放） | `mission_plan.json` | `plan_io.py` |
-| `flotsam.observations/v1` | 入站（外部记录 → 同化层） | 上传 JSON | `observation_io.py` |
-| `flotsam.waypoints/v1` | 不在本开源版本 | — | 飞控航点格式已移除 |
-| `flotsam.recovery-plan/v1` | 出站（定位 → 回收执行器） | `recovery_plan.json` | `recovery.py` |
-| `flotsam.recovery-accounting/v1` | 入站（回收执行器 → 汇报） | 核算 JSON | `recovery.py` |
-| `flotsam.decision-trace/v1` | 出站（自适应循环 → 编排器复盘） | `decision_trace.json` | `decision_trace.py` |
-| `flotsam.run-manifest/v1` | 出站（管线 → 控制台/PDF） | `run_manifest.json` | `report.py` |
-| `flotsam.run-summary/v1` | 出站（CLI → 编排器） | stdout 末行 | `run_pipeline.py` |
-| `flotsam.batch-summary/v1` | 出站（CLI → 编排器） | stdout 末行 | `batch_regions.py` |
-| `flotsam.source-attribution/v1` | 出站（溯源 → 报告/审计） | `source_attribution.json` | `backtrack.py` |
-| `flotsam.entity-model/v1` | 出站（实体图 → 调查工作台） | 导出 JSON / SQLite | `entity_graph.py` |
-| `flotsam.ais-intersection/v1` | 出站（溯源锥 × AIS → 调查清单） | `ais_intersect.py` stdout / JSON | `ais_intersect.py` |
+| `flotsam.mission-plan/v1` | Outbound (planning → mission file / replay) | `mission_plan.json` | `plan_io.py` |
+| `flotsam.observations/v1` | Inbound (external records → assimilation layer) | uploaded JSON | `observation_io.py` |
+| `flotsam.waypoints/v1` | Not in this open-source version | — | Flight-control waypoint format removed |
+| `flotsam.recovery-plan/v1` | Outbound (locating → recovery executor) | `recovery_plan.json` | `recovery.py` |
+| `flotsam.recovery-accounting/v1` | Inbound (recovery executor → reporting) | accounting JSON | `recovery.py` |
+| `flotsam.decision-trace/v1` | Outbound (adaptive loop → orchestrator retrospective) | `decision_trace.json` | `decision_trace.py` |
+| `flotsam.run-manifest/v1` | Outbound (pipeline → console / PDF) | `run_manifest.json` | `report.py` |
+| `flotsam.run-summary/v1` | Outbound (CLI → orchestrator) | last line of stdout | `run_pipeline.py` |
+| `flotsam.batch-summary/v1` | Outbound (CLI → orchestrator) | last line of stdout | `batch_regions.py` |
+| `flotsam.source-attribution/v1` | Outbound (source attribution → report / audit) | `source_attribution.json` | `backtrack.py` |
+| `flotsam.entity-model/v1` | Outbound (entity graph → investigation workbench) | exported JSON / SQLite | `entity_graph.py` |
+| `flotsam.ais-intersection/v1` | Outbound (source-attribution cone × AIS → investigation list) | `ais_intersect.py` stdout / JSON | `ais_intersect.py` |
 
-## 1. flotsam.mission-plan/v1（任务计划）
+## 1. flotsam.mission-plan/v1 (mission plan)
 
-规划层产物，供阅读、归档和观测回放（RFC 0002 模式 1 与模式 3）。
-本仓库不包含飞控。这份 JSON 不是飞控指令。
+A planning-layer artifact, for reading, archiving, and observation replay (RFC 0002 mode 1 and mode 3).
+This repository does not contain flight control. This JSON is not a flight-control command.
 
 ```json
 {
@@ -49,16 +51,18 @@
 }
 ```
 
-- **round（CA4 可选字段）**：sortie 级自适应轮次归属 （`Sortie.round`，`plan_to_dict` 序列化；`None` → 键不出现，旧产物逐位不变）。消费方：实体图据此建 sortie→round 边（缺失时挂 run + data_gap 如实）。
-- 双向：`plan_to_json` / `plan_from_json`（`plan_io.py`）。
-- 无风约束时 `wind_windows` 含哨兵窗口（`max_wind_ms=0.0`，全时段）；
-  消费方见 `flight_briefing.py` 的 `_is_no_wind_sentinel` 处理。
-- 离线回放模式产出**空计划**（`sorties: []`）——观测来自真实飞行，
-  无仿真架次；控制台依赖该文件存在才能加载运行。
+- **round (CA4 optional field)**: sortie-level adaptive-round attribution (`Sortie.round`, serialized by
+  `plan_to_dict`; `None` → the key does not appear, old artifacts stay bit-for-bit unchanged). Consumers:
+  the entity graph builds sortie→round edges from it (when missing, attached to the run + data_gap recorded honestly).
+- Bidirectional: `plan_to_json` / `plan_from_json` (`plan_io.py`).
+- Without wind constraints, `wind_windows` contains a sentinel window (`max_wind_ms=0.0`, whole period);
+  consumers see the `_is_no_wind_sentinel` handling in `flight_briefing.py`.
+- Offline replay mode produces an **empty plan** (`sorties: []`) — observations come from real flights,
+  with no simulated sorties; the console depends on the file existing in order to load the run.
 
-## 2. flotsam.observations/v1（观测上传）
+## 2. flotsam.observations/v1 (observation upload)
 
-机组/外部平台回传的观测批次，进同化层。
+Observation batches returned by crews / external platforms, entering the assimilation layer.
 
 ```json
 {
@@ -75,29 +79,29 @@
 }
 ```
 
-- 双向 + 严格校验：`observations_to_json` / `observations_from_json`
-  （`observation_io.py`）；逐条校验 t/lon/lat/count/confidence
-  （数值、有限、范围），布尔拒作数字。
-- `drone_id` 语义（CA3 消费方须知）：≥0 = 无人机（跨轮全局唯一,
-  round = drone_id // perRound + 1）；`SATELLITE_SOURCE_ID`（−100）= 卫星
-  （W11 适配器）；其他负值（含默认 −1）= 未署名。实体图据此做观测源
-  分类（`entity_graph.observation_source`）。
-- 工具：`python -m flotsam_pipeline.observation_io --template/--check/--merge`
-  （`--merge` 把多机组批次合并为单批时序上传，逐文件完整校验，
-  `--dedupe` 可选剔除完全重复，`meta.merged_from` 溯源）；
-  Web 上传 `POST /api/run/{key}/upload`（同规则）。
-- 消费：`run_pipeline --observations`（在线回放）或
-  `--prior <prior.nc> --observations`（离线回放）。
+- Bidirectional + strict validation: `observations_to_json` / `observations_from_json`
+  (`observation_io.py`); per-record validation of t/lon/lat/count/confidence
+  (numeric, finite, range), booleans rejected as numbers.
+- `drone_id` semantics (what CA3 consumers must know): ≥0 = drone (globally unique across
+  rounds, round = drone_id // perRound + 1); `SATELLITE_SOURCE_ID` (−100) = satellite
+  (W11 adapter); other negative values (including the default −1) = unattributed. The entity graph uses this to
+  classify observation sources (`entity_graph.observation_source`).
+- Tooling: `python -m flotsam_pipeline.observation_io --template/--check/--merge`
+  (`--merge` merges multi-crew batches into a single chronological upload, fully validating every file,
+  with optional `--dedupe` to drop exact duplicates, `meta.merged_from` for provenance);
+  web upload `POST /api/run/{key}/upload` (same rules).
+- Consumption: `run_pipeline --observations` (online replay) or
+  `--prior <prior.nc> --observations` (offline replay).
 
-## 3. 飞控与机载视觉（不在本版本）
+## 3. Flight control and onboard vision (not in this version)
 
-本开源版本不包含飞控驱动、机载视觉、航点上传格式 `flotsam.waypoints/v1`。
-观测进入本软件的路径是上一节的 `flotsam.observations/v1`。
-仓库内的巡测只有软件仿真器 `DroneSimulator`。
+This open-source version does not include flight-control drivers, onboard vision, or the waypoint upload format `flotsam.waypoints/v1`.
+The path by which observations enter this software is `flotsam.observations/v1` from the previous section.
+Surveying inside the repository is only the software simulator `DroneSimulator`.
 
-## 4. flotsam.recovery-plan/v1（被动回收计划）
+## 4. flotsam.recovery-plan/v1 (passive recovery plan)
 
-定位层产物 → 回收执行器。
+Output of the locating layer → recovery executor.
 
 ```json
 {
@@ -115,14 +119,14 @@
 }
 ```
 
-- 双向 + 逐区校验：`recovery_to_json` / `recovery_from_json`。
-- 拦截点 = 回收区质心沿**同一套流场**前向平流 horizon 小时；
-  离线回放（无流场）时拦截点退回质心（诚实标注）。
-- 仅置信 ≥ 阈值的已确认格参与（先巡航确认，再谈回收）。
+- Bidirectional + per-zone validation: `recovery_to_json` / `recovery_from_json`.
+- An interception site = the recovery-zone centroid advected forward along **the same current field** for horizon hours;
+  in offline replay (no current field) the interception site falls back to the centroid (honestly annotated).
+- Only confirmed cells with confidence ≥ threshold participate (confirm by survey first, then talk recovery).
 
-## 5. flotsam.recovery-accounting/v1（回收核算）
+## 5. flotsam.recovery-accounting/v1 (recovery accounting)
 
-`RecoveryExecutor.execute(plan)` 的类型化返回值（协议预留，无实现）。
+The typed return value of `RecoveryExecutor.execute(plan)` (reserved protocol, no implementation ships).
 
 ```json
 {
@@ -140,13 +144,13 @@
 }
 ```
 
-- 双向 + 严格校验：`accounting_to_json` / `accounting_from_json`
-  （deployed 严格布尔、质量非负有限、布尔拒作数字）。
-- 逐区归因与总量口径**独立**（不做求和强制）：称重总量可合法 ≠ 逐区和。
+- Bidirectional + strict validation: `accounting_to_json` / `accounting_from_json`
+  (deployed strictly boolean, mass non-negative and finite, booleans rejected as numbers).
+- Per-zone attribution and the total figure are **independent** (no forced summation): a weighed total may legitimately ≠ the per-zone sum.
 
-## 6. flotsam.run-manifest/v1（运行清单）
+## 6. flotsam.run-manifest/v1 (run manifest)
 
-管线 → 控制台 / PDF 的数据契约（`report.py` 生成，随运行归档）。
+The data contract from the pipeline → console / PDF (generated by `report.py`, archived with the run).
 
 ```json
 {
@@ -173,12 +177,12 @@
 }
 ```
 
-- 消费方：`web_console`（`/api/run/{key}/manifest`）、`report_pdf.py`。
+- Consumers: `web_console` (`/api/run/{key}/manifest`), `report_pdf.py`.
 
-## 7. flotsam.run-summary/v1（CLI 运行摘要）
+## 7. flotsam.run-summary/v1 (CLI run summary)
 
-`run_pipeline --json`：成功时 stdout **最后一行**单行 JSON。
-编排器约定：`json.loads(stdout.splitlines()[-1])`。
+`run_pipeline --json`: on success, a single-line JSON on the **last line** of stdout.
+Orchestrator convention: `json.loads(stdout.splitlines()[-1])`.
 
 ```json
 {
@@ -209,19 +213,19 @@
 }
 ```
 
-- 产物路径相对仓库根、真实存在；`summary` 与 `run_manifest.json`
-  交叉一致（单一事实源）。
-- `summary.assimilator` / `summary.targeter`（AX）：该次运行的闭环配置
-  自证（`bayes|heuristic` / `eig|heuristic`），归档可审计；
-  `artifacts.ensemble`：集合不确定产物（`--ensemble` 默认开后常在,
-  离线回放无）。
-- 离线回放模式无 `evolution_nc` 字段；失败路径**不打印**
-  （非零退出码即信号）；`--dry-run --json` 不打印摘要。
+- Artifact paths are relative to the repository root and really exist; `summary` cross-agrees with
+  `run_manifest.json` (single source of truth).
+- `summary.assimilator` / `summary.targeter` (AX): self-attestation of the closed-loop configuration
+  for that run (`bayes|heuristic` / `eig|heuristic`), archived so it can be audited;
+  `artifacts.ensemble`: ensemble-uncertainty artifact (`--ensemble` is on by default, so usually present;
+  absent in offline replay).
+- Offline replay mode has no `evolution_nc` field; the failure path **prints nothing**
+  (a non-zero exit code is the signal); `--dry-run --json` prints no summary.
 
-## 8. flotsam.batch-summary/v1（CLI 批量摘要）
+## 8. flotsam.batch-summary/v1 (CLI batch summary)
 
-`batch_regions --json`：聚合各子进程 `run-summary` 的批量摘要，
-同样打印为 stdout 最后一行。
+`batch_regions --json`: a batch summary aggregating each child process's `run-summary`,
+also printed as the last line of stdout.
 
 ```json
 {
@@ -238,12 +242,12 @@
 }
 ```
 
-- 退出码语义不变：0 = 全成功，1 = 任一失败/超时。
+- Exit-code semantics unchanged: 0 = all succeeded, 1 = any failure / timeout.
 
-## 9. flotsam.decision-trace/v1（自适应闭环决策轨迹）
+## 9. flotsam.decision-trace/v1 (adaptive closed-loop decision trace)
 
-多轮自适应循环的**决策过程**归档：每轮统计 + 循环为何停止。
-此前只打印到 stdout，归档运行无法回答"这次循环为什么停了"。
+Archive of the **decision process** of the multi-round adaptive loop: per-round statistics + why the loop stopped.
+Previously this was printed only to stdout, so an archived run could not answer "why did this loop stop?".
 
 ```json
 {
@@ -265,29 +269,26 @@
 }
 ```
 
-- 双向 + 严格校验：`trace_to_json` / `trace_from_json`
-  （`decision_trace.py`）；逐轮校验数值有限/非负、`mass_covered ∈ [0,1]`、
-  布尔严格、`termination` 枚举。
-- 停止原因语义：`converged` = 末轮达标（置信/质量目标）；
-  `plateau` = 连续无实质进展提前停止；`max_rounds` = 达到轮数上限。
-- 随运行归档（`runs/<key>/decision_trace.json` + 根 latest 布局）；
-  控制台 `GET /api/run/{key}/decision-trace`（旧版运行 404）+ 侧栏
-  DECISION TRACE 面板（停止原因 + 逐轮统计）+ 底部"决策轨迹 JSON"链接；
-  `run-summary` 的 `summary.termination` 与 `artifacts.decision_trace`
-  与之交叉一致。
-- 诚实边界：记录的是**仿真/回放**闭环的决策，不是真实飞行日志。
+- Bidirectional + strict validation: `trace_to_json` / `trace_from_json`
+  (`decision_trace.py`); per-round validation that numbers are finite / non-negative, `mass_covered ∈ [0,1]`,
+  booleans strict, `termination` enumerated.
+- Stop-reason semantics: `converged` = the last round met the target (confidence / mass goal);
+  `plateau` = early stop after consecutive rounds without substantial progress; `max_rounds` = round cap reached.
+- Archived with the run (`runs/<key>/decision_trace.json` + the root latest layout);
+  console `GET /api/run/{key}/decision-trace` (404 for older runs) + sidebar
+  DECISION TRACE panel (stop reason + per-round statistics) + bottom "decision trace JSON" link;
+  `run-summary`'s `summary.termination` and `artifacts.decision_trace` cross-agree with it.
+- Honest boundary: what is recorded is the decision of the **simulation / replay** closed loop, not a real flight log.
 
-- 双向（CA8）：`attribution_to_dict` / `attribution_from_dict`
-  （`backtrack.py`）；未知 schema / 未知版本 / 缺关键字段 /
-  fractions+unattributed 不归一 → ValueError。`duration_h` / `t_end` /
-  `transport` 是写方审计上下文，不参与本体 round-trip（读方再序列化时
-  重新声明自己的口径）。
+- Bidirectional (CA8): `attribution_to_dict` / `attribution_from_dict`
+  (`backtrack.py`); unknown schema / unknown version / missing critical field /
+  fractions+unattributed not normalized → ValueError. `duration_h` / `t_end` /
+  `transport` are writer-side audit context and do not participate in the body round-trip (the reader re-declares
+  its own convention when reserializing).
 
-## 10. flotsam.entity-model/v1（时空实体图导出）
+## 10. flotsam.entity-model/v1 (spatiotemporal entity-graph export)
 
-污染溯源调查平台（"环保界 Palantir"方向）的**本体层**：把归档 run 的
-契约产物装载为本地 SQLite 证据链图后可导出的统一视图。不改任何现有
-管线 —— 事后装载（`entity_graph.py` 独立 CLI，默认不接 run_pipeline）。
+The **ontology layer** of the pollution source-investigation platform (the "Palantir of environmental protection" direction): load an archived run's contract artifacts as a local SQLite evidence-chain graph, which can then be exported as a unified view. It changes no existing pipeline — post-hoc loading (`entity_graph.py`, an independent CLI, not connected to run_pipeline by default).
 
 ```json
 {
@@ -314,32 +315,32 @@
 }
 ```
 
-- 装载（`EntityGraph.load_run`）：run 目录缺 `run_manifest.json` 或不合法
-  → `status=error`；其余产物缺位 → `status=ok` + `data_gaps` 如实记录
-  （`observations` = manifest 与上传文件均无观测明细（旧版布局；
-  report.py 落盘的 manifest 本就逐条归档 observations，正常归档 run 不缺）；
-  `source_attribution` = 该 run 未开 `--attribute-source`；
-  `sortie_round_link` = mission-plan 无 round 字段，出动边挂 run 不猜轮次）。
-- 观测源分类（CA3）：manifest/上传观测按 `drone_id` 分流 — ≥0 = `drone`、
-  `SATELLITE_SOURCE_ID`（−100）= `satellite`、其他负值 = `unattributed`；
-  存于顶点 `data.source`，`zone_evidence_chain` 返回
-  `observation_sources` 构成（证据"是谁给的"，调查平台必需）。
-- 幂等：同 run 重复装载不产生重复顶点（`UNIQUE(kind,key)` + 先查后插）。
-- 证据链单查询：`zone_evidence_chain(zone_id, run_key)` → zone + run +
-  逐轮决策 + 溯源归因 + 观测源构成（缺位为 `None`，不虚构）。
-- 诚实边界：attribution 是**全 run 粒度**（契约如此），不虚构 zone 级
-  归因；observation 明细仿真运行不落盘，只能显式传上传文件。
+- Loading (`EntityGraph.load_run`): a run directory missing `run_manifest.json` or with an invalid one
+  → `status=error`; other artifacts missing → `status=ok` + `data_gaps` recorded honestly
+  (`observations` = neither the manifest nor the uploaded file has observation detail (old layout;
+  the manifest written by report.py already archives observations record by record, so a normally archived run is not missing it);
+  `source_attribution` = the run did not enable `--attribute-source`;
+  `sortie_round_link` = the mission plan has no round field, so sortie edges attach to the run without guessing rounds).
+- Observation-source classification (CA3): manifest / uploaded observations are split by `drone_id` — ≥0 = `drone`,
+  `SATELLITE_SOURCE_ID` (−100) = `satellite`, other negative values = `unattributed`;
+  stored in the vertex `data.source`; `zone_evidence_chain` returns the
+  `observation_sources` composition (evidence "who provided it", which the investigation platform requires).
+- Idempotent: reloading the same run produces no duplicate vertices (`UNIQUE(kind,key)` + check-then-insert).
+- Single-query evidence chain: `zone_evidence_chain(zone_id, run_key)` → zone + run +
+  per-round decisions + source attribution + observation-source composition (missing parts are `None`, never fabricated).
+- Honest boundary: attribution is at **whole-run granularity** (that is the contract), and zone-level
+  attribution is not fabricated; observation detail is not written to disk by simulation runs and can only be passed explicitly as an upload file.
 
-- 双向（CA8）：`export_model` / `entity_model_from_dict`
-  （`EntityModel.to_dict()` 再序列化逐位一致）；顶点缺 kind/key、
-  n_vertices/n_edges 与实际不一致 → ValueError。
+- Bidirectional (CA8): `export_model` / `entity_model_from_dict`
+  (`EntityModel.to_dict()` reserialized bit-for-bit identical); a vertex missing kind/key,
+  or n_vertices/n_edges inconsistent with reality → ValueError.
 
-## 11. flotsam.ais-intersection/v1（溯源锥 × AIS 船迹相交）
+## 11. flotsam.ais-intersection/v1 (source-attribution cone × AIS track intersection)
 
-执法级调查用例（Wave CA2）：已确认污染 → `backtrack_2d_trajectory`
-反向时序锥 → 与 AIS 船迹时空相交 → 嫌疑过路船候选清单（**排查线索，
-非执法证据**）。离线、零网络：AIS 数据由调用方从任意源（GFW /
-MarineCadastre / 商业 API）转成统一 JSON 后喂入。
+An enforcement-grade investigation use case (Wave CA2): confirmed pollution → `backtrack_2d_trajectory`
+reverse-time cone → spatiotemporal intersection with AIS vessel tracks → candidate list of suspect passing vessels (**an investigation lead,
+not legal evidence**). Offline, zero network: the caller converts AIS data from any source (GFW /
+MarineCadastre / commercial API) into the unified JSON and feeds it in.
 
 ```json
 {
@@ -358,21 +359,21 @@ MarineCadastre / 商业 API）转成统一 JSON 后喂入。
 }
 ```
 
-- 输入格式：AIS `[{"mmsi": int, "track": [{"t", "lon", "lat"}, …]}, …]`；
-  锥 `{points, times, lons, lats}`（`_traj_from_json` 形状自恢复）。
-- 奉献度：`proximity_score` = Σ 高斯距离权重（σ = proximity_km）× 航速
-  因子（静止平台降权 ×0.1，不清零 — 锚泊船仍可能排放，留给人工判断）。
-- 诚实边界：锥无扩散项（窄锥），proximity_km 是宽松接触半径；AIS 相邻
-  记录间隔 > max_gap_h（默认 3h）不跨缺口插值（不虚构船的连续存在）；
-  零接触船不进清单（`verdict="no_contact"` 空清单如实返回）。
+- Input format: AIS `[{"mmsi": int, "track": [{"t", "lon", "lat"}, …]}, …]`;
+  cone `{points, times, lons, lats}` (`_traj_from_json` shape self-recovery).
+- Contribution score: `proximity_score` = Σ Gaussian distance weight (σ = proximity_km) × speed
+  factor (stationary platforms down-weighted ×0.1, not zeroed — an anchored vessel may still discharge, which is left to human judgement).
+- Honest boundary: the cone has no diffusion term (a narrow cone); proximity_km is a loose contact radius; AIS records with
+  adjacent gaps > max_gap_h (default 3 h) are not interpolated across the gap (do not fabricate a vessel's continuous presence);
+  vessels with zero contacts do not enter the list (`verdict="no_contact"`, an empty list is returned honestly).
 
-- 双向（CA8）：`intersection_to_dict` / `intersection_from_dict`；
-  verdict 非枚举 / 船记录缺 mmsi 等关键字段 → ValueError。
+- Bidirectional (CA8): `intersection_to_dict` / `intersection_from_dict`;
+  verdict not enumerated / vessel record missing mmsi or other critical fields → ValueError.
 
-## 版本演进约定
+## Versioning conventions
 
-- 契约名形如 `flotsam.<name>/v<N>`；**破坏性变更必须升版本**
-  （新增可选字段不算破坏性）。
-- 解析方遇到未知版本应报错而非猜测字段（各 `*_from_dict` 已如此实现）。
-- 时间戳统一 Unix 秒（`t_start`/`t_end`）+ ISO8601 冗余字段（`*_iso`）。
-- 质量/密度均为**相对单位**（系统不换算绝对吨位，诚实边界）。
+- Contract names have the form `flotsam.<name>/v<N>`; **breaking changes must bump the version**
+  (adding an optional field does not count as breaking).
+- Consumers encountering an unknown version should error rather than guess fields (every `*_from_dict` already does this).
+- Timestamps are uniformly Unix seconds (`t_start`/`t_end`) + redundant ISO8601 fields (`*_iso`).
+- Mass / density are all in **relative units** (the system does not convert to absolute tonnage — an honest boundary).

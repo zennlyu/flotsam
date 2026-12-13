@@ -73,18 +73,21 @@ python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
       8 切片时序插值生成，末段回收区淡入 + 时间轴进度条）。
       **诚实边界**：这是数据驱动的预报演化动画，非控制台屏幕录制；
       "新运行 → 反向溯源"的交互录屏仍需人工补录（需要真实屏幕操作）。
-- [x] hero 图：`docs/assets/hero.png`（1600×1000，`scripts/make_hero.py`
-      从真实运行产物渲染：概率场 + 2 回收区 + 10 架次航迹 + 遥测面板，
-      蓝图风格）。非控制台截图，是同源数据的 matplotlib 渲染。
-- [x] README 顶部嵌入 hero 图 + GIF —— 本地 markdown 编辑，不依赖 push
-      （相对路径 `docs/assets/`，push 后在 GitHub 正常渲染）
+- [x] README 学术版式与插图：`docs/assets/banner.png`（字标 + 技能衰减曲线）、
+      `fig_architecture.png`（系统闭环）、`fig_validation.png`（分海域技巧与
+      预报时长衰减）、`fig_windage.png`、`fig_beaching.png`、控制台截图、
+      GIF —— 全部由 `scripts/make_figures.py` 从已提交报告的数字重绘。
+      `docs/assets/hero.png` 保留为蓝图风格素材（旧版 README 使用）。
+- [x] README 中英文版同结构重写（摘要 / 关键词 / 编号章节 / 图注 / 表注 /
+      参考文献），冗长的运行细节移入 `docs/USAGE.md`。
 - [x] 真实数据运行的 PDF 报告样例：`docs/assets/sample_report.pdf`
       （`render_run_pdf('pipeline_output')`，蓝图风格 4 页，51.8KB）
-- [ ] GitHub Release tag + release notes（引用 658 tests / 浮标技巧数字）
+- [ ] GitHub Release tag + release notes（引用 1,315 tests / 浮标技巧数字）
       —— **依赖 push，与"仅本地绝不 push"铁律冲突，留待用户决策**
 
-> 素材再生成：`python3 scripts/make_hero.py && python3 scripts/make_demo_gif.py`
-> （依赖 pillow；CJK 用系统字体 Arial Unicode MS，打包子集字体缺部分字形）。
+> 素材再生成：`python3 scripts/make_figures.py`（README/验证文档插图）、
+> `python3 scripts/make_hero.py`、`python3 scripts/make_demo_gif.py`
+> （hero/GIF 依赖 pillow；CJK 用系统字体 Arial Unicode MS）。
 
 ## 发布前检查（PyPI / 仓库卫生）
 

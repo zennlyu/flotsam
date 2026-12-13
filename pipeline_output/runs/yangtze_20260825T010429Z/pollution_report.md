@@ -2,7 +2,7 @@
 
 > 生成时间：2026-08-25 03:04 ｜ 生成工具：Flotsam Agentic Pipeline v0.2
 
-![分布场地图](distribution_map.png)
+> 分布场地图可由同目录 `distribution_field.nc` 重新渲染（图片不入库）。
 
 ## 执行摘要
 

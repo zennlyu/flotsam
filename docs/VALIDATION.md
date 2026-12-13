@@ -1,139 +1,153 @@
-# 已验证的海域与数据集
+# Validated seas and datasets
 
-> 英文摘要在文末。数字来自仓库里已提交的报告，生成日期写在各报告开头。
-> 本文件只记录**已经跑过并留下报告**的对照。没有报告的海域不算已验证。
+> English version. 中文原文: [VALIDATION_zh.md](VALIDATION_zh.md)
+>
+> Numbers come from reports committed to this repository; each report's generation date is at its head.
+> This file records only comparisons that **have been run and left a report**. A sea without a report is not counted as validated.
 
-注册表里的 9 个河口（长江口、珠江口、黄河口、湄公河、恒河、密西西比、尼罗河、亚马孙、莱茵河）是演示配置。珠江口注册框有一份陆架浮标技巧分，见第 7 节。长江口注册框有 1 条浮标的个例，见第 8 节。口门附近，以及其余 7 个河口，仍然没有浮标技巧评分。
+The nine estuaries in the registry (Yangtze, Pearl, Yellow River, Mekong, Ganges, Mississippi, Nile, Amazon, Rhine) are demo configurations. The Pearl River registry box has a shelf-drifter skill score; see section 7. The Yangtze registry box has a one-drifter case study; see section 8. Near the river mouths, and in the other seven estuaries, there is still no drifter skill score.
 
-## 1. 开阔洋与陆架：24 小时漂移技巧
+## 1. Open ocean and shelf: 24-hour drift skill
 
-| 项 | 内容 |
+| Item | Content |
 |---|---|
-| 海域 | 黑潮延续体、湾流、北大西洋漂流、阿古拉斯流、加利福尼亚流、美国东岸陆架 |
-| 观测 | NOAA AOML GDP 漂流浮标，经 ERDDAP 获取，n=75 |
-| 流场 | HYCOM GLBy0.08（1/12°）历史分析场 |
-| 时长 | 24 h 为主；同批浮标另做了 48 h、72 h |
-| 指标 | 技巧 = 1 − 分离距离 / 实际漂移距离。0 等于预测原地不动，1 等于完美 |
-| 报告 | `pipeline_output/validation_campaign_report.md` |
+| Region | Kuroshio Extension, Gulf Stream, North Atlantic Drift, Agulhas Current, California Current, US East Coast shelf |
+| Observations | NOAA AOML GDP drifters, fetched via ERDDAP, n=75 |
+| Currents | HYCOM GLBy0.08 (1/12°) historical analysis |
+| Duration | Mostly 24 h; the same drifters were also scored at 48 h and 72 h |
+| Metric | skill = 1 − separation distance / actual drift distance. 0 equals predicting no motion at all; 1 is perfect |
+| Report | `pipeline_output/validation_campaign_report.md` |
 
-纯洋流，24 h：
+Pure currents, 24 h:
 
-| 海域 | n | 中位技巧 | 技巧 > 0 |
+| Region | n | Median skill | Skill > 0 |
 |---|---|---|---|
-| 黑潮延续体 | 4 | 0.558 | 100% |
-| 美国东岸陆架 | 11 | 0.313 | 73% |
-| 湾流 | 29 | 0.277 | 66% |
-| 北大西洋漂流 | 13 | 0.247 | 54% |
-| 阿古拉斯流 | 3 | 0.071 | 67% |
-| 加利福尼亚流 | 15 | −0.273 | 27% |
-| 全部 | 75 | 0.225 | 59% |
+| Kuroshio Extension | 4 | 0.558 | 100% |
+| US East Coast shelf | 11 | 0.313 | 73% |
+| Gulf Stream | 29 | 0.277 | 66% |
+| North Atlantic Drift | 13 | 0.247 | 54% |
+| Agulhas Current | 3 | 0.071 | 67% |
+| California Current | 15 | −0.273 | 27% |
+| All | 75 | 0.225 | 59% |
 
-全部浮标的平均技巧是 −0.554。近乎不动的浮标会把均值拉到极负，所以对外引用中位数。
+![Validation skill by region and lead time](assets/fig_validation.png)
 
-加 2% 风漂后，全局中位技巧从 0.225 降到 0.006。对这批带拖伞的浮标，风漂项是拖累。
+*Median drift skill by region and lead time (24/48/72 h); the California Current stays negative at every lead time, the two largest samples fall to about zero by 72 h, and the Kuroshio Extension row is only n=4.*
 
-预报时长（纯洋流，中位技巧）：
+The mean skill over all drifters is −0.554. Near-stationary drifters pull the mean extremely negative, so the median is what is quoted externally.
 
-| 海域 | 24 h | 48 h | 72 h | n |
+With 2% windage added, global median skill drops from 0.225 to 0.006. For this drogued drifter set, the wind-drift term is a drag.
+
+Lead time (pure currents, median skill):
+
+| Region | 24 h | 48 h | 72 h | n |
 |---|---|---|---|---|
-| 湾流 | 0.277 | 0.131 | −0.078 | 29 |
-| 美国东岸陆架 | 0.313 | 0.082 | −0.016 | 11 |
-| 黑潮延续体 | 0.558 | 0.639 | 0.681 | 4 |
+| Gulf Stream | 0.277 | 0.131 | −0.078 | 29 |
+| US East Coast shelf | 0.313 | 0.082 | −0.016 | 11 |
+| Kuroshio Extension | 0.558 | 0.639 | 0.681 | 4 |
 
-样本最大的两个海域到 72 h 技巧接近 0。黑潮 72 h 仍为正，但只有 4 条浮标。可靠规划窗口按 **24–48 h** 写，不按演示里的 72 h 写。
+Skill is close to 0 by 72 h in the two largest samples. The Kuroshio is still positive at 72 h, but with only 4 drifters. The reliable planning window is written as **24–48 h**, not the 72 h used in the demo.
 
-## 2. 风漂敏感性与拖伞状态
+## 2. Windage sensitivity and drogue status
 
-同一批 75 条浮标，风来自 ERA5（Open-Meteo），windage 取 0 / 0.5 / 1 / 2 / 3 / 5%。报告：`pipeline_output/windage_sweep_report.md`。
+The same 75 drifters, with wind from ERA5 (Open-Meteo) and windage at 0 / 0.5 / 1 / 2 / 3 / 5%. Report: `pipeline_output/windage_sweep_report.md`.
 
-六个海域里五个的技巧最优档是 0%。北大西洋漂流的最优档是 1%（中位 0.317）。全局从 2% 起中位技巧掉到约 0。
+In five of the six regions the skill-optimal windage level is 0%. The North Atlantic Drift is optimal at 1% (median 0.317). Globally, median skill drops to about zero from 2% upward.
 
-拖伞在位 vs 脱落（GDP 自身的天然对照，13 个时间窗，ERA5）：在位 n=54，脱落 n=157。各 windage 档的 Mann-Whitney p 都 ≥ 0.069，没有把两组分开。报告：`pipeline_output/drogue_windage_report.md`。
+![Windage sensitivity sweep](assets/fig_windage.png)
 
-这组实验约束的是**浮标**，不是塑料。塑料文献里的 windage（约 0.5–5%）还没有用同址投放数据闭合。
+*Median skill against windage (0–5%) for the six regions; five of them peak at 0% (the North Atlantic Drift peaks at 1%), skill falls from there, and global median skill is about zero from 2% upward — windage does not help this drogued-drifter set.*
 
-## 3. 搁浅 vs 海滩垃圾
+Drogue on vs drogue off (GDP's own natural control, 13 time windows, ERA5): drogue on n=54, drogue off n=157. The Mann-Whitney p is ≥ 0.069 at every windage level; the two groups are not separated. Report: `pipeline_output/drogue_windage_report.md`.
 
-| 项 | 内容 |
+This experiment constrains **drifters**, not plastic. The windage values from the plastic literature (about 0.5–5%) have not been closed with same-site deployment data.
+
+## 3. Beaching vs beach litter
+
+| Item | Content |
 |---|---|
-| 海域 | 南北海（3. Southern North Sea），约 3.5–8.5°E、51.2–55.3°N |
-| 观测 | OSPAR ODIMS 海滩垃圾监测，2024，12 个海滩，塑料件数/100 m |
-| 流场 | HYCOM GLBy0.08 历史分析 |
-| 报告 | `pipeline_output/beaching_validation_report.md`、`pipeline_output/estuary_beaching_report.md`、`pipeline_output/onshore_sweep_report.md` |
+| Region | Southern North Sea (3. Southern North Sea), about 3.5–8.5°E, 51.2–55.3°N |
+| Observations | OSPAR ODIMS beach-litter monitoring, 2024, 12 beaches, plastic items/100 m |
+| Currents | HYCOM GLBy0.08 historical analysis |
+| Reports | `pipeline_output/beaching_validation_report.md`, `pipeline_output/estuary_beaching_report.md`, `pipeline_output/onshore_sweep_report.md` |
 
-均匀离岸释放，336 h：Spearman ρ = −0.113（n=12，p=0.727）。三个随机种子都在零附近且不显著。
+Uniform offshore release, 336 h: Spearman ρ = −0.113 (n=12, p=0.727). All three random seeds sit near zero and are not significant.
 
-河口点源、夏冬两季：ρ = −0.483（p=0.112）和 −0.458（p=0.135），不显著。
+Estuary point sources, summer and winter: ρ = −0.483 (p=0.112) and −0.458 (p=0.135), not significant.
 
-常数向岸速度扫描里，最高一格 ρ = +0.175（p=0.586）。扫完再挑最大相关，这一格只是假设，不是确认结果。
+In the constant onshore-speed sweep, the highest cell is ρ = +0.175 (p=0.586). Picking the largest correlation after the sweep makes this cell a hypothesis, not a confirmed result.
 
-结论：以现有源和 14 天窗口，模型排不出这 12 个海滩的垃圾存量顺序。OSPAR 件数含本地丢弃和历史堆积，对照的是空间排序，不是搁浅件数。
+Conclusion: with the current sources and a 14-day window, the model cannot rank the litter stock of these 12 beaches. The OSPAR counts include local littering and historical accumulation; the comparison is about spatial ordering, not beached item counts.
 
-## 4. 长江口：真实强迫上的软件闭环
+![Beaching prediction vs OSPAR observations](assets/fig_beaching.png)
 
-长江口—杭州湾（`regions.py` 的 `yangtze`，121–125°E，29.5–33°N）用 HYCOM 1/12° 与 ERA5 跑通过预测 → 仿真巡测 → 同化 → 报告 → 拦截点建议。
+*Model beached-particle counts against OSPAR plastic items/100 m for the 12 Southern North Sea beaches; the rank correlation is negative and not significant (Spearman ρ = −0.113, n=12, p=0.727), so the observed ordering is not reproduced.*
 
-假警报压力测试（`pipeline_output/false_alarm_real.md`）：2026-08-25 一个 24 h 窗口，注入 15% 假检出。真值从先验概率场采样，**不是**海面塑料观测。它检验的是同化在真实流场和风场里会不会把假警报收成回收区。
+## 4. Yangtze Estuary: software closed loop on real forcing
 
-## 5. 内核实现对照（不是物理技巧）
+The Yangtze Estuary–Hangzhou Bay box (`yangtze` in `regions.py`, 121–125°E, 29.5–33°N) has been run end-to-end on HYCOM 1/12° and ERA5: prediction → simulated survey → assimilation → report → intercept-siting advice.
 
-| 对照 | 数据 | 结果 | 报告 |
+False-alarm stress test (`pipeline_output/false_alarm_real.md`): one 24 h window on 2026-08-25, with 15% false detections injected. Ground truth is sampled from the prior probability field, **not** from surface-plastic observations. What it tests is whether assimilation, on real currents and winds, turns false alarms into recovery zones.
+
+## 5. Kernel implementation comparisons (not physical skill)
+
+| Comparison | Data | Result | Report |
 |---|---|---|---|
-| 解析解 6 例 | 均匀流、圆流、纯扩散、风漂、Stokes、分批释放 | 6/6 通过 | `pipeline_output/benchmark_scorecard.md` |
-| Parcels 3.1.4 | 合成剪切场与正弦场，12 h，50 粒子 | 中位分离约 0.025–0.12 km，随时步变小 | `pipeline_output/oracle_crossval_report.md` |
-| OpenDrift 1.14.10 | 同上合成场；另加一块带陆地 NaN 的海岸场 | 合成场中位分离 0.0003–0.0005 km；海岸场约 2.21 km（两侧海岸算法不同，约半个格） | `pipeline_output/opendrift_crossval_report.md` |
+| 6 analytic cases | Uniform flow, circular flow, pure diffusion, windage drift, Stokes drift, batched release | 6/6 pass | `pipeline_output/benchmark_scorecard.md` |
+| Parcels 3.1.4 | Synthetic shear and sinusoidal fields, 12 h, 50 particles | Median separation about 0.025–0.12 km, shrinking as the time step shrinks | `pipeline_output/oracle_crossval_report.md` |
+| OpenDrift 1.14.10 | The same synthetic fields; plus a coastal field with land NaN | Median separation 0.0003–0.0005 km on the synthetic fields; about 2.21 km on the coastal field (the two sides use different coastal algorithms — about half a cell) | `pipeline_output/opendrift_crossval_report.md` |
 
-OpenDrift 是 GPL-2.0，只在仓库外的独立进程里调用，不进入本包。
+OpenDrift is GPL-2.0 and is only invoked as a separate process outside the repository; it does not enter this package.
 
-## 6. 流场读入，尚未做技巧评分
+## 6. Current-field ingestion, not yet skill-scored
 
-NOAA CO-OPS FVCOM NGOFS2（墨西哥湾北部）经 THREDDS 读入并平流：网格覆盖约 83%，表面平均流速 0.18 m/s，6 h 漂移约 4.3 km，退出码为 0。这是读入冒烟，不是浮标技巧。
+NOAA CO-OPS FVCOM NGOFS2 (northern Gulf of Mexico) was read in via THREDDS and advected on: grid coverage about 83%, mean surface speed 0.18 m/s, 6 h drift about 4.3 km, exit code 0. This is an ingestion smoke test, not drifter skill.
 
-SCHISM 解析器只用合成场测过，还没有一份公开的真实输出文件。
+The SCHISM parser has only been tested on synthetic fields; there is not yet a public real output file.
 
-CMEMS GLORYS 可作为 `--currents glorys`（需要 Copernicus 账号）。`crosssource_loop.py` 用 GLORYS 当“真相”、HYCOM 当预测，比的是两家模式的分歧，不是观测。
+CMEMS GLORYS is available as `--currents glorys` (a Copernicus account is required). `crosssource_loop.py` uses GLORYS as "truth" and HYCOM as the forecast, so what it compares is the disagreement between two models, not observations.
 
-ECCO 用于上游示例和离线样例路径，不在上面的 75 条浮标战役里。
+ECCO is used for the upstream examples and the offline sample path; it is not in the 75-drifter campaign above.
 
-## 7. 珠江口注册框：24 小时陆架漂移
+## 7. Pearl River registry box: 24-hour shelf drift
 
-| 项 | 内容 |
+| Item | Content |
 |---|---|
-| 海域 | 珠江口注册框，112.5–116°E，20.5–23.5°N |
-| 观测 | NOAA AOML GDP 6 小时质控，2019-10 至 2024-03，n=11。框内不少于 20 个点，且有一段间隔 ≤12 h、时长 ≥24 h 的连续轨迹 |
-| 流场 | HYCOM GLBy0.08/expt_93.0 表面分析，每条浮标单独取预报起点前后的 36 h 子集 |
-| 配置 | 纯洋流，windage = 0。内核、时间步、技巧定义与第 1 节的 75 条战役相同 |
-| 报告 | `pipeline_output/pearl_gdp_skill_2026-10-20.md` |
+| Region | Pearl River registry box, 112.5–116°E, 20.5–23.5°N |
+| Observations | NOAA AOML GDP 6-hour QC, 2019-10 to 2024-03, n=11. At least 20 fixes inside the box, and one continuous track with gaps ≤12 h and duration ≥24 h |
+| Currents | HYCOM GLBy0.08/expt_93.0 surface analysis, a separate 36 h subset around each forecast start, per drifter |
+| Configuration | Pure currents, windage = 0. The kernel, time step, and skill definition are the same as the 75-drifter campaign in section 1 |
+| Report | `pipeline_output/pearl_gdp_skill_2026-10-20.md` |
 
-预报从这段连续轨迹的**第一个框内定位**起算 24 h。这 11 个起点离最近的注册释放源 116–282 km，贴着注册框的边缘，不是珠江口或磨刀门。
+The 24 h forecast is computed from the **first in-box fix** of that continuous track. These 11 origins are 116–282 km from the nearest registered release source, hugging the edge of the registry box — not the Pearl River mouth or Modaomen.
 
-| 指标 | 数值 |
+| Metric | Value |
 |---|---|
-| 中位技巧 | 0.076 |
-| 平均技巧 | −0.182 |
-| 技巧 > 0 | 6/11 |
-| 中位分离 / 中位实际漂移 | 19.7 km / 24.4 km |
+| Median skill | 0.076 |
+| Mean skill | −0.182 |
+| Skill > 0 | 6/11 |
+| Median separation / median actual drift | 19.7 km / 24.4 km |
 
-对外引用中位数。平均技巧被一条几乎没动的浮标拉低（实际漂移 3.9 km，技巧 −2.846）。
+The median is what is quoted externally. The mean is pulled down by one nearly stationary drifter (actual drift 3.9 km, skill −2.846).
 
-同一批浮标里，改从「离注册源最近、且后面还够 24 h」的定位起报：中位技巧 0.479，但这批最近点的中位距离仍是 126 km。距离 ≤100 km 的有 5 条，中位技巧 0.363。距离 ≤50 km 的有 1 条（磨刀门外 48 km，2024-03-25），技巧 −0.095。口门没有足够样本。
+Among the same drifters, restarting from the fix that is "closest to a registered source and still has 24 h remaining after it" gives median skill 0.479, but the median distance of these closest fixes is still 126 km. Five are within 100 km, with median skill 0.363. One is within 50 km (48 km off Modaomen, 2024-03-25), with skill −0.095. There are not enough samples at the mouth.
 
-## 8. 长江口注册框：1 条浮标的 24 小时个例
+## 8. Yangtze registry box: a 24-hour one-drifter case study
 
-| 项 | 内容 |
+| Item | Content |
 |---|---|
-| 海域 | 长江口—杭州湾注册框，121–125°E，29.5–33°N |
-| 观测 | NOAA AOML GDP，ID `300534061044640`，2021-09-16 至 2021-10-14，拖伞在位。GLBy 窗口内这个框只有这一条 |
-| 流场 | HYCOM GLBy0.08/expt_93.0 表面分析，预报起点前后 36 h |
-| 配置 | 与第 7 节相同：纯洋流，windage = 0 |
-| 报告 | `pipeline_output/yangtze_gdp_skill_2026-10-20.md` |
+| Region | Yangtze Estuary–Hangzhou Bay registry box, 121–125°E, 29.5–33°N |
+| Observations | NOAA AOML GDP, ID `300534061044640`, 2021-09-16 to 2021-10-14, drogue on. Inside the GLBy window this box has only this one drifter |
+| Currents | HYCOM GLBy0.08/expt_93.0 surface analysis, 36 h around the forecast start |
+| Configuration | Same as section 7: pure currents, windage = 0 |
+| Report | `pipeline_output/yangtze_gdp_skill_2026-10-20.md` |
 
-从进入框的第一个定位起报，起点在东缘（124.86°E），离长江口 244 km，技巧 −0.020，分离 69.8 km，实际漂移 68.4 km。
+Starting from the first fix that enters the box, the origin is on the eastern edge (124.86°E), 244 km from the Yangtze mouth: skill −0.020, separation 69.8 km, actual drift 68.4 km.
 
-离注册源最近、且后面还够 24 h 的定位在苏北口外 49 km（2021-10-12 18:00），技巧 0.302，分离 9.5 km，实际漂移 13.6 km。整段最近的 31 km 出现在最后一个定位，后面没有 24 h 可以评。
+The fix closest to a registered source with at least 24 h remaining after it is 49 km off the Subei mouth (2021-10-12 18:00): skill 0.302, separation 9.5 km, actual drift 13.6 km. The closest approach of the whole track, 31 km, occurs at the last fix; there is no 24 h left after it to score.
 
-## English summary
+## Summary
 
-Scored against observations: 75 NOAA GDP drifters on HYCOM GLBy0.08, 24 h median skill 0.225 (59% beat a no-motion baseline). Positive in the Kuroshio extension, the Gulf Stream, the North Atlantic drift, and the US East Shelf; negative in the California Current; marginal in the Agulhas (n=3). Skill in the two largest samples is near zero by 72 h. Adding windage hurts drogued-drifter skill. OSPAR Southern North Sea beach litter (12 beaches, 2024) does not rank with the beaching model (Spearman about −0.11, not significant). The Yangtze closed-loop run is a software loop on real HYCOM and ERA5 with simulated truth. The separate one-drifter score is in section 8. Parcels and OpenDrift comparisons measure implementation agreement on synthetic fields.
+Scored against observations: 75 NOAA GDP drifters on HYCOM GLBy0.08, with 24 h median skill 0.225 (59% beat a no-motion baseline). Skill is positive in the Kuroshio Extension, the Gulf Stream, the North Atlantic Drift, and the US East Coast shelf; negative in the California Current; marginal in the Agulhas (n=3). In the two largest samples, skill is near zero by 72 h. Adding windage hurts drogued-drifter skill. OSPAR Southern North Sea beach litter (12 beaches, 2024) does not rank with the beaching model (Spearman about −0.11, not significant). The Yangtze closed-loop run is a software loop on real HYCOM and ERA5 with simulated truth. The one-drifter Yangtze score is in section 8. The Parcels and OpenDrift comparisons measure implementation agreement on synthetic fields.
 
-The nine registered estuaries are demo configurations. The Pearl River box has a shelf drifter score (n=11, 24 h median skill 0.076, origins 116–282 km from the registered sources). One Yangtze-box drifter (drogue on, 2021-09-16 to 2021-10-14) scores −0.020 from the eastern edge of the box and 0.302 from 49 km off the Subei mouth. The river mouths and the other seven estuaries are not in the skill campaign.
+The nine registered estuaries are demo configurations. The Pearl River box has a shelf-drifter score (n=11, 24 h median skill 0.076, origins 116–282 km from the registered sources). One Yangtze-box drifter (drogue on, 2021-09-16 to 2021-10-14) scores −0.020 from the eastern edge of the box and 0.302 from 49 km off the Subei mouth. The river mouths and the other seven estuaries are not in the skill campaign.

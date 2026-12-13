@@ -1,139 +1,127 @@
-# Flotsam Agentic Pipeline — 架构设计
+# Flotsam Agentic Pipeline — Architecture Design
 
-> 版本：v0.1 ｜ 2026-08-16
-> 目标：洋流/风场/河流预测塑料流向 → 自动编排无人机蜂群巡航定位 → 形成区域污染分布场模型 → 可汇报
+> English version. 中文原文: [agentic_pipeline_architecture_zh.md](agentic_pipeline_architecture_zh.md)
+>
+> Version: v0.1 ｜ 2026-08-16
+> Goal: ocean-current / wind-field / river prediction of plastic drift → automatic drone-swarm survey positioning → regional pollution distribution-field model → reportable
 
 ---
 
-## 1. 全流程闭环
+## 1. End-to-end closed loop
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                        AGENTIC LOOP                             │
+│                          AGENTIC LOOP                           │
 │                                                                 │
-│  ① PREDICT          ② PLAN            ③ SURVEY                  │
-│  漂移概率场预测  →   蜂群任务规划   →   无人机巡航观测            │
-│  (洋流+风+河流源)    (约束+风窗口)      (真实/仿真)              │
-│       ▲                                    │                    │
-│       │                                    ▼                    │
-│  ⑤ REPORT           ④ ASSIMILATE                              │
-│  分布场报告     ←   观测同化更新                                │
-│  (markdown+NC)      (后验概率场)                                │
-│                          │                                      │
-│                          ▼                                      │
-│                    ⑦ RECOVERY                                   │
-│                    已确认区 → 下游被动拦截点                     │
+│  ① PREDICT           ② PLAN              ③ SURVEY               │
+│  drift prob. field → swarm planning  →   drone survey           │
+│  (ocean+wind+river)  (constraints+wind)  (real / simulated)     │
+│     ▲                                         │                 │
+│     │                                         ▼                 │
+│  ⑤ REPORT            ④ ASSIMILATE                               │
+│  distribution-field  ← observation                              │
+│  report                assimilation update                      │
+│  (markdown + NC)       (posterior probability field)            │
+│                                │                                │
+│                                ▼                                │
+│                      ⑦ RECOVERY                                 │
+│                      confirmed zones → downstream passive       │
+│                      interception sites                         │
 │                                                                 │
-│  循环: 新观测 → 更新分布场 → 下一轮规划瞄准高不确定性区域         │
+│ Loop: new observations → updated field → next-round             │
+│       planning targets high-uncertainty areas                   │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-每一层都是独立模块，通过明确的数据契约连接。v0.2 实现**仿真版全链路**；
-真实硬件接入 = 替换第 ③ 层的执行器，其余层不变。
+Each layer is an independent module, connected through explicit data contracts. v0.2 implements the **full simulation chain**; real hardware integration = replacing the executor in layer ③, leaving the other layers unchanged.
 
-## 2. 五层模块设计
+## 2. Five-layer module design
 
-### ① probability_field — 漂移概率场预测
+### ① probability_field — drift probability-field prediction
 
-**输入**：释放源（河流口/事故点，可多个）、流场、风场、时长
-**输出**：`ProbabilityField` — 规则网格上的到达概率 + 不确定性
+**Input**: release sources (river outlets / accident sites, possibly several), current field, wind field, duration
+**Output**: `ProbabilityField` — arrival probability on a regular grid + uncertainty
 
-- 每个源释放 N 粒子（默认 2000），用现有 `advect_2d` 内核
-- 粒子终点落格 → 归一化为概率密度（粒子数 / 总粒子数 / 格面积）
-- 多源叠加（按源强度加权）
-- 附带 `uncertainty`：格内粒子到达时间的标准差（越大 = 越值得实地确认）
+- Each source releases N particles (default 2000) and uses the existing `advect_2d` kernel
+- Particle endpoints land in grid cells → normalized into a probability density (particle count / total particles / cell area)
+- Multi-source superposition (weighted by source strength)
+- Carries `uncertainty`: the standard deviation of particle arrival time within a cell (larger = more worth confirming in the field)
 
-**与现有代码的关系**：复用 `numpy_advector.advect_2d` + `CurrentField2D`。
-数据源（均可互换，签名一致）：
-- **流场**：HYCOM ESPC-D-V02 1/12° 近实时（分析 + 8 天预报，OpenDAP 免费，
-  `hycom_currents.py`，默认）；ECCO 1° 离线气候态（回退）
-- **风场**：ERA5 真实风（Open-Meteo，近期时间窗自动走 Forecast API、
-  历史走 Archive API）；气候态解析风（离线回退）
-- **Stokes 漂移**：Open-Meteo Marine API 波高/周期/波向 → 深水 Stokes 速度
-  （`stokes_drift.py`），内核中作为直接速度项叠加（与风漂并列）
-- **河流输入**：降水 → 线性水库径流 → 粒子分批释放 + 时变源强
-  （`river_forcing.py`），复用内核逐粒子 `release_date` 机制
+**Relationship to the existing code**: reuses `numpy_advector.advect_2d` + `CurrentField2D`.
+Data sources (all interchangeable, identical signatures):
+- **Current field**: HYCOM ESPC-D-V02 1/12° near-real-time (analysis + 8-day forecast, OpenDAP free, `hycom_currents.py`, default); ECCO 1° offline climatology (fallback)
+- **Wind field**: ERA5 real wind (Open-Meteo; recent time windows automatically use the Forecast API, historical uses the Archive API); analytic climatological wind (offline fallback)
+- **Stokes drift**: Open-Meteo Marine API wave height / period / direction → deep-water Stokes velocity (`stokes_drift.py`), added in the kernel as a direct velocity term (side by side with windage)
+- **River input**: precipitation → linear-reservoir runoff → batched particle release + time-varying source strength (`river_forcing.py`), reusing the kernel's per-particle `release_date` mechanism
 
-### ② mission_planner — 蜂群任务规划
+### ② mission_planner — swarm mission planning
 
-**输入**：概率场、无人机队规格、风窗口、基地位置
-**输出**：`MissionPlan` — 每架无人机的航段列表（waypoints + 时间）
+**Input**: probability field, drone-fleet specification, wind window, base position
+**Output**: `MissionPlan` — list of legs per drone (waypoints + times)
 
-规划算法（贪心版，可替换）：
-1. 概率场按"期望发现量 = 概率 × 格面积"排序取 top-K 目标格
-2. 目标格聚类（距离阈值），每簇分配一架无人机
-3. 每架无人机：基地 → 簇内覆盖路径 → 基地，受航程约束裁剪
-4. 时间调度：所有 sortie 必须落在风窗口内（风速 < 阈值）
+Planning algorithm (greedy version, replaceable):
+1. Rank probability-field cells by "expected finds = probability × cell area" and take the top-K target cells
+2. Cluster target cells (distance threshold); assign one drone to each cluster
+3. For each drone: base → in-cluster coverage path → base, clipped by endurance
+4. Time scheduling: every sortie must fall inside the wind window (wind speed < threshold)
 
-**覆盖路径**（v0.3）：默认 boustrophedon 往返"割草机"测绘线 — 簇内格按
-纬度分行，每行铺一条东西向线穿过格中心，逐行交替方向。相比 v0.2 最近邻
-跳跃：线穿过格中心保证探测（幅宽 ≪ 格距时最近邻只采样点），只跨有格的
-经度不飞空格，且是真实无人机测绘的标准模式。`path_mode="nearest"` 保留
-v0.2 行为供对比。
+**Coverage path** (v0.3): the default is boustrophedon back-and-forth "lawnmower" survey lines — cells in a cluster are split into rows by latitude, each row gets one east–west line through the cell centres, and rows alternate direction. Compared with the nearest-neighbour hops of v0.2: a line through the cell centre guarantees detection (when swath ≪ cell spacing, nearest-neighbour only samples points), it crosses only longitudes that contain cells and never flies empty cells, and it is the standard pattern for real drone surveying. `path_mode="nearest"` keeps the v0.2 behaviour for comparison.
 
-**约束模型**（`DroneSpec`）：航程 km、巡航速度 m/s、抗风上限 m/s、
-单次续航 h、观测幅宽 m（相机视场在地面的投影宽度）。
+**Constraint model** (`DroneSpec`): range km, cruise speed m/s, wind-resistance limit m/s, endurance per charge h, observation swath m (the width of the camera field of view projected on the ground).
 
-### ③ drone_simulator — 无人机巡航仿真
+### ③ drone_simulator — drone survey simulation
 
-**输入**：MissionPlan、"真实"塑料分布（仿真用的 ground truth）
-**输出**：`Observation` 列表（时间、位置、检测数、置信度）
+**Input**: MissionPlan, "true" plastic distribution (ground truth used by the simulation)
+**Output**: list of `Observation`s (time, position, detection count, confidence)
 
-- 沿航段以巡航速度推进，每个 dt 采样一次
-- 检测模型：航迹两侧幅宽内的 ground-truth 粒子，按检测概率 p_detect 抽样
-- 风影响：超抗风上限的时段标记为 `degraded`（观测质量下降）
-- **本仓库只有仿真**：`DroneSimulator` 与回放已上传 JSON 的 `ReplayExecutor`。
-  飞控与机载视觉不在本开源版本中（见 `docs/TECHNICAL_ROUTE.md`）
+- Advance along each leg at cruise speed, sampling once per dt
+- Detection model: ground-truth particles inside the swath on either side of the track, sampled by detection probability p_detect
+- Wind effect: periods above the wind-resistance limit are marked `degraded` (observation quality drops)
+- **This repository contains simulation only**: `DroneSimulator` and `ReplayExecutor`, which replays uploaded JSON observations. Flight control and onboard vision are not in this open-source version (see `docs/TECHNICAL_ROUTE.md`)
 
-### ④ assimilation — 观测同化
+### ④ assimilation — observation assimilation
 
-**输入**：先验概率场、观测列表
-**输出**：后验 `DistributionField`（更新后的密度场 + 置信度）
+**Input**: prior probability field, observation list
+**Output**: posterior `DistributionField` (updated density field + confidence)
 
-v0.2 采用轻量核密度同化：
-- 每个 detection 以高斯核（σ = 观测幅宽）摊回网格，累加
-- 证据按**峰值**归一到 [0,1]，后验 = 先验概率 × (1 + α × 证据)，再归一化
-  —— 观测格最多被抬升 (1+α) 倍，**保留未观测区的先验质量**
-  （旧版按总和归一再乘格数，稀疏观测会压掉全部未观测先验，
-  导致后验过度自信、收敛判据首轮即虚高）
-- 无观测区域保持先验；观测密集区域不确定性下降
-- 输出 `confidence`：观测覆盖度（有观测的格 / 高概率格）
+v0.2 uses lightweight kernel-density assimilation:
+- Each detection is spread back onto the grid with a Gaussian kernel (σ = observation swath) and accumulated
+- Evidence is normalized to [0,1] by its **peak**; posterior = prior probability × (1 + α × evidence), then normalized again
+  — an observed cell is lifted by at most (1+α)×, and **the prior mass in unobserved areas is preserved**
+  (the old version normalized by the sum and then multiplied by the cell count; sparse observations would suppress all unobserved prior, making the posterior overconfident and the convergence criterion spurious in the first round)
+- Unobserved areas keep the prior; uncertainty drops in densely observed areas
+- Output `confidence`: observation coverage (cells with observations / high-probability cells)
 
-### ⑤ report — 分布场报告
+### ⑤ report — distribution-field report
 
-**输入**：后验分布场、任务执行摘要、观测统计
-**输出**：
-- `pollution_report.md` — 人类可读汇报（总量估计、热点 top-N、覆盖率、建议）
-- `distribution_field.nc` — 机器可读 NetCDF（CF 约定，可供 GIS/后续建模）
+**Input**: posterior distribution field, mission-execution summary, observation statistics
+**Output**:
+- `pollution_report.md` — human-readable report (total estimate, top-N hotspots, coverage, recommendations)
+- `distribution_field.nc` — machine-readable NetCDF (CF conventions, usable by GIS / downstream modelling)
 
-### ⑥ adaptive_loop — 多轮自适应闭环
+### ⑥ adaptive_loop — multi-round adaptive closed loop
 
-把 ②③④ 闭合成真正的 agentic 循环：`[规划 → 巡航 → 同化] × N 轮`。
+Closes ②③④ into a genuine agentic loop: `[plan → survey → assimilate] × N rounds`.
 
-- **重规划策略**：第 N+1 轮目标格按 `density × (1 - confidence)` 排序
-  （信息增益贪心）— 高密度低置信格优先确认，已确认格不重复飞
-- **收敛判据**：`mass_covered` = 后验密度质量中落在高置信格
-  （confidence ≥ conf_target）的比例；达到 mass_target 即停止
-- **兜底停止**：本轮零观测（继续飞无增益）或达到 max_rounds
-- 跨轮 drone_id 全局唯一（观测继承，报告按 id 统计）
+- **Replanning policy**: round N+1 ranks target cells by `density × (1 - confidence)`
+  (information-gain greedy) — high-density low-confidence cells are confirmed first, and confirmed cells are not flown again
+- **Convergence criterion**: `mass_covered` = the fraction of posterior density mass that falls in high-confidence cells
+  (confidence ≥ conf_target); stop when mass_target is reached
+- **Fallback stops**: zero observations in the current round (flying on brings no gain) or max_rounds reached
+- drone_id is globally unique across rounds (observations are inherited; the report counts by id)
 
-### ⑦ recovery — 被动回收规划（北极星第四阶段）
+### ⑦ recovery — passive recovery planning (North Star stage four)
 
-**输入**：后验分布场、流场、平流时长
-**输出**：`RecoveryPlan` — 回收区列表 + 每区被动拦截点
+**Input**: posterior distribution field, current field, advection duration
+**Output**: `RecoveryPlan` — list of recovery zones + passive interception sites per zone
 
-被动回收原理（对齐 The Ocean Cleanup 拦截器模式）：拦截装置不主动追逐
-塑料，而是布设在下游汇聚通道，让洋流把漂浮物自然输送进收集口。
+Passive recovery principle (aligned with The Ocean Cleanup interceptor model): interception devices do not actively chase plastic; they are deployed in downstream convergence channels so the currents carry floating debris naturally into the collection openings.
 
-1. **回收区识别**：只取 confidence ≥ 阈值（默认 0.7，观测确认过）的格，
-   密度加权贪心聚类 → 每区质心 / 质量份额 / 平均置信度
-2. **拦截点**：每区质心沿**同一套流场**前向平流 horizon 小时（默认 24h，
-   对齐可靠预测窗口），复用 `advect_2d` 内核（eddy_diffusivity=0 保证确定性）
-3. **诚实边界**：只产出规划建议（`recovery_plan.json`，schema
-   `flotsam.recovery-plan/v1`），不控制真实回收装置；未确认区不投入回收
-   资源（先巡航确认，再谈回收）；拦截点精度继承预测子系统（~15-25km）
+1. **Recovery-zone identification**: take only cells with confidence ≥ threshold (default 0.7, confirmed by observation), density-weighted greedy clustering → per-zone centroid / mass share / mean confidence
+2. **Interception sites**: each zone centroid is advected forward along **the same current field** for horizon hours (default 24 h, aligned with the reliable forecast window), reusing the `advect_2d` kernel (eddy_diffusivity=0 to guarantee determinism)
+3. **Honest boundary**: only planning advice is produced (`recovery_plan.json`, schema `flotsam.recovery-plan/v1`); no real recovery device is controlled; unconfirmed zones receive no recovery resources (confirm by survey first, then talk recovery); interception-site accuracy inherits the prediction subsystem (~15–25 km)
 
-## 3. 数据契约（模块间唯一耦合点）
+## 3. Data contracts (the only coupling point between modules)
 
 ```python
 ProbabilityField:  lon, lat, prob (nlat, nlon), uncertainty, meta
@@ -146,62 +134,51 @@ RecoveryAccounting: zones: [{zone_id, deployed, recovered_mass, note}],
                             recovered_mass, meta   # flotsam.recovery-accounting/v1
 ```
 
-所有契约定义在 `flotsam_pipeline/models.py`，各层只依赖契约不依赖彼此实现。
-JSON 线格式契约汇总于 `docs/contracts.md`。
-飞控航点格式不在其中。
+All contracts are defined in `flotsam_pipeline/models.py`; each layer depends only on the contracts, not on the other layers' implementations. The JSON wire contracts are summarized in `docs/contracts.md`. The flight-control waypoint format is not among them.
 
-## 4. 开源边界（对齐 docs/open_source_strategy.md）
+## 4. Open-source boundary (aligned with docs/open_source_strategy.md)
 
-| 层 | 本仓库 | 不在本仓库 |
+| Layer | In this repository | Not in this repository |
 |---|---|---|
-| ① 概率场 | 科学内核与强迫场读取 | 本地业务标定服务 |
-| ② 规划 | 贪心任务规划，产出 JSON | 空域审批、运营调度 |
-| ③ 巡航 | 软件仿真器 + 观测 JSON 回放 | 飞控、机载视觉 |
-| ④ 同化 | 贝叶斯 / 核密度同化 | — |
-| ⑤ 报告 | markdown、NetCDF、PDF、控制台 | 客户 SLA |
-| ⑥ 自适应循环 | 仿真多轮 | 跨天飞行运营 |
-| ⑦ 被动回收 | 选址建议与核算 JSON 契约 | 打捞装置控制 |
+| ① probability field | Scientific kernel and forcing-field readers | Local operational calibration service |
+| ② planning | Greedy mission planning, produces JSON | Airspace approval, operational scheduling |
+| ③ survey | Software simulator + observation JSON replay | Flight control, onboard vision |
+| ④ assimilation | Bayesian / kernel-density assimilation | — |
+| ⑤ report | markdown, NetCDF, PDF, console | Customer SLA |
+| ⑥ adaptive loop | Simulated multi-round | Multi-day flight operations |
+| ⑦ passive recovery | Siting advice and accounting JSON contracts | Collection-device control |
 
-## 5. 目录结构
+## 5. Directory structure
 
 ```
 flotsam_pipeline/
 ├── __init__.py
-├── models.py            # 数据契约 (dataclass)
-├── probability_field.py # ① 多源粒子 → 概率场
-├── mission_planner.py   # ② 概率场 + 约束 → 巡航计划
-├── drone_simulator.py   # ③ 计划 + ground truth → 观测
-├── assimilation.py      # ④ 先验 + 观测 → 后验分布场
-├── report.py            # ⑤ 后验 → markdown + NetCDF + 地图
-├── adaptive_loop.py     # ⑥ 多轮闭环: 同化 → 瞄准低置信高密度区 → 重规划
-├── wind.py              # 风场接入: ERA5 优先, 气候态回退 (供 ①②③)
-├── hycom_currents.py    # 流场接入: HYCOM 1/12° 近实时优先, ECCO 回退; GLBy0.08 历史存档 (浮标验证)
-├── stokes_drift.py      # Stokes 漂移: Open-Meteo Marine 波浪 → 表层输运速度
-├── river_forcing.py     # 河流动态输入: 降水 → 径流 → 分批释放 + 时变源强
-├── benchmark.py         # 预测验证基准: 6 个解析解标准案例 + 评分报告
-├── external_validation.py # 外部验证: 真实 GDP 浮标 vs 预测 (分离距离 + 技巧评分)
-├── validation_campaign.py # 验证战役: 6 海域 × 75 浮标, 纯洋流 vs 加风对比
-├── regions.py           # 河口区域注册表: bbox + 释放源 + 基地 (--region 参数化)
-├── preflight.py         # 区域预检: 定义校验 + 数据源可用性探测 (--check)
-├── plan_io.py           # MissionPlan JSON 导出/回读 (schema v1)
-├── recovery.py          # ⑦ 被动回收规划: 回收区 → 下游拦截点 (schema v1)
-├── batch_regions.py     # 批量跑多河口 → 归档到 pipeline_output/runs/
-└── run_pipeline.py      # 端到端编排 (任意注册区域, 默认长江口)
+├── models.py            # Data contracts (dataclass)
+├── probability_field.py # ① multi-source particles → probability field
+├── mission_planner.py   # ② probability field + constraints → survey plan
+├── drone_simulator.py   # ③ plan + ground truth → observations
+├── assimilation.py      # ④ prior + observations → posterior distribution field
+├── report.py            # ⑤ posterior → markdown + NetCDF + map
+├── adaptive_loop.py     # ⑥ multi-round loop: assimilate → target low-confidence high-density areas → replan
+├── wind.py              # Wind-field ingestion: ERA5 preferred, climatology fallback (for ①②③)
+├── hycom_currents.py    # Current-field ingestion: HYCOM 1/12° near-real-time preferred, ECCO fallback; GLBy0.08 historical archive (drifter validation)
+├── stokes_drift.py      # Stokes drift: Open-Meteo Marine waves → surface transport velocity
+├── river_forcing.py     # Dynamic river input: precipitation → runoff → batched release + time-varying source strength
+├── benchmark.py         # Forecast-validation benchmark: 6 analytic benchmark cases + scorecard
+├── external_validation.py # External validation: real GDP drifters vs forecast (separation distance + skill score)
+├── validation_campaign.py # Validation campaign: 6 seas × 75 drifters, pure currents vs with-wind comparison
+├── regions.py           # Estuary region registry: bbox + release sources + bases (--region parameterization)
+├── preflight.py         # Region preflight: definition validation + data-source availability probe (--check)
+├── plan_io.py           # MissionPlan JSON export/reload (schema v1)
+├── recovery.py          # ⑦ passive recovery planning: recovery zones → downstream interception sites (schema v1)
+├── batch_regions.py     # Batch-run multiple estuaries → archive under pipeline_output/runs/
+└── run_pipeline.py      # End-to-end orchestration (any registered region, yangtze default)
 tests/
-└── test_pipeline.py     # 各层单测 + 端到端冒烟测试 (125 tests)
+└── test_pipeline.py     # Per-layer unit tests + end-to-end smoke test (125 tests)
 ```
 
-## 6. 与 ROADMAP 的对应
+## 6. Correspondence with ROADMAP
 
-- 本管线 = ROADMAP Phase 2 的"河流输入"（多源释放）+ Phase 4 的
-  "无人机任务规划"前哨 + Wow Demo 第 1/3 条（48h 概率图 + 蜂群风窗口调度）
-- 已完成（v0.2.x–v0.3）：ERA5 真实风接入（风漂 + 风窗口 + 观测降级，离线回退）、
-  MissionPlan JSON 导出（任务文件与观测回放）、峰值归一同化（多轮自适应
-  真正生效）、中文地图渲染、**HYCOM 1/12° 近实时流场**（替代 ECCO 1°，
-  分析 + 8 天预报）、ERA5 近期时间窗自动走 Forecast API、自适应循环平台期检测、
-  **Stokes 漂移**（Open-Meteo Marine）、**河流动态输入**（降水→径流→分批释放）、
-  **预测验证基准**（6 个解析解案例，6/6 通过）、**外部验证框架**
-  （浮标轨迹 vs 预测，分离距离 + 技巧评分，可插拔数据源）
-- 下一步（v0.4）：CMEMS GLORYS12 高分辨率流场（备选源，需 Copernicus 账号）、
-  规划器升级（覆盖路径规划 boustrophedon）、真实 SurveyExecutor 适配器
-  （无人机硬件接入点已预留）、多区域泛化（--region 参数化 + 河口源注册表）
+- This pipeline = ROADMAP Phase 2 "river input" (multi-source release) + the "drone mission planning" outpost of Phase 4 + Wow Demo items 1/3 (48 h probability map + swarm wind-window scheduling)
+- Done (v0.2.x–v0.3): ERA5 real-wind ingestion (windage + wind window + observation degradation, offline fallback), MissionPlan JSON export (mission files and observation replay), peak-normalized assimilation (multi-round adaptation actually takes effect), Chinese map rendering, **HYCOM 1/12° near-real-time current field** (replacing ECCO 1°, analysis + 8-day forecast), ERA5 recent time windows automatically using the Forecast API, adaptive-loop plateau detection, **Stokes drift** (Open-Meteo Marine), **dynamic river input** (precipitation → runoff → batched release), **forecast-validation benchmark** (6 analytic cases, 6/6 pass), **external-validation framework** (drifter tracks vs forecast, separation distance + skill score, pluggable data sources)
+- Next (v0.4): CMEMS GLORYS12 high-resolution current field (alternative source, requires a Copernicus account), planner upgrade (boustrophedon coverage-path planning), real SurveyExecutor adapter (drone-hardware integration point reserved), multi-region generalization (--region parameterization + estuary source registry)
