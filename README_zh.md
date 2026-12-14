@@ -283,6 +283,7 @@ pytest -m "not opencl"
 | 文档 | 内容 |
 |---|---|
 | [docs/USAGE.md](docs/USAGE.md) | 安装、Docker、CLI 参数、控制台 API、作业队工具、数据源、产物、故障排查 |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 贡献者工作流：环境搭建、make 目标、测试、CI 调试、架构守卫 |
 | [docs/VALIDATION_zh.md](docs/VALIDATION_zh.md) | 每个已评分的海域与数据集，含负结果（[English](docs/VALIDATION.md)） |
 | [docs/CAPABILITY_AUDIT_zh.md](docs/CAPABILITY_AUDIT_zh.md) | 每项能力处在哪一级：已对照观测、已核对实现，或仅能跑通（[English](docs/CAPABILITY_AUDIT.md)） |
 | [docs/TECHNICAL_ROUTE_zh.md](docs/TECHNICAL_ROUTE_zh.md) | 这个软件接下来会做什么、不会做什么（[English](docs/TECHNICAL_ROUTE.md)） |

@@ -4,21 +4,64 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+# One green run on the latest commit is the useful signal; stale runs on the
+# same ref would otherwise keep burning runner minutes.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 jobs:
-# CH1: verify extras job — Parcels oracle 交叉验证路径的 CI 覆盖.
-  # 主 test job 不装 parcels, AJ/AN 的 oracle 测试全 skip; 本 job 让它们
-  # 真跑. 诚实边界: CE1 定性 parcels 3.1.4 wheel 编译于旧 numpy C-ABI —
-  # 本 job 同时是 ABI 风险的显性监控 (numpy 大版本升级后 parcels 路径
-  # 在此可见地红, 而非静默漂移). continue-onerror 不设 — 红就是信号.
+  # Fast gates first (seconds), so formatting/docs mistakes fail before the
+  # ~4-minute test jobs even start.
+  lint:
+    name: Format, docs and font guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            setup.cfg
+            pyproject.toml
+      # CA(CI) fixed version: black is half of the formatting contract
+      # (see pyproject.toml [tool.black]); version bumps are explicit commits.
+      - name: Install lint tools
+        run: pip install "black==26.1.0" fonttools
+      - name: Check formatting
+        run: black --check flotsam_pipeline flotsam_watershed web_demo web_console scripts tests
+      # CD(CI): docs drift guard — relative links, heading anchors, bilingual
+      # pairs. Same script runs in pre-commit and `make lint`.
+      - name: Check docs consistency
+        run: python scripts/check_docs.py
+      - name: Check bundled CJK font coverage
+        run: python flotsam_pipeline/font_subset.py --check
+
+  # CH1: verify extras job — Parcels/OpenDrift oracle cross-validation.
+  # The main test job does not install parcels (those tests skip); this job
+  # makes the cross-implementation path visible. Honest boundary: the
+  # `[verify]` extra pins parcels<4 because the oracle code targets the
+  # Parcels 3.x API and the coefficients were calibrated on 3.1.4.
   verify:
     name: Pytest (verify extras - Parcels oracle)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            setup.cfg
+            pyproject.toml
       - name: Install verify extras
         run: |
           pip install -e .[web,test,verify] httpx fonttools pypdf
@@ -29,51 +72,42 @@ jobs:
         env:
           FLOTSAM_ECCO_NC: simulation_output/sample_currents.nc
 
-  lint:
-    name: Black format check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      # CA(CI) 固定版本: 之前是裸 `pip install black`, 上游发布新版本即
-      # 让这条 job 变红 (black 26.1 的一次风格变更就让 53 个文件"需要重排").
-      # 版本升级是显式动作: 改这里 + 全仓重排一个独立 commit.
-      - name: Install black
-        run: pip install "black==26.1.0"
-      # 只检查自有代码 — vendored 上游 (ADVECTOR/ INTEGRATOR/ documentation/)
-      # 保持原样, 不纳入格式化契约
-      - name: Check formatting
-        run: black --check flotsam_pipeline flotsam_watershed web_demo web_console scripts tests
-
   test:
     name: Pytest (portable suite)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
+      # A failing 3.11 should not hide a failing 3.12 (and vice versa).
+      fail-fast: false
       matrix:
         python-version: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      # CG1: 单源安装 — 主表 + web/test extras 全部由 setup.cfg 供给
-      # (此前手写清单是第三份依赖清单, 与主表分叉是 CC1 同模式风险).
-      # CI/测试基建专属 (不在包依赖内): httpx (TestClient) / fonttools+
-      # pypdf (PDF 字体子集测试) — 手写仅限这些.
+          cache: pip
+          cache-dependency-path: |
+            setup.cfg
+            pyproject.toml
+      # CG1 single-source install: main table + web/test extras come from
+      # setup.cfg. Hand-written additions are limited to CI/test tooling
+      # (httpx/fonttools/pypdf) that is intentionally not a package dependency.
       - name: Install dependencies
         run: |
           pip install -e .[web,test] httpx fonttools pypdf
-      # 生成 123KB 合成样例流场 (仓库不含任何 forcing 数据; 与 README
-      # "No Docker?" 快速路径同源), 供依赖本地 ECCO 对齐场的测试离线使用
+      # The repository ships no forcing data; generate the 120 KB synthetic
+      # field so ECCO-path tests can run offline (same path as the README).
       - name: Generate synthetic sample current field
         run: python -m flotsam_pipeline.sample_data
+      # Parallelised with pytest-xdist: ~1.9x faster locally (6m53s -> 3m39s).
+      # --dist loadfile keeps tests from the same file on one worker, which
+      # avoids cross-test interference from module-level state.
       - name: Run portable tests (no OpenCL)
-        run: pytest -q -m "not opencl"
+        run: pytest -q -m "not opencl" -n 4 --dist loadfile -p no:cacheprovider
         env:
           FLOTSAM_ECCO_NC: simulation_output/sample_currents.nc
-      # 控制台前端的纯逻辑断言 (vm 沙箱, 不需要浏览器). runner 自带 node.
+      # Console frontend logic (node vm sandbox; no browser needed).
       - name: Run console frontend logic tests
         run: |
           node web_console/test_console_logic.mjs

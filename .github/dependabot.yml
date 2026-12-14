@@ -1,0 +1,12 @@
+# Keep the CI actions current (the Node 20 -> 24 runner deprecation was the
+# last reminder that these drift silently). One grouped PR per week.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"

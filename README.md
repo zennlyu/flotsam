@@ -306,7 +306,8 @@ pytest -m "not opencl"
 
 Full flag reference, the Mission Console REST API, crew tooling
 (`flight_briefing`, `observation_io`), and troubleshooting:
-**[docs/USAGE.md](docs/USAGE.md)**.
+**[docs/USAGE.md](docs/USAGE.md)**. Contributor workflow (`make` targets,
+parallel suite, pre-commit, CI parity): **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)**.
 
 ## 5. Repository layout
 
@@ -328,6 +329,7 @@ Full flag reference, the Mission Console REST API, crew tooling
 | Document | Contents |
 |---|---|
 | [docs/USAGE.md](docs/USAGE.md) | Install, Docker, CLI flags, console API, crew tooling, data sources, artifacts, troubleshooting |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Contributor workflow: setup, make targets, tests, CI debugging, architecture guards |
 | [docs/VALIDATION.md](docs/VALIDATION.md) | Every scored sea and dataset, with null results — [中文](docs/VALIDATION_zh.md) |
 | [docs/CAPABILITY_AUDIT.md](docs/CAPABILITY_AUDIT.md) | Each capability's level: observation-matched, implementation-checked, or merely runnable — [中文](docs/CAPABILITY_AUDIT_zh.md) |
 | [docs/TECHNICAL_ROUTE.md](docs/TECHNICAL_ROUTE.md) | What the software will and will not do next — [中文](docs/TECHNICAL_ROUTE_zh.md) |

@@ -23,33 +23,39 @@ Issues labeled `good first issue` are scoped for newcomers.
 ```bash
 git clone <repo-url> && cd flotsam
 conda create -n flotsam python=3.11 && conda activate flotsam
-pip install -e ".[test]"
-pip install -r web_demo/requirements.txt   # for the web demo
+make install-dev     # editable install, test/web/dev extras, pre-commit hooks
+make sample          # deterministic synthetic current field (offline tests)
 ```
+
+Full walkthrough, targets and troubleshooting: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+`make ci` reproduces the GitHub Actions workflow locally.
 
 ## Running tests
 
 ```bash
-# portable pipeline + console suite (NumPy kernel, offline)
-python -m pytest tests/ -q --ignore=tests/src
-
-pytest -m "not opencl"     # upstream ADVECT tests that run without a GPU
-pytest                     # everything — needs a working OpenCL runtime
+make test          # portable suite, parallel (~3.5 min)
+make test-serial   # same suite, one process (debugging)
+make test-verify   # Parcels/OpenDrift oracle tests (needs extras [verify])
+pytest --opencl    # upstream OpenCL kernels — needs a working OpenCL runtime
 ```
 
 The OpenCL tests exercise the upstream GPU kernels. If you don't have an
-OpenCL device, the `--ignore=tests/src` and `-m "not opencl"` subsets are the
-expected green baseline. The CI workflow in `.github/workflows/ci.yml` is the
-authority on what must pass.
+OpenCL device, `make test` is the expected green baseline. The CI workflow in
+`.github/workflows/ci.yml` is the authority on what must pass; `make ci`
+mirrors it locally.
 
 ## Documentation and figures
 
-- The documentation map is [docs/README.md](docs/README.md).
+- The documentation map is [docs/README.md](docs/README.md); the contributor
+  walkthrough is [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+- `make docs-check` verifies links, heading anchors and bilingual pairs;
+  `make lint` also runs it with the formatting and bundled-font gates.
 - README and validation figures are generated, not hand-drawn:
-  `python scripts/make_figures.py` (requires matplotlib, numpy, xarray).
+  `make figures` (see `scripts/make_figures.py`).
 - If you change a number in a report, regenerate the figure that plots it, and
   keep [docs/VALIDATION.md](docs/VALIDATION.md) in sync.
-- Keep the English and Chinese READMEs structurally aligned.
+- English docs are canonical; Chinese counterparts end in `_zh.md` and link
+  back to the English base (checked by `make docs-check`).
 
 ## Code style
 

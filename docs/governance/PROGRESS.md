@@ -627,4 +627,3 @@ loop orchestrator.
 Left one schema value in one place: `RUN_SUMMARY_SCHEMA` moved with the code that
 emits it (`run_replay`), which the contract test caught immediately when the
 first cut left a copy behind.
-

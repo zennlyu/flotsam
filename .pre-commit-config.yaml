@@ -1,0 +1,36 @@
+# Optional local hooks. Install with: make install-dev
+# The same fast gates run in CI's lint job; the full test suite stays in CI
+# (and in `make ci`) because it takes minutes.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: end-of-file-fixer
+        exclude: ^(pipeline_output/|documentation/|ADVECTOR/|INTEGRATOR/|tests/src/|web_console/static/vendor/)
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+        exclude: ^(pipeline_output/|documentation/|docs/assets/|ADVECTOR/|INTEGRATOR/|tests/src/|web_console/static/vendor/|\.pdf$)
+      - id: check-added-large-files
+        args: [--maxkb=600]
+      - id: mixed-line-ending
+
+  - repo: https://github.com/psf/black
+    rev: 26.1.0
+    hooks:
+      - id: black
+        files: ^(flotsam_pipeline|flotsam_watershed|web_demo|web_console|scripts|tests)/
+
+  - repo: local
+    hooks:
+      - id: docs-check
+        name: docs links / anchors / bilingual pairs
+        entry: python3 scripts/check_docs.py
+        language: system
+        pass_filenames: false
+      - id: bundled-font-coverage
+        name: bundled CJK subset covers report vocabulary
+        entry: python3 flotsam_pipeline/font_subset.py --check
+        language: system
+        pass_filenames: false

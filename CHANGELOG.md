@@ -2177,6 +2177,26 @@
 
 ### Changed
 
+- **Developer workflow: one-command entry points, local CI parity, and faster
+  CI** (DX). `make` now exposes `install-dev`, `lint`, `format`, `docs-check`,
+  `test`, `test-serial`, `test-verify`, `ci`, `figures` and `demo` targets;
+  [`scripts/ci_local.sh`](scripts/ci_local.sh) mirrors the GitHub workflow
+  step by step. `scripts/check_docs.py` guards relative links, GitHub heading
+  anchors and bilingual pairs — it is wired into the lint job, pre-commit and
+  `make lint` (it immediately caught two real anchor typos in `docs/USAGE.md`).
+  New [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) documents setup, test layout,
+  architecture guards, landing changes and CI debugging. Added
+  `.pre-commit-config.yaml` (black 26.1.0, yaml/toml/large-file hygiene, docs
+  and font gates) and `.editorconfig`; the `test` extra now carries
+  `pytest-xdist` and the portable suite runs with `-n 4 --dist loadfile`
+  (local full suite 6m53s -> 3m39s). CI gained pip caching, concurrency
+  cancellation, explicit job timeouts, `fail-fast: false` for the Python
+  matrix, and Node-24 action versions (`actions/checkout@v7`,
+  `actions/setup-python@v7`), which also clears the Node-20 deprecation
+  annotation. `.github/dependabot.yml` keeps those actions current (grouped
+  weekly PR), and the pull-request checklist now asks for `make lint`,
+  `make test` and `make ci` before review.
+
 - **Documentation rewritten in academic form; long-form operating detail moved
   out of the README** (docs). The README (English and Chinese) is now a concise
   paper-style overview — abstract, keywords, numbered sections, captioned
