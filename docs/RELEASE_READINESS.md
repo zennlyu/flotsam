@@ -29,14 +29,14 @@
 | `wget` 依赖 | **已修（CB2）**：幽灵依赖删除 — 全仓库零 Python import（上游示例用 shell `wget` 命令，非 Python 包） | done ✅ |
 | 长描述渲染 | `readme = "README.md"` 已配，PyPI 渲染（hero 图相对路径）未实测 | 发布时 |
 | parcels ABI | parcels 3.1.4 wheel 编译于旧 numpy C-ABI（实测：numpy 2.5 下 import 发 ndarray-size-changed 警告；仅 verify extras 路径依赖它）——numpy 再大版本升级时 parcels 路径可能 break，重装 `pip install -U parcels` 或 pin numpy | 后续 Wave |
-| 版本号 | **已修**：发行版名 `flotsam-drift`（PyPI 的 "flotsam" 已被无关项目占用），版本取 `flotsam_pipeline/_version.py`（0.2.0）单源；上游 `ADVECTOR._version` 只作为 vendored 血统保留 | done ✅ |
+| 版本号 | **已修**：发行版名 `flotsam-drift`（PyPI 的 "flotsam" 已被无关项目占用），版本取 `flotsam_pipeline/_version.py`（0.3.0）单源；上游 `ADVECTOR._version` 只作为 vendored 血统保留 | done ✅ |
 
 ## 用户决策（非代码）
 
 1. **包名**：PyPI 上 `flotsam` / `flotsam-pipeline` / 其他？是否已被占用需
    发布时核验（本审计不碰网络）。
 2. ~~**版本号双轨**~~ **已解决**：发行版名改为 `flotsam-drift`，版本单源到
-   `flotsam_pipeline/_version.py`（0.2.0），两个产品包同号。
+   `flotsam_pipeline/_version.py`（0.3.0），两个产品包同号。
 3. **是否含 ADVECTOR**：wheel 携带上游包（血统保留）还是拆成独立 sdist？
    （CB1 保持现状：保留 + 注释说明。）
 4. **push 仓库 + twine 上传**：与"不 push 只本地提交"铁律冲突，需明确放行。
@@ -55,7 +55,7 @@
 - 新增 `scripts/check_version.py`：严格校验
   `_version.py` / `CITATION.cff` / 两个 README 的 BibTeX / CHANGELOG 章节。
   `make release-check` 与 release workflow 使用 `--strict`。
-- **仍未解决（发布阻塞）**：`CHANGELOG.md` 存在 `[0.3.0]`、`[0.2.1]` 章节，
-  但当前包版本是 `0.2.0`。严格版本检查会因此失败。需要一次明确决策：
-  要么把版本升到 `0.3.0`（同时更新 CITATION/README/banner），要么把这些
-  章节重新编号。决定前不要打 release tag。
+- **版本面已对齐（2026-12-14）**：包版本从 `0.2.0` 升到 `0.3.0`，与 CHANGELOG
+  最新发布线一致；CITATION/两个 README/banner 同步，`make release-check` 通过。
+  历史说明：仓库此前只有 `v0.1.0` 一个 tag，`0.2.x` 是未单独打 tag 的开发里程碑。
+  现在可以按需打 `v0.3.0` tag 触发 release workflow（构建 + twine 校验 + artifact）。

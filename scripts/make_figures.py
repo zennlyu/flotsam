@@ -21,6 +21,7 @@ repeats the source so a reader can check it against the report.
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -33,6 +34,16 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "docs" / "assets"
+
+
+def _package_version() -> str:
+    """Read the single version authority without importing the heavy package."""
+    src = (ROOT / "flotsam_pipeline" / "_version.py").read_text(encoding="utf-8")
+    m = re.search(r'__version__\s*=\s*"([^"]+)"', src)
+    if not m:
+        raise SystemExit("cannot find __version__ in flotsam_pipeline/_version.py")
+    return m.group(1)
+
 
 # ---------------------------------------------------------------- style ----
 PAPER = "#FBFAF6"
@@ -150,7 +161,7 @@ def make_banner() -> None:
     fig.text(
         0.058,
         0.19,
-        "Open source (MIT)   ·   NumPy kernel, no GPU   ·   v0.2.0",
+        f"Open source (MIT)   ·   NumPy kernel, no GPU   ·   v{_package_version()}",
         fontsize=6.6,
         color=MUTED,
         va="center",

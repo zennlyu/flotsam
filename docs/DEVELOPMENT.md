@@ -151,10 +151,10 @@ artifact; PR feedback stays fast. The floor was set to 86 against a measured
 - a `## [<version>]` section in `CHANGELOG.md`;
 - **no changelog heading for a version newer than the package version.**
 
-That last rule currently fails on purpose: `CHANGELOG.md` has `[0.3.0]` and
-`[0.2.1]` headings while the package version is `0.2.0`. The ordinary lint gate
-only warns; `make release-check` (and the release workflow) fails until the
-maintainer decides whether to bump the version or renumber the changelog.
+As of `0.3.0` the surfaces agree, so `make release-check` passes and the
+workflow can build on a tag. Version bumps are a deliberate action: change
+`_version.py`, update CITATION/README metadata (the banner derives the version
+automatically), date the new CHANGELOG section, then run `make release-check`.
 Publishing to PyPI is intentionally not automated — enable trusted publishing
 and uncomment the final step in the workflow.
 

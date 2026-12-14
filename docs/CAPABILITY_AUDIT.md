@@ -86,7 +86,7 @@ Sorted by blocking severity.
 
 **Must be decided first**
 
-1. **Name.** The install package name is `ADVECTOR` 0.1.0, the product is called Flotsam, and the pipeline version is 0.2.0. `flotsam` is already taken on PyPI. The name, package name and version number have to be merged into one.
+1. **Name.** The install package name is `ADVECTOR` 0.1.0, the product is called Flotsam, and the pipeline version is 0.3.0. `flotsam` is already taken on PyPI. The name, package name and version number have to be merged into one.
 2. **Base map.** The console uses Esri online tiles. With no network the map is left with only the probability field and no coastline; Esri's terms of use are also not suitable as a default dependency for an open-source project. Should switch to Natural Earth coastline vectors distributed with the repository (public domain), with online tiles as an option.
 3. **Version-controlled files rewritten by every run.** 6 "latest" artifacts under the root of `pipeline_output/` are in git, so anyone who clicks "new forecast" once leaves the working tree dirty. Should be untracked, or the sample run moved to a read-only `examples/`.
 

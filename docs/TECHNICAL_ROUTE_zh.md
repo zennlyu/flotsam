@@ -46,7 +46,7 @@ Flotsam 是海漂物漂移预测软件，建在 The Ocean Cleanup 的 ADVECT V1.
    湾流（n=29）和美国东岸陆架（n=11）的中位技巧在 72 h 接近 0。产品文案和新增演示以 24–48 h 为准。72 h 图若保留，必须标成外推，并指向 `docs/VALIDATION.md`。
 
 5. **发 PyPI 之前统一名字。**
-   安装包名仍是 `ADVECTOR` 0.1.0，管线版本是 `flotsam_pipeline` 0.2.0。公开 GitHub 不依赖这一步。上传 PyPI 之前要合成一个名字、一个版本号。
+   安装包名仍是 `ADVECTOR` 0.1.0，管线版本是 `flotsam_pipeline` 0.3.0。公开 GitHub 不依赖这一步。上传 PyPI 之前要合成一个名字、一个版本号。
 
 ## 扩展方向：从陆地到河口
 

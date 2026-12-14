@@ -319,7 +319,7 @@ pytest -m "not opencl"
   title  = {Flotsam: marine debris drift prediction built on ADVECT},
   author = {Zenn},
   year   = {2026},
-  note   = {Version 0.2.0},
+  note   = {Version 0.3.0},
   url    = {https://github.com/zennlyu/flotsam},
   license = {MIT}
 }

@@ -73,7 +73,7 @@ def _vtuple(version: str) -> tuple[int, ...]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--strict", action="store_true", help="warnings become errors")
-    ap.add_argument("--tag", default="", help="git tag to match, e.g. v0.2.0")
+    ap.add_argument("--tag", default="", help="git tag to match, e.g. v0.3.0")
     args = ap.parse_args(argv)
 
     version = package_version()

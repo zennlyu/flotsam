@@ -46,7 +46,7 @@ In this order. Every step must leave a reproducible report; negative results get
    Median skill for the Gulf Stream (n=29) and the US East Coast shelf (n=11) is close to 0 by 72 h. Product copy and new demos should be based on 24–48 h. If 72 h figures are kept, they must be labelled extrapolation and point to `docs/VALIDATION.md`.
 
 5. **Unify the name before releasing to PyPI.**
-   The install package name is still `ADVECTOR` 0.1.0, and the pipeline version is `flotsam_pipeline` 0.2.0. The public GitHub release does not depend on this step. Before uploading to PyPI, merge the name and the version number into one.
+   The install package name is still `ADVECTOR` 0.1.0, and the pipeline version is `flotsam_pipeline` 0.3.0. The public GitHub release does not depend on this step. Before uploading to PyPI, merge the name and the version number into one.
 
 ## Extension direction: from land to estuary
 

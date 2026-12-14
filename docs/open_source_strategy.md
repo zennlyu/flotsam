@@ -39,4 +39,4 @@
 
 ## 发布状态
 
-远程 `github.com/zennlyu/flotsam` 在整理本文件时仍是 private。把仓库改为 public 是另一步，不在文档修改里完成。PyPI 尚未发布，包名与版本号还是双轨（`ADVECTOR` 0.1.0 与 `flotsam_pipeline` 0.2.0）。
+远程 `github.com/zennlyu/flotsam` 在整理本文件时仍是 private。把仓库改为 public 是另一步，不在文档修改里完成。PyPI 尚未发布，包名与版本号还是双轨（`ADVECTOR` 0.1.0 与 `flotsam_pipeline` 0.3.0）。

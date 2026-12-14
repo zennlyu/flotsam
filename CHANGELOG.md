@@ -1,3 +1,11 @@
+> **Versioning note (2026-12-14).** The repository's only earlier git tag is
+> `v0.1.0`. The `0.2.0` / `0.2.1` sections record development milestones that
+> were never separately tagged; `0.3.0` is the first version whose surfaces
+> (`flotsam_pipeline/_version.py`, `CITATION.cff`, both READMEs, the banner)
+> are aligned and which the release workflow can build. Installable
+> distribution: `flotsam-drift` (PyPI publication still pending trusted
+> publishing).
+
 ## [Unreleased]
 
 ### Added
@@ -2511,7 +2519,7 @@
   with a subprocess-based regression test pinning byte-identical output
   across hash seeds.
 
-## [0.3.0] - 2026-08-16
+## [0.3.0] - 2026-12-14
 
 ### Added
 
@@ -2535,6 +2543,11 @@
 
 ### Changed
 
+- **Version surfaces aligned to 0.3.0** (REL): `flotsam_pipeline/_version.py`
+  is the single authority; `CITATION.cff`, both READMEs' BibTeX blocks and the
+  banner image now derive from it, and `make release-check` passes. The
+  release workflow (`v*` tag → build → `twine check` → artifacts) can now run;
+  PyPI publishing remains a deliberate trusted-publishing step.
 - **Open-Meteo wind endpoint auto-selection** (`web_demo/web/wind_era5.py`):
   ERA5 reanalysis (Archive API) has ~5-day publication latency and rejects
   recent dates with HTTP 400. Windows touching the last ~5 days or the

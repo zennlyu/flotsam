@@ -91,7 +91,7 @@ python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
 
 ## 发布前检查（PyPI / 仓库卫生）
 
-- [x] `flotsam_pipeline` 是可导入的正规包（`__version__ = "0.2.0"`，相对导入）
+- [x] `flotsam_pipeline` 是可导入的正规包（`__version__ = "0.3.0"`，相对导入）
 - [x] 依赖清单 `requirements-console.txt`（仅 numpy/pandas/xarray/netCDF4/
       matplotlib/fastapi/uvicorn/pydantic，无 GPU 重依赖）
 - [x] `.gitignore` 排除大文件（simulation_output/*.nc、ocean data/）
@@ -103,4 +103,4 @@ python -m flotsam_pipeline.validation_campaign       # 6 区域 75 浮标战役
       `[project] name="flotsam-pipeline"`），并与上游 ADVECTOR 的 PyPI 名做
       冲突检查 —— **未执行**，留待确认命名与发布策略后再做（诚实边界）。
 - [x] LICENSE 头部年份/署名核对（MIT，上游 © 2021 Boyan Slat 已致谢）
-- [x] CITATION.cff 更新到当前版本/作者（0.2.0 / 2026-08-23，补贝叶斯/集合关键词）
+- [x] CITATION.cff 更新到当前版本/作者（0.3.0 / 2026-12-14，补贝叶斯/集合关键词）
