@@ -29,6 +29,10 @@ BK 改动 (recovery_validation.py, 在 BJ 之上):
   (检出被采信, 脱离失明) 且 R10 高于随机零分布 P95 (方案非偶然).
 """
 
+import pytest
+
+pytestmark = pytest.mark.slow
+
 import numpy as np
 
 

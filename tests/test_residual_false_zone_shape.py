@@ -21,6 +21,10 @@ BN 诊断 (先测量后设计) 的结论, 用固定种子钉住:
 假区边界, 防止后续用一个会误伤真区的弱剔除逻辑'自嗨'通过.
 """
 
+import pytest
+
+pytestmark = pytest.mark.slow
+
 import numpy as np
 
 

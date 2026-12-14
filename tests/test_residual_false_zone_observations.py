@@ -20,6 +20,10 @@ BS 承接 BN/BO/BQ: 输运法 (前向重叠 BO、回溯源一致性 BQ) 已被�
 (证据质量标注 / 破自强化循环, 预注册后续, 未验证不 ship).
 """
 
+import pytest
+
+pytestmark = pytest.mark.slow
+
 import numpy as np
 
 

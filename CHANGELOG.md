@@ -2177,6 +2177,24 @@
 
 ### Changed
 
+- **Test lanes, coverage gate, release automation and a version-surface gate**
+  (DX2). The portable suite now has opt-out `slow` / `network` markers (twin and
+  residual-zone E2E experiments, live ERDDAP/FVCOM tests) and
+  `make test-fast` runs the remaining ~1,220 tests in ~1 min; the full suite
+  remains the PR gate. `pytest-timeout` puts a 600 s ceiling on every test so a
+  dead URL fails instead of hanging CI. Coverage is measured with
+  `pytest-cov` (88 % baseline) and gated at 86 % in a `coverage` CI job that
+  runs on main pushes only and uploads `coverage.xml`; `make coverage` is the
+  local form. `scripts/check_version.py` pins the version surfaces
+  (`_version.py` / `CITATION.cff` / README BibTeX / CHANGELOG) and is wired into
+  `make lint`, the lint job and pre-commit; its strict mode (`make
+  release-check`, release workflow) additionally rejects changelog headings
+  newer than the package. `.github/workflows/release.yml` builds and
+  `twine check`s sdist+wheel on `v*` tags (PyPI publishing left to a deliberate
+  trusted-publishing step). **Open decision surfaced by the gate:** CHANGELOG
+  has `[0.3.0]`/`[0.2.1]` headings while the package is `0.2.0`; a release tag
+  is blocked until they are reconciled.
+
 - **Developer workflow: one-command entry points, local CI parity, and faster
   CI** (DX). `make` now exposes `install-dev`, `lint`, `format`, `docs-check`,
   `test`, `test-serial`, `test-verify`, `ci`, `figures` and `demo` targets;

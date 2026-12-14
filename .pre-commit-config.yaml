@@ -29,6 +29,11 @@ repos:
         entry: python3 scripts/check_docs.py
         language: system
         pass_filenames: false
+      - id: version-surfaces
+        name: version surfaces (CITATION / READMEs / CHANGELOG)
+        entry: python3 scripts/check_version.py
+        language: system
+        pass_filenames: false
       - id: bundled-font-coverage
         name: bundled CJK subset covers report vocabulary
         entry: python3 flotsam_pipeline/font_subset.py --check

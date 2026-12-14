@@ -89,12 +89,13 @@ SIZE_CEILINGS = {
     # 1156 -> 1169: 连接态/校准失败态接真实请求结果 (E-47)
     "web_console/static/watershed.js": 1169,
     # E-31: the 15.3k-line test monolith was split by domain; these are its parts.
-    "tests/test_seasonal_fate.py": 2999,
+    # 2999 -> 3001: E2E/网络测试打 slow/network marker (+2, 见 CHANGELOG DX)
+    "tests/test_seasonal_fate.py": 3001,
     "tests/test_console_api.py": 3069,
     "tests/test_analysis_planners.py": 2530,
     # CI 修复: emulator 测试的 skipif 守卫 (+1 行, 见 CHANGELOG CI 条目);
-    # 一次性抬升, 之后只许降.
-    "tests/test_pipeline_core.py": 1765,
+    # DX: TestEmulator 再加 slow marker (+1, 见 CHANGELOG); 之后只许降.
+    "tests/test_pipeline_core.py": 1766,
     # 1397 -> 1410: 打包守卫改为按相对路径排除 + 排除自身 + 扫描量断言
     # (此前在 .worktrees/ 检出里静默失效, 整个重构期间没执行过)
     "tests/test_cli.py": 1464,

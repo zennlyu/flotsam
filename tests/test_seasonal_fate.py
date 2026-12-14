@@ -272,6 +272,7 @@ class TestSeasonal:
         with pytest.raises(KeyError):
             season_hotspots(sm, "nonexistent", top_k=3)
 
+    @pytest.mark.slow
     def test_drifter_self_consistency(self):
         """同模型独立种子的'浮标'样本与预报季节图空间相关 > 0.9."""
         from flotsam_pipeline.seasonal import (
@@ -321,6 +322,7 @@ class TestSeasonal:
             validate_seasonal_with_drifters(sm, {"winter": bad})
 
 
+@pytest.mark.network
 class TestSeasonalValidation:
     """seasonal_validation.py — 参数化季风 vs 浮标观测季节循环.
 

@@ -57,6 +57,18 @@ version = { attr = "flotsam_pipeline._version.__version__" }
 line-length = 88
 
 [tool.pytest.ini_options]
+# Strict markers: a typo in @pytest.mark.slow/network/opencl fails collection
+# instead of silently not selecting the test. `opencl` is registered by
+# conftest.py; slow/network are registered below.
+addopts = "-ra --strict-markers"
+markers = [
+    "slow: end-to-end experiment test (excluded by `make test-fast`)",
+    "network: needs live network access (excluded by `make test-fast`)",
+]
+# Per-test ceiling: the slowest legitimate test is ~60 s; anything near this is
+# a hang (dead URL, runaway loop) and should fail the job instead of the runner.
+timeout = 600
+timeout_method = "thread"
 # CE1 警告治理: 673 警告全量审计 — 11 唯一位置, 除 1 处仓库内已真修
 # (seasonal_fate.py 安全分母) 外全部为第三方库内部 (matplotlib cbook /
 # dask tasks / netCDF4 shape-deprecation / pandas 2.3 generic-timedelta
@@ -71,4 +83,24 @@ filterwarnings = [
     "ignore:numpy.ndarray size changed:RuntimeWarning",  # parcels 3.1.4 wheel 编译于旧 numpy C-ABI (实测复现: import parcels 于 matplotlib 之后触发; 修复权在上游重编; 环境风险已登记 RELEASE_READINESS)
     # 仓库内: 不加 ignore — 新警告必须可见 (seasonal_fate divide 已真修;
     # RuntimeWarning 整类不静默 — 上面仅此一条 message 精确白名单)
+]
+
+[tool.coverage.run]
+# Only the two product packages count; vendored upstream ADVECTOR/ and web
+# front-ends are out of the gate.
+source = ["flotsam_pipeline", "flotsam_watershed"]
+omit = ["*/tests/*", "*/__main__.py"]
+
+[tool.coverage.report]
+# Baseline measured on 2026-12-14: 88 % (13973 statements). The gate keeps a
+# ~2 pp buffer for platform differences and must be raised deliberately as
+# coverage improves; lowering it needs a changelog entry.
+fail_under = 86
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
 ]

@@ -46,3 +46,16 @@
 - 本清单是**静态审计**：没有向 PyPI 发任何请求，没有注册/上传任何东西。
 - "wheel 构建冒烟"依赖本机 build 包可用；CI 或发布环境需重验。
 - 发布本身（twine / 版本策略 / README 渲染）超出 CB1 范围。
+
+## 发布自动化（2026-12-14）
+
+- 新增 `.github/workflows/release.yml`：`v*` tag → 构建 sdist+wheel →
+  `twine check` → 上传 artifact；**不自动发布 PyPI**（需要维护者配置
+  trusted publishing 后取消注释最后一步）。
+- 新增 `scripts/check_version.py`：严格校验
+  `_version.py` / `CITATION.cff` / 两个 README 的 BibTeX / CHANGELOG 章节。
+  `make release-check` 与 release workflow 使用 `--strict`。
+- **仍未解决（发布阻塞）**：`CHANGELOG.md` 存在 `[0.3.0]`、`[0.2.1]` 章节，
+  但当前包版本是 `0.2.0`。严格版本检查会因此失败。需要一次明确决策：
+  要么把版本升到 `0.3.0`（同时更新 CITATION/README/banner），要么把这些
+  章节重新编号。决定前不要打 release tag。

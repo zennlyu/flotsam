@@ -34,8 +34,9 @@ step "1/6 black format check (CI pins 26.1.0)"
 "$PYTHON" -m black --check flotsam_pipeline flotsam_watershed web_demo \
   web_console scripts tests || fail "black --check failed — run: make format"
 
-step "2/6 docs consistency + bundled-font coverage"
+step "2/6 docs / version / bundled-font guards"
 "$PYTHON" scripts/check_docs.py || fail "docs check failed"
+"$PYTHON" scripts/check_version.py || fail "version surfaces inconsistent"
 "$PYTHON" flotsam_pipeline/font_subset.py --check \
   || fail "bundled CJK font no longer covers report vocabulary"
 

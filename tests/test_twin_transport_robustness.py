@@ -29,6 +29,10 @@ BJ 改动 (最小侵入, recovery_validation.py):
 - 鲁棒下界: A=0.10 (现实量级) R10 仍高于随机零分布 P95 (方案仍有意义).
 """
 
+import pytest
+
+pytestmark = pytest.mark.slow
+
 import numpy as np
 
 

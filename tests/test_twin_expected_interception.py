@@ -28,6 +28,10 @@ BH 改动 (最小侵入, recovery.py):
 - 孪生端到端: 后验期望与真值逐 (k,R) 对齐, 最大半径保守, Spearman 达标.
 """
 
+import pytest
+
+pytestmark = pytest.mark.slow
+
 import numpy as np
 
 from tests.pipeline_helpers import sample_current_field  # noqa: E402

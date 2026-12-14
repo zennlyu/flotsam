@@ -333,6 +333,7 @@ class TestBenchmarkAndReport:
     not odc.opendrift_available(),
     reason="OpenDrift 独立 venv 不可用 (装法见模块 docstring)",
 )
+@pytest.mark.slow
 class TestRealEndToEnd:
     def test_real_crossval_small_separation(self):
         from flotsam_pipeline.oracle_crossval import selfcheck_field

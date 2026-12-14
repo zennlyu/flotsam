@@ -22,6 +22,10 @@ test_wave_* 的合成场口径不一致. (本次 BV 重生成报告时就因本�
    报告与代码悄悄脱节.
 """
 
+import pytest
+
+pytestmark = pytest.mark.slow
+
 import hashlib
 
 

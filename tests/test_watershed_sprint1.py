@@ -629,6 +629,7 @@ class TestEndToEndWatershedSandbox:
             assert j.river_reduction_pct > e.river_reduction_pct
             assert j.utility_score > max(n.utility_score, e.utility_score)
 
+    @pytest.mark.slow
     def test_cli_json_mode_zero_warnings(self, tmp_path):
         out_dir = tmp_path / "cli_run"
         proc = subprocess.run(

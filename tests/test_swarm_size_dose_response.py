@@ -30,6 +30,10 @@ BF 改动 (最小侵入):
   胜错位先验 (H_parallel 的端到端证据).
 """
 
+import pytest
+
+pytestmark = pytest.mark.slow
+
 
 class TestNDronesParam:
     def test_n_drones_below_one_raises(self):

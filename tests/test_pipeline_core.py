@@ -1646,6 +1646,7 @@ class TestBayesAssimilation:
 
 
 @pytest.mark.skipif(not _HAS_SKLEARN, reason="需要 scikit-learn (可选依赖)")
+@pytest.mark.slow
 class TestEmulator:
     """emulator.py — 平流内核的确定性映射代理 (合成训练, A/B vs 平凡基线).
 

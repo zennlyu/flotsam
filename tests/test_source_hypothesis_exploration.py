@@ -24,11 +24,14 @@ rounds≥4); 拦截命中率是否胜过随机零分布 P95 依赖搜索预算 �
 测试只钉稳健部分, 不钉单种子幸运结果.
 """
 
+import pytest
+
+pytestmark = pytest.mark.slow
+
 import sys
 from pathlib import Path
 
 import numpy as np
-import pytest
 import xarray as xr
 
 from tests.pipeline_helpers import patch_targets  # noqa: E402

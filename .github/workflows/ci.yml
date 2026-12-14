@@ -41,6 +41,8 @@ jobs:
       # pairs. Same script runs in pre-commit and `make lint`.
       - name: Check docs consistency
         run: python scripts/check_docs.py
+      - name: Check version surfaces (CITATION / READMEs / CHANGELOG)
+        run: python scripts/check_version.py
       - name: Check bundled CJK font coverage
         run: python flotsam_pipeline/font_subset.py --check
 
@@ -71,6 +73,43 @@ jobs:
         run: pytest tests/test_forcing_stokes_wind_fallback.py tests/test_oracle_masked_crossval.py tests/test_kernel_parcels_glorys.py tests/test_opendrift_crossval.py tests/test_opendrift_masked_crossval.py -q -m "not opencl"
         env:
           FLOTSAM_ECCO_NC: simulation_output/sample_currents.nc
+
+  # Coverage gate: only on main pushes / manual dispatch. PR feedback stays
+  # fast; the coverage run (~7 min with the gate) measures the merged state.
+  # The floor lives in pyproject.toml [tool.coverage.report] fail_under.
+  coverage:
+    name: Coverage (main only)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            setup.cfg
+            pyproject.toml
+      - name: Install dependencies
+        run: |
+          pip install -e .[web,test] httpx fonttools pypdf
+      - name: Generate synthetic sample current field
+        run: python -m flotsam_pipeline.sample_data
+      - name: Run portable tests with coverage
+        run: >
+          pytest -q -m "not opencl" -n 4 --dist loadfile -p no:cacheprovider
+          --cov=flotsam_pipeline --cov=flotsam_watershed
+          --cov-report=term --cov-report=xml
+        env:
+          FLOTSAM_ECCO_NC: simulation_output/sample_currents.nc
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-xml
+          path: coverage.xml
+          if-no-files-found: warn
 
   test:
     name: Pytest (portable suite)

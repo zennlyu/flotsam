@@ -99,6 +99,7 @@ class TestRobustnessAnalysis:
         assert np.isfinite(rb["outlier"]["median_undrogued"])
 
 
+@pytest.mark.slow
 class TestCampaignIntegration:
     W1 = DrogueWindow(
         key="k1",

@@ -19,6 +19,10 @@ BS 证明残留假区无法被任何 observation 级过滤器安全剔除 (稀�
 4. 能力钉住: 虚警口径下至少一个回收区证据显著超地板 (致密核心可辨).
 """
 
+import pytest
+
+pytestmark = pytest.mark.slow
+
 import numpy as np
 
 

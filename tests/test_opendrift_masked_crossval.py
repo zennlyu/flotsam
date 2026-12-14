@@ -310,6 +310,7 @@ class TestBenchmarkMasked:
     not odc.opendrift_available(),
     reason="OpenDrift 独立 venv 不可用 (装法见模块 docstring)",
 )
+@pytest.mark.slow
 class TestRealMaskedEndToEnd:
     def test_real_masked_separation_is_one_grid_cell(self):
         """numpy 冻结 vs OpenDrift 爬行: 分离 O(1 格), 探针实测 ~2.2 km."""

@@ -22,6 +22,10 @@ BM 修复: 探索触发改为虚警鲁棒判据 — 零检出 **或** 已确认�
 - 基线不变性: p_fa=0.0 下开关两侧 R10/观测逐位一致 (严格超集, 不误伤无虚警情形).
 """
 
+import pytest
+
+pytestmark = pytest.mark.slow
+
 import numpy as np
 
 

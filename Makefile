@@ -9,6 +9,8 @@ PIP ?= $(PYTHON) -m pip
 BLACK_DIRS := flotsam_pipeline flotsam_watershed web_demo web_console scripts tests
 SAMPLE := simulation_output/sample_currents.nc
 PYTEST := FLOTSAM_ECCO_NC=$(SAMPLE) $(PYTHON) -m pytest -q -m "not opencl"
+PYTEST_FAST := FLOTSAM_ECCO_NC=$(SAMPLE) $(PYTHON) -m pytest -q \
+	-m "not opencl and not slow and not network"
 
 .DEFAULT_GOAL := help
 .PHONY: help install install-dev hooks sample lint format docs-check test         test-serial test-verify ci figures demo clean
@@ -33,6 +35,7 @@ sample: ## Generate the deterministic synthetic sample current field
 lint: ## CI lint gate: black + docs consistency + bundled-font coverage
 	$(PYTHON) -m black --check $(BLACK_DIRS)
 	$(PYTHON) scripts/check_docs.py
+	$(PYTHON) scripts/check_version.py
 	$(PYTHON) flotsam_pipeline/font_subset.py --check
 
 format: ## Auto-format Python sources with the pinned black
@@ -41,12 +44,28 @@ format: ## Auto-format Python sources with the pinned black
 docs-check: ## Docs links/anchors/bilingual pairs + font coverage only
 	$(PYTHON) scripts/check_docs.py
 	$(PYTHON) flotsam_pipeline/font_subset.py --check
+	$(PYTHON) scripts/check_version.py
 
 test: sample ## Portable suite (parallel; requires the [test] extras)
 	$(PYTEST) -n auto --dist loadfile
 
+test-fast: sample ## Fast lane: skips E2E experiments + network tests (~2 min)
+	$(PYTEST_FAST) -n auto --dist loadfile
+
 test-serial: sample ## Portable suite in one process (for debugging failures)
 	$(PYTEST)
+
+coverage: sample ## Portable suite with the coverage gate (fail_under in pyproject)
+	$(PYTEST) --cov=flotsam_pipeline --cov=flotsam_watershed \
+	  --cov-report=term-missing --cov-report=xml -n auto --dist loadfile
+
+build: ## Build sdist + wheel and validate their metadata (twine)
+	rm -rf dist
+	$(PYTHON) -m build
+	$(PYTHON) -m twine check dist/*
+
+release-check: ## Strict version/tag consistency (blocks a release when stale)
+	$(PYTHON) scripts/check_version.py --strict
 
 test-verify: sample ## Parcels/OpenDrift oracle cross-validation ([verify] extras)
 	$(PYTEST) tests/test_forcing_stokes_wind_fallback.py \

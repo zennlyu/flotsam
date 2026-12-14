@@ -11,11 +11,14 @@ BA 孪生实验的真值从名义先验采样, "先验 top-k 不巡航"基线天
 4. 报告判读分支由预注册规则驱动 (胜出/负结果两分支均可达)
 """
 
+import pytest
+
+pytestmark = pytest.mark.slow
+
 import sys
 from pathlib import Path
 
 import numpy as np
-import pytest
 import xarray as xr
 
 REPO_ROOT = Path(__file__).parent.parent

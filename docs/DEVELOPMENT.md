@@ -31,9 +31,11 @@ it never needs the `gpu` or `verify` extras for the main job.
 make            # list targets
 make lint       # black --check + docs links/anchors + font coverage (seconds)
 make format     # black (pinned version in pyproject.toml)
-make test       # portable suite, parallel via pytest-xdist (~3.5 min here)
+make test       # portable suite, parallel via pytest-xdist (~2 min here)
+make test-fast  # fast lane: skips E2E experiments + network tests (~1 min)
 make test-serial# same suite in one process (for debugging order-dependent failures)
 make test-verify# Parcels/OpenDrift oracle tests (needs `.[verify]`)
+make coverage   # portable suite with the coverage gate (fail_under in pyproject)
 make ci         # reproduce the whole GitHub Actions workflow locally
 make figures    # regenerate README/VALIDATION figures from committed reports
 make demo       # one-command offline Docker demo
@@ -42,6 +44,9 @@ make demo       # one-command offline Docker demo
 `make ci` runs [`scripts/ci_local.sh`](../scripts/ci_local.sh), which mirrors
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) step by step. Flags:
 `--no-verify` (skip the oracle suite), `--serial` (single-process pytest).
+
+Release helpers: `make build` builds sdist+wheel and runs `twine check`;
+`make release-check` runs the **strict** version gate (see §4 Releases).
 
 ## 3. Tests
 
@@ -63,6 +68,20 @@ Parallel runs use `-n auto --dist loadfile`, i.e. tests from the same file stay
 on one worker. If a test fails only in parallel, reproduce with
 `make test-serial`.
 
+Two opt-out markers keep the fast feedback loop short:
+
+| Marker | Applied to | Meaning |
+|---|---|---|
+| `slow` | the end-to-end twin / residual-zone / swarm experiment modules, PDF render E2E, emulator fit | minutes of numeric simulation; not needed to know whether a change compiles |
+| `network` | the live-ERDDAP seasonal validation and the live FVCOM/NOAA end-to-end test | needs the internet; may be slow or flaky offline |
+
+`make test-fast` runs neither (`-m "not opencl and not slow and not network"`,
+about a minute). The full suite is still the gate before a PR — the fast lane is
+for iteration and for pre-push.
+
+The suite also has a per-test timeout (`timeout = 600`, `pytest-timeout`), so a
+dead URL or runaway loop fails a test instead of hanging CI.
+
 ## 4. CI structure and debugging
 
 | Job | What it runs | Typical time |
@@ -70,6 +89,7 @@ on one worker. If a test fails only in parallel, reproduce with
 | `lint` | black, docs consistency, bundled-font coverage | < 1 min |
 | `verify` | oracle cross-validation with Parcels 3.x | ~ 1 min |
 | `test` (3.11 + 3.12) | portable suite (parallel) + console JS tests | ~ 4 min |
+| `coverage` (main pushes only) | portable suite with the coverage gate + XML artifact | ~ 6-7 min |
 
 CI caches pip downloads, cancels superseded runs on the same ref, has explicit
 timeouts, and fails both matrix legs independently. Dependabot opens one
@@ -111,6 +131,32 @@ constant and the record on purpose, never deleting an assertion.
 When a guard fails because of a deliberate change, update the constant/pin in
 the same commit and say why in `CHANGELOG.md`; when it fails unexpectedly,
 treat that as the bug report it is.
+
+### Coverage
+
+`make coverage` runs the full portable suite under `pytest-cov` with the floor
+from `pyproject.toml` (`[tool.coverage.report] fail_under`). The CI `coverage`
+job runs the same on pushes to `main` only, and uploads `coverage.xml` as an
+artifact; PR feedback stays fast. The floor was set to 86 against a measured
+88 % baseline — raising it is welcome, lowering it needs a changelog entry.
+
+### Releases
+
+`.github/workflows/release.yml` builds sdist+wheel on a `v*` tag, runs
+`twine check`, and uploads the artifacts. Before building it runs
+`scripts/check_version.py --strict --tag <tag>`, which requires:
+
+- `flotsam_pipeline/_version.py`, `CITATION.cff` and both READMEs' BibTeX
+  entries to agree;
+- a `## [<version>]` section in `CHANGELOG.md`;
+- **no changelog heading for a version newer than the package version.**
+
+That last rule currently fails on purpose: `CHANGELOG.md` has `[0.3.0]` and
+`[0.2.1]` headings while the package version is `0.2.0`. The ordinary lint gate
+only warns; `make release-check` (and the release workflow) fails until the
+maintainer decides whether to bump the version or renumber the changelog.
+Publishing to PyPI is intentionally not automated — enable trusted publishing
+and uncomment the final step in the workflow.
 
 ## 6. Landing a change
 
