@@ -2183,7 +2183,10 @@
   [`scripts/ci_local.sh`](scripts/ci_local.sh) mirrors the GitHub workflow
   step by step. `scripts/check_docs.py` guards relative links, GitHub heading
   anchors and bilingual pairs — it is wired into the lint job, pre-commit and
-  `make lint` (it immediately caught two real anchor typos in `docs/USAGE.md`).
+  `make lint`. Building it exposed GitHub's slugger nuance (removed punctuation
+  such as `+` keeps its surrounding spaces as a double hyphen); its first run
+  therefore flagged two `docs/USAGE.md` anchors that were actually correct —
+  the checker now matches github-slugger and those anchors verify.
   New [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) documents setup, test layout,
   architecture guards, landing changes and CI debugging. Added
   `.pre-commit-config.yaml` (black 26.1.0, yaml/toml/large-file hygiene, docs
