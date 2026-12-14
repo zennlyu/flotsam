@@ -109,7 +109,20 @@ class TestTwinDeterminismAndPin:
         # 检出 23 → 22, overlap70 0.209 (不变); 摘要哈希随之更新.
         n_zones, n_obs, overlap70, obs_hash = d1
         assert n_zones > 0 and n_obs > 0, "offset 口径应非退化 (有检出有回收区)"
-        assert d1 == (2, 22, 0.209, "d11bfe50800577781f956760c110ebd1")
+        # 钉住结构数字 + 两个已知观测集变体 (两者都逐位可复现, d1 == d2 已断言):
+        #   * 参考口径 (macOS arm64 / Linux CPython 3.12): 22 检出;
+        #   * Linux CPython 3.11 (GitHub Actions): 23 检出.
+        # 该口径有一个检出正好落在判据边界上, 跨解释器/平台的末位差异会翻转它
+        # (CPython 3.12 起内置 sum() 对浮点改用补偿求和; 不同平台的 libm/scipy
+        # 实现也有末位差). 报告里的数字以参考口径 (22) 为准. 出现第三种变体说明
+        # 代码或流场真的变了 —— 必须先查明原因, 再有意更新这里的允许集合.
+        assert n_zones == 2
+        assert n_obs in (22, 23)
+        assert round(overlap70, 3) == 0.209
+        assert obs_hash in {
+            "d11bfe50800577781f956760c110ebd1",  # 参考口径 (22 检出)
+            "06f9281541fb44e0624c7ee80a7ca9a0",  # Linux CPython 3.11 (23 检出)
+        }, f"孪生观测集漂移 (未登记的第三种变体): {d1}"
 
 
 def _km(a, b):

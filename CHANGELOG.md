@@ -2254,8 +2254,8 @@
 
 ### Fixed
 
-- **CI was red for environment reasons, not code: three job-level fixes**
-  (CI). All three were already failing on the 2026-12-06 run; the academic
+- **CI was red for environment reasons, not code: five job-level fixes**
+  (CI). All of them were already failing on the 2026-12-06 run; the academic
   docs commit did not change any test input.
   1. Python 3.12 virtualenvs no longer bundle `setuptools`, so the nine
      dependency-guard tests that parse `setup.cfg` died with
@@ -2278,6 +2278,13 @@
      `from_xarray_dataset`, so the oracle suite failed on the API. The
      `[verify]` extra now pins `parcels>=3.0,<4` — the cross-validation
      coefficients in `docs/VALIDATION.md` were calibrated on Parcels 3.1.4.
+  5. The Python 3.11 job additionally hit a pre-existing exact-value pin in
+     `test_twin_pin_determinism`: on Linux 3.11 one detection sits on a
+     numerical knife-edge (23 observations vs 22 on the reference environment;
+     CPython 3.12 switched builtin `sum()` to compensated summation and libm/
+     scipy last-bit differences act on the same boundary). The test now pins
+     both documented variants and keeps the in-process bit-reproducibility
+     assertion; a third variant still fails and requires a deliberate verdict.
   Verified in clean venvs matching CI: the previously failing portable tests
   23 passed; the verify suite 69 passed / 2 skipped; the full portable suite
   1308 passed / 9 skipped.
