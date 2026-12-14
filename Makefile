@@ -13,7 +13,9 @@ PYTEST_FAST := FLOTSAM_ECCO_NC=$(SAMPLE) $(PYTHON) -m pytest -q \
 	-m "not opencl and not slow and not network"
 
 .DEFAULT_GOAL := help
-.PHONY: help install install-dev hooks sample lint format docs-check test         test-serial test-verify ci figures demo clean
+.PHONY: help install install-dev hooks sample lint format docs-check \
+        test test-fast test-serial test-verify coverage build release-check \
+        ci figures demo clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \

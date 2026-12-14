@@ -2191,7 +2191,9 @@
   release-check`, release workflow) additionally rejects changelog headings
   newer than the package. `.github/workflows/release.yml` builds and
   `twine check`s sdist+wheel on `v*` tags (PyPI publishing left to a deliberate
-  trusted-publishing step). **Open decision surfaced by the gate:** CHANGELOG
+  trusted-publishing step; `make build` is marked phony because the repo
+  already contains a `build/` directory that would shadow the target).
+  **Open decision surfaced by the gate:** CHANGELOG
   has `[0.3.0]`/`[0.2.1]` headings while the package is `0.2.0`; a release tag
   is blocked until they are reconciled.
 
