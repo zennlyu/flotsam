@@ -59,3 +59,20 @@
   最新发布线一致；CITATION/两个 README/banner 同步，`make release-check` 通过。
   历史说明：仓库此前只有 `v0.1.0` 一个 tag，`0.2.x` 是未单独打 tag 的开发里程碑。
   现在可以按需打 `v0.3.0` tag 触发 release workflow（构建 + twine 校验 + artifact）。
+
+## GitHub 发布与分支保护（2026-12-14）
+
+- **GitHub Release `v0.3.0` 已发布**：tag `v0.3.0` 触发 release workflow，构建的
+  `flotsam_drift-0.3.0` wheel + sdist 已作为 release 附件上传（SHA-256 见
+  release notes）；`twine check` 通过。发布说明：CHANGELOG 0.3.0 段。
+- **`main` 分支保护已启用**（`enforce_admins=false`，维护者可直推，CI 仍会跑）：
+  - 必需检查（PR 上必过）：`Format, docs and font guards`、
+    `Pytest (portable suite) (3.11)`、`Pytest (portable suite) (3.12)`、
+    `Pytest (verify extras - Parcels oracle)`；要求分支为最新（strict）。
+  - 要求 PR（0 approvals）、禁止 force push 与删除、要求讨论已解决。
+  - `coverage` job 只在 main 运行，故意不作为 PR 必需项。
+  - 若想让维护者也必须走 PR：仓库 Settings → Branches 勾选
+    "Do not allow bypassing the above settings"。
+- 仓库 description 与 topics 已设置（marine-debris、ocean-plastics 等）。
+- **PyPI 按当前决定未发布**：发行名 `flotsam-drift`；配置 trusted publishing 后
+  取消 `.github/workflows/release.yml` 注释即可自动发布 0.3.0。

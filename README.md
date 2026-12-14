@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/zennlyu/flotsam/actions/workflows/ci.yml"><img src="https://github.com/zennlyu/flotsam/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/zennlyu/flotsam/releases/latest"><img src="https://img.shields.io/github/v/release/zennlyu/flotsam?color=26456E&label=release&style=flat" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-26456E?style=flat" alt="Licence: MIT"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.9%2B-26456E?style=flat" alt="Python 3.9+"></a>
   <a href="#8-citation-and-license"><img src="https://img.shields.io/badge/cite-CITATION.cff-A5493A?style=flat" alt="Citation: CITATION.cff"></a>

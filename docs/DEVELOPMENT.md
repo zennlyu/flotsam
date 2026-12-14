@@ -158,6 +158,16 @@ automatically), date the new CHANGELOG section, then run `make release-check`.
 Publishing to PyPI is intentionally not automated — enable trusted publishing
 and uncomment the final step in the workflow.
 
+### Repository settings
+
+`main` is protected: the four PR jobs above are required status checks (with
+"require branches to be up to date"), a pull request is required, force pushes
+and branch deletion are disabled, and conversations must be resolved. The
+`coverage` job runs on main only and is intentionally not a PR requirement.
+`enforce_admins` is off, so the maintainer can still push directly; enable
+"Do not allow bypassing the above settings" in Settings → Branches to require
+a PR for everyone.
+
 ## 6. Landing a change
 
 1. Open an issue for anything non-trivial; agree on the approach first.

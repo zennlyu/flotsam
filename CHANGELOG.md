@@ -2185,6 +2185,13 @@
 
 ### Changed
 
+- **Published GitHub Release v0.3.0; protected `main`; repository metadata**
+  (REL). Release notes plus the CI-built wheel/sdist are attached to
+  `v0.3.0`; `main` now requires the four PR checks (strict, up to date), a
+  pull request, and blocks force pushes/deletions (`enforce_admins=false`, so
+  the maintainer can still push directly). Repository description and topics
+  set. PyPI remains unpublished by decision.
+
 - **Test lanes, coverage gate, release automation and a version-surface gate**
   (DX2). The portable suite now has opt-out `slow` / `network` markers (twin and
   residual-zone E2E experiments, live ERDDAP/FVCOM tests) and
