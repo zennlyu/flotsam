@@ -2521,6 +2521,10 @@
 
 ## [0.3.0] - 2026-12-14
 
+> This release also ships the internal governance, CI and documentation
+> hardening recorded under [Unreleased] through 2026-12-14; those entries stay
+> under the development heading until the next version renumbers them.
+
 ### Added
 
 - **HYCOM ESPC-D-V02 near-real-time currents** (`flotsam_pipeline/hycom_currents.py`):
